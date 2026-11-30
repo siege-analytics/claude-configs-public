@@ -467,22 +467,38 @@ if [[ "$MODE" == "craft-agent" ]]; then
         [[ "$first" == "sessions" && -n "$session" && "$evidence" == "data" ]]
     }
 
-    # `find` does not traverse directory symlinks by default, so reject every
-    # descendant directory symlink outside the same evidence boundary before
-    # scanning; otherwise an external tree can hide an injected instruction.
-    symlinked_directories=0
+    # `find` does not traverse directory symlinks by default. An existing
+    # directory target is covered only when its canonical path stays under
+    # TARGET and outside the excluded session-evidence subtree; the normal
+    # recursive scan reaches that physical path. External targets are rejected.
+    unverified_directory_symlinks=0
     while IFS= read -r -d '' descendant_link; do
         rel_link="${descendant_link#"$TARGET"/}"
         if is_session_evidence_path "$rel_link"; then
             continue
         fi
         if [[ -d "$descendant_link" ]]; then
-            symlinked_directories=$((symlinked_directories + 1))
-            fail "descendant directory symlink is not verifiable: $rel_link"
+            if resolved_rel="$(python3 - "$TARGET" "$descendant_link" <<'PY'
+from pathlib import Path
+import sys
+
+try:
+    root = Path(sys.argv[1]).resolve(strict=True)
+    resolved = Path(sys.argv[2]).resolve(strict=True)
+    relative = resolved.relative_to(root)
+except (OSError, RuntimeError, ValueError):
+    sys.exit(1)
+print(relative.as_posix())
+PY
+            )" && ! is_session_evidence_path "$resolved_rel"; then
+                continue
+            fi
+            unverified_directory_symlinks=$((unverified_directory_symlinks + 1))
+            fail "descendant directory symlink does not resolve to a scanned workspace path: $rel_link"
         fi
     done < <(find "$TARGET" -mindepth 1 -type l -print0 2>/dev/null)
-    if [[ "$symlinked_directories" -eq 0 ]]; then
-        ok "no descendant directory symlinks can hide instruction files"
+    if [[ "$unverified_directory_symlinks" -eq 0 ]]; then
+        ok "every resolvable directory symlink stays inside the scanned workspace"
     fi
 
     # Apply the exact-content allowlist to every directly traversable nested
