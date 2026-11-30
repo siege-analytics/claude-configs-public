@@ -466,6 +466,39 @@ else
     ok "nested case-variant agents.md bundle symlink fails verification"
 fi
 
+# --- PASS/FAIL fixtures: only physically scanned internal directory links ----
+
+INTERNAL_DIR_LINK="$TMP/internal-dir-link"
+cp -r "$WIRED" "$INTERNAL_DIR_LINK"
+mkdir -p "$INTERNAL_DIR_LINK/project"
+ln -s project "$INTERNAL_DIR_LINK/alias"
+cat > "$INTERNAL_DIR_LINK/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$INTERNAL_DIR_LINK/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+if bash "$PROBE" --target "$INTERNAL_DIR_LINK" --mode craft-agent >/dev/null 2>&1; then
+    ok "in-workspace directory symlink to scanned target passes"
+else
+    bad "in-workspace directory symlink to scanned target should pass but failed"
+fi
+cp "$INTERNAL_DIR_LINK/RULES_BUNDLE.md" "$INTERNAL_DIR_LINK/project/AGENTS.md"
+if bash "$PROBE" --target "$INTERNAL_DIR_LINK" --mode craft-agent >/dev/null 2>&1; then
+    bad "in-workspace directory symlink whose target contains AGENTS.md should FAIL but passed"
+else
+    ok "in-workspace directory symlink cannot hide a nested instruction file"
+fi
+EVIDENCE_DIR_LINK="$TMP/evidence-dir-link"
+cp -r "$WIRED" "$EVIDENCE_DIR_LINK"
+mkdir -p "$EVIDENCE_DIR_LINK/sessions/old/data"
+ln -s sessions/old/data "$EVIDENCE_DIR_LINK/alias"
+cat > "$EVIDENCE_DIR_LINK/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$EVIDENCE_DIR_LINK/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+if bash "$PROBE" --target "$EVIDENCE_DIR_LINK" --mode craft-agent >/dev/null 2>&1; then
+    bad "directory symlink into excluded session evidence should FAIL but passed"
+else
+    ok "directory symlink into excluded session evidence fails closed"
+fi
+
 # --- FAIL fixture: directory symlink hides external nested instruction -------
 
 NESTED_DIR_LINK="$TMP/nested-dir-link"
