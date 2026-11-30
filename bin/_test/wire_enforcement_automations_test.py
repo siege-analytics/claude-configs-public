@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for wire-enforcement automation opt-in behavior."""
+"""Regression tests that installation leaves workspace automations untouched."""
 
 import json
 import subprocess
@@ -14,7 +14,10 @@ def make_workspace(base: Path) -> Path:
     ws = base / "workspace"
     (ws / ".claude").mkdir(parents=True)
     (ws / ".claude" / "settings.json").write_text(json.dumps({"hooks": {"UserPromptSubmit": []}}) + "\n")
-    (ws / "automations.json").write_text(json.dumps({"version": 2, "automations": {}}) + "\n")
+    (ws / "automations.json").write_text(json.dumps({
+        "version": 2,
+        "automations": {"SchedulerTick": [{"name": "Operator maintenance", "cron": "0 0 * * *", "actions": []}]},
+    }) + "\n")
     return ws
 
 
@@ -40,19 +43,6 @@ def automation_names(ws: Path) -> list[str]:
     return names
 
 
-def automation_prompt(ws: Path, name: str) -> str:
-    data = json.loads((ws / "automations.json").read_text())
-    for entries in data.get("automations", {}).values():
-        for entry in entries:
-            if isinstance(entry, dict) and entry.get("name") == name:
-                return "\n".join(
-                    action.get("prompt", "")
-                    for action in entry.get("actions", [])
-                    if isinstance(action, dict)
-                )
-    raise AssertionError(f"missing automation: {name}")
-
-
 def run(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["python3", str(WIRE), *args], text=True, capture_output=True, timeout=30)
 
@@ -65,9 +55,16 @@ def main() -> None:
 
         r = run("--workspace", str(ws), "--dist", str(dist))
         assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
-        assert "Skipped standing-order automations" in r.stdout
-        assert "Standing-order watchdog" not in automation_names(ws)
-        assert "Standing-order completion audit" not in automation_names(ws)
+        assert "Left workspace automations untouched" in r.stdout
+        assert automation_names(ws) == ["Operator maintenance"]
+
+        legacy_flag = run(
+            "--workspace", str(ws),
+            "--dist", str(dist),
+            "--include-standing-order-automations",
+        )
+        assert legacy_flag.returncode == 2 and "unrecognized arguments" in legacy_flag.stderr
+        assert automation_names(ws) == ["Operator maintenance"]
 
         legacy_before = (ws / ".claude/settings.json").read_bytes()
         scoped = ws / ".claude/craft-settings.json"
@@ -84,7 +81,7 @@ def main() -> None:
         assert json.loads(scoped.read_text())["env"] == {"OPERATOR_FLAG": "preserve", "CLAUDE_CA_ENFORCE": "1"}
         entries = json.loads(scoped.read_text())["hooks"]["UserPromptSubmit"]
         assert len(entries) == 2 and entries[0] == foreign, entries
-        assert automation_names(ws) == []
+        assert automation_names(ws) == ["Operator maintenance"]
         alternate = base / "alternate-policy.json"
         alternate.write_text("{}\n")
         r = run("--workspace", str(ws), "--dist", str(dist), "--settings-file", str(alternate))
@@ -112,26 +109,7 @@ def main() -> None:
             assert json.loads(alternate.read_text())["env"] == {"OPERATOR_FLAG": "preserve", "CLAUDE_CA_ENFORCE": "operator-value"}
         snippet.write_bytes(canonical)
 
-        r = run(
-            "--workspace", str(ws),
-            "--dist", str(dist),
-            "--include-standing-order-automations",
-        )
-        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
-        names = automation_names(ws)
-        assert "Standing-order watchdog" in names
-        assert "Standing-order completion audit" in names
-        watchdog_prompt = automation_prompt(ws, "Standing-order watchdog")
-        assert watchdog_prompt.index("add the delete-me label") < watchdog_prompt.index("set its status to done")
-        audit_prompt = automation_prompt(ws, "Standing-order completion audit")
-        assert "If it already has the delete-me label" in audit_prompt
-        assert "do not audit the affected session, do not change its status" in audit_prompt
-        early_exit = audit_prompt.index("If it already has the delete-me label")
-        early_exit_marker = audit_prompt.index("add the delete-me label to this audit session", early_exit)
-        early_exit_stop = audit_prompt.index("stop this audit", early_exit)
-        assert early_exit_marker < early_exit_stop
-        assert "leave its status unchanged" in audit_prompt[early_exit:early_exit_stop]
-        assert audit_prompt.index("add the delete-me label") < audit_prompt.index("set its status to done")
+        assert automation_names(ws) == ["Operator maintenance"]
 
     print("wire_enforcement_automations_test: PASS")
 

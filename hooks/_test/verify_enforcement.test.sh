@@ -119,10 +119,9 @@ else
 fi
 
 # --- PASS fixture: fully wired but NO watchdog automation ---------------------
-# The standing-order watchdog is opt-in and not wired by default (README.md);
-# its absence is advisory, not an enforcement failure. A fully-wired target
-# whose only "gap" is the missing watchdog must PASS. Goes red if Check 7 is
-# reverted to `fail`.
+# The package does not ship workspace-wide prompt automations; same-session
+# resolver rules own continuity. A fully-wired target with no legacy watchdog
+# must PASS. Goes red if Check 7 is reverted to `fail`.
 
 NOWATCHDOG="$TMP/nowatchdog"
 cp -r "$WIRED" "$NOWATCHDOG"
@@ -135,15 +134,15 @@ cat > "$NOWATCHDOG/automations.json" <<'JSON'
 {"version":2,"automations":{"SchedulerTick":[{"name":"Skills sync","cron":"0 * * * *","actions":[{"type":"prompt","prompt":"x"}]}]}}
 JSON
 if bash "$PROBE" --target "$NOWATCHDOG" --mode craft-agent >/dev/null 2>&1; then
-    ok "fully-wired-but-no-watchdog fixture passes (watchdog is advisory)"
+    ok "fully-wired-but-no-watchdog fixture passes (no LLM watchdog required)"
 else
-    bad "no-watchdog fixture should PASS (watchdog opt-in) but failed"
+    bad "no-watchdog fixture should PASS (no LLM watchdog required) but failed"
 fi
 
 # --- PASS fixture: fully wired but automations.json ABSENT -------------------
-# Check 7 has two downgraded branches: watchdog-automation-absent (covered by
+# Check 7 has two advisory branches: watchdog-automation-absent (covered by
 # NOWATCHDOG above) and automations.json-file-absent. Cover the second: a target
-# with no automations.json at all (watchdog never configured) must also PASS.
+# with no automations.json at all must also PASS.
 # Goes red if the file-absent branch is reverted to `fail`.
 
 NOAUTOMATIONS="$TMP/noautomations"
@@ -155,9 +154,39 @@ cat > "$NOAUTOMATIONS/.claude/settings.json" <<JSON
 JSON
 rm -f "$NOAUTOMATIONS/automations.json"
 if bash "$PROBE" --target "$NOAUTOMATIONS" --mode craft-agent >/dev/null 2>&1; then
-    ok "fully-wired-but-no-automations.json fixture passes (watchdog is advisory)"
+    ok "fully-wired-but-no-automations.json fixture passes"
 else
-    bad "no-automations.json fixture should PASS (watchdog opt-in) but failed"
+    bad "no-automations.json fixture should PASS but failed"
+fi
+
+# A valid empty inventory is a successful no-match, while malformed JSON is
+# advisory and must be reported as unknown rather than as a clean inspection.
+EMPTY_AUTOMATIONS="$TMP/empty-automations"
+cp -r "$NOAUTOMATIONS" "$EMPTY_AUTOMATIONS"
+cat > "$EMPTY_AUTOMATIONS/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$EMPTY_AUTOMATIONS/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+printf '{"version":2,"automations":{}}\n' > "$EMPTY_AUTOMATIONS/automations.json"
+empty_output="$(bash "$PROBE" --target "$EMPTY_AUTOMATIONS" --mode craft-agent 2>&1)"
+if [[ $? -eq 0 && "$empty_output" == *"no scheduler/status-change prompt automation detected"* ]]; then
+    ok "valid empty automations inventory is inspected successfully"
+else
+    bad "valid empty automations inventory should report a successful no-match"
+    printf '%s\n' "$empty_output"
+fi
+
+MALFORMED_AUTOMATIONS="$TMP/malformed-automations"
+cp -r "$NOAUTOMATIONS" "$MALFORMED_AUTOMATIONS"
+cat > "$MALFORMED_AUTOMATIONS/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$MALFORMED_AUTOMATIONS/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+printf '{"version":2,"automations":' > "$MALFORMED_AUTOMATIONS/automations.json"
+malformed_output="$(bash "$PROBE" --target "$MALFORMED_AUTOMATIONS" --mode craft-agent 2>&1)"
+if [[ $? -eq 0 && "$malformed_output" == *"could not inspect automations.json"* && "$malformed_output" != *"no scheduler/status-change prompt automation detected"* ]]; then
+    ok "malformed automations inventory is reported as unknown"
+else
+    bad "malformed automations inventory must not report a clean inspection"
+    printf '%s\n' "$malformed_output"
 fi
 
 # --- PASS fixture: operator file equals complete kernel content --------------

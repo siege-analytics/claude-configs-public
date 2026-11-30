@@ -19,34 +19,41 @@ Before choosing a repair, read [host controls and deployment navigation](host-co
 
 ## Duration checkpoints and session renewal
 
-Workspace Config owns session health and renewal; hubs report evidence about
-their workers and TC keeps delivery ownership current. Choose a renewal interval
-**D** appropriate for the role and expected work, using an existing supported
-health sweep or return event. Unless the role sets another interval, use **D =
-4 hours of active session time**. Workspace Config must include active sessions
-in a recurring health sweep at least hourly; do not create a separate timer per
-session by default. A checkpoint is an execution trigger, not a reason to wait
-for an operator prompt.
+Do not assign every session a timer **D** or routinely respawn healthy sessions.
+Elapsed time, transcript bytes, a Working label, or a context percentage alone
+does not mean a session needs replacement. Long sessions are expected to finish
+their objective; renewal is a repair for demonstrated context or continuity
+failure, not fleet housekeeping.
 
-At each checkpoint compare the unfinished objective with actual recent tools
-and results, current instructions, pending messages/tools and the event that
-will resume the work. A Working label or status summary alone is not progress.
+The session owner checks progress at natural work boundaries and after a real
+signal: an operation error, a host context/transport warning, a missed required
+return, or a clear loss of the ability to advance the objective. Compare the
+objective with actual recent tools/results, pending work and the current
+instructions. A status report alone is not progress. Continue eligible work
+without waiting for a scheduled sweep or operator prompt.
+
+When context pressure appears, first use supported in-session compaction or
+summarize durable task state and continue in the same session. A context warning
+or 75% usage is a cue to prepare a compact checkpoint and avoid loading
+unnecessary history; it is not an automatic spawn threshold. Start a successor
+only when the current session cannot reliably continue, context/transport
+failure is demonstrated, or the operator directs a role transition. The current
+owner keeps working while a successor is prepared; transfer ownership exactly
+once after the successor accepts the objective and performs a useful,
+non-overlapping action. Reconcile live operations, return routes and hierarchy
+before retiring the predecessor.
+
+Avoid recurring LLM automations that inventory every session, reread transcript
+tails, nudge idle sessions or create successors on a timer. They can multiply
+long-context sessions and consume more capacity than the work they supervise.
+For routine measurements, prefer a bounded script that reads only required
+metadata and emits no LLM session. Run a targeted recovery when a concrete
+signal identifies a candidate. If a specific LLM automation is necessary for a
+bounded mission, scope it to named owners and objective-linked events, set a
+small explicit run budget, deduplicate dispatch, and close each completed run.
+
 Then keep the mission moving while applying these lifecycle rules:
 
-- **D reached with active work:** start a successor handoff as routine
-  maintenance even when the predecessor is healthy; D is not a stuckness
-  judgment. The predecessor keeps its current ownership and continues
-  eligible work until the successor has accepted the handoff and produced a
-  useful, non-overlapping turn. Transfer ownership exactly once before the
-  successor writes, reconcile pending operations and return routes, then retire
-  the predecessor. Do not wait for context failure
-  or an operator acknowledgment.
-- **Context pressure reaches the host's renewal warning:** start that same
-  handoff immediately rather than waiting for D. Do not require an in-place
-  context refresh first. If the host exposes no
-  warning, use 75% of usable context as the renewal threshold. Include the
-  context evidence and a compact, durable checkpoint so the successor starts
-  with room to work.
 - **No active work or real dependency:** mark the session and any completed,
   duplicate or superseded children as archive candidates after verifying that
   no open task, pending return, live operation or required audit history still
@@ -60,11 +67,12 @@ Then keep the mission moving while applying these lifecycle rules:
   corresponding diagnosis below. Respawning with the same expired connection
   is not recovery; replacement does not settle an operation's unknown outcome.
 
-Use the host's supported trigger for D (health sweep, scheduled check or return
-event) and verify that it actually runs. If the host cannot schedule checks,
-Workspace Config must keep D in its normal recurring workspace sweep and act
-on it there; do not claim automatic renewal until a real check and successor
-handoff have been observed. Renewal must not interrupt unrelated mission work.
+Use a host-native event or an explicit task boundary for recovery. Do not add a
+recurring per-session timer or LLM fleet sweep to manufacture activity. If the
+host offers no event, the owner continues in-session and Workspace Config
+responds to a concrete report or observable failure; absence of a scheduled
+check is not a reason to stop work. Any recovery must leave unrelated missions
+moving.
 
 For renewal, save the unfinished outcome, next executable step, task/board
 ownership, exact source and evidence references, real holds and pending
@@ -77,33 +85,28 @@ not obsolete waiting instructions. Mark an ended predecessor for cleanup only
 after its durable handoff and retirement conditions are satisfied.
 
 This procedure does not itself install a scheduler or guarantee background
-execution. Verify the configured trigger and a real resulting check before
-claiming automatic supervision or renewal is active.
+execution. Do not claim automatic supervision or renewal is active without
+observing an actual host event and completed recovery.
 
-### Make the trigger operational
+### Make a real recovery operational
 
-Workspace Config owns closing this loop. A skill rule or an enabled schedule is
-not proof that renewal is running. In the target workspace, verify all of the
-following and repair a missing piece within the existing grant:
+Workspace Config owns session infrastructure; each hub owns delivery in its
+domain. A skill rule, enabled schedule, or spawned prompt is not proof that
+recovery works. Do not install an hourly LLM scan. When a concrete recovery
+signal exists, verify and repair the following within the existing grant:
 
-1. One recurring health check is enabled and runs at least hourly. It measures
-   active time against **D** and the host's usable-context warning. On Craft
-   workspaces that persist readable `session.jsonl` files, it also measures
-   transcript bytes against the size threshold above. On other hosts, use the
-   strongest supported context metric and record when byte size is unavailable.
-   The check must reach the workspace's actual session inventory.
-2. Automation history shows a completed check and its result. A scheduler tick,
-   successful prompt-session creation, queued message, or `needs-review` status
-   alone proves dispatch, not inspection, handoff, or recovery.
-3. When a trigger is met, the check resumes the owning steward/hub and carries
-   out the successor handoff in this skill. Do not downgrade a measured size or
-   context trigger to a notification-only report because an unrelated scan,
-   gate, or owner callback failed. Use supported native session reads or a
-   narrower read-only inspection to establish the affected session's state;
-   route a genuine hook defect for repair while continuing decisions supported
-   by the evidence already obtained. Never bypass the gate or repeat an
-   unchanged refused command.
-4. A scheduled prompt that creates a separate session for each run must close
+1. Identify the exact owner, assigned outcome, recent substantive action,
+   current operation/error, pending returns and real holds through supported
+   session controls. Do not scan every transcript when a targeted read suffices.
+2. Prefer the smallest repair that restores the current owner's ability to
+   continue. Use in-session compaction or deliver a missing result before
+   respawning. If an unrelated gate blocks one inspection path, use another
+   supported read or continue independent work; never bypass a gate or retry an
+   unchanged refusal.
+3. If a successor is necessary, verify the cause, recover durable task and
+   relationship state, settle concurrent mutations, then confirm one useful
+   successor action before transferring ownership or retiring the predecessor.
+4. A bounded scheduled prompt that creates a separate session for each run must close
    its own run. `done` means this inspection episode finished; it does not
    claim the monitored mission is complete. After recording the result and
    delivering any deduplicated notification or continuation, set the run to
@@ -113,7 +116,7 @@ following and repair a missing piece within the existing grant:
    `needs-review` for a decision the operator must make before this run can
    continue. Preserve the run transcript and durable result. Verify that the
    configured cleanup process consumes the marker; marking a session is not
-   physical deletion.
+   physical deletion. Do not use recurring prompt sessions for fleet health.
 
 Routine workspace-session inspection and lifecycle work are part of Workspace
 Config's assigned maintenance role. Use the host's native session inventory,
@@ -125,38 +128,64 @@ When an unrelated file gate blocks a compound inventory command, use supported
 native session reads for the measured candidates and route the exact gate defect
 without making that repair a prerequisite for a qualifying handoff.
 
-If the host cannot inspect session size, preserve task ownership, start a
-successor, or retire a settled predecessor, identify that exact missing
-capability and route its repair to the owner. Do not report automatic renewal as
-active until a measured trigger has resulted in an accepted successor and a
-cleaned-up predecessor on the live host.
+If the host cannot inspect context, preserve task ownership, compact a session,
+or retire a settled predecessor, identify that exact missing capability and
+route its repair to the owner. Do not report renewal as active until a real
+context failure has been recovered and the mission has resumed with verified
+ownership.
+
+### End-to-end recovery acceptance
+
+Treat recovery as complete only when the intended user-facing session works
+again. A deployment stamp, healthy process, session-list entry, retained child
+count, successful spawn, or queued message is useful evidence, but none proves
+that a person can resume the conversation.
+
+For each recovered target, verify the following through supported host controls:
+
+1. If the predecessor loads, confirm its conversation opens without a connection
+   or history-retrieval failure. If it cannot load, record that failure and use
+   the successor as the recovered target; the successor's successful load
+   satisfies this check.
+2. Its selected backend is available for that session. Do not infer backend
+   health from the provider name appearing in a dropdown.
+3. A harmless test message receives a response in the recovered target. When
+   the predecessor cannot load, verify that the successor accepted the handoff
+   and answers the harmless test message; its response satisfies this check.
+4. The resumed conversation has the durable objective, last confirmed state,
+   next action, pending returns, and genuine holds. Confirm these from the
+   conversation or accepted handoff, not from a spawn receipt.
+5. Required hub/steward peer levels, child ownership, and return routes match
+   the intended workspace hierarchy.
+
+Report recovery per session against these checks. If loading or a test turn
+fails, name the observed host/backend failure and keep the task's checkpoint
+and next supported recovery action visible; do not call the session restored
+because package deployment or metadata repair succeeded. A failed session
+does not suspend independent work elsewhere in the workspace. Do not send
+test content that mutates project state, change authentication, or remove a
+provider as a diagnostic shortcut.
 
 ### Transcript-size checkpoint
 
-Measure the stored `session.jsonl` size alongside model-context usage. Craft's
-documented Pi/Bun WebSocket implementation can reject logical messages above
-16 MiB even when the Node implementation permits 100 MiB. A large transcript
-may therefore break UI/session loading before the model reports context
-exhaustion. Use 8 MiB as the proactive renewal threshold by default. If the
-host advertises a lower maximum, set the threshold below that cap (for example,
-half the advertised maximum). Keep the evidence packet and successor prompt
-compact. A `sessions:getMessages` timeout (for example,
-`30000ms`) while opening a large session is a concrete retrieval failure
-signal: stop repeating full-history reloads and renew through supported session
-controls. The threshold is a conservative trigger, not a claim that every
-session load serializes the entire file or that every server uses Bun. Create a
-successor with the active objective, verified state, evidence paths, owners,
-real holds and return routes. Do not truncate or rewrite the predecessor
-transcript. Preserve it as the read-only record and retire it only after the
-successor has accepted the work and produced a useful turn.
+Transcript bytes are not model context and are not, by themselves, evidence
+that the conversation is unusable. Do not scan every `session.jsonl` or spawn a
+successor at a fixed byte threshold. Consult the host's documented message-size
+limit only when the client reports a payload/retrieval problem or when a
+specific session approaches a measured limit. A failed history load or a
+repeatable payload-size error is a concrete recovery signal: stop repeating
+full-history reloads, preserve the predecessor, and use supported compaction,
+checkpoint and successor controls. Do not truncate or rewrite the predecessor
+transcript. Retire it only after a necessary successor has accepted the task
+and produced a useful turn.
 
-Crossing the measured byte threshold triggers renewal in that sweep when the
-session still owns an unfinished objective, active dependency or pending return
-that needs a successor. Do not spawn a successor for completed work merely
-because a stale `active`/`todo` status or large transcript remains: verify the
-objective is terminal, preserve required audit history, and mark the session
-for the normal archive path. For unfinished work, token usage and session
-status do not override the measured transcript size.
+When transcript size is actually relevant, inspect only the identified
+candidate and state the evidence: measured bytes, documented host cap, observed
+failure and current context metric. Do not assume every session load sends the
+entire file or that a cap documented for one host version applies to every
+deployment. A large but loadable session with active progress should continue
+its mission; compact at a natural boundary and avoid rereading history that the
+owner already has in context.
 
 ## The three failure shapes
 
@@ -179,6 +208,16 @@ Every attempt fails identically, because the request itself cannot succeed, not 
 - **Oversized single request** -- e.g. a large diff pushed as one API call. Look for the session's own words a few turns *before* the error run starts; a model that already said something like "the JSON body was too large for a single API call, I'll split this into multiple commits" and then never got the chance to is exactly this shape. Retrying the identical oversized request fails identically forever.
 
 **Fix:** inspect the host's supported configuration, authentication status and retry controls. If an authorized in-place correction or credential refresh is available, apply it and observe a real successful turn. Otherwise select a verified authenticated provider that fits the task and the operator's constraints. If no such provider or supported re-authentication route is available, keep independent authorized work moving and route one precise owner re-auth action with the evidence and return path; do not retry the unchanged failing request, repeatedly spawn against it, transfer raw credentials, or declare the objective complete. For oversized requests, chunk the work before resuming. Preserve the original objective, task state and specific correction.
+
+A zombie predecessor does not have to recover before its work can move. When
+it cannot accept input or its connection is gone, use its last coherent state
+and durable handoff to start one successor on a verified usable connection;
+do not wait for the predecessor, require an operator to repeat the standing
+authorization, or leave the mission idle. Do not duplicate a successor already
+created for that handoff. If no permitted, authenticated connection is
+available, preserve the handoff and continue work that does not depend on that
+connection; route the exact missing connection/re-authentication action. This
+is a dependency of that successor's turn, not a stop on unrelated work.
 
 ### 3. Wedged session (a stuck tool call, not a stuck request)
 
@@ -279,15 +318,16 @@ A minimal respawn prompt is a liability. Include, at minimum:
 ## Archiving
 
 Retire the predecessor only after the durable handoff is accepted, concurrent
-ownership is settled, and the successor has produced a useful turn. D or a
-context warning triggers this process but does not itself authorize deletion.
+ownership is settled, and the successor has produced a useful turn. Elapsed
+time, context percentage, transcript size or a warning alone does not authorize
+deletion.
 Once the handoff is settled, apply the host's retirement/deletion-candidate
 label and retire the obsolete role assignment so it is visibly superseded;
 preserve transcript and handoff history rather than physically deleting it
 without authorization. For a wedged session, the host may refuse retirement
 while it is processing. Record the exact session ID and terminal/ownership
-state for WC's next session-management sweep; WC archives it through the host
-after it reports idle. Keep unrelated work moving and do not work around the
+state for WC to archive after a later supported observation confirms it is
+idle. Keep unrelated work moving and do not work around the
 host refusal or make the completed task wait on archival.
 
 ## Cross-references

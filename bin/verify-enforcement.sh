@@ -517,34 +517,52 @@ PY
         ok "no nested CLAUDE.md/AGENTS.md instruction surfaces"
     fi
 
-    # Check 7: the standing-order watchdog automation (advisory).
+    # Check 7: legacy prompt automations (advisory).
     #
-    # The watchdog is opt-in and NOT wired by default -- README.md: each
-    # SchedulerTick tick spawns a watchdog session (~144/day) and floods the
-    # session list, so standing-order continuity is delivered by the always-on
-    # injected resolver rules instead. Its absence is therefore not an
-    # enforcement failure; warn (advisory), do not fail. The load-bearing
-    # pass/fail is the blocking gate's local probe (Checks 1-6).
+    # The package no longer installs workspace-wide prompt automations because
+    # each schedule/status event can create another LLM session. Preserve the
+    # operator inventory, but warn when a scheduler tick or broad status-change
+    # event creates prompt sessions, regardless of the automation's name. This
+    # is advisory; same-session resolver rules remain the continuity mechanism.
     AUTO="$TARGET/automations.json"
     if [[ ! -f "$AUTO" ]]; then
-        warn "automations.json has no standing-order watchdog (opt-in; continuity via injected rules)"
+        ok "no legacy prompt automation inventory to review"
     elif python3 - "$AUTO" <<'PY'
 import json, sys
 try:
     d = json.load(open(sys.argv[1]))
-except Exception:
-    sys.exit(1)
+except (OSError, ValueError) as exc:
+    print(f"automations.json could not be inspected: {exc}", file=sys.stderr)
+    sys.exit(2)
+if not isinstance(d, dict) or not isinstance(d.get("automations", {}), dict):
+    print("automations.json has an invalid structure", file=sys.stderr)
+    sys.exit(2)
 autos = d.get("automations", {})
-names = []
-for _event, entries in autos.items():
-    if isinstance(entries, list):
-        names += [e.get("name", "") for e in entries if isinstance(e, dict)]
-sys.exit(0 if any("watchdog" in n.lower() for n in names) else 1)
+events = {"SchedulerTick", "SessionStatusChange"}
+found = False
+for event, entries in autos.items():
+    if event not in events or not isinstance(entries, list):
+        continue
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        actions = entry.get("actions", [])
+        if isinstance(actions, list) and any(
+            isinstance(action, dict) and action.get("type") == "prompt"
+            for action in actions
+        ):
+            found = True
+sys.exit(0 if found else 1)
 PY
     then
-        ok "standing-order watchdog automation registered"
+        warn "scheduler/status-change prompt automation present; review its scope and session cost"
     else
-        warn "standing-order watchdog automation not registered (opt-in; continuity via injected rules)"
+        auto_check_status=$?
+        if [[ "$auto_check_status" -eq 2 ]]; then
+            warn "could not inspect automations.json; prompt automation status is unknown"
+        else
+            ok "no scheduler/status-change prompt automation detected"
+        fi
     fi
 fi
 
