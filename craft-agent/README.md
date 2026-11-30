@@ -139,25 +139,22 @@ The installer must not silently flatten or overwrite that content.
 
 | File | Purpose |
 |---|---|
-| `automations-snippet.json` | Optional standing-order watchdog (`SchedulerTick`) and completion audit (`SessionStatusChange`). Register with `bin/wire-enforcement.py --include-standing-order-automations` only when periodic session creation is wanted. Merged by (event, name), preserving operator automations. |
-| `standing-order-watchdog.json` | Reference spec for the watchdog: the failure case, signal-file schema, completion criteria, and the runtime split between Claude Code (hook) and Craft Agent (automation). |
+| `automations-snippet.json` | Empty compatibility artifact. The installer does not add prompt automations or modify the workspace's automation inventory. |
+| `standing-order-watchdog.json` | Historical design and deprecation note. Standing-order continuation uses the same-session resolver hook; no scheduled or workspace-wide prompt session is shipped. |
 
 Generated artifacts (`enforcement-manifest.json`, `settings-enforcement.json`,
 `.githooks/pre-push`) are emitted under `dist/craft-agent/` by
 `build_ca_enforcement()` and deployed by `deploy_to_workspace()`.
 
-## Automation permission mode
+## Standing-order continuation
 
-The watchdog and completion-audit automations run in `allow-all` (execute)
-mode, not `safe`. They set session status to `done` and send continuation
-prompts to other sessions -- both are mutations that `safe` (read-only /
-Explore) mode blocks, so a `safe` watchdog finishes its inspection and then
-cannot set its own status, stalling in a can't-finish state. Their prompts are
-constrained to inspection + continuation and to not modifying user files, so
-`allow-all` is the correct level: enough privilege to act, narrowed by prompt.
-This matches the session-coordination spawn discipline -- an automation that
-must act runs with execute permission, never read-only. Do not lower these back
-to `safe`.
+Craft Agent receives the session-scoped standing-order resolver hook. It
+continues work in the owning session without creating a new LLM prompt session
+on every timer tick or status transition. The installer preserves existing
+operator automations and does not enable, disable, or rewrite them. Remove any
+legacy workspace-wide fleet sweep or timer-driven renewal automation through
+the host's supported automation controls; installing these skills alone does
+not change the live automation inventory.
 
 ## The install / harmonise contract
 

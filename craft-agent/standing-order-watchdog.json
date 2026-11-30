@@ -1,7 +1,7 @@
 {
   "id": "standing-order-watchdog",
   "version": 1,
-  "purpose": "Prevent standing-order and batch directives from degrading into one-item completion followed by idle praise-seeking.",
+  "purpose": "Historical design record for standing-order continuity; the LLM watchdog automations are deprecated.",
   "failure_case": "The operator says: download thirty shapefiles, load them all into PostGIS, then compute overlaps. The agent downloads one shapefile, reports progress, and stops for affirmation while twenty-nine items remain.",
   "runtime_split": {
     "claude_code_or_codex": {
@@ -9,10 +9,10 @@
       "artifact": "hooks/settings-snippet.json in the claude-code package wires the hook. No Craft automation is required."
     },
     "craft_agent": {
-      "default": "off (opt-in)",
-      "mechanism": "The same signal-file hook. The periodic watchdog in automations-snippet.json is opt-in and not wired by default: on SchedulerTick it creates a watchdog session that audits active standing orders and re-prompts sessions that went idle with work remaining.",
-      "session_cost": "Each SchedulerTick tick spawns a watchdog session (~144/day at the shipped */10 cadence) and each done/blocked SessionStatusChange spawns an audit session; these accumulate in the session list.",
-      "enable": "Merge craft-agent/automations-snippet.json into the workspace automations.json only when periodic batch-continuity enforcement is wanted and the session cost is acceptable.",
+      "default": "disabled and removed from installer behavior",
+      "mechanism": "The session-scoped signal-file resolver hook continues work in the owning session. Do not install SchedulerTick scans or workspace-wide SessionStatusChange prompt audits; each event creates another LLM session and can amplify fleet activity.",
+      "session_cost": "No recurring LLM prompt sessions are created by the shipped standing-order mechanism.",
+      "enable": "Do not enable the historical watchdog. Use same-session continuation and targeted, evidence-driven recovery.",
       "artifact": "dist/craft-agent/automations-snippet.json"
     }
   },
@@ -45,5 +45,5 @@
     "Treating 'no response requested' as valid while an active standing order exists",
     "Using vague check-in prompts such as 'continue if needed' instead of directive continuation prompts"
   ],
-  "platform_limit": "This watchdog is a periodic/remedial Craft Agent automation. It can spawn a watchdog prompt and re-inject continuation; it is not a platform-level end-of-turn hard block. If Craft Agent adds a first-class Stop or end-of-turn action gate, move this invariant there."
+  "platform_limit": "The resolver hook is a same-session prompt aid, not a hard platform-level end-of-turn gate. It cannot prove that a mission completed or that runtime behavior is healthy."
 }
