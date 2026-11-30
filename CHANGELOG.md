@@ -4,12 +4,13 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
-### Fixed: operational session renewal and scheduled-run cleanup
+### Changed: event-driven session recovery
 
-- Require a live, recurring health check to measure active duration and transcript size, complete the successor handoff when a threshold is reached, and verify actual completion rather than treating a scheduler launch or queued message as success.
-- Keep eligible renewal moving when a compound read is refused by using supported native session reads and routing the precise gate defect; never bypass the gate or let an unrelated scan failure suppress an already evidenced handoff.
-- Keep routine Workspace Config session maintenance under its existing role grant instead of inventing a business-task review gate for native session controls; retain live-operation and successor-acceptance checks.
-- Require per-run scheduled prompt sessions to record results, finish as `done`, receive the `delete-me` marker when no named owner action remains, and verify that the configured cleanup consumes the marker.
+- Remove default duration, transcript-byte and generic context-percentage triggers for spawning session successors. Prefer in-session compaction and checkpointing; renew only on a concrete continuation or transport failure, lost required return, or explicit role transition.
+- Prohibit recurring LLM fleet scans that reread every transcript, nudge idle sessions or spawn successors on a timer. Use bounded metadata-only checks or host-native events when routine measurement is needed; keep any justified prompt automation scoped, deduplicated and budgeted.
+- Stop shipping or installing the workspace-wide standing-order watchdog and completion-audit prompt sessions. Continue standing orders in the owning session, and leave operator automation inventories untouched.
+- Preserve targeted recovery, actual operation checks, successor acceptance and ownership transfer. A scheduler launch or queued message alone is not recovery, and a real action-specific hold does not stop unrelated eligible work.
+- Treat cleanup markers as lifecycle signals, not proof of physical deletion; verify the configured cleanup consumes them when a bounded prompt run is used.
 
 ### Changed: proportionate task preparation and review (#1328)
 
