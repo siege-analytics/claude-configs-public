@@ -159,6 +159,36 @@ else
     bad "no-automations.json fixture should PASS but failed"
 fi
 
+# A valid empty inventory is a successful no-match, while malformed JSON is
+# advisory and must be reported as unknown rather than as a clean inspection.
+EMPTY_AUTOMATIONS="$TMP/empty-automations"
+cp -r "$NOAUTOMATIONS" "$EMPTY_AUTOMATIONS"
+cat > "$EMPTY_AUTOMATIONS/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$EMPTY_AUTOMATIONS/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+printf '{"version":2,"automations":{}}\n' > "$EMPTY_AUTOMATIONS/automations.json"
+empty_output="$(bash "$PROBE" --target "$EMPTY_AUTOMATIONS" --mode craft-agent 2>&1)"
+if [[ $? -eq 0 && "$empty_output" == *"no scheduler/status-change prompt automation detected"* ]]; then
+    ok "valid empty automations inventory is inspected successfully"
+else
+    bad "valid empty automations inventory should report a successful no-match"
+    printf '%s\n' "$empty_output"
+fi
+
+MALFORMED_AUTOMATIONS="$TMP/malformed-automations"
+cp -r "$NOAUTOMATIONS" "$MALFORMED_AUTOMATIONS"
+cat > "$MALFORMED_AUTOMATIONS/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$MALFORMED_AUTOMATIONS/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+printf '{"version":2,"automations":' > "$MALFORMED_AUTOMATIONS/automations.json"
+malformed_output="$(bash "$PROBE" --target "$MALFORMED_AUTOMATIONS" --mode craft-agent 2>&1)"
+if [[ $? -eq 0 && "$malformed_output" == *"could not inspect automations.json"* && "$malformed_output" != *"no scheduler/status-change prompt automation detected"* ]]; then
+    ok "malformed automations inventory is reported as unknown"
+else
+    bad "malformed automations inventory must not report a clean inspection"
+    printf '%s\n' "$malformed_output"
+fi
+
 # --- PASS fixture: operator file equals complete kernel content --------------
 
 OPERATOR_EMBED="$TMP/operator-embed"

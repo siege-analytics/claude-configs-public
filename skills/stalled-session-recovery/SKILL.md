@@ -141,15 +141,17 @@ again. A deployment stamp, healthy process, session-list entry, retained child
 count, successful spawn, or queued message is useful evidence, but none proves
 that a person can resume the conversation.
 
-For each target session, verify the following through supported host controls:
+For each recovered target, verify the following through supported host controls:
 
-1. The conversation loads without a connection or history-retrieval failure.
+1. If the predecessor loads, confirm its conversation opens without a connection
+   or history-retrieval failure. If it cannot load, record that failure and use
+   the successor as the recovered target; the successor's successful load
+   satisfies this check.
 2. Its selected backend is available for that session. Do not infer backend
    health from the provider name appearing in a dropdown.
-3. A harmless test message receives a response in the recovered session. If
-   the predecessor cannot be loaded, verify that a successor accepted the
-   handoff and that the successor also loads and answers a harmless test
-   message.
+3. A harmless test message receives a response in the recovered target. When
+   the predecessor cannot load, verify that the successor accepted the handoff
+   and answers the harmless test message; its response satisfies this check.
 4. The resumed conversation has the durable objective, last confirmed state,
    next action, pending returns, and genuine holds. Confirm these from the
    conversation or accepted handoff, not from a spawn receipt.

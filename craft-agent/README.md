@@ -182,8 +182,8 @@ retain the compatibility deployment path.
 2. `bin/install-hooks.sh --target-file <ws>/.claude/craft-settings.json`
    merges the base managed hook registrations while preserving operator entries.
 3. `bin/wire-enforcement.py --workspace <ws> --settings-file <ws>/.claude/craft-settings.json`
-   merges the runtime-aware `ca-enforcement-gate.sh` wrapper. Watchdog automations
-   require the opt-in flag. Re-running the merge does not duplicate the wrapper.
+   merges the runtime-aware `ca-enforcement-gate.sh` wrapper and leaves workspace
+   automations untouched. Re-running the merge does not duplicate the wrapper.
 4. `bin/verify-enforcement.sh --target <ws> --mode craft-agent --settings-file <ws>/.claude/craft-settings.json`
    checks local conversion behavior, registry recovery policy, wiring and native
    Git probes. Non-zero means a failed local check.
