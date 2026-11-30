@@ -531,8 +531,12 @@ PY
 import json, sys
 try:
     d = json.load(open(sys.argv[1]))
-except Exception:
-    sys.exit(1)
+except (OSError, ValueError) as exc:
+    print(f"automations.json could not be inspected: {exc}", file=sys.stderr)
+    sys.exit(2)
+if not isinstance(d, dict) or not isinstance(d.get("automations", {}), dict):
+    print("automations.json has an invalid structure", file=sys.stderr)
+    sys.exit(2)
 autos = d.get("automations", {})
 events = {"SchedulerTick", "SessionStatusChange"}
 found = False
@@ -553,7 +557,12 @@ PY
     then
         warn "scheduler/status-change prompt automation present; review its scope and session cost"
     else
-        ok "no scheduler/status-change prompt automation detected"
+        auto_check_status=$?
+        if [[ "$auto_check_status" -eq 2 ]]; then
+            warn "could not inspect automations.json; prompt automation status is unknown"
+        else
+            ok "no scheduler/status-change prompt automation detected"
+        fi
     fi
 fi
 

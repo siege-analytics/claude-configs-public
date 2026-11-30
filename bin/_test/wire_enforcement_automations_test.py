@@ -81,7 +81,7 @@ def main() -> None:
         assert json.loads(scoped.read_text())["env"] == {"OPERATOR_FLAG": "preserve", "CLAUDE_CA_ENFORCE": "1"}
         entries = json.loads(scoped.read_text())["hooks"]["UserPromptSubmit"]
         assert len(entries) == 2 and entries[0] == foreign, entries
-        assert automation_names(ws) == []
+        assert automation_names(ws) == ["Operator maintenance"]
         alternate = base / "alternate-policy.json"
         alternate.write_text("{}\n")
         r = run("--workspace", str(ws), "--dist", str(dist), "--settings-file", str(alternate))
