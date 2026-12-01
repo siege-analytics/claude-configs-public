@@ -83,6 +83,13 @@ def parse(command):
         raise ValueError('pinned merge queue: ' + refusal)
     tokens = shell_tokens(command)
     args = [word for word, _, _ in tokens]
+    normalized = []
+    for word in args:
+        if word.startswith('-R='):
+            normalized.extend(['-R', word[3:]])
+        else:
+            normalized.append(word)
+    args = normalized
     # gh accepts a repository selector before the command group as well as
     # after it. Normalize only literal -R/--repo selectors so the same pinned
     # merge proof covers both CLI spellings without admitting wrappers.
@@ -303,12 +310,14 @@ def verified_cli_base(target, cwd):
         match = re.fullmatch(r'https://github\.com/(' + REPO + r')/pull/([1-9][0-9]*)', pr.get('url', ''))
         if not (match and int(match[2]) == pr.get('number') == target['number']):
             return None
-        if not re.fullmatch(SHA, pr.get('headRefOid', '')) or pr['headRefOid'].lower() != target['head']:
+        if not re.fullmatch(SHA, pr.get('headRefOid', '')):
             return None
+        if pr['headRefOid'].lower() != target['head']:
+            return {'status': 'stale'}
         if target['repo'] and target['repo'].lower() != match[1].lower():
             return None
         base = pr.get('baseRefName')
-        return base if isinstance(base, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./-]*', base) else None
+        return {'status': 'ok', 'base': base} if isinstance(base, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./-]*', base) else None
     except (OSError, ValueError, TypeError, KeyError, ImportError, SyntaxError, subprocess.SubprocessError):
         return None
 
@@ -367,7 +376,7 @@ if __name__ == '__main__':
         except (OSError, ValueError, TypeError, KeyError, ImportError, SyntaxError):
             base = None
         if base:
-            print(base)
+            print(json.dumps(base, sort_keys=True))
             sys.exit(0)
         sys.exit(1)
     # Pure grammar inspection has no authority. Guard exemptions use the fresh

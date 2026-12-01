@@ -40,7 +40,7 @@ if mode=='bad': print('{'); sys.exit(0)
 if mode=='huge': print('x'*1100000); sys.exit(0)
 if mode=='envrepo' and (os.environ.get('GH_REPO')!='siege-analytics/siege_utilities' or '--repo' in args): sys.exit(98)
 head='0'*40 if mode=='stale' else '8801a13290e9a8cb72e7a2a92fc4c4e7522f954e'
-base='main' if mode in ('mainbase','forkmain') else 'develop'
+base='main' if mode in ('mainbase','forkmain') else 'stale' if mode=='stalebase' else 'develop'
 repo='siege-analytics/claude-configs-public' if mode=='otherrepo' else 'siege-analytics/siege_utilities'
 # A fork PR: the head lives in a contributor fork whose name and branch look exempt.
 fork=dict(headRepository=dict(nameWithOwner='contributor/develop'),headRefName='develop') if mode in ('fork','forkmain') else {}
@@ -200,16 +200,17 @@ else: sys.exit(99)
 
     def test_verified_base_for_pinned_merge_distinguishes_develop_from_main(self):
         helper = self.install/'hooks/lib/github-merge-queue.py'
-        for mode, expected in [('queue','develop'),('mainbase','main')]:
+        for mode, expected in [('queue','develop'),('mainbase','main'),('stalebase','stale')]:
             self.mode.write_text(mode)
             result = subprocess.run([sys.executable,str(helper),'--verified-base',CLI,str(self.f.repo)],
                                     env=self.env,text=True,capture_output=True,timeout=8)
             self.assertEqual(result.returncode,0,result.stderr)
-            self.assertEqual(result.stdout.strip(),expected)
+            self.assertEqual(json.loads(result.stdout),{'status':'ok','base':expected})
         self.mode.write_text('stale')
         result = subprocess.run([sys.executable,str(helper),'--verified-base',CLI,str(self.f.repo)],
                                 env=self.env,text=True,capture_output=True,timeout=8)
-        self.assertEqual(result.returncode,1)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(json.loads(result.stdout),{'status':'stale'})
 
     def test_graphql_lookup_failure_or_mismatch_is_not_exempt(self):
         self.f.task('own-local', self.f.repo)
@@ -283,6 +284,15 @@ else: sys.exit(99)
         self.assertFalse(self.audit.exists())
         self.hook(CLI.replace('--match-head-commit ', '--match-head-commit='))
         self.assertFalse(self.audit.exists())
+
+    def test_attached_equals_repository_selector_is_normalized(self):
+        helper = self.install/'hooks/lib/github-merge-queue.py'
+        for command in (CLI.replace('gh pr', 'gh -R=siege-analytics/siege_utilities pr'),
+                        CLI + ' -R=siege-analytics/siege_utilities'):
+            with self.subTest(command=command):
+                result = subprocess.run([sys.executable,str(helper),'--classify',command],
+                                        env=self.env,capture_output=True,timeout=5)
+                self.assertEqual(result.returncode,0,result.stdout+result.stderr)
 
     def test_nonqueue_pinned_merges_skip_wrong_local_head_review_but_keep_other_guards(self):
         subprocess.run(['git','-C',str(self.f.repo),'remote','add','origin','https://github.com/siege-analytics/siege_utilities.git'],check=True,timeout=5)
