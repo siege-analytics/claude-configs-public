@@ -575,6 +575,8 @@ for event, entries in autos.items():
     for entry in entries:
         if not isinstance(entry, dict):
             continue
+        if entry.get("enabled", True) is False:
+            continue
         actions = entry.get("actions", [])
         if isinstance(actions, list) and any(
             isinstance(action, dict) and action.get("type") == "prompt"
