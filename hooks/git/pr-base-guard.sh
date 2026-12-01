@@ -295,11 +295,9 @@ fi
 PR_BASE="$ROUTE_BASE"
 if [[ -z "$PR_BASE" ]]; then
     if [[ "$ROUTE_CLI" == "glab" ]]; then
-        if [[ -n "$ROUTE_REPO" ]]; then
-            PR_BASE=$(cd "$EFFECTIVE_CWD" && glab -R "$ROUTE_REPO" repo view --output json 2>/dev/null | python3 "$EXTRACT" default_branch 2>/dev/null || echo "")
-        else
-            PR_BASE=$(cd "$EFFECTIVE_CWD" && glab repo view --output json 2>/dev/null | python3 "$EXTRACT" default_branch 2>/dev/null || echo "")
-        fi
+        GLAB_REPO_OPTION=""
+        [[ -n "$ROUTE_REPO" ]] && GLAB_REPO_OPTION="-R $ROUTE_REPO"
+        PR_BASE=$(cd "$EFFECTIVE_CWD" && glab $GLAB_REPO_OPTION repo view --output json 2>/dev/null | python3 "$EXTRACT" default_branch 2>/dev/null || echo "")
     else
         # gh pr create resolves an omitted base in this order:
         # explicit --base, branch.<head>.gh-merge-base, repository default.

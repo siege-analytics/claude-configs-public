@@ -317,7 +317,7 @@ hooks/write/write-guard.sh|hooks/lib/hook-path.sh
 """.strip().splitlines()
 }
 REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "aec2e37fe8a61f1713104c4f071b3b5d97b103aec5ef114930cd5f3c956d731a"
-REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "56e0c5292976f886e43c2acfa5d33cd487e5844aceed7b1e6d8275916c330fad"
+REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "254dd1c995efc71b3be05ca8dc270a55c0a59520fd60c9916cdda4b0253ed0e0"
 REQUIRED_HELPER_USE_COUNTS = {
  (source,target):int(count) for source,target,count in (
   row.split("|") for row in """
