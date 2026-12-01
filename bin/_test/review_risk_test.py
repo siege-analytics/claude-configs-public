@@ -2,6 +2,7 @@
 from __future__ import annotations
 import ast,hashlib,importlib.util,json,re,shlex,subprocess,sys,tempfile
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2];SCRIPT=ROOT/"bin/review-risk.py"
 spec=importlib.util.spec_from_file_location("review_risk",SCRIPT);m=importlib.util.module_from_spec(spec);sys.modules[spec.name]=m;spec.loader.exec_module(m)
@@ -462,25 +463,32 @@ def configured_entrypoints()->set[str]:
  return REQUIRED_SOURCE_ENTRYPOINTS|REQUIRED_MANIFEST_ENTRYPOINTS|REQUIRED_GENERATED_SETTINGS_ENTRYPOINTS
 
 def helper_assignment_use_sites(entrypoints:set[str],overrides:dict[str,str]|None=None)->list[tuple[str,str,int,str,str,int,str]]:
- helper_names={path.name for path in (ROOT/"hooks/lib").iterdir() if path.is_file()};uses=[];overrides=overrides or {}
+ helper_names=frozenset(path.name for path in (ROOT/"hooks/lib").iterdir() if path.is_file());uses=[];overrides=overrides or {}
  for entrypoint in sorted(entrypoints):
-  lines=overrides.get(entrypoint,(ROOT/entrypoint).read_text()).splitlines()
-  for assignment_index,line in enumerate(lines):
-   assignment=line.strip()
-   if not assignment or assignment.startswith("#"):continue
-   for helper in helper_names:
-    match=re.match(r'^(?:local )?([A-Za-z_][A-Za-z0-9_]*)=".*'+re.escape(helper)+r'"$',assignment)
-    if not match:continue
-    variable=match.group(1);operand=r'"\$(?:\{'+re.escape(variable)+r'\}|'+re.escape(variable)+r')"'
-    terminator=r"(?=$|[\s;)|&])"
-    command_prefix=r"(?:^|[|;]|&&|\|\||\$\()\s*"
-    python_call=re.compile(command_prefix+r"python3\s+"+operand+terminator)
-    source_call=re.compile(r"^(?:source|\.)\s+"+operand+terminator)
-    for use_index,later in enumerate(lines[assignment_index+1:],assignment_index+1):
-     use=later.strip()
-     if python_call.search(use) or source_call.search(use):
-      uses.append((entrypoint,f"hooks/lib/{helper}",assignment_index,assignment,variable,use_index,use))
+  text=overrides.get(entrypoint)
+  if text is None:text=(ROOT/entrypoint).read_text()
+  uses.extend(_helper_assignment_use_sites_for_text(entrypoint,text,helper_names))
  return uses
+
+@lru_cache(maxsize=512)
+def _helper_assignment_use_sites_for_text(entrypoint:str,text:str,helper_names:frozenset[str])->tuple[tuple[str,str,int,str,str,int,str],...]:
+ lines=text.splitlines();uses=[]
+ for assignment_index,line in enumerate(lines):
+  assignment=line.strip()
+  if not assignment or assignment.startswith("#"):continue
+  for helper in helper_names:
+   match=re.match(r'^(?:local )?([A-Za-z_][A-Za-z0-9_]*)=".*'+re.escape(helper)+r'"$',assignment)
+   if not match:continue
+   variable=match.group(1);operand=r'"\$(?:\{'+re.escape(variable)+r'\}|'+re.escape(variable)+r')"'
+   terminator=r"(?=$|[\s;)|&])"
+   command_prefix=r"(?:^|[|;]|&&|\|\||\$\()\s*"
+   python_call=re.compile(command_prefix+r"python3\s+"+operand+terminator)
+   source_call=re.compile(r"^(?:source|\.)\s+"+operand+terminator)
+   for use_index,later in enumerate(lines[assignment_index+1:],assignment_index+1):
+    use=later.strip()
+    if python_call.search(use) or source_call.search(use):
+     uses.append((entrypoint,f"hooks/lib/{helper}",assignment_index,assignment,variable,use_index,use))
+ return tuple(uses)
 
 # The inline Python guard loads this source-owned helper through all four
 # actual statements; a path string or an unexecuted textual decoy is not a chain.
