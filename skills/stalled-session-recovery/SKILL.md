@@ -76,7 +76,15 @@ moving.
 
 For renewal, save the unfinished outcome, next executable step, task/board
 ownership, exact source and evidence references, real holds and pending
-operations. Settle concurrent ownership before the successor writes. Confirm
+operations. Test and command output that exists only in a temporary directory,
+terminal scrollback or the retiring session's volatile context is not a durable
+result: copy the relevant output or a concise evidence record to the task's
+durable artifact location before handoff, and include its path and tested
+revision in the checkpoint. Preserve raw output when the result is surprising,
+contested or needed for reproduction; otherwise retain enough command, exit
+status, revision and result detail to reproduce and assess the claim. Confirm
+the successor can read the artifact before the predecessor is retired. Settle
+concurrent ownership before the successor writes. Confirm
 that the successor has accepted that objective and produced a useful turn,
 not merely a spawn receipt, before retiring the predecessor through supported
 controls. Actual acceptance satisfies this condition; do not add a separate
@@ -204,10 +212,10 @@ Last few transcript entries alternate an operator/system retry ("try again") wit
 Every attempt fails identically, because the request itself cannot succeed, not because a shared resource is temporarily exhausted. Two common concrete causes, both observed producing a generic "rate limited"-shaped error in practice:
 
 - **Wrong model/connection pair for the account tier** -- e.g. a model listed as selectable for a connection but not actually supported for that specific account type. Every turn errors immediately, with no other activity in between.
-- **Missing or invalid provider authentication** -- the session cannot obtain credentials for its configured connection. Verify this through the host's supported connection-status control; do not diagnose from the generic error text alone. A successor configured with the same unauthenticated connection will fail the same way.
+- **Missing or invalid provider authentication** -- the session cannot obtain credentials for its configured connection. A structured provider error such as `invalid_api_key` or `revoked_token` is direct evidence; for generic authentication-shaped errors, verify through the host's supported connection-status control rather than guessing from prose. A successor configured with the same unauthenticated connection will fail the same way.
 - **Oversized single request** -- e.g. a large diff pushed as one API call. Look for the session's own words a few turns *before* the error run starts; a model that already said something like "the JSON body was too large for a single API call, I'll split this into multiple commits" and then never got the chance to is exactly this shape. Retrying the identical oversized request fails identically forever.
 
-**Fix:** inspect the host's supported configuration, authentication status and retry controls. If an authorized in-place correction or credential refresh is available, apply it and observe a real successful turn. Otherwise select a verified authenticated provider that fits the task and the operator's constraints. If no such provider or supported re-authentication route is available, keep independent authorized work moving and route one precise owner re-auth action with the evidence and return path; do not retry the unchanged failing request, repeatedly spawn against it, transfer raw credentials, or declare the objective complete. For oversized requests, chunk the work before resuming. Preserve the original objective, task state and specific correction.
+**Fix:** inspect the host's supported configuration, authentication status and retry controls. For a structured invalid-credential result, stop retries and successor spawns on that connection immediately; route one precise re-authentication action to the credential owner and wait for that connection to be restored before resuming work that depends on it. If an authorized in-place correction or credential refresh is available, apply it and observe a real successful turn. Otherwise select a verified authenticated provider that fits the task and the operator's constraints. If no working provider or supported re-authentication route is available, keep independent authorized work moving and preserve the original objective, task state, evidence and return condition. Never transfer raw credentials or declare the objective complete on the basis of an error or spawn receipt. For oversized requests, chunk the work before resuming.
 
 A zombie predecessor does not have to recover before its work can move. When
 it cannot accept input or its connection is gone, use its last coherent state

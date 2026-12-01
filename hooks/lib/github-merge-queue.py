@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shlex
 import stat
+import subprocess
 import time
 from urllib.parse import quote
 from task_actions import shell_tokens, github_graphql, gh_merge_refusal
@@ -80,10 +81,41 @@ def parse(command):
     refusal = gh_merge_refusal(command)
     if refusal:  # Any spelling, any segment (#1207 AC3).
         raise ValueError('pinned merge queue: ' + refusal)
-    if not re.match(r'^\s*gh\s+(?:pr\s+merge|api\s+graphql)(?:\s|$)', command):
-        return None
     tokens = shell_tokens(command)
     args = [word for word, _, _ in tokens]
+    # gh accepts a repository selector before the command group as well as
+    # after it. Normalize only literal -R/--repo selectors so the same pinned
+    # merge proof covers both CLI spellings without admitting wrappers.
+    prefix_repo = None
+    if args and args[0] == 'gh':
+        index = 1
+        while index < len(args):
+            word = args[index]
+            if word in {'--repo', '-R'}:
+                if prefix_repo is not None or index + 1 >= len(args):
+                    return None
+                prefix_repo = args[index + 1]
+                index += 2
+            elif word.startswith('--repo='):
+                if prefix_repo is not None:
+                    return None
+                prefix_repo = word.split('=', 1)[1]
+                index += 1
+            elif word.startswith('-R') and len(word) > 2:
+                if prefix_repo is not None:
+                    return None
+                prefix_repo = word[2:]
+                index += 1
+            else:
+                break
+        if args[index:index + 2] == ['pr', 'merge']:
+            args = ['gh', 'pr', 'merge', *args[index + 2:]]
+            if prefix_repo is not None:
+                args.extend(['--repo', prefix_repo])
+    if args[:3] not in (['gh', 'pr', 'merge'], ['gh', 'api', 'graphql']):
+        return None
+    if any(operator or globs for _, operator, globs in tokens):
+        return None
     if args[:3] == ['gh', 'api', 'graphql']:
         try:
             document = github_graphql(args)
@@ -92,8 +124,7 @@ def parse(command):
         if document.get('kind') != 'other-mutation' or 'enqueuePullRequest' not in document.get('fields', []):
             return None
     if args[:3] == ['gh', 'pr', 'merge']:
-        segments = list(command_segments(tokens))
-        flags, pins = merge_flags(segments[0], True)
+        flags, pins = merge_flags(args, True)
         require(len(pins) <= 1, 'one full head pin required')
         if not pins:
             return None  # Ordinary task-scoped merge, never a queue exemption.
@@ -242,6 +273,46 @@ def _verify(target, cwd):
     return dict(target, repository=repo, number=pr['number'], node=pr['id'], base=pr['baseRefName'])
 
 
+def verified_cli_base(target, cwd):
+    """Return the verified base of one full-head-pinned CLI merge, or None.
+
+    This read is used by self-review to avoid checking unrelated local HEAD
+    metadata for develop merges while preserving the explicit human-only main
+    merge boundary. UMG still owns task scope and queue admission.
+    """
+    if target.get('form') != 'cli' or (os.environ.get('GH_HOST') or 'github.com') != 'github.com':
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location('queue_runner', Path(__file__).with_name('craft-settings-router.py'))
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        deadline = time.monotonic() + 3.0
+        args = ['pr', 'view', str(target['number']), '--json', 'id,number,url,headRefOid,baseRefName']
+        if target['repo']:
+            args += ['--repo', target['repo']]
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return None
+        result, output, _error = runner.execute_hook(
+            'cd -- ' + shlex.quote(cwd) + ' && ' + shlex.join(['gh'] + args), b'', dict(os.environ), remaining)
+        if result != 0 or len(output.encode()) > 65536:
+            return None
+        pr = json.loads(output)
+        if not isinstance(pr, dict):
+            return None
+        match = re.fullmatch(r'https://github\.com/(' + REPO + r')/pull/([1-9][0-9]*)', pr.get('url', ''))
+        if not (match and int(match[2]) == pr.get('number') == target['number']):
+            return None
+        if not re.fullmatch(SHA, pr.get('headRefOid', '')) or pr['headRefOid'].lower() != target['head']:
+            return None
+        if target['repo'] and target['repo'].lower() != match[1].lower():
+            return None
+        base = pr.get('baseRefName')
+        return base if isinstance(base, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./-]*', base) else None
+    except (OSError, ValueError, TypeError, KeyError, ImportError, SyntaxError, subprocess.SubprocessError):
+        return None
+
+
 def audit(target, session, directory):
     """Permission decision is durable before allow; this is not enqueue success."""
     root = Path(directory)
@@ -289,6 +360,16 @@ if __name__ == '__main__':
             print('pinned merge queue: ' + reason)
             sys.exit(3)
         sys.exit(0)
+    if len(sys.argv) == 4 and sys.argv[1] == '--verified-base':
+        try:
+            target = parse(sys.argv[2])
+            base = verified_cli_base(target, sys.argv[3]) if target else None
+        except (OSError, ValueError, TypeError, KeyError, ImportError, SyntaxError):
+            base = None
+        if base:
+            print(base)
+            sys.exit(0)
+        sys.exit(1)
     # Pure grammar inspection has no authority. Guard exemptions use the fresh
     # queue predicate; UMG separately owns admission and the single audit.
     try:

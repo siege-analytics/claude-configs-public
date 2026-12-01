@@ -27,6 +27,13 @@ Verify immediately before the merge:
 - Your role and existing grant cover this operation, including its destination and method.
 - No applicable owner hold, ownership conflict or unresolved material choice blocks it.
 
+After the installed promotion route has been verified and the current decision
+authorizes it, agents may open an approved production promotion PR through the
+reviewable `promote/*` route. Opening it does not authorize merging. While
+D-5 merge-side issues B1–B3 remain open, a human performs merges into `main`.
+Keep the full reviewed head SHA, checks, required review and protected-branch
+conditions attached to that handoff.
+
 ## Perform the approved merge
 
 Use the project's normal pull request, merge queue or approved Git procedure and configured merge method. Bind the operation to the reviewed head where the host supports it. Do not substitute local protected-branch pushes for the declared workflow or invent an admin/billing exception when a check rejects the operation.

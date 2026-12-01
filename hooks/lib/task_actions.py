@@ -1988,19 +1988,24 @@ def github_pr_proposal(args, cwd: str):
             raise UnknownShape('unsupported PR proposal option; use literal source-review fields')
         index += 1
     if set(fields) != {'--repo', '--base', '--head', '--title', '--body-file'}:
-        raise UnknownShape('source PR proposal requires repository, develop base, head, title and body file')
+        raise UnknownShape('source PR proposal requires repository, base, head, title and body file')
+    base, head = fields['--base'], fields['--head']
+    # Normal work stays develop-first. A production promotion is a separate,
+    # reviewable proposal from an explicitly named promote/* branch. This
+    # admits opening the review venue only; it grants no merge or deploy action.
+    valid_develop = base == 'develop' and head not in {'main', 'master', 'develop', 'staging'}
+    valid_promotion = base == 'main' and re.fullmatch(r'promote/[A-Za-z0-9_][A-Za-z0-9_./-]*', head) is not None
     if (not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', fields['--repo'])
-            or fields['--base'] != 'develop'
-            or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_./-]*', fields['--head'])
-            or fields['--head'] in {'main', 'master', 'develop', 'staging'}
-            or '..' in fields['--head'] or '@{' in fields['--head']):
-        raise UnknownShape('source PR proposal has unproven repository/head/develop base')
+            or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_./-]*', head)
+            or not (valid_develop or valid_promotion)
+            or '..' in head or '@{' in head):
+        raise UnknownShape('source PR proposal has unproven repository/head/base')
     # Preserve traversal until the resolver compares lexical and physical paths.
     body = os.path.join(cwd, fields['--body-file'])
     if fields['--body-file'] == '-' or body.startswith(('/dev/', '/proc/')):
         raise UnknownShape('source PR proposal requires a literal regular body file')
     return {'resource': 'pr', 'operation': 'create', 'repository': fields['--repo'].casefold(),
-            'selector': None, 'head': fields['--head'], 'base': 'develop',
+            'selector': None, 'head': head, 'base': base,
             'body_source': 'file', 'body_path': body, 'cwd': cwd}
 
 

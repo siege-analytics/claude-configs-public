@@ -316,8 +316,8 @@ hooks/write/branch-guard.sh|hooks/lib/hook-path.sh
 hooks/write/write-guard.sh|hooks/lib/hook-path.sh
 """.strip().splitlines()
 }
-REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "aec2e37fe8a61f1713104c4f071b3b5d97b103aec5ef114930cd5f3c956d731a"
-REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "56e0c5292976f886e43c2acfa5d33cd487e5844aceed7b1e6d8275916c330fad"
+REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "dc65650c93f98998272ba034eb2bd6816d77071f4f7eb6134f7b4c83b824f351"
+REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "254dd1c995efc71b3be05ca8dc270a55c0a59520fd60c9916cdda4b0253ed0e0"
 REQUIRED_HELPER_USE_COUNTS = {
  (source,target):int(count) for source,target,count in (
   row.split("|") for row in """
@@ -535,7 +535,7 @@ def helper_invocation_sites(entrypoints:set[str],overrides:dict[str,str]|None=No
     if helper not in stripped and not (helper.endswith(".py") and Path(helper).stem in stripped):continue
     sourced=bool(re.match(r"^(?:source|\.)\s+.*"+re.escape(helper),stripped))
     literal_operand=r'"[^"]*'+re.escape(helper)+r'"'
-    executed=helper!="probe-runner.py" and bool(re.search(r"(?:^|[|;]|&&|\|\||\$\()\s*python3\s+"+literal_operand+r"(?=$|[\s;)|&])",stripped))
+    executed=helper!="probe-runner.py" and bool(re.search(r"(?:^|[|;]|&&|\|\||\$\()\s*(?:if\s+)?!?\s*python3\s+"+literal_operand+r"(?=$|[\s;)|&])",stripped))
     evidence_validation=helper=="probe-runner.py" and 'doc.get("generator") != "probe-runner.py"' in stripped
     # Inline Python imports are real helper dependencies too, even though
     # no .py filename appears in their module operand.
@@ -584,7 +584,7 @@ def ci_site_problems(overrides:dict[str,str]|None=None)->list[tuple]:
  return problems
 
 # Paired helper calls serve the action/typed-reply consumers and turn metadata/binding.
-REQUIRED_HELPER_INVOCATION_SITE_COUNTS = {("hooks/bash/coordinator-status-guard.sh","hooks/lib/git_command.py"):2, ("hooks/bash/coordinator-status-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/resolver/pipeline-state-guard.sh","hooks/lib/hook_payload.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/github-merge-queue.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/log-block.sh"):2}
+REQUIRED_HELPER_INVOCATION_SITE_COUNTS = {("hooks/bash/coordinator-status-guard.sh","hooks/lib/git_command.py"):2, ("hooks/bash/coordinator-status-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/resolver/pipeline-state-guard.sh","hooks/lib/hook_payload.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/github-merge-queue.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/log-block.sh"):2, ("hooks/git/self-review.sh","hooks/lib/github-merge-queue.py"):3}
 
 def verify_dependency_graph()->None:
  source_settings,manifest,generated_settings=entrypoint_surfaces()

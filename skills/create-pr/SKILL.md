@@ -33,6 +33,15 @@ base, not authority to rewrite an existing branch.
    3. No merge conflicts with the base branch
 4. Write the PR title and description (see PR structure below)
 5. Create a normal-development PR with an explicit develop base: `gh pr create --base develop` or `glab mr create --target-branch develop`. Do not let the CLI default branch select main. If develop is absent, use [skill:develop-guard] to bootstrap it safely first. An explicitly authorized release/backport uses its separately approved target.
+
+For a develop → main promotion, once the installed promotion route has been
+verified and the current decision authorizes it, the agent owns opening the
+reviewable PR from the pinned, reviewed source. Do not route PR creation to the
+operator just because `main` is the destination. Use a `promote/*` branch and
+name the production base explicitly (`--base main` for GitHub). Opening the PR
+starts its review and hosted checks; it does not authorize merging or
+deployment. While D-5 merge-side issues B1–B3 remain open, a human merges to
+`main`.
 6. **Move each referenced ticket to In Review** per `[rule:ticket-lifecycle]` (or add `Status: In Review` comment when no mutable status field is available)
 7. **Update each referenced ticket with a comment linking back to the PR** (bidirectional linking)
 8. Add reviewers, labels, and project board assignment as appropriate

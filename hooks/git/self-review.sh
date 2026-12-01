@@ -88,6 +88,60 @@ case "$PUBLICATION_KIND" in
     publication) ;;
     *) echo "BLOCKED: unresolved direct publication command; use a literal invocation and separate different repository targets into separate calls" >&2; exit 2 ;;
 esac
+# A production promotion PR is the venue where independent review and hosted
+# checks are collected. Allow an explicit main-role PR creation only when the
+# dedicated PR-base guard accepts its source route. This exception applies to
+# opening that review venue only; it grants no merge authority.
+MAIN_BASE_ROUTE=$(printf '%s' "$INPUT" | PR_BASE_GUARD_CLASSIFY=1 bash "$HOOK_DIR/pr-base-guard.sh" 2>/dev/null || true)
+HAS_GH_PR_CREATE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind")=="gh" and (x.get("scope")=="gh pr create" or x.get("scope","").startswith("gh pr create --repo ")) for x in e) else "no")' 2>/dev/null || echo no)
+if [[ "$HAS_GH_PR_CREATE" == "yes" && "$MAIN_BASE_ROUTE" != "main-route-allowed" && "$MAIN_BASE_ROUTE" != "not-main-role" ]]; then
+    echo "BLOCKED: GitHub PR creation could not obtain a valid route verdict; resolve the base/head command shape and retry." >&2
+    exit 2
+fi
+if [[ "$MAIN_BASE_ROUTE" == "main-route-allowed" ]]; then
+    DIRECT_CREATE=$(python3 -c 'import shlex,sys
+import json
+if "\n" in sys.argv[1] or "\r" in sys.argv[1]: print("no"); raise SystemExit
+try:
+ l=shlex.shlex(sys.argv[1],posix=True,punctuation_chars=";&|"); l.whitespace_split=True; t=list(l)
+except ValueError: print("no"); raise SystemExit
+operators={";","&&","||","|","&"}
+try: e=json.loads(sys.argv[2]).get("effects",[])
+except (ValueError,TypeError): e=[]
+single_effect=len(e)==1 and e[0].get("kind")=="gh" and (e[0].get("scope")=="gh pr create" or e[0].get("scope","").startswith("gh pr create --repo "))
+print("yes" if t and not any(x in operators for x in t) and single_effect else "no")' "$COMMAND" "$PUBLICATION" 2>/dev/null || echo no)
+    if [[ "$DIRECT_CREATE" == "yes" ]]; then
+        exit 0
+    fi
+    echo "BLOCKED: The production PR review-venue exception applies to one resolved 'gh pr create' command only. Split chained PRs or other actions into separate calls." >&2
+    exit 2
+fi
+# A PR's reviewed remote head can differ from local HEAD. For a canonical
+# full-head-pinned merge, skip local commit-trailer inspection only after a
+# bounded read verifies that the PR still targets develop. Task scope and
+# queue admission remain owned by the universal mutation gate. Agents may not
+# merge into main under the current D-5 decision.
+HAS_GH_MERGE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind")=="gh" and x.get("scope","").startswith("gh pr merge") for x in e) else "no")' 2>/dev/null || echo no)
+if [[ "$HAS_GH_MERGE" == "yes" ]]; then
+    if ! python3 "$HOOK_DIR/../lib/github-merge-queue.py" --classify "$COMMAND" >/dev/null 2>&1; then
+        echo "BLOCKED: use one direct 'gh pr merge' with --merge and a full 40-character head SHA pin; split other actions into separate calls." >&2
+        exit 2
+    fi
+    MERGE_BASE=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --verified-base "$COMMAND" "$CWD" 2>/dev/null || true)
+    case "$MERGE_BASE" in
+    main|master|prod|production|trunk|stable|release)
+        echo "BLOCKED: merges into main remain a human action under D-5; agents may open the promotion PR for review." >&2
+        exit 2
+        ;;
+    develop)
+        exit 0
+        ;;
+    "")
+        echo "BLOCKED: could not verify the pinned PR's current destination branch; retry when GitHub's read API is available." >&2
+        exit 2
+        ;;
+    esac
+fi
 EFFECTIVE_CWD=$(printf '%s' "$PUBLICATION" | python3 "$EXTRACT" cwd 2>/dev/null || true)
 [[ -n "$EFFECTIVE_CWD" ]] || { echo "BLOCKED: publication repository is unresolved" >&2; exit 2; }
 

@@ -15,6 +15,16 @@ repository's default branch, recent main-targeted PRs, equal main/develop trees,
 or an absent local develop branch do not change this policy. A main-only remote
 needs a develop branch; it does not become a main-based feature workflow.
 
+**This is not a ban on pull requests to `main`.** The canonical promotion from
+`develop` to `main` is an expected delivery step after its required review and
+checks. Follow the repository's protected promotion or merge-queue procedure;
+do not ask the operator to open or merge that PR by hand merely because `main`
+is the destination. A separately authorized release, hotfix or rollback may
+also use its exact approved source and the existing protected review path. If
+an installed hook claims that every `main`-targeted PR is forbidden, inspect
+the exact refusal and active package version: the normal feature-branch
+restriction does not cancel a valid promotion or authorized rollback.
+
 The user's standing instruction authorizes routine creation of a missing
 `develop`. Do not ask for that authorization again or introduce a new approval
 registry. First successfully fetch and verify the remote's exact refs. A failed

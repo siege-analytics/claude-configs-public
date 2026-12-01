@@ -29,8 +29,45 @@ git commit -q -m "seed"
 make_payload() {
     # $1 = command, $2 = HEAD branch to switch to before checking
     git checkout -q -B "$2" 2>/dev/null
-    printf '{"tool_input":{"command":"%s"},"cwd":"%s"}' "$1" "$TMP_REPO"
+    python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$1" "$TMP_REPO"
 }
+
+# Mock repo-default lookup so explicit selectors can be distinguished from
+# the checkout's repository. The selected repository has main; cwd defaults
+# to develop. Without selector propagation these feature heads appear safe.
+MOCK_BIN="$TMP_REPO/mock-bin"
+mkdir -p "$MOCK_BIN"
+cat > "$MOCK_BIN/gh" <<'EOF'
+#!/bin/sh
+selected=0
+for arg in "$@"; do
+    [ "$arg" = "owner/target" ] && selected=1
+    [ "$arg" = "owner/develop-target" ] && selected=2
+done
+if [ "$selected" = 1 ] || [ "${GH_REPO:-}" = "owner/target" ]; then
+    printf main
+elif [ "$selected" = 2 ] || [ "${GH_REPO:-}" = "owner/develop-target" ]; then
+    printf develop
+elif [ "${MOCK_DEFAULT:-}" = "main" ]; then
+    printf main
+else
+    printf develop
+fi
+EOF
+chmod +x "$MOCK_BIN/gh"
+cat > "$MOCK_BIN/glab" <<'EOF'
+#!/bin/sh
+selected=0
+for arg in "$@"; do
+    [ "$arg" = "group/target" ] && selected=1
+done
+if [ "$selected" = 1 ]; then
+    printf '{"default_branch":"main"}'
+else
+    printf '{"default_branch":"develop"}'
+fi
+EOF
+chmod +x "$MOCK_BIN/glab"
 
 # --- BLOCKS: feature head + main-role base, no bypass ---
 
@@ -117,6 +154,20 @@ expect_pass "(ad) glab feature/foo -> develop" "$HOOK" \
     "$(make_payload 'glab mr create --target-branch develop --title x' 'feature/foo')"
 expect_pass "(ae) glab mr list (not mr create)" "$HOOK" \
     "$(make_payload 'glab mr list --target-branch main' 'feature/foo')"
+expect_block "(ae2) glab long and short target aliases cannot disagree" "$HOOK" \
+    "$(make_payload 'glab mr create --target-branch develop -b main --source-branch develop --title x' 'develop')"
+expect_block "(ae3) glab long and short source aliases cannot disagree" "$HOOK" \
+    "$(make_payload 'glab mr create --target-branch main --source-branch promote/foo -s feature/foo --title x' 'develop')"
+expect_block "(ae4) glab -s source-branch selector blocks feature head" "$HOOK" \
+    "$(make_payload 'glab mr create --target-branch main -s feature/foo --title x' 'develop')"
+expect_block "(ae5) attached glab -b/-s selectors cannot hide main route" "$HOOK" \
+    "$(make_payload 'glab mr create -bmain -sfeature/foo --title x' 'develop')"
+expect_block "(ae6) glab -H head repository is not a source-branch selector" "$HOOK" \
+    "$(make_payload 'glab mr create -b main -H group/project -s feature/foo --title x' 'develop')"
+expect_block "(ae7) glab mr new alias enforces the main-route source policy" "$HOOK" \
+    "$(make_payload 'glab mr new --target-branch main --source-branch feature/foo --title x' 'develop')"
+expect_pass "(ae8) glab mr new alias accepts develop-to-main promotion" "$HOOK" \
+    "$(make_payload 'glab mr new --target-branch main --source-branch promote/ready --title x' 'feature/foo')"
 
 # --- #648: false positive on gh issue create with 'gh pr create' inside --body ---
 #
@@ -140,11 +191,156 @@ expect_pass "(af2) quoted PR body --base main does not override real develop bas
 expect_pass "(ag) #648: --head promote/foo wins over cwd feature/foo branch" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head promote/foo --title x' 'feature/foo')"
 
+expect_block "(ag2) duplicate --base selectors are ambiguous" "$HOOK" \
+    "$(make_payload 'gh pr create --base develop --base main --head develop --title x' 'develop')"
+
+expect_block "(ag3) duplicate --head selectors are ambiguous" "$HOOK" \
+    "$(make_payload 'gh pr create --base main --head develop --head feature/x --title x' 'develop')"
+
+expect_block "(ag4) long and short --base aliases cannot disagree" "$HOOK" \
+    "$(make_payload 'gh pr create --base develop -B main --head develop --title x' 'develop')"
+
+expect_block "(ag5) long and short --head aliases cannot disagree" "$HOOK" \
+    "$(make_payload 'gh pr create --base main --head promote/foo -H feature/foo --title x' 'develop')"
+
+expect_block "(ag6) quoted shell fragments cannot hide the effective --head" "$HOOK" \
+    "$(make_payload 'gh pr create --base main --he"ad" feature/foo --title x' 'develop')"
+
+expect_block "(ag7) quoted shell fragments cannot hide the PR subcommand" "$HOOK" \
+    "$(make_payload 'gh pr cr"eate" --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag8) gh -R global repo selector cannot hide main PR route" "$HOOK" \
+    "$(make_payload 'gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag9) gh --repo global selector cannot hide main PR route" "$HOOK" \
+    "$(make_payload 'gh --repo owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_pass "(ag9a) gh pr -R before create accepts a valid promotion source" "$HOOK" \
+    "$(make_payload 'gh pr -R owner/repo create --base main --head promote/reviewable --title x' 'feature/foo')"
+
+expect_block "(ag9b) gh pr --repo before create still rejects a feature source" "$HOOK" \
+    "$(make_payload 'gh pr --repo owner/repo create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag10) env assignment cannot hide main PR route" "$HOOK" \
+    "$(make_payload 'env FOO=bar gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag11) env -i assignments cannot hide main PR route" "$HOOK" \
+    "$(make_payload 'env -i FOO=bar gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag12) unknown env wrapper is rejected when target cannot be resolved" "$HOOK" \
+    "$(make_payload 'env --unknown gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag13) env split string cannot hide the wrapped PR route" "$HOOK" \
+    "$(make_payload 'env -S "gh -R owner/repo pr create --base main --head feature/foo --title x"' 'develop')"
+
+expect_block "(ag14) unknown gh global option cannot hide a main PR route" "$HOOK" \
+    "$(make_payload 'gh --future-option pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag15) command wrapper cannot hide a main PR route" "$HOOK" \
+    "$(make_payload 'command gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag16) exec wrapper cannot hide a main PR route" "$HOOK" \
+    "$(make_payload 'exec gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag17) time wrapper cannot hide a main PR route" "$HOOK" \
+    "$(make_payload 'time gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag18) timeout wrapper cannot hide a main PR route" "$HOOK" \
+    "$(make_payload 'timeout 5 gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_pass "(ag19) gh PR help is read-only and allowed from a feature branch" "$HOOK" \
+    "$(make_payload 'gh pr create --help' 'feature/foo')"
+
+expect_pass "(ag20) glab MR help is read-only and allowed from a feature branch" "$HOOK" \
+    "$(make_payload 'glab mr create --target-branch main --source-branch feature/foo --help' 'feature/foo')"
+
+expect_block "(ag21) gh pr new alias enforces the main-route source policy" "$HOOK" \
+    "$(make_payload 'gh pr new --base main --head feature/foo --title x' 'develop')"
+
+expect_pass "(ag22) gh pr new alias accepts develop-to-main promotion" "$HOOK" \
+    "$(make_payload 'gh pr new --base main --head promote/reviewable --title x' 'feature/foo')"
+
+expect_pass "(ag23) gh pr new help is read-only" "$HOOK" \
+    "$(make_payload 'gh pr new --help' 'feature/foo')"
+
+expect_pass "(ag24) gh global help before subcommand is read-only" "$HOOK" \
+    "$(make_payload 'gh --help pr create' 'feature/foo')"
+
+expect_pass "(ag25) glab global help before subcommand is read-only" "$HOOK" \
+    "$(make_payload 'glab --help mr create' 'feature/foo')"
+
+expect_pass "(ag26) gh cross-fork promotion head classifies its branch suffix" "$HOOK" \
+    "$(make_payload 'gh pr create --base main --head owner:promote/reviewable --title x' 'feature/foo')"
+
+expect_block "(ag27) gh cross-fork feature head remains blocked" "$HOOK" \
+    "$(make_payload 'gh pr create --base main --head owner:feature/foo --title x' 'develop')"
+
+expect_block "(ag28) malformed multi-colon gh head is rejected" "$HOOK" \
+    "$(make_payload 'gh pr create --base main --head owner:team:promote/foo --title x' 'develop')"
+
 expect_pass "(ah) #648: --head release/v1 wins over cwd feature/foo branch" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head release/v1 --title x' 'feature/foo')"
 
 expect_block "(ai) #648: --head feature/y on cwd promote/x still blocks (head arg wins)" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head feature/y --title x' 'promote/x')"
+
+# GitHub CLI's omitted-base precedence is explicit --base, then
+# branch.<effective-head>.gh-merge-base, then repository default.
+git config branch.feature/configured-main.gh-merge-base main
+expect_block "(aj) configured gh-merge-base main is enforced when --base is omitted" "$HOOK" \
+    "$(make_payload 'gh pr create --head feature/configured-main --title x' 'develop')"
+expect_pass "(ak) explicit --base takes precedence over configured gh-merge-base" "$HOOK" \
+    "$(make_payload 'gh pr create --base develop --head feature/configured-main --title x' 'develop')"
+git config branch.feature/configured-main.gh-merge-base develop
+expect_pass "(al) configured develop base is used for explicit --head" "$HOOK" \
+    "$(make_payload 'gh pr create --head owner:feature/configured-main --title x' 'feature/cwd')"
+git config branch.feature/configured-main.gh-merge-base main
+expect_block "(am) explicit cross-fork head uses its branch gh-merge-base" "$HOOK" \
+    "$(make_payload 'gh pr create --head owner:feature/configured-main --title x' 'develop')"
+expect_block "(an) attached -B value cannot hide a main base" "$HOOK" \
+    "$(make_payload 'gh pr create -Bmain --head feature/foo --title x' 'develop')"
+expect_block "(ao) attached -H value cannot hide a feature head" "$HOOK" \
+    "$(make_payload 'gh pr create --base main -Hfeature/foo --title x' 'develop')"
+expect_pass "(ap) attached -H promotion head is accepted" "$HOOK" \
+    "$(make_payload 'gh pr create --base main -Hpromote/foo --title x' 'feature/cwd')"
+PATH="$MOCK_BIN:$PATH" expect_block "(aq) global -R selects the repository whose default is main" "$HOOK" \
+    "$(make_payload 'gh -R owner/target pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(ar) subcommand --repo selects the repository whose default is main" "$HOOK" \
+    "$(make_payload 'gh pr create --repo owner/target --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(as) subcommand -R selects the repository whose default is main" "$HOOK" \
+    "$(make_payload 'gh pr create -R owner/target --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(at) attached subcommand -R selects the repository whose default is main" "$HOOK" \
+    "$(make_payload 'gh pr create -Rowner/target --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(au) inherited GH_REPO default is respected when base is omitted" "$HOOK" \
+    "$(make_payload 'gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(av) inline GH_REPO assignment is used for omitted base" "$HOOK" \
+    "$(make_payload 'GH_REPO=owner/target gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(aw) env GH_REPO assignment is used for omitted base" "$HOOK" \
+    "$(make_payload 'env GH_REPO=owner/target gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(ax) env -i GH_REPO assignment is used for omitted base" "$HOOK" \
+    "$(make_payload 'env -i GH_REPO=owner/target gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_pass "(ay) env -i clears inherited GH_REPO for omitted base" "$HOOK" \
+    "$(make_payload 'env -i gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_pass "(az) unset clears inherited GH_REPO for omitted base" "$HOOK" \
+    "$(make_payload 'unset GH_REPO; gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(ba) export GH_REPO assignment is used for omitted base" "$HOOK" \
+    "$(make_payload 'export GH_REPO=owner/target; gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_pass "(bb) repository default is used when no override is selected" "$HOOK" \
+    "$(make_payload 'gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_pass "(bc) explicit target with develop default is classified from that target" "$HOOK" \
+    "$(make_payload 'gh -R owner/develop-target pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" MOCK_DEFAULT=main expect_block_because "(bd) unexported assignment-only GH_REPO cannot spoof the target repo" "$HOOK" \
+    "$(make_payload 'GH_REPO=owner/develop-target; gh pr create --head feature/foo --title x' 'feature/foo')" \
+    'route parsing could not bind'
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/develop-target expect_block_because "(be) assignment-only GH_REPO with inherited export state fails closed" "$HOOK" \
+    "$(make_payload 'GH_REPO=owner/target; gh pr create --head feature/foo --title x' 'feature/foo')" \
+    'route parsing could not bind'
+PATH="$MOCK_BIN:$PATH" expect_block "(bf) glab --repo selects the MR target repository default" "$HOOK" \
+    "$(make_payload 'glab mr create --repo group/target --source-branch feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(bg) glab -R selects the MR target repository default" "$HOOK" \
+    "$(make_payload 'glab -R group/target mr create --source-branch feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(bh) attached glab -R selects the MR target repository default" "$HOOK" \
+    "$(make_payload 'glab -Rgroup/target mr create --source-branch feature/foo --title x' 'feature/foo')"
 
 if [[ "${_HARNESS_FAIL:-0}" -gt 0 ]]; then
     printf '\nFAIL: %d test(s) failed.\n' "$_HARNESS_FAIL" >&2

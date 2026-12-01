@@ -48,7 +48,10 @@ _FAST_CMDS="${_FAST_CMDS//'\n'/ }"; _FAST_CMDS="${_FAST_CMDS//'\t'/ }"; _FAST_CM
 _FAST_BUILT="${_FAST_CMDS//[\"\'\\]/}"
 while [[ "$_FAST_BUILT" == *"  "* ]]; do _FAST_BUILT="${_FAST_BUILT//  / }"; done
 _FAST_FIRST='"tool_input"[[:space:]]*:[[:space:]]*[{][[:space:]]*"command"[[:space:]]*:[[:space:]]*"[^"]'
-_FAST_RE='(^|[^[:alnum:]])(gh[[:space:]]+pr[[:space:]]+create|glab[[:space:]]+mr[[:space:]]+create)([^[:alnum:]]|$)'
+# Keep PR/MR-group flags such as `gh pr -R owner/repo create` on the full
+# argv path. The parser below distinguishes create/new from readers; a broad
+# textual fast skip here would otherwise hide the route behind that flag.
+_FAST_RE='(^|[^[:alnum:]])(gh.*pr|glab.*mr)([^[:alnum:]]|$)'
 if [[ $_FAST_FULL == 0 && "$INPUT" =~ $_FAST_FIRST && "$_FAST_ESC" != *'\'* ]] && ! [[ "$_FAST_CMDS" =~ $_FAST_RE || "$_FAST_BUILT" =~ $_FAST_RE ]]; then exit 0; fi
 HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
 EXTRACT="$HOOK_DIR/../lib/extract-json.py"
@@ -59,23 +62,212 @@ if [[ -z "$COMMAND" ]]; then
     exit 0
 fi
 
-# Match `gh pr create` (GitHub) or `glab mr create` (GitLab) as the invoked
-# subcommand, not as substring in a quoted body. #648 caught a false positive
-# where `gh issue create --body 'use gh pr create --base main'` tripped this
-# hook because TRIGGER matched the string inside the quoted body.
-#
-# The fix: strip single-quoted and double-quoted string content before matching,
-# so only the actual command surface is scanned. Portable word-boundary form
-# (BSD grep does not support `\b`); see issue #106 fix for self-review.
-#
-# Both platforms use the same develop-first rule (CCP#201); the parser below
-# switches on which CLI matched to handle the per-CLI flag shapes (--base
-# vs --target-branch).
-COMMAND_UNQUOTED=$(printf '%s' "$COMMAND" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g")
-TRIGGER='(^|[^[:alnum:]])(gh[[:space:]]+pr[[:space:]]+create|glab[[:space:]]+mr[[:space:]]+create)([^[:alnum:]]|$)'
-if ! echo "$COMMAND_UNQUOTED" | grep -qE "$TRIGGER"; then
+# Parse the actual shell words so option names assembled from adjacent quoted
+# fragments are still recognized. Quoted prose remains one argv token, so a
+# help string mentioning `gh pr create` cannot trigger the route guard.
+# Both platforms use the develop-first rule (CCP#201), with CLI-specific flags.
+
+# Parse the actual shell words, including adjacent quoted fragments such as
+# --he"ad" (which the shell passes as --head). Route classification must use
+# the same effective selector values as the CLI, not a quote-stripped text
+# approximation. Long/short aliases share one semantic count.
+ROUTE_PARSE=$(python3 -c 'import re,shlex,sys
+try:
+ l=shlex.shlex(sys.argv[1],posix=True,punctuation_chars=";&|"); l.whitespace_split=True; t=list(l)
+except ValueError: print("invalid"); raise SystemExit
+hits=[]; segment=[]; global_repos=[]; repo_env_mode="inherit"; repo_env_value=""
+def inspect(seg):
+ global repo_env_mode, repo_env_value
+ if not seg: return
+ pos=0
+ leading_repo_assignment=False
+ while pos<len(seg) and __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",seg[pos]):
+  if seg[pos].startswith("GH_REPO="): repo_env_mode="set"; repo_env_value=seg[pos].split("=",1)[1]; leading_repo_assignment=True
+  pos+=1
+ if leading_repo_assignment and (pos>=len(seg) or seg[pos] not in ("gh","glab","command","time","exec","timeout","env")):
+  repo_env_mode="ambiguous"; repo_env_value=""
+  return
+ if pos<len(seg) and seg[pos]=="export":
+  for idx,x in enumerate(seg[pos+1:]):
+   if x.startswith("GH_REPO="):
+    repo_env_mode="set"; repo_env_value=x.split("=",1)[1]
+   elif x=="-n" and pos+2<len(seg) and seg[pos+2]=="GH_REPO":
+    repo_env_mode="clear"; repo_env_value=""
+  return
+ if pos<len(seg) and seg[pos]=="unset":
+  if "GH_REPO" in seg[pos+1:]: repo_env_mode="clear"; repo_env_value=""
+  return
+ if pos<len(seg) and seg[pos]=="command":
+  pos+=1
+  if pos<len(seg) and seg[pos]=="-p": pos+=1
+  if pos<len(seg) and seg[pos]=="--": pos+=1
+  inspect(seg[pos:]); return
+ if pos<len(seg) and seg[pos]=="time":
+  pos+=1
+  if pos<len(seg) and seg[pos]=="-p": pos+=1
+  inspect(seg[pos:]); return
+ if pos<len(seg) and seg[pos]=="exec":
+  pos+=1
+  while pos<len(seg) and seg[pos].startswith("-"):
+   x=seg[pos]
+   if __import__("re").fullmatch(r"-[cl]+",x): pos+=1; continue
+   if x=="-a" and pos+1<len(seg): pos+=2; continue
+   if x.startswith("-a") and len(x)>2: pos+=1; continue
+   remainder=" ".join(seg[pos+1:])
+   if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+(?:create|new)|glab\s+.*\bmr\s+(?:create|new))(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
+   return
+  inspect(seg[pos:]); return
+ if pos<len(seg) and seg[pos]=="timeout":
+  pos+=1
+  while pos<len(seg) and seg[pos].startswith("-"):
+   x=seg[pos]
+   if x in ("-f","--foreground","-p","--preserve-status","-v","--verbose"): pos+=1; continue
+   if x in ("-s","--signal","-k","--kill-after") and pos+1<len(seg): pos+=2; continue
+   if x.startswith(("--signal=","--kill-after=")) or __import__("re").match(r"^-[sk].+",x): pos+=1; continue
+   remainder=" ".join(seg[pos+1:])
+   if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+(?:create|new)|glab\s+.*\bmr\s+(?:create|new))(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
+   return
+  if pos<len(seg) and __import__("re").fullmatch(r"[0-9]+(?:\.[0-9]+)?[smhd]?",seg[pos]): pos+=1
+  inspect(seg[pos:]); return
+ if pos<len(seg) and seg[pos]=="env":
+  env_repo_change=False
+  pos+=1
+  while pos<len(seg):
+   x=seg[pos]
+   if __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",x):
+    if x.startswith("GH_REPO="): repo_env_mode="set"; repo_env_value=x.split("=",1)[1]; env_repo_change=True
+    pos+=1; continue
+   if x in ("-i","--ignore-environment"): repo_env_mode="clear"; repo_env_value=""; env_repo_change=True; pos+=1; continue
+   if x in ("-u","--unset"):
+    if pos+1>=len(seg): return
+    if seg[pos+1]=="GH_REPO": repo_env_mode="clear"; repo_env_value=""; env_repo_change=True
+    pos+=2; continue
+   if x.startswith("--unset="):
+    if x.split("=",1)[1]=="GH_REPO": repo_env_mode="clear"; repo_env_value=""; env_repo_change=True
+    pos+=1; continue
+   if __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",x):
+    if x.startswith("GH_REPO="): repo_env_mode="set"; repo_env_value=x.split("=",1)[1]; env_repo_change=True
+    pos+=1; continue
+   if x=="--": pos+=1; break
+   if x.startswith("-"):
+    remainder=" ".join(seg[pos+1:])
+    if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+(?:create|new)|glab\s+.*\bmr\s+(?:create|new))(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
+    return
+   break
+  if pos<len(seg) and seg[pos] in ("command","time","exec","timeout"):
+   inspect(seg[pos:]); return
+  if pos>=len(seg) or seg[pos] not in ("gh","glab"):
+   if env_repo_change: repo_env_mode="ambiguous"; repo_env_value=""
+   return
+ if pos>=len(seg) or seg[pos] not in ("gh","glab"): return
+ cli=seg[pos]; j=pos+1
+ takes_value={"-R","--repo","--hostname","--config"}
+ booleans={"--help","-h","--version","-v","--web"}
+ expected=("pr",{"create","new"}) if cli=="gh" else ("mr",{"create","new"})
+ while j<len(seg):
+  x=seg[j]
+  if x in ("--help","-h","--version","-v"):
+   hits.append(("help",seg,j)); return
+  if x in takes_value:
+   if j+1>=len(seg): return
+   if x in ("-R","--repo"): global_repos.append(seg[j+1])
+   j+=2; continue
+  if any(x.startswith(k+"=") for k in ("--repo","--hostname","--config")) or (x.startswith("-R") and len(x)>2):
+   if x.startswith("--repo="): global_repos.append(x.split("=",1)[1])
+   elif x.startswith("-R") and len(x)>2: global_repos.append(x[2:])
+   j+=1; continue
+  if x in booleans: j+=1; continue
+  if x.startswith("-") and any(k+1<len(seg) and seg[k]==expected[0] and seg[k+1] in expected[1] for k in range(j+1,len(seg))):
+   hits.append(("ambiguous",seg,j)); return
+  break
+ if j<len(seg) and seg[j]==expected[0]:
+  j+=1
+  while j<len(seg):
+   x=seg[j]
+   if x in ("--help","-h","--version","-v"):
+    hits.append(("help",seg,j)); return
+   if x in takes_value:
+    if j+1>=len(seg): return
+    if x in ("-R","--repo"): global_repos.append(seg[j+1])
+    j+=2; continue
+   if any(x.startswith(k+"=") for k in ("--repo","--hostname","--config")) or (x.startswith("-R") and len(x)>2):
+    if x.startswith("--repo="): global_repos.append(x.split("=",1)[1])
+    elif x.startswith("-R") and len(x)>2: global_repos.append(x[2:])
+    j+=1; continue
+   if x.startswith("-") and any(k+1<len(seg) and seg[k]==expected[0] and seg[k+1] in expected[1] for k in range(j+1,len(seg))):
+    hits.append(("ambiguous",seg,j)); return
+   break
+  if j<len(seg) and seg[j] in expected[1]: hits.append((cli,seg,j+1))
+for x in t:
+ if x in (";","&&","||","|","&"):
+  inspect(segment); segment=[]
+ else: segment.append(x)
+inspect(segment)
+if not hits: print("none"); raise SystemExit
+if len(hits)!=1: print("ambiguous"); raise SystemExit
+cli,segment,arg_start=hits[0]
+if cli in ("ambiguous","help"): print(cli); raise SystemExit
+aliases={"--base":"base","-B":"base","--head":"head","-H":"head"} if cli=="gh" else {"--target-branch":"base","-b":"base","--source-branch":"head","-s":"head"}
+value_flags={"--assignee":"assignee","-a":"assignee","--attach":"attach","--body":"body","-b":"body","--body-file":"body","-F":"body","--label":"label","-l":"label","--milestone":"milestone","-m":"milestone","--project":"project","-p":"project","--reviewer":"reviewer","-r":"reviewer","--template":"template","-T":"template","--title":"title","-t":"title","--recover":"recover","-R":"repo","--repo":"repo"} if cli=="gh" else {"--assignee":"assignee","-a":"assignee","--description":"description","-d":"description","--label":"label","-l":"label","--milestone":"milestone","-m":"milestone","--title":"title","-t":"title","--repo":"repo","-R":"repo","--head":"head_repo","-H":"head_repo"}
+values={"base":[],"head":[],"repo":list(global_repos)}; labels=[]
+i=arg_start
+while i<len(segment):
+ x=segment[i]
+ if x=="--": break
+ if x in ("--help","-h"): print("help"); raise SystemExit
+ matched=None; value=None
+ for flag,canonical in aliases.items():
+  if x==flag: matched=canonical; break
+  if x.startswith(flag+"="): matched=canonical; value=x.split("=",1)[1]; break
+  attached_flags=("-B","-H") if cli=="gh" else ("-b","-s")
+  if flag in attached_flags and x.startswith(flag) and len(x)>len(flag): matched=canonical; value=x[len(flag):]; break
+ if matched:
+  if value is None:
+   if i+1>=len(segment) or segment[i+1].startswith("-"): print("invalid"); raise SystemExit
+   value=segment[i+1]; i+=1
+  values[matched].append(value)
+ elif x in value_flags:
+  if i+1>=len(segment): print("invalid"); raise SystemExit
+  if value_flags[x]=="label": labels.append(segment[i+1])
+  if value_flags[x]=="repo": values["repo"].append(segment[i+1])
+  i+=1
+ elif any(x.startswith(flag+"=") for flag in value_flags):
+  for flag,kind in value_flags.items():
+   if x.startswith(flag+"="):
+    if kind=="label": labels.append(x.split("=",1)[1])
+    if kind=="repo": values["repo"].append(x.split("=",1)[1])
+    break
+ elif x.startswith("-R") and len(x)>2:
+  values["repo"].append(x[2:])
+ i+=1
+if any(len(v)>1 for v in values.values()) or (repo_env_mode=="ambiguous" and not values["repo"]): print("ambiguous"); raise SystemExit
+if values["base"] and not re.fullmatch(r"[A-Za-z0-9_./-]+",values["base"][0]): print("invalid"); raise SystemExit
+if values["repo"] and not re.fullmatch(r"[A-Za-z0-9_.:-]+(?:/[A-Za-z0-9_.-]+)+",values["repo"][0]): print("invalid"); raise SystemExit
+if repo_env_mode=="set" and not re.fullmatch(r"[A-Za-z0-9_.:-]+(?:/[A-Za-z0-9_.-]+)+",repo_env_value): print("invalid"); raise SystemExit
+if values["head"]:
+ h=values["head"][0]
+ if cli=="gh" and h.count(":")==1:
+  owner,branch=h.split(":",1)
+  if not re.fullmatch(r"[A-Za-z0-9-]+",owner) or not re.fullmatch(r"[A-Za-z0-9_./-]+",branch): print("invalid"); raise SystemExit
+ elif not re.fullmatch(r"[A-Za-z0-9_./-]+",h): print("invalid"); raise SystemExit
+print("ok\t%s\t%s\t%s\t%s\t%s\t%s\t%s"%(cli,values["base"][0] if values["base"] else "~",values["head"][0] if values["head"] else "~",values["repo"][0] if values["repo"] else "~",",".join(labels) if labels else "~",repo_env_mode,repo_env_value if repo_env_value else "~"))' "$COMMAND" 2>/dev/null || echo invalid)
+IFS=$'\t' read -r ROUTE_STATUS ROUTE_CLI ROUTE_BASE ROUTE_HEAD ROUTE_REPO ROUTE_LABELS ROUTE_REPO_ENV_MODE ROUTE_REPO_ENV <<< "$ROUTE_PARSE"
+if [[ "$ROUTE_STATUS" == "help" ]]; then
     exit 0
 fi
+if [[ "$ROUTE_STATUS" == "ambiguous" || "$ROUTE_STATUS" == "invalid" ]]; then
+    echo "BLOCKED: PR base/head selectors must each appear once with an unambiguous value; route parsing could not bind the effective CLI arguments." >&2
+    exit 2
+fi
+if [[ "$ROUTE_STATUS" == "none" || -z "$ROUTE_STATUS" ]]; then
+    exit 0
+fi
+[[ "$ROUTE_BASE" == "~" ]] && ROUTE_BASE=""
+[[ "$ROUTE_HEAD" == "~" ]] && ROUTE_HEAD=""
+[[ "$ROUTE_REPO" == "~" ]] && ROUTE_REPO=""
+[[ "$ROUTE_LABELS" == "~" ]] && ROUTE_LABELS=""
+[[ "$ROUTE_REPO_ENV" == "~" ]] && ROUTE_REPO_ENV=""
+if [[ -z "$ROUTE_REPO" && "$ROUTE_REPO_ENV_MODE" == "set" ]]; then ROUTE_REPO="$ROUTE_REPO_ENV"; fi
 
 # Yield on multi-statement-with-cd shapes (mirrors branch-guard.sh / self-review.sh).
 CD_COUNT=$(echo "$COMMAND" | { grep -oE '(^|[^[:alnum:]])cd[[:space:]]' 2>/dev/null || true; } | wc -l | tr -d ' ')
@@ -120,38 +312,46 @@ fi
 #   glab mr create: --target-branch / --target-branch= / -b  (GitLab)
 # We only need the next bare word; both CLIs accept branch names with
 # no special characters in the role synonyms we care about.
-PR_BASE=""
-if echo "$COMMAND" | grep -qE '(^|[^[:alnum:]])glab[[:space:]]+mr[[:space:]]+create([^[:alnum:]]|$)'; then
-    # GitLab path
-    if [[ "$COMMAND_UNQUOTED" =~ --target-branch[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        PR_BASE="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ --target-branch=([A-Za-z0-9_/.-]+) ]]; then
-        PR_BASE="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ (^|[[:space:]])-b[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        PR_BASE="${BASH_REMATCH[2]}"
+PR_BASE="$ROUTE_BASE"
+if [[ -z "$PR_BASE" ]]; then
+    # self-review uses this mode only to decide whether a *named* production
+    # route may use the review-venue exception. Keep that classification
+    # local-only: an implicit remote default cannot grant the exception.
+    if [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]]; then
+        echo "not-main-role"
+        exit 0
     fi
-    # Fall back to glab's default-branch query.
-    if [[ -z "$PR_BASE" ]]; then
-        PR_BASE=$(cd "$EFFECTIVE_CWD" && glab repo view --output json 2>/dev/null | python3 "$EXTRACT" default_branch 2>/dev/null || echo "")
+    if [[ "$ROUTE_CLI" == "glab" ]]; then
+        GLAB_REPO_OPTION=""
+        [[ -n "$ROUTE_REPO" ]] && GLAB_REPO_OPTION="-R $ROUTE_REPO"
+        PR_BASE=$(cd "$EFFECTIVE_CWD" && glab $GLAB_REPO_OPTION repo view --output json 2>/dev/null | python3 "$EXTRACT" default_branch 2>/dev/null || echo "")
+    else
+        # gh pr create resolves an omitted base in this order:
+        # explicit --base, branch.<head>.gh-merge-base, repository default.
+        # The head selector can be supplied as --head owner:branch; GitHub CLI
+        # reads that branch's config, so use the same effective branch here.
+        CONFIG_BRANCH="$ROUTE_HEAD"
+        if [[ "$CONFIG_BRANCH" == *:* ]]; then
+            CONFIG_BRANCH="${CONFIG_BRANCH#*:}"
+        fi
+        if [[ -z "$CONFIG_BRANCH" ]]; then
+            CONFIG_BRANCH=$(git -C "$EFFECTIVE_CWD" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
+        fi
+        if [[ -n "$CONFIG_BRANCH" ]]; then
+            PR_BASE=$(git -C "$EFFECTIVE_CWD" config --get "branch.${CONFIG_BRANCH}.gh-merge-base" 2>/dev/null || echo "")
+        fi
         if [[ -z "$PR_BASE" ]]; then
-            exit 0
+            if [[ -n "$ROUTE_REPO" ]]; then
+                PR_BASE=$(cd "$EFFECTIVE_CWD" && gh repo view "$ROUTE_REPO" --json defaultBranchRef --jq '.defaultBranchRef.name' 2>/dev/null || echo "")
+            elif [[ "$ROUTE_REPO_ENV_MODE" == "clear" ]]; then
+                PR_BASE=$(cd "$EFFECTIVE_CWD" && env -u GH_REPO gh repo view --json defaultBranchRef --jq '.defaultBranchRef.name' 2>/dev/null || echo "")
+            else
+                PR_BASE=$(cd "$EFFECTIVE_CWD" && gh repo view --json defaultBranchRef --jq '.defaultBranchRef.name' 2>/dev/null || echo "")
+            fi
         fi
     fi
-else
-    # GitHub path (default)
-    if [[ "$COMMAND_UNQUOTED" =~ --base[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        PR_BASE="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ --base=([A-Za-z0-9_/.-]+) ]]; then
-        PR_BASE="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ (^|[[:space:]])-B[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        PR_BASE="${BASH_REMATCH[2]}"
-    fi
-    # Fall back to gh's default-branch query.
     if [[ -z "$PR_BASE" ]]; then
-        PR_BASE=$(cd "$EFFECTIVE_CWD" && gh repo view --json defaultBranchRef --jq '.defaultBranchRef.name' 2>/dev/null || echo "")
-        if [[ -z "$PR_BASE" ]]; then
-            exit 0
-        fi
+        exit 0
     fi
 fi
 
@@ -161,6 +361,7 @@ case "$PR_BASE" in
         ;;
     *)
         # Base is not main-role; no enforcement applies.
+        [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "not-main-role"
         exit 0
         ;;
 esac
@@ -170,38 +371,20 @@ esac
 # the hotfix-direct-to-main bypass label.
 
 # Bypass label check first (cheap; doesn't need git).
-if echo "$COMMAND_UNQUOTED" | grep -qE '(^|[^[:alnum:]])--label[[:space:]]+hotfix-direct-to-main([^[:alnum:]]|$)'; then
-    exit 0
-fi
-if echo "$COMMAND_UNQUOTED" | grep -qE '(^|[^[:alnum:]])--label=hotfix-direct-to-main([^[:alnum:]]|$)'; then
+if [[ ",$ROUTE_LABELS," == *,hotfix-direct-to-main,* ]]; then
+    [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "main-route-allowed"
     exit 0
 fi
 
 # Resolve the head branch. Per #648: prefer the explicit --head arg (or
-# glab's -H / --source-branch) if present. Only fall back to the cwd branch
+# glab's -s / --source-branch) if present. Only fall back to the cwd branch
 # when no head arg is passed. Reading git-rev-parse unconditionally caused
 # a false-block when the operator invoked `gh pr create --head promote/foo`
 # from a feature branch: the cwd branch was reported (feature/*) but the
 # operator's intent was promote/foo, which is an allowed shape.
-HEAD_BRANCH=""
-if echo "$COMMAND_UNQUOTED" | grep -qE '(^|[^[:alnum:]])glab[[:space:]]+mr[[:space:]]+create([^[:alnum:]]|$)'; then
-    # GitLab: -H / --source-branch
-    if [[ "$COMMAND_UNQUOTED" =~ --source-branch[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        HEAD_BRANCH="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ --source-branch=([A-Za-z0-9_/.-]+) ]]; then
-        HEAD_BRANCH="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ (^|[[:space:]])-H[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        HEAD_BRANCH="${BASH_REMATCH[2]}"
-    fi
-else
-    # GitHub: --head / -H (no --head= form is documented but accept it for symmetry)
-    if [[ "$COMMAND_UNQUOTED" =~ --head[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        HEAD_BRANCH="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ --head=([A-Za-z0-9_/.-]+) ]]; then
-        HEAD_BRANCH="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ (^|[[:space:]])-H[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        HEAD_BRANCH="${BASH_REMATCH[2]}"
-    fi
+HEAD_BRANCH="$ROUTE_HEAD"
+if [[ "$ROUTE_CLI" == "gh" && "$HEAD_BRANCH" == *:* ]]; then
+    HEAD_BRANCH="${HEAD_BRANCH#*:}"
 fi
 if [[ -z "$HEAD_BRANCH" ]]; then
     HEAD_BRANCH=$(git -C "$EFFECTIVE_CWD" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
@@ -213,9 +396,11 @@ fi
 # Allow develop-role heads (canonical promote) and release/promote/hotfix shapes.
 case "$HEAD_BRANCH" in
     develop|dev|development|next|integration|staging|develop-next)
+        [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "main-route-allowed"
         exit 0
         ;;
     release/*|promote/*|hotfix/*)
+        [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "main-route-allowed"
         exit 0
         ;;
 esac
@@ -224,7 +409,7 @@ esac
 # the operator-facing surface for this hook and must point at the
 # canonical skill, not just complain.
 # Detect which CLI matched to surface the right remediation flag name.
-if echo "$COMMAND" | grep -qE '(^|[^[:alnum:]])glab[[:space:]]+mr[[:space:]]+create([^[:alnum:]]|$)'; then
+if [[ "$ROUTE_CLI" == "glab" ]]; then
     REMEDIATION_FLAG="--target-branch develop"
     CLI_LABEL="glab mr create"
 else

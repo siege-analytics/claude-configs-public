@@ -55,8 +55,19 @@ class PublicationReview(unittest.TestCase):
         self.git('commit','-q','-m',message)
 
     def hook(self):
-        return subprocess.run(['bash',str(ROOT/'hooks/git/self-review.sh')],input=json.dumps({'cwd':str(self.repo),'tool_input':{'command':'git push'}}),
+        return self.hook_command('git push')
+
+    def hook_command(self, command):
+        return subprocess.run(['bash',str(ROOT/'hooks/git/self-review.sh')],input=json.dumps({'cwd':str(self.repo),'tool_input':{'command':command}}),
             env=self.env,text=True,capture_output=True,timeout=20)
+
+    def fake_pr_view(self, base):
+        binary = self.repo/'fake-bin'; binary.mkdir(exist_ok=True)
+        gh = binary/'gh'
+        gh.write_text('#!/usr/bin/env python3\nimport json,sys\n'
+                      'print(json.dumps(dict(id="PR_fixture",number=42,url="https://github.com/siege-analytics/fixture/pull/42",headRefOid="' + 'a'*40 + '",baseRefName="' + base + '")))\n')
+        gh.chmod(0o755)
+        self.env['PATH'] = str(binary) + os.pathsep + os.environ.get('PATH','')
 
     def native_hook(self):
         commit = self.git('rev-parse', 'HEAD').stdout.strip()
@@ -93,6 +104,158 @@ class PublicationReview(unittest.TestCase):
                     self.assertEqual(result.returncode, 1 if expected else 0, result.stdout+result.stderr)
                 finally:
                     fixture.doCleanups()
+
+    def test_merge_has_no_local_metadata_bypass(self):
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: reviewed remote change')
+        # Every main-role synonym stays human-only even with a full pin.
+        for base in ('main','master','prod','production','trunk','stable','release'):
+            self.fake_pr_view(base)
+            with self.subTest(base=base):
+                result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn('merges into main remain a human action', result.stderr)
+
+    def test_verified_develop_merge_skips_unrelated_local_head_metadata(self):
+        # A reviewed remote PR head is independent of an unrelated local HEAD.
+        self.fake_pr_view('develop')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'unrelated local checkout')
+        result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_create_still_requires_review_metadata(self):
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: publish reviewed change')
+        result = self.hook_command('gh pr create --base develop --title reviewed')
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+    def test_valid_main_promotion_can_open_pr_for_review(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: production promotion candidate')
+        result = self.hook_command('gh pr create --base main --head promote/reviewable --title promotion')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_group_repo_selector_valid_main_promotion_can_open_pr_for_review(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: production promotion candidate')
+        command = 'gh pr -R siege/fixture create --base main --head promote/reviewable --title promotion'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_group_repo_selector_still_checks_invalid_main_source(self):
+        self.git('checkout', '-q', '-b', 'feature/group-repo')
+        self.commit()
+        command = 'gh pr -R siege/fixture create --base main --head feature/group-repo --title promotion'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('could not obtain a valid route verdict', result.stderr)
+
+    def test_gh_pr_new_alias_can_open_a_valid_main_promotion(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: production promotion candidate')
+        result = self.hook_command('gh pr new --base main --head promote/reviewable --title promotion')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_gh_pr_new_alias_still_checks_invalid_main_source(self):
+        self.git('checkout', '-q', '-b', 'feature/new-alias')
+        self.commit()
+        result = self.hook_command('gh pr new --base main --head feature/new-alias --title promotion')
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('could not obtain a valid route verdict', result.stderr)
+
+    def test_glab_mr_new_alias_is_recognized_as_publication(self):
+        result = subprocess.run(
+            ['python3', str(ROOT/'hooks/lib/command-text.py'), '--publication', str(self.repo)],
+            input='glab mr new --target-branch main --source-branch feature/x',
+            env=self.env, text=True, capture_output=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        publication = json.loads(result.stdout)
+        self.assertEqual(publication['kind'], 'publication')
+        self.assertEqual(publication['effects'][0]['scope'], 'glab mr create')
+
+    def test_cross_fork_promotion_head_can_open_main_review_venue(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: production promotion candidate')
+        result = self.hook_command('gh pr create --base main --head owner:promote/reviewable --title promotion')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_valid_wrapped_main_promotion_can_open_pr_for_review(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.commit()
+        command = 'command gh -R siege/fixture pr create --base main --head promote/reviewable --title promotion'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_env_ignore_environment_wrapper_keeps_route_reviewable(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.commit()
+        command = 'env -i gh -R siege/fixture pr create --base main --head promote/reviewable --title promotion'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_timeout_foreground_wrapper_keeps_route_reviewable(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.commit()
+        command = 'timeout --foreground 5 gh -R siege/fixture pr create --base main --head promote/reviewable --title promotion'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_wrapped_main_pr_with_review_metadata_still_checks_source_route(self):
+        self.git('checkout', '-q', '-b', 'feature/wrapped-invalid')
+        self.commit()
+        command = 'command gh -R siege/fixture pr create --base main --head feature/wrapped-invalid --title promotion'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('could not obtain a valid route verdict', result.stderr)
+
+    def test_invalid_main_pr_route_does_not_get_self_review_exception(self):
+        self.git('checkout', '-q', '-b', 'feature/not-a-promotion')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: unapproved production route')
+        result = self.hook_command('gh pr create --base main --head feature/not-a-promotion --title promotion')
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+    def test_quoted_title_cannot_fake_main_base_for_self_review_exception(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: ordinary integration PR')
+        result = self.hook_command('gh pr create --title "--base=main" --base develop --head promote/reviewable')
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('Latest commit lacks', result.stderr)
+
+    def test_main_pr_exception_cannot_hide_chained_develop_pr(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: mixed production and feature PRs')
+        command = 'gh pr create --base main --head promote/reviewable --title promotion'
+        command += ' && gh pr create --base develop --title feature'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('could not obtain a valid route verdict', result.stderr)
+
+    def test_main_pr_exception_cannot_hide_unpinned_merge(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: mixed promotion and merge')
+        command = 'gh pr create --base main --head promote/reviewable --title promotion'
+        command += ' && gh pr merge 42 --merge'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('one resolved', result.stderr)
+
+    def test_main_pr_exception_cannot_hide_newline_git_push(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: mixed promotion and push')
+        command = 'gh pr create --base main --head promote/reviewable --title promotion\ngit push'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('one resolved', result.stderr)
 
     def test_fixture_git_locations_cannot_stage_or_commit_in_the_caller(self):
         before = self.git('status','--porcelain').stdout
