@@ -164,6 +164,7 @@ while i<len(segment):
  for flag,canonical in aliases.items():
   if x==flag: matched=canonical; break
   if x.startswith(flag+"="): matched=canonical; value=x.split("=",1)[1]; break
+  if flag in ("-B","-H") and x.startswith(flag) and len(x)>len(flag): matched=canonical; value=x[len(flag):]; break
  if matched:
   if value is None:
    if i+1>=len(segment) or segment[i+1].startswith("-"): print("invalid"); raise SystemExit

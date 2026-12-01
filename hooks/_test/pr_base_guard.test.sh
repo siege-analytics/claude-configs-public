@@ -244,6 +244,12 @@ expect_pass "(al) configured develop base is used for explicit --head" "$HOOK" \
 git config branch.feature/configured-main.gh-merge-base main
 expect_block "(am) explicit cross-fork head uses its branch gh-merge-base" "$HOOK" \
     "$(make_payload 'gh pr create --head owner:feature/configured-main --title x' 'develop')"
+expect_block "(an) attached -B value cannot hide a main base" "$HOOK" \
+    "$(make_payload 'gh pr create -Bmain --head feature/foo --title x' 'develop')"
+expect_block "(ao) attached -H value cannot hide a feature head" "$HOOK" \
+    "$(make_payload 'gh pr create --base main -Hfeature/foo --title x' 'develop')"
+expect_pass "(ap) attached -H promotion head is accepted" "$HOOK" \
+    "$(make_payload 'gh pr create --base main -Hpromote/foo --title x' 'feature/cwd')"
 
 if [[ "${_HARNESS_FAIL:-0}" -gt 0 ]]; then
     printf '\nFAIL: %d test(s) failed.\n' "$_HARNESS_FAIL" >&2
