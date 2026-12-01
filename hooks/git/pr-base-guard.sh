@@ -114,7 +114,16 @@ def inspect(seg):
     repo_env_mode="clear"; repo_env_value=""
   return
  if pos<len(seg) and seg[pos]=="unset":
-  if "GH_REPO" in seg[pos+1:]: repo_env_mode="clear"; repo_env_value=""
+  unset_variable=True; saw_variable_option=False; reading_options=True
+  for x in seg[pos+1:]:
+   if reading_options and x=="--": reading_options=False; continue
+   if reading_options and x.startswith("-") and x!="-":
+    flags=x[1:]
+    if any(flag not in "fv" for flag in flags): repo_env_mode="ambiguous"; repo_env_value=""; return
+    if "v" in flags: unset_variable=True; saw_variable_option=True
+    elif "f" in flags and not saw_variable_option: unset_variable=False
+    continue
+   if x=="GH_REPO" and unset_variable: repo_env_mode="clear"; repo_env_value=""
   return
  if pos<len(seg) and seg[pos]=="command":
   pos+=1
@@ -219,11 +228,13 @@ def inspect(seg):
     hits.append(("ambiguous",seg,j)); return
    break
   if j<len(seg) and seg[j] in expected[1]: hits.append((cli,seg,j+1,segment_repos,repo_env_mode,repo_env_value))
+piped=False
 for x,operator,_globs in t:
  if operator and x in (";","&&","||","|","&"):
   before=(repo_env_mode,repo_env_value)
-  persist=bool(segment and (segment[0] in ("export","unset") or all(__import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",w) for w in segment)))
+  persist=bool(segment and x in (";","&&","||") and not piped and (segment[0] in ("export","unset") or all(__import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",w) for w in segment)))
   inspect(segment); segment=[]
+  piped=x in ("|","&")
   if not persist: repo_env_mode,repo_env_value=before
  else: segment.append(x)
 before=(repo_env_mode,repo_env_value)

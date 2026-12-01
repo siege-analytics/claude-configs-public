@@ -335,6 +335,24 @@ PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_pass "(ay) env -i clears inhe
     "$(make_payload 'env -i gh pr create --head feature/foo --title x' 'feature/foo')"
 PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_pass "(az) unset clears inherited GH_REPO for omitted base" "$HOOK" \
     "$(make_payload 'unset GH_REPO; gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(az1) unset -f preserves inherited GH_REPO" "$HOOK" \
+    "$(make_payload 'unset -f GH_REPO; gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_pass "(az2) unset -v clears inherited GH_REPO" "$HOOK" \
+    "$(make_payload 'unset -v GH_REPO; gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_pass "(az2b) unset -- clears inherited GH_REPO" "$HOOK" \
+    "$(make_payload 'unset -- GH_REPO; gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block_because "(az2a) unknown unset option cannot clear inherited GH_REPO" "$HOOK" \
+    "$(make_payload 'unset -Z GH_REPO; gh pr create --head feature/foo --title x' 'feature/foo')" \
+    'route parsing could not bind'
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block_because "(az2c) unset -n remains ambiguous for repository binding" "$HOOK" \
+    "$(make_payload 'unset -n GH_REPO; gh pr create --head feature/foo --title x' 'feature/foo')" \
+    'route parsing could not bind'
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(az3) export in a pipeline does not persist GH_REPO" "$HOOK" \
+    "$(make_payload 'export GH_REPO=owner/develop-target | true; gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(az4) export in a background segment does not persist GH_REPO" "$HOOK" \
+    "$(make_payload 'export GH_REPO=owner/develop-target & true; gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(az5) unset in a pipeline does not persist GH_REPO" "$HOOK" \
+    "$(make_payload 'unset -v GH_REPO | true; gh pr create --head feature/foo --title x' 'feature/foo')"
 PATH="$MOCK_BIN:$PATH" expect_block "(ba) export GH_REPO assignment is used for omitted base" "$HOOK" \
     "$(make_payload 'export GH_REPO=owner/target; gh pr create --head feature/foo --title x' 'feature/foo')"
 PATH="$MOCK_BIN:$PATH" expect_pass "(bb) repository default is used when no override is selected" "$HOOK" \
