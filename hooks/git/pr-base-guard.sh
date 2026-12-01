@@ -77,13 +77,19 @@ def inspect(seg):
  global repo_env_mode, repo_env_value
  if not seg: return
  pos=0
+ leading_repo_assignment=False
  while pos<len(seg) and __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",seg[pos]):
-  if seg[pos].startswith("GH_REPO="): repo_env_mode="set"; repo_env_value=seg[pos].split("=",1)[1]
+  if seg[pos].startswith("GH_REPO="): repo_env_mode="set"; repo_env_value=seg[pos].split("=",1)[1]; leading_repo_assignment=True
   pos+=1
+ if leading_repo_assignment and (pos>=len(seg) or seg[pos] not in ("gh","glab","command","time","exec","timeout","env")):
+  repo_env_mode="ambiguous"; repo_env_value=""
+  return
  if pos<len(seg) and seg[pos]=="export":
-  for x in seg[pos+1:]:
+  for idx,x in enumerate(seg[pos+1:]):
    if x.startswith("GH_REPO="):
     repo_env_mode="set"; repo_env_value=x.split("=",1)[1]
+   elif x=="-n" and pos+2<len(seg) and seg[pos+2]=="GH_REPO":
+    repo_env_mode="clear"; repo_env_value=""
   return
  if pos<len(seg) and seg[pos]=="unset":
   if "GH_REPO" in seg[pos+1:]: repo_env_mode="clear"; repo_env_value=""
@@ -121,22 +127,23 @@ def inspect(seg):
   if pos<len(seg) and __import__("re").fullmatch(r"[0-9]+(?:\.[0-9]+)?[smhd]?",seg[pos]): pos+=1
   inspect(seg[pos:]); return
  if pos<len(seg) and seg[pos]=="env":
+  env_repo_change=False
   pos+=1
   while pos<len(seg):
    x=seg[pos]
    if __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",x):
-    if x.startswith("GH_REPO="): repo_env_mode="set"; repo_env_value=x.split("=",1)[1]
+    if x.startswith("GH_REPO="): repo_env_mode="set"; repo_env_value=x.split("=",1)[1]; env_repo_change=True
     pos+=1; continue
-   if x in ("-i","--ignore-environment"): repo_env_mode="clear"; repo_env_value=""; pos+=1; continue
+   if x in ("-i","--ignore-environment"): repo_env_mode="clear"; repo_env_value=""; env_repo_change=True; pos+=1; continue
    if x in ("-u","--unset"):
     if pos+1>=len(seg): return
-    if seg[pos+1]=="GH_REPO": repo_env_mode="clear"; repo_env_value=""
+    if seg[pos+1]=="GH_REPO": repo_env_mode="clear"; repo_env_value=""; env_repo_change=True
     pos+=2; continue
    if x.startswith("--unset="):
-    if x.split("=",1)[1]=="GH_REPO": repo_env_mode="clear"; repo_env_value=""
+    if x.split("=",1)[1]=="GH_REPO": repo_env_mode="clear"; repo_env_value=""; env_repo_change=True
     pos+=1; continue
    if __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",x):
-    if x.startswith("GH_REPO="): repo_env_mode="set"; repo_env_value=x.split("=",1)[1]
+    if x.startswith("GH_REPO="): repo_env_mode="set"; repo_env_value=x.split("=",1)[1]; env_repo_change=True
     pos+=1; continue
    if x=="--": pos+=1; break
    if x.startswith("-"):
@@ -144,6 +151,11 @@ def inspect(seg):
     if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+(?:create|new)|glab\s+.*\bmr\s+(?:create|new))(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
     return
    break
+  if pos<len(seg) and seg[pos] in ("command","time","exec","timeout"):
+   inspect(seg[pos:]); return
+  if pos>=len(seg) or seg[pos] not in ("gh","glab"):
+   if env_repo_change: repo_env_mode="ambiguous"; repo_env_value=""
+   return
  if pos>=len(seg) or seg[pos] not in ("gh","glab"): return
  cli=seg[pos]; j=pos+1
  takes_value={"-R","--repo","--hostname","--config"}
@@ -208,7 +220,7 @@ while i<len(segment):
  elif x.startswith("-R") and len(x)>2:
   values["repo"].append(x[2:])
  i+=1
-if any(len(v)>1 for v in values.values()): print("ambiguous"); raise SystemExit
+if any(len(v)>1 for v in values.values()) or (repo_env_mode=="ambiguous" and not values["repo"]): print("ambiguous"); raise SystemExit
 if values["base"] and not re.fullmatch(r"[A-Za-z0-9_./-]+",values["base"][0]): print("invalid"); raise SystemExit
 if values["repo"] and not re.fullmatch(r"[A-Za-z0-9_.:-]+(?:/[A-Za-z0-9_.-]+)+",values["repo"][0]): print("invalid"); raise SystemExit
 if repo_env_mode=="set" and not re.fullmatch(r"[A-Za-z0-9_.:-]+(?:/[A-Za-z0-9_.-]+)+",repo_env_value): print("invalid"); raise SystemExit

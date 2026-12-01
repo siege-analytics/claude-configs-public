@@ -42,8 +42,13 @@ cat > "$MOCK_BIN/gh" <<'EOF'
 selected=0
 for arg in "$@"; do
     [ "$arg" = "owner/target" ] && selected=1
+    [ "$arg" = "owner/develop-target" ] && selected=2
 done
 if [ "$selected" = 1 ] || [ "${GH_REPO:-}" = "owner/target" ]; then
+    printf main
+elif [ "$selected" = 2 ] || [ "${GH_REPO:-}" = "owner/develop-target" ]; then
+    printf develop
+elif [ "${MOCK_DEFAULT:-}" = "main" ]; then
     printf main
 else
     printf develop
@@ -316,11 +321,16 @@ PATH="$MOCK_BIN:$PATH" expect_block "(ba) export GH_REPO assignment is used for 
     "$(make_payload 'export GH_REPO=owner/target; gh pr create --head feature/foo --title x' 'feature/foo')"
 PATH="$MOCK_BIN:$PATH" expect_pass "(bb) repository default is used when no override is selected" "$HOOK" \
     "$(make_payload 'gh pr create --head feature/foo --title x' 'feature/foo')"
-PATH="$MOCK_BIN:$PATH" expect_block "(bc) glab --repo selects the MR target repository default" "$HOOK" \
+PATH="$MOCK_BIN:$PATH" expect_pass "(bc) explicit target with develop default is classified from that target" "$HOOK" \
+    "$(make_payload 'gh -R owner/develop-target pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" MOCK_DEFAULT=main expect_block_because "(bd) unexported assignment-only GH_REPO cannot spoof the target repo" "$HOOK" \
+    "$(make_payload 'GH_REPO=owner/develop-target; gh pr create --head feature/foo --title x' 'feature/foo')" \
+    'route parsing could not bind'
+PATH="$MOCK_BIN:$PATH" expect_block "(be) glab --repo selects the MR target repository default" "$HOOK" \
     "$(make_payload 'glab mr create --repo group/target --source-branch feature/foo --title x' 'feature/foo')"
-PATH="$MOCK_BIN:$PATH" expect_block "(bd) glab -R selects the MR target repository default" "$HOOK" \
+PATH="$MOCK_BIN:$PATH" expect_block "(bf) glab -R selects the MR target repository default" "$HOOK" \
     "$(make_payload 'glab -R group/target mr create --source-branch feature/foo --title x' 'feature/foo')"
-PATH="$MOCK_BIN:$PATH" expect_block "(be) attached glab -R selects the MR target repository default" "$HOOK" \
+PATH="$MOCK_BIN:$PATH" expect_block "(bg) attached glab -R selects the MR target repository default" "$HOOK" \
     "$(make_payload 'glab -Rgroup/target mr create --source-branch feature/foo --title x' 'feature/foo')"
 
 if [[ "${_HARNESS_FAIL:-0}" -gt 0 ]]; then
