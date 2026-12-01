@@ -146,6 +146,21 @@ class PublicationReview(unittest.TestCase):
         result = self.hook_command('gh pr create --base main --head promote/reviewable --title promotion')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_valid_wrapped_main_promotion_can_open_pr_for_review(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.commit()
+        command = 'command gh -R siege/fixture pr create --base main --head promote/reviewable --title promotion'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_wrapped_main_pr_with_review_metadata_still_checks_source_route(self):
+        self.git('checkout', '-q', '-b', 'feature/wrapped-invalid')
+        self.commit()
+        command = 'command gh -R siege/fixture pr create --base main --head feature/wrapped-invalid --title promotion'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('could not obtain a valid route verdict', result.stderr)
+
     def test_invalid_main_pr_route_does_not_get_self_review_exception(self):
         self.git('checkout', '-q', '-b', 'feature/not-a-promotion')
         self.git('add', '.')
@@ -169,7 +184,7 @@ class PublicationReview(unittest.TestCase):
         command += ' && gh pr create --base develop --title feature'
         result = self.hook_command(command)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn('Latest commit lacks', result.stderr)
+        self.assertIn('could not obtain a valid route verdict', result.stderr)
 
     def test_main_pr_exception_cannot_hide_unpinned_merge(self):
         self.git('checkout', '-q', '-b', 'promote/reviewable')
@@ -179,7 +194,7 @@ class PublicationReview(unittest.TestCase):
         command += ' && gh pr merge 42 --merge'
         result = self.hook_command(command)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn('one direct', result.stderr)
+        self.assertIn('one resolved', result.stderr)
 
     def test_main_pr_exception_cannot_hide_newline_git_push(self):
         self.git('checkout', '-q', '-b', 'promote/reviewable')
@@ -188,7 +203,7 @@ class PublicationReview(unittest.TestCase):
         command = 'gh pr create --base main --head promote/reviewable --title promotion\ngit push'
         result = self.hook_command(command)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn('one direct', result.stderr)
+        self.assertIn('one resolved', result.stderr)
 
     def test_fixture_git_locations_cannot_stage_or_commit_in_the_caller(self):
         before = self.git('status','--porcelain').stdout

@@ -77,6 +77,38 @@ def inspect(seg):
  if not seg: return
  pos=0
  while pos<len(seg) and __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",seg[pos]): pos+=1
+ if pos<len(seg) and seg[pos]=="command":
+  pos+=1
+  if pos<len(seg) and seg[pos]=="-p": pos+=1
+  if pos<len(seg) and seg[pos]=="--": pos+=1
+  inspect(seg[pos:]); return
+ if pos<len(seg) and seg[pos]=="time":
+  pos+=1
+  if pos<len(seg) and seg[pos]=="-p": pos+=1
+  inspect(seg[pos:]); return
+ if pos<len(seg) and seg[pos]=="exec":
+  pos+=1
+  while pos<len(seg) and seg[pos].startswith("-"):
+   x=seg[pos]
+   if __import__("re").fullmatch(r"-[cl]+",x): pos+=1; continue
+   if x=="-a" and pos+1<len(seg): pos+=2; continue
+   if x.startswith("-a") and len(x)>2: pos+=1; continue
+   remainder=" ".join(seg[pos+1:])
+   if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+create|glab\s+.*\bmr\s+create)(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
+   return
+  inspect(seg[pos:]); return
+ if pos<len(seg) and seg[pos]=="timeout":
+  pos+=1
+  while pos<len(seg) and seg[pos].startswith("-"):
+   x=seg[pos]
+   if x in ("-f","--foreground","-p","--preserve-status","-v","--verbose"): pos+=1; continue
+   if x in ("-s","--signal","-k","--kill-after") and pos+1<len(seg): pos+=2; continue
+   if x.startswith(("--signal=","--kill-after=")) or __import__("re").match(r"^-[sk].+",x): pos+=1; continue
+   remainder=" ".join(seg[pos+1:])
+   if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+create|glab\s+.*\bmr\s+create)(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
+   return
+  if pos<len(seg) and __import__("re").fullmatch(r"[0-9]+(?:\.[0-9]+)?[smhd]?",seg[pos]): pos+=1
+  inspect(seg[pos:]); return
  if pos<len(seg) and seg[pos]=="env":
   pos+=1
   while pos<len(seg):
@@ -89,13 +121,15 @@ def inspect(seg):
    if x.startswith(("--unset=","--chdir=")): pos+=1; continue
    if x=="--": pos+=1; break
    if x.startswith("-"):
-    if "gh" in seg[pos+1:] or "glab" in seg[pos+1:]: hits.append(("ambiguous",seg,pos))
+    remainder=" ".join(seg[pos+1:])
+    if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+create|glab\s+.*\bmr\s+create)(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
     return
    break
  if pos>=len(seg) or seg[pos] not in ("gh","glab"): return
  cli=seg[pos]; j=pos+1
  takes_value={"-R","--repo","--hostname","--config"}
  booleans={"--help","-h","--version","-v","--web"}
+ expected=["pr","create"] if cli=="gh" else ["mr","create"]
  while j<len(seg):
   x=seg[j]
   if x in takes_value:
@@ -103,8 +137,9 @@ def inspect(seg):
    j+=2; continue
   if any(x.startswith(k+"=") for k in ("--repo","--hostname","--config")) or (x.startswith("-R") and len(x)>2): j+=1; continue
   if x in booleans: j+=1; continue
+  if x.startswith("-") and any(seg[k:k+2]==expected for k in range(j+1,len(seg))):
+   hits.append(("ambiguous",seg,j)); return
   break
- expected=["pr","create"] if cli=="gh" else ["mr","create"]
  if seg[j:j+2]==expected: hits.append((cli,seg,j+2))
 for x in t:
  if x in (";","&&","||","|","&"):
@@ -116,6 +151,7 @@ if len(hits)!=1: print("ambiguous"); raise SystemExit
 cli,segment,arg_start=hits[0]
 if cli=="ambiguous": print("ambiguous"); raise SystemExit
 aliases={"--base":"base","-B":"base","--head":"head","-H":"head"} if cli=="gh" else {"--target-branch":"base","-b":"base","--source-branch":"head","-H":"head"}
+value_flags={"--assignee":"assignee","-a":"assignee","--attach":"attach","--body":"body","-b":"body","--body-file":"body","-F":"body","--label":"label","-l":"label","--milestone":"milestone","-m":"milestone","--project":"project","-p":"project","--reviewer":"reviewer","-r":"reviewer","--template":"template","-T":"template","--title":"title","-t":"title","--recover":"recover","-R":"repo","--repo":"repo"} if cli=="gh" else {"--assignee":"assignee","-a":"assignee","--description":"description","-d":"description","--label":"label","-l":"label","--milestone":"milestone","-m":"milestone","--title":"title","-t":"title","--repo":"repo","-R":"repo"}
 values={"base":[],"head":[]}; labels=[]
 i=arg_start
 while i<len(segment):
@@ -130,8 +166,15 @@ while i<len(segment):
    if i+1>=len(segment) or segment[i+1].startswith("-"): print("invalid"); raise SystemExit
    value=segment[i+1]; i+=1
   values[matched].append(value)
- if x=="--label" and i+1<len(segment): labels.append(segment[i+1]); i+=1
- elif x.startswith("--label="): labels.append(x.split("=",1)[1])
+ elif x in value_flags:
+  if i+1>=len(segment): print("invalid"); raise SystemExit
+  if value_flags[x]=="label": labels.append(segment[i+1])
+  i+=1
+ elif any(x.startswith(flag+"=") for flag in value_flags):
+  for flag,kind in value_flags.items():
+   if x.startswith(flag+"="):
+    if kind=="label": labels.append(x.split("=",1)[1])
+    break
  i+=1
 if any(len(v)>1 for v in values.values()): print("ambiguous"); raise SystemExit
 if any(v and not re.fullmatch(r"[A-Za-z0-9_./-]+",v[0]) for v in values.values()): print("invalid"); raise SystemExit

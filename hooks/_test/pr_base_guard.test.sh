@@ -177,6 +177,24 @@ expect_block "(ag11) env -i assignments cannot hide main PR route" "$HOOK" \
 expect_block "(ag12) unknown env wrapper is rejected when target cannot be resolved" "$HOOK" \
     "$(make_payload 'env --unknown gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
 
+expect_block "(ag13) env split string cannot hide the wrapped PR route" "$HOOK" \
+    "$(make_payload 'env -S "gh -R owner/repo pr create --base main --head feature/foo --title x"' 'develop')"
+
+expect_block "(ag14) unknown gh global option cannot hide a main PR route" "$HOOK" \
+    "$(make_payload 'gh --future-option pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag15) command wrapper cannot hide a main PR route" "$HOOK" \
+    "$(make_payload 'command gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag16) exec wrapper cannot hide a main PR route" "$HOOK" \
+    "$(make_payload 'exec gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag17) time wrapper cannot hide a main PR route" "$HOOK" \
+    "$(make_payload 'time gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag18) timeout wrapper cannot hide a main PR route" "$HOOK" \
+    "$(make_payload 'timeout 5 gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
 expect_pass "(ah) #648: --head release/v1 wins over cwd feature/foo branch" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head release/v1 --title x' 'feature/foo')"
 

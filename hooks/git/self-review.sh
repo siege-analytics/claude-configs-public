@@ -97,6 +97,11 @@ esac
 # wrong object and can pressure agents to rewrite an already-reviewed SHA.
 # Exact-head review, required CI, protected-branch and queue controls remain.
 MAIN_BASE_ROUTE=$(printf '%s' "$INPUT" | PR_BASE_GUARD_CLASSIFY=1 bash "$HOOK_DIR/pr-base-guard.sh" 2>/dev/null || true)
+HAS_GH_PR_CREATE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind")=="gh" and (x.get("scope")=="gh pr create" or x.get("scope","").startswith("gh pr create --repo ")) for x in e) else "no")' 2>/dev/null || echo no)
+if [[ "$HAS_GH_PR_CREATE" == "yes" && "$MAIN_BASE_ROUTE" != "main-route-allowed" && "$MAIN_BASE_ROUTE" != "not-main-role" ]]; then
+    echo "BLOCKED: GitHub PR creation could not obtain a valid route verdict; resolve the base/head command shape and retry." >&2
+    exit 2
+fi
 if [[ "$MAIN_BASE_ROUTE" == "main-route-allowed" ]]; then
     DIRECT_CREATE=$(python3 -c 'import shlex,sys
 import json
@@ -105,15 +110,14 @@ try:
  l=shlex.shlex(sys.argv[1],posix=True,punctuation_chars=";&|"); l.whitespace_split=True; t=list(l)
 except ValueError: print("no"); raise SystemExit
 operators={";","&&","||","|","&"}
-starts=[i for i in range(len(t)-2) if t[i:i+3] == ["gh","pr","create"]]
 try: e=json.loads(sys.argv[2]).get("effects",[])
 except (ValueError,TypeError): e=[]
-single_effect=len(e)==1 and e[0].get("kind")=="gh" and e[0].get("scope")=="gh pr create"
-print("yes" if len(t)>=3 and t[:3] == ["gh","pr","create"] and len(starts)==1 and not any(x in operators for x in t) and single_effect else "no")' "$COMMAND" "$PUBLICATION" 2>/dev/null || echo no)
+single_effect=len(e)==1 and e[0].get("kind")=="gh" and (e[0].get("scope")=="gh pr create" or e[0].get("scope","").startswith("gh pr create --repo "))
+print("yes" if t and not any(x in operators for x in t) and single_effect else "no")' "$COMMAND" "$PUBLICATION" 2>/dev/null || echo no)
     if [[ "$DIRECT_CREATE" == "yes" ]]; then
         exit 0
     fi
-    echo "BLOCKED: The production PR review-venue exception applies to one direct 'gh pr create' command only. Split chained PRs or other actions into separate calls." >&2
+    echo "BLOCKED: The production PR review-venue exception applies to one resolved 'gh pr create' command only. Split chained PRs or other actions into separate calls." >&2
     exit 2
 fi
 HAS_GH_MERGE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind") == "gh" and x.get("scope") == "gh pr merge" for x in e) else "no")' 2>/dev/null || echo no)
