@@ -109,7 +109,8 @@ class PublicationReview(unittest.TestCase):
     def test_merge_without_full_head_pin_stays_blocked(self):
         self.git('add', '.')
         self.git('commit', '-q', '-m', 'fix: unpinned remote change')
-        for suffix in ('', ' --match-head-commit abcdef1'):
+        duplicates = ' --match-head-commit ' + 'a' * 40 + ' --match-head-commit ' + 'b' * 40
+        for suffix in ('', ' --match-head-commit abcdef1', duplicates):
             with self.subTest(pin=suffix or 'missing'):
                 result = self.hook_command('gh pr merge 42 --merge' + suffix)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
@@ -168,7 +169,7 @@ class PublicationReview(unittest.TestCase):
         command += ' && gh pr create --base develop --title feature'
         result = self.hook_command(command)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn('one direct', result.stderr)
+        self.assertIn('Latest commit lacks', result.stderr)
 
     def test_main_pr_exception_cannot_hide_unpinned_merge(self):
         self.git('checkout', '-q', '-b', 'promote/reviewable')

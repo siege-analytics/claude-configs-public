@@ -77,6 +77,25 @@ if ! echo "$COMMAND_UNQUOTED" | grep -qE "$TRIGGER"; then
     exit 0
 fi
 
+# Duplicate routing selectors are ambiguous: provider parsers may use the
+# first or last occurrence, while the guard's route check must bind one target
+# and source. Fail closed instead of letting a valid-looking first selector
+# hide a later main target or feature head.
+DUPLICATE_ROUTE_SELECTOR=$(python3 -c 'import shlex,sys
+try: t=shlex.split(sys.argv[1])
+except ValueError: print("yes"); raise SystemExit
+gh=len(t)>1 and t[0:2]==["gh","pr"]; glab=len(t)>1 and t[0:2]==["glab","mr"]
+flags={"--base","-B","--head","-H"} if gh else ({"--target-branch","-b","--source-branch","-H"} if glab else set())
+counts={f:0 for f in flags}
+for x in t[2:]:
+ for f in flags:
+  if x == f or x.startswith(f+"="): counts[f]+=1
+print("yes" if any(n>1 for n in counts.values()) else "no")' "$COMMAND_UNQUOTED" 2>/dev/null || echo yes)
+if [[ "$DUPLICATE_ROUTE_SELECTOR" == "yes" ]]; then
+    echo "BLOCKED: PR base/head selectors must each appear once; duplicate selectors make the effective source or target ambiguous." >&2
+    exit 2
+fi
+
 # Yield on multi-statement-with-cd shapes (mirrors branch-guard.sh / self-review.sh).
 CD_COUNT=$(echo "$COMMAND" | { grep -oE '(^|[^[:alnum:]])cd[[:space:]]' 2>/dev/null || true; } | wc -l | tr -d ' ')
 if [[ "$CD_COUNT" -gt 0 ]]; then

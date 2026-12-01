@@ -140,6 +140,12 @@ expect_pass "(af2) quoted PR body --base main does not override real develop bas
 expect_pass "(ag) #648: --head promote/foo wins over cwd feature/foo branch" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head promote/foo --title x' 'feature/foo')"
 
+expect_block "(ag2) duplicate --base selectors are ambiguous" "$HOOK" \
+    "$(make_payload 'gh pr create --base develop --base main --head develop --title x' 'develop')"
+
+expect_block "(ag3) duplicate --head selectors are ambiguous" "$HOOK" \
+    "$(make_payload 'gh pr create --base main --head develop --head feature/x --title x' 'develop')"
+
 expect_pass "(ah) #648: --head release/v1 wins over cwd feature/foo branch" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head release/v1 --title x' 'feature/foo')"
 

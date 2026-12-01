@@ -138,9 +138,11 @@ print("yes" if len(t)>=3 and t[:3] == ["gh","pr","merge"] and len(starts)==1 and
 try: t=shlex.split(sys.argv[1])
 except ValueError: print("no"); raise SystemExit
 if len(t)<3 or t[:3] != ["gh","pr","merge"]: print("no"); raise SystemExit
+pins=[]
 for i,x in enumerate(t[3:],3):
- if x == "--match-head-commit" and i+1<len(t): print("yes" if re.fullmatch(r"[0-9a-fA-F]{40}",t[i+1]) else "no"); raise SystemExit
-print("no")' "$COMMAND" 2>/dev/null || echo no)
+ if x == "--match-head-commit": pins.append(t[i+1] if i+1<len(t) else "")
+ elif x.startswith("--match-head-commit="): pins.append(x.split("=",1)[1])
+print("yes" if len(pins)==1 and re.fullmatch(r"[0-9a-fA-F]{40}",pins[0]) else "no")' "$COMMAND" 2>/dev/null || echo no)
     if [[ "$FULL_HEAD_PIN" != "yes" ]]; then
         echo "BLOCKED: Pin this PR merge to its current full 40-character head SHA with --match-head-commit, then re-check review and hosted checks. An abbreviated or missing SHA is not an exact pin." >&2
         exit 2
