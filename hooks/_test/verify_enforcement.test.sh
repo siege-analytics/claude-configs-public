@@ -133,10 +133,12 @@ JSON
 cat > "$NOWATCHDOG/automations.json" <<'JSON'
 {"version":2,"automations":{"SchedulerTick":[{"name":"Skills sync","cron":"0 * * * *","actions":[{"type":"prompt","prompt":"x"}]}]}}
 JSON
-if bash "$PROBE" --target "$NOWATCHDOG" --mode craft-agent >/dev/null 2>&1; then
+nowatchdog_output="$(bash "$PROBE" --target "$NOWATCHDOG" --mode craft-agent 2>&1)"
+if [[ $? -eq 0 && "$nowatchdog_output" == *"scheduler/status-change prompt automation present"* ]]; then
     ok "fully-wired-but-no-watchdog fixture passes (no LLM watchdog required)"
 else
-    bad "no-watchdog fixture should PASS (no LLM watchdog required) but failed"
+    bad "legacy enabled-by-default prompt automation should remain advisory"
+    printf '%s\n' "$nowatchdog_output"
 fi
 
 # --- PASS fixture: fully wired but automations.json ABSENT -------------------
@@ -173,6 +175,38 @@ if [[ $? -eq 0 && "$empty_output" == *"no scheduler/status-change prompt automat
 else
     bad "valid empty automations inventory should report a successful no-match"
     printf '%s\n' "$empty_output"
+fi
+
+DISABLED_AUTOMATIONS="$TMP/disabled-automations"
+cp -r "$NOAUTOMATIONS" "$DISABLED_AUTOMATIONS"
+cat > "$DISABLED_AUTOMATIONS/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$DISABLED_AUTOMATIONS/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+cat > "$DISABLED_AUTOMATIONS/automations.json" <<'JSON'
+{"version":2,"automations":{"SchedulerTick":[{"name":"Disabled legacy sweep","enabled":false,"actions":[{"type":"prompt","prompt":"x"}]}],"SessionStatusChange":[{"name":"Disabled lifecycle sweep","enabled":false,"actions":[{"type":"prompt","prompt":"x"}]}]}}
+JSON
+disabled_output="$(bash "$PROBE" --target "$DISABLED_AUTOMATIONS" --mode craft-agent 2>&1)"
+if [[ $? -eq 0 && "$disabled_output" == *"no scheduler/status-change prompt automation detected"* && "$disabled_output" != *"prompt automation present"* ]]; then
+    ok "disabled scheduler and status-change prompts are not reported as active"
+else
+    bad "disabled prompt automations must not produce an active-cost warning"
+    printf '%s\n' "$disabled_output"
+fi
+
+ENABLED_AUTOMATIONS="$TMP/enabled-automations"
+cp -r "$NOAUTOMATIONS" "$ENABLED_AUTOMATIONS"
+cat > "$ENABLED_AUTOMATIONS/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$ENABLED_AUTOMATIONS/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+cat > "$ENABLED_AUTOMATIONS/automations.json" <<'JSON'
+{"version":2,"automations":{"SchedulerTick":[{"name":"Enabled prompt","enabled":true,"actions":[{"type":"prompt","prompt":"x"}]}]}}
+JSON
+enabled_output="$(bash "$PROBE" --target "$ENABLED_AUTOMATIONS" --mode craft-agent 2>&1)"
+if [[ $? -eq 0 && "$enabled_output" == *"scheduler/status-change prompt automation present"* ]]; then
+    ok "enabled prompt automation remains visible in the cost warning"
+else
+    bad "enabled prompt automation must retain the cost warning"
+    printf '%s\n' "$enabled_output"
 fi
 
 MALFORMED_AUTOMATIONS="$TMP/malformed-automations"
