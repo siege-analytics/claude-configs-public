@@ -77,7 +77,21 @@ def inspect(seg):
  if not seg: return
  pos=0
  while pos<len(seg) and __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",seg[pos]): pos+=1
- if pos<len(seg) and seg[pos]=="env": pos+=1
+ if pos<len(seg) and seg[pos]=="env":
+  pos+=1
+  while pos<len(seg):
+   x=seg[pos]
+   if __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",x): pos+=1; continue
+   if x in ("-i","--ignore-environment","-0","--null"): pos+=1; continue
+   if x in ("-u","--unset","-C","--chdir"):
+    if pos+1>=len(seg): return
+    pos+=2; continue
+   if x.startswith(("--unset=","--chdir=")): pos+=1; continue
+   if x=="--": pos+=1; break
+   if x.startswith("-"):
+    if "gh" in seg[pos+1:] or "glab" in seg[pos+1:]: hits.append(("ambiguous",seg,pos))
+    return
+   break
  if pos>=len(seg) or seg[pos] not in ("gh","glab"): return
  cli=seg[pos]; j=pos+1
  takes_value={"-R","--repo","--hostname","--config"}
@@ -100,6 +114,7 @@ inspect(segment)
 if not hits: print("none"); raise SystemExit
 if len(hits)!=1: print("ambiguous"); raise SystemExit
 cli,segment,arg_start=hits[0]
+if cli=="ambiguous": print("ambiguous"); raise SystemExit
 aliases={"--base":"base","-B":"base","--head":"head","-H":"head"} if cli=="gh" else {"--target-branch":"base","-b":"base","--source-branch":"head","-H":"head"}
 values={"base":[],"head":[]}; labels=[]
 i=arg_start

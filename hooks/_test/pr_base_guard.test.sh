@@ -168,6 +168,15 @@ expect_block "(ag8) gh -R global repo selector cannot hide main PR route" "$HOOK
 expect_block "(ag9) gh --repo global selector cannot hide main PR route" "$HOOK" \
     "$(make_payload 'gh --repo owner/repo pr create --base main --head feature/foo --title x' 'develop')"
 
+expect_block "(ag10) env assignment cannot hide main PR route" "$HOOK" \
+    "$(make_payload 'env FOO=bar gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag11) env -i assignments cannot hide main PR route" "$HOOK" \
+    "$(make_payload 'env -i FOO=bar gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag12) unknown env wrapper is rejected when target cannot be resolved" "$HOOK" \
+    "$(make_payload 'env --unknown gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
 expect_pass "(ah) #648: --head release/v1 wins over cwd feature/foo branch" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head release/v1 --title x' 'feature/foo')"
 
