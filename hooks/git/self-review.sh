@@ -116,6 +116,32 @@ print("yes" if t and not any(x in operators for x in t) and single_effect else "
     echo "BLOCKED: The production PR review-venue exception applies to one resolved 'gh pr create' command only. Split chained PRs or other actions into separate calls." >&2
     exit 2
 fi
+# A PR's reviewed remote head can differ from local HEAD. For a canonical
+# full-head-pinned merge, skip local commit-trailer inspection only after a
+# bounded read verifies that the PR still targets develop. Task scope and
+# queue admission remain owned by the universal mutation gate. Agents may not
+# merge into main under the current D-5 decision.
+HAS_GH_MERGE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind")=="gh" and x.get("scope","").startswith("gh pr merge") for x in e) else "no")' 2>/dev/null || echo no)
+if [[ "$HAS_GH_MERGE" == "yes" ]]; then
+    if ! python3 "$HOOK_DIR/../lib/github-merge-queue.py" --classify "$COMMAND" >/dev/null 2>&1; then
+        echo "BLOCKED: use one direct 'gh pr merge' with --merge and a full 40-character head SHA pin; split other actions into separate calls." >&2
+        exit 2
+    fi
+    MERGE_BASE=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --verified-base "$COMMAND" "$CWD" 2>/dev/null || true)
+    case "$MERGE_BASE" in
+    main|master|prod|production|trunk|stable|release)
+        echo "BLOCKED: merges into main remain a human action under D-5; agents may open the promotion PR for review." >&2
+        exit 2
+        ;;
+    develop)
+        exit 0
+        ;;
+    "")
+        echo "BLOCKED: could not verify the pinned PR's current destination branch; retry when GitHub's read API is available." >&2
+        exit 2
+        ;;
+    esac
+fi
 EFFECTIVE_CWD=$(printf '%s' "$PUBLICATION" | python3 "$EXTRACT" cwd 2>/dev/null || true)
 [[ -n "$EFFECTIVE_CWD" ]] || { echo "BLOCKED: publication repository is unresolved" >&2; exit 2; }
 

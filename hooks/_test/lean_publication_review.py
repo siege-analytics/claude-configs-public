@@ -61,6 +61,14 @@ class PublicationReview(unittest.TestCase):
         return subprocess.run(['bash',str(ROOT/'hooks/git/self-review.sh')],input=json.dumps({'cwd':str(self.repo),'tool_input':{'command':command}}),
             env=self.env,text=True,capture_output=True,timeout=20)
 
+    def fake_pr_view(self, base):
+        binary = self.repo/'fake-bin'; binary.mkdir(exist_ok=True)
+        gh = binary/'gh'
+        gh.write_text('#!/usr/bin/env python3\nimport json,sys\n'
+                      'print(json.dumps(dict(id="PR_fixture",number=42,url="https://github.com/siege-analytics/fixture/pull/42",headRefOid="' + 'a'*40 + '",baseRefName="' + base + '")))\n')
+        gh.chmod(0o755)
+        self.env['PATH'] = str(binary) + os.pathsep + os.environ.get('PATH','')
+
     def native_hook(self):
         commit = self.git('rev-parse', 'HEAD').stdout.strip()
         return subprocess.run(['bash',str(ROOT/'hooks/git/pre-push-self-review.sh')],
@@ -98,13 +106,23 @@ class PublicationReview(unittest.TestCase):
                     fixture.doCleanups()
 
     def test_merge_has_no_local_metadata_bypass(self):
-        # The self-review hook does not authorize merges based on a remote pin.
-        # Main merges remain a human action under the current D-5 decision.
         self.git('add', '.')
         self.git('commit', '-q', '-m', 'fix: reviewed remote change')
+        # Every main-role synonym stays human-only even with a full pin.
+        for base in ('main','master','prod','production','trunk','stable','release'):
+            self.fake_pr_view(base)
+            with self.subTest(base=base):
+                result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn('merges into main remain a human action', result.stderr)
+
+    def test_verified_develop_merge_skips_unrelated_local_head_metadata(self):
+        # A reviewed remote PR head is independent of an unrelated local HEAD.
+        self.fake_pr_view('develop')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'unrelated local checkout')
         result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn('Latest commit lacks', result.stderr)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_create_still_requires_review_metadata(self):
         self.git('add', '.')

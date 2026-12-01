@@ -198,6 +198,19 @@ else: sys.exit(99)
         self.hook(GQL, 2)  # The ordinary path does not model GraphQL.
         self.assertFalse(self.audit.exists())
 
+    def test_verified_base_for_pinned_merge_distinguishes_develop_from_main(self):
+        helper = self.install/'hooks/lib/github-merge-queue.py'
+        for mode, expected in [('queue','develop'),('mainbase','main')]:
+            self.mode.write_text(mode)
+            result = subprocess.run([sys.executable,str(helper),'--verified-base',CLI,str(self.f.repo)],
+                                    env=self.env,text=True,capture_output=True,timeout=8)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(result.stdout.strip(),expected)
+        self.mode.write_text('stale')
+        result = subprocess.run([sys.executable,str(helper),'--verified-base',CLI,str(self.f.repo)],
+                                env=self.env,text=True,capture_output=True,timeout=8)
+        self.assertEqual(result.returncode,1)
+
     def test_graphql_lookup_failure_or_mismatch_is_not_exempt(self):
         self.f.task('own-local', self.f.repo)
         for mode in ['fail', 'bad', 'huge', 'hang', 'stale', 'othernode']:
