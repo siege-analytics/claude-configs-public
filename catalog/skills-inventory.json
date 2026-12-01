@@ -6221,10 +6221,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 35224,
-      "content_sha256": "ee5b7fb69ee9b01147c83a2061af1fca92ab105ed241a7130f314fb71fe92630",
+      "characters": 35847,
+      "content_sha256": "fce5adf55f29f8b82ab2226514e7495398b913511939de6c081e0717b48c2312",
       "description": "Always-on. Cross-session coordination discipline for agent-to-agent message cadence. Nine rules covering processing-state declarations, ping discipline, slow-vs-stuck framing, explicit baton handoff, decision checklist gating, operator control-surface preservation, hub spoke-source selection, worker/reviewer retirement, and collaborator follow-up after handoffs. Operator-overridable in the rule body when the operator is waiting; no `[coordination-skip]` flag.",
-      "estimated_tokens": 8806,
+      "estimated_tokens": 8962,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6257,7 +6257,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 173,
+      "lines": 175,
       "owner": [
         "unknown"
       ],
@@ -13123,9 +13123,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2488453,
+    "characters": 2489076,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 622189,
+    "estimated_tokens": 622345,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13146,7 +13146,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1092059
+      "unclassified": 1092682
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13158,7 +13158,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 273055
+      "unclassified": 273211
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,
