@@ -271,13 +271,14 @@ else: sys.exit(99)
         self.hook(CLI.replace('--match-head-commit ', '--match-head-commit='))
         self.assertFalse(self.audit.exists())
 
-    def test_nonqueue_pinned_merges_retain_task_scope_and_local_guards(self):
+    def test_nonqueue_pinned_merges_skip_wrong_local_head_review_but_keep_other_guards(self):
         subprocess.run(['git','-C',str(self.f.repo),'remote','add','origin','https://github.com/siege-analytics/siege_utilities.git'],check=True,timeout=5)
         subprocess.run(['git','-C',str(self.f.repo),'-c','core.hooksPath=/dev/null','-c','user.name=Fixture',
                         '-c','user.email=fixture@example.invalid','commit','--allow-empty','-qm','Unreviewed fixture HEAD'],check=True,timeout=5)
         (self.f.repo/'.gitignore').write_text('tests/\n')
         tests = self.f.repo/'tests'; tests.mkdir(); (tests/'test_ignored.py').write_text('assert True\n')
         self.mode.write_text('noqueue')
+        global_repo_cli = 'gh --repo=siege-analytics/siege_utilities pr merge 1794 --merge --match-head-commit ' + SHA
         ordinary = [CLI, CLI+' --auto', CLI.replace(' --merge',''), CLI+' --merge',
                     CLI+' --repo siege-analytics/siege_utilities --repo siege-analytics/siege_utilities', CLI.replace('--merge','--squash'), CLI.replace('--merge','--rebase'),
                     CLI+' --delete-branch', CLI+' --body "--admin"',
@@ -297,7 +298,18 @@ else: sys.exit(99)
                     payload = fixture.craft_payload(tool_name='Bash',cwd=str(self.f.repo),tool_input={'command':command})
                     run = subprocess.run(['bash',str(self.install/'hooks'/guard)],input=json.dumps(payload),
                                          env=self.env,cwd=self.f.repo,text=True,capture_output=True,timeout=12)
-                    self.assertEqual(run.returncode,2,(guard,command,run.stdout,run.stderr))
+                    # A canonical, full-head-pinned remote PR merge must not
+                    # inspect this fixture's unrelated local HEAD. The
+                    # universal gate above still owns task scope and queue
+                    # policy; malformed/expanded merge forms remain blocked
+                    # by self-review, and test tracking remains independent.
+                    expected = 0 if guard == 'git/self-review.sh' and command == CLI else 2
+                    self.assertEqual(run.returncode,expected,(guard,command,run.stdout,run.stderr))
+        self.hook(global_repo_cli)
+        payload = fixture.craft_payload(tool_name='Bash',cwd=str(self.f.repo),tool_input={'command':global_repo_cli})
+        run = subprocess.run(['bash',str(self.install/'hooks/git/self-review.sh')],input=json.dumps(payload),
+                             env=self.env,cwd=self.f.repo,text=True,capture_output=True,timeout=12)
+        self.assertEqual(run.returncode,0,(global_repo_cli,run.stdout,run.stderr))
         self.hook(CLI+' && touch '+str(self.f.ws/'outside-owned-task.txt'),2)
         self.hook(CLI.replace(SHA,'bad'),2)
         self.hook(CLI+' --admin',2)

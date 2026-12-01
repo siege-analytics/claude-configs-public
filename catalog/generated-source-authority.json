@@ -1578,29 +1578,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/create-pr",
           "file_count": 1,
-          "tree_sha256": "0174ebdaa7a6a126b78798d5a9789b5707f5e870ea8717bb4630a7f714a42936"
+          "tree_sha256": "b0877b4b6826bace17c91adf546c237441982cebc7553e543629617e8c9e46dd"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/create-pr",
           "file_count": 1,
-          "tree_sha256": "0174ebdaa7a6a126b78798d5a9789b5707f5e870ea8717bb4630a7f714a42936"
+          "tree_sha256": "b0877b4b6826bace17c91adf546c237441982cebc7553e543629617e8c9e46dd"
         },
         "flat": {
           "destination": "dist/flat/skills/create-pr",
           "file_count": 1,
-          "tree_sha256": "0174ebdaa7a6a126b78798d5a9789b5707f5e870ea8717bb4630a7f714a42936"
+          "tree_sha256": "b0877b4b6826bace17c91adf546c237441982cebc7553e543629617e8c9e46dd"
         },
         "nested": {
           "destination": "dist/nested/skills/create-pr",
           "file_count": 1,
-          "tree_sha256": "0174ebdaa7a6a126b78798d5a9789b5707f5e870ea8717bb4630a7f714a42936"
+          "tree_sha256": "b0877b4b6826bace17c91adf546c237441982cebc7553e543629617e8c9e46dd"
         }
       },
       "canonical_source": "skills/create-pr/SKILL.md",
       "kind": "skill",
       "slug": "create-pr",
       "source_file_count": 1,
-      "source_tree_sha256": "a8d5d457a3978938ae3d5caf358a1582068ea8d2caea8070ee21b71916ead2cf"
+      "source_tree_sha256": "c5e05badc86934eac889565867e9ef0314d07fa2a486614d11fa94a82f293dbd"
     },
     {
       "artifacts": {

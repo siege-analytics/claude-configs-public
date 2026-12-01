@@ -37,9 +37,12 @@ base, not authority to rewrite an existing branch.
 For the normal `develop` → `main` promotion, or an already authorized
 production rollback, the agent owns opening the reviewable PR/MR. Do not route
 PR creation to the operator just because `main` is the destination. Use the
-approved promotion/rollback branch and exact source; then let the required
-review and hosted checks run on that PR. The operator's time is reserved for
-steps that require their identity or judgment.
+approved promotion/rollback branch and exact source, and name the production
+base explicitly (`--base main` for GitHub or `--target-branch main` for
+GitLab). This lets local review classify the intended review venue without
+relying on a CLI default or running another CLI command while evaluating the
+candidate. Then let the required review and hosted checks run on that PR. The
+operator's time is reserved for steps that require their identity or judgment.
 6. **Move each referenced ticket to In Review** per `[rule:ticket-lifecycle]` (or add `Status: In Review` comment when no mutable status field is available)
 7. **Update each referenced ticket with a comment linking back to the PR** (bidirectional linking)
 8. Add reviewers, labels, and project board assignment as appropriate

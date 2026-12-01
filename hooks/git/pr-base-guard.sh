@@ -48,7 +48,10 @@ _FAST_CMDS="${_FAST_CMDS//'\n'/ }"; _FAST_CMDS="${_FAST_CMDS//'\t'/ }"; _FAST_CM
 _FAST_BUILT="${_FAST_CMDS//[\"\'\\]/}"
 while [[ "$_FAST_BUILT" == *"  "* ]]; do _FAST_BUILT="${_FAST_BUILT//  / }"; done
 _FAST_FIRST='"tool_input"[[:space:]]*:[[:space:]]*[{][[:space:]]*"command"[[:space:]]*:[[:space:]]*"[^"]'
-_FAST_RE='(^|[^[:alnum:]])(gh.*pr[[:space:]]+(create|new)|glab.*mr[[:space:]]+(create|new))([^[:alnum:]]|$)'
+# Keep PR/MR-group flags such as `gh pr -R owner/repo create` on the full
+# argv path. The parser below distinguishes create/new from readers; a broad
+# textual fast skip here would otherwise hide the route behind that flag.
+_FAST_RE='(^|[^[:alnum:]])(gh.*pr|glab.*mr)([^[:alnum:]]|$)'
 if [[ $_FAST_FULL == 0 && "$INPUT" =~ $_FAST_FIRST && "$_FAST_ESC" != *'\'* ]] && ! [[ "$_FAST_CMDS" =~ $_FAST_RE || "$_FAST_BUILT" =~ $_FAST_RE ]]; then exit 0; fi
 HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
 EXTRACT="$HOOK_DIR/../lib/extract-json.py"
@@ -177,7 +180,24 @@ def inspect(seg):
   if x.startswith("-") and any(k+1<len(seg) and seg[k]==expected[0] and seg[k+1] in expected[1] for k in range(j+1,len(seg))):
    hits.append(("ambiguous",seg,j)); return
   break
- if j+1<len(seg) and seg[j]==expected[0] and seg[j+1] in expected[1]: hits.append((cli,seg,j+2))
+ if j<len(seg) and seg[j]==expected[0]:
+  j+=1
+  while j<len(seg):
+   x=seg[j]
+   if x in ("--help","-h","--version","-v"):
+    hits.append(("help",seg,j)); return
+   if x in takes_value:
+    if j+1>=len(seg): return
+    if x in ("-R","--repo"): global_repos.append(seg[j+1])
+    j+=2; continue
+   if any(x.startswith(k+"=") for k in ("--repo","--hostname","--config")) or (x.startswith("-R") and len(x)>2):
+    if x.startswith("--repo="): global_repos.append(x.split("=",1)[1])
+    elif x.startswith("-R") and len(x)>2: global_repos.append(x[2:])
+    j+=1; continue
+   if x.startswith("-") and any(k+1<len(seg) and seg[k]==expected[0] and seg[k+1] in expected[1] for k in range(j+1,len(seg))):
+    hits.append(("ambiguous",seg,j)); return
+   break
+  if j<len(seg) and seg[j] in expected[1]: hits.append((cli,seg,j+1))
 for x in t:
  if x in (";","&&","||","|","&"):
   inspect(segment); segment=[]
@@ -294,6 +314,13 @@ fi
 # no special characters in the role synonyms we care about.
 PR_BASE="$ROUTE_BASE"
 if [[ -z "$PR_BASE" ]]; then
+    # self-review uses this mode only to decide whether a *named* production
+    # route may use the review-venue exception. Keep that classification
+    # local-only: an implicit remote default cannot grant the exception.
+    if [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]]; then
+        echo "not-main-role"
+        exit 0
+    fi
     if [[ "$ROUTE_CLI" == "glab" ]]; then
         GLAB_REPO_OPTION=""
         [[ -n "$ROUTE_REPO" ]] && GLAB_REPO_OPTION="-R $ROUTE_REPO"

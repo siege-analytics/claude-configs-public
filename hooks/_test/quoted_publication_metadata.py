@@ -230,7 +230,19 @@ class QuotedPublicationMetadata(unittest.TestCase):
                 with self.subTest(hook=hook, command=command):
                     result = self.hook(hook, command)
                     self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-                    self.assertTrue(self.log.read_text(), 'real publication must retain review/scan')
+                    # An unpinned direct remote merge is rejected from its
+                    # argv alone. Looking at the unrelated local HEAD would
+                    # recreate the wrong-object gate this hook is meant to
+                    # avoid. Other publication shapes still run review/scan.
+                    direct_unpinned_merge = hook == 'self-review.sh' and command in {
+                        'gh pr merge 1368',
+                        'gh --repo=github.com/siege-analytics/fixture pr merge 1368',
+                    }
+                    if direct_unpinned_merge:
+                        self.assertIn('full 40-character head SHA', result.stderr)
+                        self.assertEqual(self.log.read_text(), '')
+                    else:
+                        self.assertTrue(self.log.read_text(), 'real publication must retain review/scan')
 
     def test_literal_wrapper_depth_and_unsupported_startup_flags_keep_publication(self):
         for hook in HOOKS:
@@ -270,6 +282,11 @@ class QuotedPublicationMetadata(unittest.TestCase):
                 with self.subTest(hook=hook, command=command):
                     result = self.hook(hook, command)
                     self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    direct_merge = hook == 'self-review.sh' and command.startswith('gh pr merge ')
+                    if direct_merge:
+                        self.assertIn('full 40-character head SHA', result.stderr)
+                        self.assertEqual(self.log.read_text(), '')
+                        continue
                     self.assertTrue(self.log.read_text())
 
     def test_existing_gitlab_adapter_boundary_is_preserved(self):

@@ -146,6 +146,22 @@ class PublicationReview(unittest.TestCase):
         result = self.hook_command('gh pr create --base main --head promote/reviewable --title promotion')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_group_repo_selector_valid_main_promotion_can_open_pr_for_review(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: production promotion candidate')
+        command = 'gh pr -R siege/fixture create --base main --head promote/reviewable --title promotion'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_group_repo_selector_still_checks_invalid_main_source(self):
+        self.git('checkout', '-q', '-b', 'feature/group-repo')
+        self.commit()
+        command = 'gh pr -R siege/fixture create --base main --head feature/group-repo --title promotion'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('could not obtain a valid route verdict', result.stderr)
+
     def test_gh_pr_new_alias_can_open_a_valid_main_promotion(self):
         self.git('checkout', '-q', '-b', 'promote/reviewable')
         self.git('add', '.')

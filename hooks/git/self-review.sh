@@ -120,7 +120,7 @@ print("yes" if t and not any(x in operators for x in t) and single_effect else "
     echo "BLOCKED: The production PR review-venue exception applies to one resolved 'gh pr create' command only. Split chained PRs or other actions into separate calls." >&2
     exit 2
 fi
-HAS_GH_MERGE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind") == "gh" and x.get("scope") == "gh pr merge" for x in e) else "no")' 2>/dev/null || echo no)
+HAS_GH_MERGE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind") == "gh" and x.get("scope", "").startswith("gh pr merge") for x in e) else "no")' 2>/dev/null || echo no)
 if [[ "$HAS_GH_MERGE" == "yes" ]]; then
     DIRECT_MERGE=$(python3 -c 'import shlex,sys
 import json
@@ -129,31 +129,59 @@ try:
  l=shlex.shlex(sys.argv[1],posix=True,punctuation_chars=";&|"); l.whitespace_split=True; t=list(l)
 except ValueError: print("no"); raise SystemExit
 operators={";","&&","||","|","&"}
-starts=[i for i in range(len(t)-2) if t[i:i+3] == ["gh","pr","merge"]]
 try: e=json.loads(sys.argv[2]).get("effects",[])
 except (ValueError,TypeError): e=[]
-single_effect=len(e)==1 and e[0].get("kind")=="gh" and e[0].get("scope")=="gh pr merge"
-print("yes" if len(t)>=3 and t[:3] == ["gh","pr","merge"] and len(starts)==1 and not any(x in operators for x in t) and single_effect else "no")' "$COMMAND" "$PUBLICATION" 2>/dev/null || echo no)
+single_effect=len(e)==1 and e[0].get("kind")=="gh" and e[0].get("scope","").startswith("gh pr merge")
+print("yes" if t and t[0]=="gh" and not any(x in operators for x in t) and single_effect else "no")' "$COMMAND" "$PUBLICATION" 2>/dev/null || echo no)
     if [[ "$DIRECT_MERGE" != "yes" ]]; then
         echo "BLOCKED: Run exactly one direct 'gh pr merge' per tool call so each PR gets its own full-head pin check." >&2
         exit 2
     fi
-    FULL_HEAD_PIN=$(python3 -c 'import re,shlex,sys
+    SAFE_MERGE_FORM=$(python3 -c 'import re,shlex,sys
 try: t=shlex.split(sys.argv[1])
 except ValueError: print("no"); raise SystemExit
-if len(t)<3 or t[:3] != ["gh","pr","merge"]: print("no"); raise SystemExit
-pins=[]
-for i,x in enumerate(t[3:],3):
- if x == "--match-head-commit": pins.append(t[i+1] if i+1<len(t) else "")
- elif x.startswith("--match-head-commit="): pins.append(x.split("=",1)[1])
-print("yes" if len(pins)==1 and re.fullmatch(r"[0-9a-fA-F]{40}",pins[0]) else "no")' "$COMMAND" 2>/dev/null || echo no)
-    if [[ "$FULL_HEAD_PIN" != "yes" ]]; then
-        echo "BLOCKED: Pin this PR merge to its current full 40-character head SHA with --match-head-commit, then re-check review and hosted checks. An abbreviated or missing SHA is not an exact pin." >&2
+if not t or t[0] != "gh": print("no"); raise SystemExit
+repos=[]; i=1
+def repo_option(i):
+ x=t[i]
+ if x in ("--repo","-R") and i+1<len(t): return t[i+1],i+2
+ if x.startswith("--repo="): return x.split("=",1)[1],i+1
+ if x.startswith("-R") and len(x)>2: return x[2:],i+1
+ return None,i
+while i<len(t) and t[i] != "pr":
+ repo,next_i=repo_option(i)
+ if repo is None: print("no"); raise SystemExit
+ repos.append(repo); i=next_i
+if i>=len(t) or t[i] != "pr": print("no"); raise SystemExit
+i+=1
+while i<len(t) and t[i] != "merge":
+ repo,next_i=repo_option(i)
+ if repo is None: print("no"); raise SystemExit
+ repos.append(repo); i=next_i
+if i>=len(t) or t[i] != "merge": print("no"); raise SystemExit
+i+=1
+if i>=len(t) or not re.fullmatch(r"[1-9][0-9]*",t[i]): print("no"); raise SystemExit
+i+=1
+merge=0; pins=[]
+while i<len(t):
+ x=t[i]
+ if x == "--merge": merge+=1; i+=1
+ elif x == "--match-head-commit" and i+1<len(t): pins.append(t[i+1]); i+=2
+ elif x in ("--repo","-R") and i+1<len(t): repos.append(t[i+1]); i+=2
+ elif x.startswith("--repo="): repos.append(x.split("=",1)[1]); i+=1
+ elif x.startswith("-R") and len(x)>2: repos.append(x[2:]); i+=1
+ else: print("no"); raise SystemExit
+repo_pattern=r"(?:github\.com/)?[A-Za-z0-9_.:-]+/[A-Za-z0-9_.-]+"
+print("yes" if merge==1 and len(pins)==1 and re.fullmatch(r"[0-9a-fA-F]{40}",pins[0]) and len(repos)<=1 and all(re.fullmatch(repo_pattern,r) for r in repos) else "no")' "$COMMAND" 2>/dev/null || echo no)
+    if [[ "$SAFE_MERGE_FORM" != "yes" ]]; then
+        echo "BLOCKED: Use one direct gh pr merge with a PR number, --merge, and one --match-head-commit pin to its full 40-character head SHA. Extra switches and composed commands stay under their own mutation checks." >&2
         exit 2
     fi
-    # Full-head pinning is handled above. The self-review metadata belongs to
-    # the pushed source/PR record, not the caller's potentially unrelated HEAD.
-    # Other hooks and repository protections still decide merge readiness.
+    # The self-review metadata belongs to the pushed source/PR record, not the
+    # caller's potentially unrelated HEAD. The narrow canonical form avoids
+    # local commit-trailer checks against the wrong object; task scope, queue
+    # admission, exact-head verification, hosted checks, and branch protection
+    # remain in force.
     exit 0
 fi
 EFFECTIVE_CWD=$(printf '%s' "$PUBLICATION" | python3 "$EXTRACT" cwd 2>/dev/null || true)

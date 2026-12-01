@@ -9569,10 +9569,10 @@
     },
     {
       "canonical_source": "skills/create-pr/SKILL.md",
-      "characters": 16278,
-      "content_sha256": "e44452ce85d06de622ab5b3e4b75d938936b5cf56b8829195039ee970607d4ee",
+      "characters": 16537,
+      "content_sha256": "76f3021a215a904de82bc9e1232dba5fd7dec0d58dfd463f7397c834be7a0c85",
       "description": "Create a pull request with structured description, linked tickets, and commit narrative. Enforces bidirectional linking.",
-      "estimated_tokens": 4070,
+      "estimated_tokens": 4135,
       "frontmatter_name": "create-pr",
       "generated_outputs": [
         "dist/nested/skills/create-pr",
@@ -9600,7 +9600,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 393,
+      "lines": 396,
       "owner": [
         "unknown"
       ],
@@ -13119,9 +13119,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2489104,
+    "characters": 2489363,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 622352,
+    "estimated_tokens": 622417,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13142,7 +13142,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1092710
+      "unclassified": 1092969
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13154,7 +13154,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 273218
+      "unclassified": 273283
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,

@@ -215,6 +215,12 @@ expect_block "(ag8) gh -R global repo selector cannot hide main PR route" "$HOOK
 expect_block "(ag9) gh --repo global selector cannot hide main PR route" "$HOOK" \
     "$(make_payload 'gh --repo owner/repo pr create --base main --head feature/foo --title x' 'develop')"
 
+expect_pass "(ag9a) gh pr -R before create accepts a valid promotion source" "$HOOK" \
+    "$(make_payload 'gh pr -R owner/repo create --base main --head promote/reviewable --title x' 'feature/foo')"
+
+expect_block "(ag9b) gh pr --repo before create still rejects a feature source" "$HOOK" \
+    "$(make_payload 'gh pr --repo owner/repo create --base main --head feature/foo --title x' 'develop')"
+
 expect_block "(ag10) env assignment cannot hide main PR route" "$HOOK" \
     "$(make_payload 'env FOO=bar gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
 
