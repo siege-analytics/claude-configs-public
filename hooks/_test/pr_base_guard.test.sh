@@ -216,6 +216,15 @@ expect_pass "(ag24) gh global help before subcommand is read-only" "$HOOK" \
 expect_pass "(ag25) glab global help before subcommand is read-only" "$HOOK" \
     "$(make_payload 'glab --help mr create' 'feature/foo')"
 
+expect_pass "(ag26) gh cross-fork promotion head classifies its branch suffix" "$HOOK" \
+    "$(make_payload 'gh pr create --base main --head owner:promote/reviewable --title x' 'feature/foo')"
+
+expect_block "(ag27) gh cross-fork feature head remains blocked" "$HOOK" \
+    "$(make_payload 'gh pr create --base main --head owner:feature/foo --title x' 'develop')"
+
+expect_block "(ag28) malformed multi-colon gh head is rejected" "$HOOK" \
+    "$(make_payload 'gh pr create --base main --head owner:team:promote/foo --title x' 'develop')"
+
 expect_pass "(ah) #648: --head release/v1 wins over cwd feature/foo branch" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head release/v1 --title x' 'feature/foo')"
 

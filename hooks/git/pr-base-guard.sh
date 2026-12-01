@@ -180,7 +180,13 @@ while i<len(segment):
     break
  i+=1
 if any(len(v)>1 for v in values.values()): print("ambiguous"); raise SystemExit
-if any(v and not re.fullmatch(r"[A-Za-z0-9_./-]+",v[0]) for v in values.values()): print("invalid"); raise SystemExit
+if values["base"] and not re.fullmatch(r"[A-Za-z0-9_./-]+",values["base"][0]): print("invalid"); raise SystemExit
+if values["head"]:
+ h=values["head"][0]
+ if cli=="gh" and h.count(":")==1:
+  owner,branch=h.split(":",1)
+  if not re.fullmatch(r"[A-Za-z0-9-]+",owner) or not re.fullmatch(r"[A-Za-z0-9_./-]+",branch): print("invalid"); raise SystemExit
+ elif not re.fullmatch(r"[A-Za-z0-9_./-]+",h): print("invalid"); raise SystemExit
 print("ok\t%s\t%s\t%s\t%s"%(cli,values["base"][0] if values["base"] else "~",values["head"][0] if values["head"] else "~",",".join(labels) if labels else "~"))' "$COMMAND" 2>/dev/null || echo invalid)
 IFS=$'\t' read -r ROUTE_STATUS ROUTE_CLI ROUTE_BASE ROUTE_HEAD ROUTE_LABELS <<< "$ROUTE_PARSE"
 if [[ "$ROUTE_STATUS" == "help" ]]; then
@@ -280,6 +286,9 @@ fi
 # from a feature branch: the cwd branch was reported (feature/*) but the
 # operator's intent was promote/foo, which is an allowed shape.
 HEAD_BRANCH="$ROUTE_HEAD"
+if [[ "$ROUTE_CLI" == "gh" && "$HEAD_BRANCH" == *:* ]]; then
+    HEAD_BRANCH="${HEAD_BRANCH#*:}"
+fi
 if [[ -z "$HEAD_BRANCH" ]]; then
     HEAD_BRANCH=$(git -C "$EFFECTIVE_CWD" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
 fi

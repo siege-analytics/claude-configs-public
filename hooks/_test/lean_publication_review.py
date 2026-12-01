@@ -160,6 +160,13 @@ class PublicationReview(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn('could not obtain a valid route verdict', result.stderr)
 
+    def test_cross_fork_promotion_head_can_open_main_review_venue(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: production promotion candidate')
+        result = self.hook_command('gh pr create --base main --head owner:promote/reviewable --title promotion')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_valid_wrapped_main_promotion_can_open_pr_for_review(self):
         self.git('checkout', '-q', '-b', 'promote/reviewable')
         self.commit()
