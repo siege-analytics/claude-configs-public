@@ -283,7 +283,7 @@ These fire for every non-trivial action, regardless of whether a pattern above m
 
     c. **Re-entry is mandatory, not optional, when the runtime supports it.** When the agent's turn ends with background agents still running, it MUST schedule a wakeup or other available re-entry mechanism. If no such mechanism exists, it must continue foreground work or leave durable external evidence of the blocked re-entry condition. Failure to arrange re-entry when a mechanism exists is the mechanical root cause of the overnight-idle incident. A scheduled re-entry is not proof of operator-visible chat cadence unless this deployment proves that surfacing.
 
-    d. **End-of-turn saturation.** Before ending any turn during a standing order, verify: "Is there work I could spawn right now that I'm not spawning?" If the answer is yes and resources allow, spawn it.
+    d. **Outcome-based delegation.** Keep the next eligible action owned and moving. Delegate only when the work is bounded, advances an assigned acceptance criterion, and can proceed independently without duplicating an owner or existing worker. Check current ownership and available capacity first. Do not spawn merely because resources allow or because a turn is ending; complete a useful in-scope step when that is the faster path.
 
     e. **Progress-summary stops are violations.** A chat summary of completed work is not completion, not blockage, and not a handoff when pending work remains. If the operator's directive is to finish a queue (for example, "there should never be open issues" or "keep moving"), the next action after a status snapshot is to select and start the next open item in the same turn. Do not end on a status report unless all work items are exhausted, blocked with evidence, or the deadline/user terminates the order.
 
@@ -294,9 +294,12 @@ These fire for every non-trivial action, regardless of whether a pattern above m
     When scheduling a ScheduleWakeup or equivalent re-entry during a standing order, the `prompt` field MUST be a directive, not a description. Use this template:
 
     ```
-    Standing order active — [DIRECTIVE]. Check on running agents, spawn
-    new work for any completed items, update the signal file work queue.
-    Do not stop until the deadline or all work is exhausted.
+    Standing order active — [DIRECTIVE]. Check progress against the assigned
+    queue and acceptance criteria. Follow through on completed dependencies and
+    start the next eligible in-scope item. Delegate only when independent work
+    can advance in parallel without duplicating ownership. Update the signal
+    file work queue. Do not stop until the deadline or all assigned work is
+    exhausted.
     ```
 
     Do NOT use prompts like "check on progress" or "continue if needed" — these create an off-ramp the agent will take.
