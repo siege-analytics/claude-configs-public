@@ -120,7 +120,17 @@ expect_pass "(ae) glab mr list (not mr create)" "$HOOK" \
 expect_block "(ae2) glab long and short target aliases cannot disagree" "$HOOK" \
     "$(make_payload 'glab mr create --target-branch develop -b main --source-branch develop --title x' 'develop')"
 expect_block "(ae3) glab long and short source aliases cannot disagree" "$HOOK" \
-    "$(make_payload 'glab mr create --target-branch main --source-branch promote/foo -H feature/foo --title x' 'develop')"
+    "$(make_payload 'glab mr create --target-branch main --source-branch promote/foo -s feature/foo --title x' 'develop')"
+expect_block "(ae4) glab -s source-branch selector blocks feature head" "$HOOK" \
+    "$(make_payload 'glab mr create --target-branch main -s feature/foo --title x' 'develop')"
+expect_block "(ae5) attached glab -b/-s selectors cannot hide main route" "$HOOK" \
+    "$(make_payload 'glab mr create -bmain -sfeature/foo --title x' 'develop')"
+expect_block "(ae6) glab -H head repository is not a source-branch selector" "$HOOK" \
+    "$(make_payload 'glab mr create -b main -H group/project -s feature/foo --title x' 'develop')"
+expect_block "(ae7) glab mr new alias enforces the main-route source policy" "$HOOK" \
+    "$(make_payload 'glab mr new --target-branch main --source-branch feature/foo --title x' 'develop')"
+expect_pass "(ae8) glab mr new alias accepts develop-to-main promotion" "$HOOK" \
+    "$(make_payload 'glab mr new --target-branch main --source-branch promote/ready --title x' 'feature/foo')"
 
 # --- #648: false positive on gh issue create with 'gh pr create' inside --body ---
 #

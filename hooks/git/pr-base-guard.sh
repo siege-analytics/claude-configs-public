@@ -48,7 +48,7 @@ _FAST_CMDS="${_FAST_CMDS//'\n'/ }"; _FAST_CMDS="${_FAST_CMDS//'\t'/ }"; _FAST_CM
 _FAST_BUILT="${_FAST_CMDS//[\"\'\\]/}"
 while [[ "$_FAST_BUILT" == *"  "* ]]; do _FAST_BUILT="${_FAST_BUILT//  / }"; done
 _FAST_FIRST='"tool_input"[[:space:]]*:[[:space:]]*[{][[:space:]]*"command"[[:space:]]*:[[:space:]]*"[^"]'
-_FAST_RE='(^|[^[:alnum:]])(gh.*pr[[:space:]]+(create|new)|glab.*mr[[:space:]]+create)([^[:alnum:]]|$)'
+_FAST_RE='(^|[^[:alnum:]])(gh.*pr[[:space:]]+(create|new)|glab.*mr[[:space:]]+(create|new))([^[:alnum:]]|$)'
 if [[ $_FAST_FULL == 0 && "$INPUT" =~ $_FAST_FIRST && "$_FAST_ESC" != *'\'* ]] && ! [[ "$_FAST_CMDS" =~ $_FAST_RE || "$_FAST_BUILT" =~ $_FAST_RE ]]; then exit 0; fi
 HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
 EXTRACT="$HOOK_DIR/../lib/extract-json.py"
@@ -94,7 +94,7 @@ def inspect(seg):
    if x=="-a" and pos+1<len(seg): pos+=2; continue
    if x.startswith("-a") and len(x)>2: pos+=1; continue
    remainder=" ".join(seg[pos+1:])
-   if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+(?:create|new)|glab\s+.*\bmr\s+create)(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
+   if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+(?:create|new)|glab\s+.*\bmr\s+(?:create|new))(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
    return
   inspect(seg[pos:]); return
  if pos<len(seg) and seg[pos]=="timeout":
@@ -105,7 +105,7 @@ def inspect(seg):
    if x in ("-s","--signal","-k","--kill-after") and pos+1<len(seg): pos+=2; continue
    if x.startswith(("--signal=","--kill-after=")) or __import__("re").match(r"^-[sk].+",x): pos+=1; continue
    remainder=" ".join(seg[pos+1:])
-   if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+(?:create|new)|glab\s+.*\bmr\s+create)(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
+   if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+(?:create|new)|glab\s+.*\bmr\s+(?:create|new))(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
    return
   if pos<len(seg) and __import__("re").fullmatch(r"[0-9]+(?:\.[0-9]+)?[smhd]?",seg[pos]): pos+=1
   inspect(seg[pos:]); return
@@ -122,14 +122,14 @@ def inspect(seg):
    if x=="--": pos+=1; break
    if x.startswith("-"):
     remainder=" ".join(seg[pos+1:])
-    if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+(?:create|new)|glab\s+.*\bmr\s+create)(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
+    if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+(?:create|new)|glab\s+.*\bmr\s+(?:create|new))(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
     return
    break
  if pos>=len(seg) or seg[pos] not in ("gh","glab"): return
  cli=seg[pos]; j=pos+1
  takes_value={"-R","--repo","--hostname","--config"}
  booleans={"--help","-h","--version","-v","--web"}
- expected=("pr",{"create","new"}) if cli=="gh" else ("mr",{"create"})
+ expected=("pr",{"create","new"}) if cli=="gh" else ("mr",{"create","new"})
  while j<len(seg):
   x=seg[j]
   if x in ("--help","-h","--version","-v"):
@@ -152,8 +152,8 @@ if not hits: print("none"); raise SystemExit
 if len(hits)!=1: print("ambiguous"); raise SystemExit
 cli,segment,arg_start=hits[0]
 if cli in ("ambiguous","help"): print(cli); raise SystemExit
-aliases={"--base":"base","-B":"base","--head":"head","-H":"head"} if cli=="gh" else {"--target-branch":"base","-b":"base","--source-branch":"head","-H":"head"}
-value_flags={"--assignee":"assignee","-a":"assignee","--attach":"attach","--body":"body","-b":"body","--body-file":"body","-F":"body","--label":"label","-l":"label","--milestone":"milestone","-m":"milestone","--project":"project","-p":"project","--reviewer":"reviewer","-r":"reviewer","--template":"template","-T":"template","--title":"title","-t":"title","--recover":"recover","-R":"repo","--repo":"repo"} if cli=="gh" else {"--assignee":"assignee","-a":"assignee","--description":"description","-d":"description","--label":"label","-l":"label","--milestone":"milestone","-m":"milestone","--title":"title","-t":"title","--repo":"repo","-R":"repo"}
+aliases={"--base":"base","-B":"base","--head":"head","-H":"head"} if cli=="gh" else {"--target-branch":"base","-b":"base","--source-branch":"head","-s":"head"}
+value_flags={"--assignee":"assignee","-a":"assignee","--attach":"attach","--body":"body","-b":"body","--body-file":"body","-F":"body","--label":"label","-l":"label","--milestone":"milestone","-m":"milestone","--project":"project","-p":"project","--reviewer":"reviewer","-r":"reviewer","--template":"template","-T":"template","--title":"title","-t":"title","--recover":"recover","-R":"repo","--repo":"repo"} if cli=="gh" else {"--assignee":"assignee","-a":"assignee","--description":"description","-d":"description","--label":"label","-l":"label","--milestone":"milestone","-m":"milestone","--title":"title","-t":"title","--repo":"repo","-R":"repo","--head":"head_repo","-H":"head_repo"}
 values={"base":[],"head":[]}; labels=[]
 i=arg_start
 while i<len(segment):
@@ -164,7 +164,8 @@ while i<len(segment):
  for flag,canonical in aliases.items():
   if x==flag: matched=canonical; break
   if x.startswith(flag+"="): matched=canonical; value=x.split("=",1)[1]; break
-  if flag in ("-B","-H") and x.startswith(flag) and len(x)>len(flag): matched=canonical; value=x[len(flag):]; break
+  attached_flags=("-B","-H") if cli=="gh" else ("-b","-s")
+  if flag in attached_flags and x.startswith(flag) and len(x)>len(flag): matched=canonical; value=x[len(flag):]; break
  if matched:
   if value is None:
    if i+1>=len(segment) or segment[i+1].startswith("-"): print("invalid"); raise SystemExit
@@ -297,7 +298,7 @@ if [[ ",$ROUTE_LABELS," == *,hotfix-direct-to-main,* ]]; then
 fi
 
 # Resolve the head branch. Per #648: prefer the explicit --head arg (or
-# glab's -H / --source-branch) if present. Only fall back to the cwd branch
+# glab's -s / --source-branch) if present. Only fall back to the cwd branch
 # when no head arg is passed. Reading git-rev-parse unconditionally caused
 # a false-block when the operator invoked `gh pr create --head promote/foo`
 # from a feature branch: the cwd branch was reported (feature/*) but the

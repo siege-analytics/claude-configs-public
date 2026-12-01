@@ -342,9 +342,9 @@ def _publication_cli(args):
         return None
     if any(_PUBLICATION_DYNAMIC in word for word in positionals[:2]):
         return ''
-    # GitHub's documented `gh pr new` alias has the same publication effect as
-    # `gh pr create`; normalize it so route and review hooks share one scope.
-    if resource == 'pr' and positionals[1] == 'new':
+    # Both CLIs document `new` as an alias for their create command; normalize
+    # it so route and review hooks share one publication scope.
+    if resource in {'pr', 'mr'} and positionals[1] == 'new':
         positionals[1] = 'create'
     if positionals[0] != resource:
         if any(char in positionals[0] for char in '*?[') and fnmatch.fnmatchcase(resource, positionals[0]) and positionals[1] in {'create', 'merge'}:

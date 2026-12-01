@@ -160,6 +160,16 @@ class PublicationReview(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn('could not obtain a valid route verdict', result.stderr)
 
+    def test_glab_mr_new_alias_is_recognized_as_publication(self):
+        result = subprocess.run(
+            ['python3', str(ROOT/'hooks/lib/command-text.py'), '--publication', str(self.repo)],
+            input='glab mr new --target-branch main --source-branch feature/x',
+            env=self.env, text=True, capture_output=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        publication = json.loads(result.stdout)
+        self.assertEqual(publication['kind'], 'publication')
+        self.assertEqual(publication['effects'][0]['scope'], 'glab mr create')
+
     def test_cross_fork_promotion_head_can_open_main_review_venue(self):
         self.git('checkout', '-q', '-b', 'promote/reviewable')
         self.git('add', '.')

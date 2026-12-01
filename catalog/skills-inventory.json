@@ -8952,6 +8952,7 @@
         "hooks/_test/git_policy_redirections.py",
         "hooks/_test/github_merge_queue.py",
         "hooks/_test/hub_concurrency_gate.test.sh",
+        "hooks/_test/lean_publication_review.py",
         "hooks/_test/pr_base_guard.test.sh",
         "hooks/_test/progressive_loading.test.sh",
         "hooks/_test/read_allowlist.test.sh",
