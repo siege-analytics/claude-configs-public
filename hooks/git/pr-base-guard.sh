@@ -161,6 +161,7 @@ case "$PR_BASE" in
         ;;
     *)
         # Base is not main-role; no enforcement applies.
+        [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "not-main-role"
         exit 0
         ;;
 esac
@@ -171,9 +172,11 @@ esac
 
 # Bypass label check first (cheap; doesn't need git).
 if echo "$COMMAND_UNQUOTED" | grep -qE '(^|[^[:alnum:]])--label[[:space:]]+hotfix-direct-to-main([^[:alnum:]]|$)'; then
+    [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "main-route-allowed"
     exit 0
 fi
 if echo "$COMMAND_UNQUOTED" | grep -qE '(^|[^[:alnum:]])--label=hotfix-direct-to-main([^[:alnum:]]|$)'; then
+    [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "main-route-allowed"
     exit 0
 fi
 
@@ -213,9 +216,11 @@ fi
 # Allow develop-role heads (canonical promote) and release/promote/hotfix shapes.
 case "$HEAD_BRANCH" in
     develop|dev|development|next|integration|staging|develop-next)
+        [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "main-route-allowed"
         exit 0
         ;;
     release/*|promote/*|hotfix/*)
+        [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "main-route-allowed"
         exit 0
         ;;
 esac

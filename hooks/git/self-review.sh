@@ -88,6 +88,68 @@ case "$PUBLICATION_KIND" in
     publication) ;;
     *) echo "BLOCKED: unresolved direct publication command; use a literal invocation and separate different repository targets into separate calls" >&2; exit 2 ;;
 esac
+# A production promotion PR is the venue where its independent review and
+# hosted checks are collected. Allow an explicit main-role PR creation only
+# when the dedicated PR-base guard accepts its source route; the metadata hook
+# must not prevent opening the review request itself. This grants no merge
+# authority. A merge command operates on the PR's remote head, which can differ
+# from local HEAD, so checking local commit trailers at merge time inspects the
+# wrong object and can pressure agents to rewrite an already-reviewed SHA.
+# Exact-head review, required CI, protected-branch and queue controls remain.
+MAIN_BASE_ROUTE=$(printf '%s' "$INPUT" | PR_BASE_GUARD_CLASSIFY=1 bash "$HOOK_DIR/pr-base-guard.sh" 2>/dev/null || true)
+if [[ "$MAIN_BASE_ROUTE" == "main-route-allowed" ]]; then
+    DIRECT_CREATE=$(python3 -c 'import shlex,sys
+import json
+if "\n" in sys.argv[1] or "\r" in sys.argv[1]: print("no"); raise SystemExit
+try:
+ l=shlex.shlex(sys.argv[1],posix=True,punctuation_chars=";&|"); l.whitespace_split=True; t=list(l)
+except ValueError: print("no"); raise SystemExit
+operators={";","&&","||","|","&"}
+starts=[i for i in range(len(t)-2) if t[i:i+3] == ["gh","pr","create"]]
+try: e=json.loads(sys.argv[2]).get("effects",[])
+except (ValueError,TypeError): e=[]
+single_effect=len(e)==1 and e[0].get("kind")=="gh" and e[0].get("scope")=="gh pr create"
+print("yes" if len(t)>=3 and t[:3] == ["gh","pr","create"] and len(starts)==1 and not any(x in operators for x in t) and single_effect else "no")' "$COMMAND" "$PUBLICATION" 2>/dev/null || echo no)
+    if [[ "$DIRECT_CREATE" == "yes" ]]; then
+        exit 0
+    fi
+    echo "BLOCKED: The production PR review-venue exception applies to one direct 'gh pr create' command only. Split chained PRs or other actions into separate calls." >&2
+    exit 2
+fi
+HAS_GH_MERGE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind") == "gh" and x.get("scope") == "gh pr merge" for x in e) else "no")' 2>/dev/null || echo no)
+if [[ "$HAS_GH_MERGE" == "yes" ]]; then
+    DIRECT_MERGE=$(python3 -c 'import shlex,sys
+import json
+if "\n" in sys.argv[1] or "\r" in sys.argv[1]: print("no"); raise SystemExit
+try:
+ l=shlex.shlex(sys.argv[1],posix=True,punctuation_chars=";&|"); l.whitespace_split=True; t=list(l)
+except ValueError: print("no"); raise SystemExit
+operators={";","&&","||","|","&"}
+starts=[i for i in range(len(t)-2) if t[i:i+3] == ["gh","pr","merge"]]
+try: e=json.loads(sys.argv[2]).get("effects",[])
+except (ValueError,TypeError): e=[]
+single_effect=len(e)==1 and e[0].get("kind")=="gh" and e[0].get("scope")=="gh pr merge"
+print("yes" if len(t)>=3 and t[:3] == ["gh","pr","merge"] and len(starts)==1 and not any(x in operators for x in t) and single_effect else "no")' "$COMMAND" "$PUBLICATION" 2>/dev/null || echo no)
+    if [[ "$DIRECT_MERGE" != "yes" ]]; then
+        echo "BLOCKED: Run exactly one direct 'gh pr merge' per tool call so each PR gets its own full-head pin check." >&2
+        exit 2
+    fi
+    FULL_HEAD_PIN=$(python3 -c 'import re,shlex,sys
+try: t=shlex.split(sys.argv[1])
+except ValueError: print("no"); raise SystemExit
+if len(t)<3 or t[:3] != ["gh","pr","merge"]: print("no"); raise SystemExit
+for i,x in enumerate(t[3:],3):
+ if x == "--match-head-commit" and i+1<len(t): print("yes" if re.fullmatch(r"[0-9a-fA-F]{40}",t[i+1]) else "no"); raise SystemExit
+print("no")' "$COMMAND" 2>/dev/null || echo no)
+    if [[ "$FULL_HEAD_PIN" != "yes" ]]; then
+        echo "BLOCKED: Pin this PR merge to its current full 40-character head SHA with --match-head-commit, then re-check review and hosted checks. An abbreviated or missing SHA is not an exact pin." >&2
+        exit 2
+    fi
+    # Full-head pinning is handled above. The self-review metadata belongs to
+    # the pushed source/PR record, not the caller's potentially unrelated HEAD.
+    # Other hooks and repository protections still decide merge readiness.
+    exit 0
+fi
 EFFECTIVE_CWD=$(printf '%s' "$PUBLICATION" | python3 "$EXTRACT" cwd 2>/dev/null || true)
 [[ -n "$EFFECTIVE_CWD" ]] || { echo "BLOCKED: publication repository is unresolved" >&2; exit 2; }
 

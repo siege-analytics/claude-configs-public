@@ -55,7 +55,10 @@ class PublicationReview(unittest.TestCase):
         self.git('commit','-q','-m',message)
 
     def hook(self):
-        return subprocess.run(['bash',str(ROOT/'hooks/git/self-review.sh')],input=json.dumps({'cwd':str(self.repo),'tool_input':{'command':'git push'}}),
+        return self.hook_command('git push')
+
+    def hook_command(self, command):
+        return subprocess.run(['bash',str(ROOT/'hooks/git/self-review.sh')],input=json.dumps({'cwd':str(self.repo),'tool_input':{'command':command}}),
             env=self.env,text=True,capture_output=True,timeout=20)
 
     def native_hook(self):
@@ -93,6 +96,98 @@ class PublicationReview(unittest.TestCase):
                     self.assertEqual(result.returncode, 1 if expected else 0, result.stdout+result.stderr)
                 finally:
                     fixture.doCleanups()
+
+    def test_merge_does_not_revalidate_local_head_for_remote_pr(self):
+        # The PR merge acts on its pinned GitHub head, not the caller's local
+        # checkout. Missing local trailers must not block a reviewed merge or
+        # pressure a rewrite of the reviewed remote commit.
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: reviewed remote change')
+        result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_merge_without_full_head_pin_stays_blocked(self):
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: unpinned remote change')
+        for suffix in ('', ' --match-head-commit abcdef1'):
+            with self.subTest(pin=suffix or 'missing'):
+                result = self.hook_command('gh pr merge 42 --merge' + suffix)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn('full 40-character head SHA', result.stderr)
+
+    def test_chained_merges_cannot_share_one_head_pin(self):
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: chained remote changes')
+        command = 'gh pr merge 42 --merge --match-head-commit ' + 'a' * 40
+        command += ' && gh pr merge 43 --merge'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('exactly one direct', result.stderr)
+
+    def test_merge_exception_cannot_hide_newline_git_push(self):
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: mixed merge and push')
+        command = 'gh pr merge 42 --merge --match-head-commit ' + 'a' * 40 + '\ngit push'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('exactly one direct', result.stderr)
+
+    def test_create_still_requires_review_metadata(self):
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: publish reviewed change')
+        result = self.hook_command('gh pr create --base develop --title reviewed')
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+    def test_valid_main_promotion_can_open_pr_for_review(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: production promotion candidate')
+        result = self.hook_command('gh pr create --base main --head promote/reviewable --title promotion')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_invalid_main_pr_route_does_not_get_self_review_exception(self):
+        self.git('checkout', '-q', '-b', 'feature/not-a-promotion')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: unapproved production route')
+        result = self.hook_command('gh pr create --base main --head feature/not-a-promotion --title promotion')
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+    def test_quoted_title_cannot_fake_main_base_for_self_review_exception(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: ordinary integration PR')
+        result = self.hook_command('gh pr create --title "--base=main" --base develop --head promote/reviewable')
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('Latest commit lacks', result.stderr)
+
+    def test_main_pr_exception_cannot_hide_chained_develop_pr(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: mixed production and feature PRs')
+        command = 'gh pr create --base main --head promote/reviewable --title promotion'
+        command += ' && gh pr create --base develop --title feature'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('one direct', result.stderr)
+
+    def test_main_pr_exception_cannot_hide_unpinned_merge(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: mixed promotion and merge')
+        command = 'gh pr create --base main --head promote/reviewable --title promotion'
+        command += ' && gh pr merge 42 --merge'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('one direct', result.stderr)
+
+    def test_main_pr_exception_cannot_hide_newline_git_push(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: mixed promotion and push')
+        command = 'gh pr create --base main --head promote/reviewable --title promotion\ngit push'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('one direct', result.stderr)
 
     def test_fixture_git_locations_cannot_stage_or_commit_in_the_caller(self):
         before = self.git('status','--porcelain').stdout

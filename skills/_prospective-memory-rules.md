@@ -33,15 +33,15 @@ The rule of thumb: if the conditional is load-bearing AND the trajectory is long
 
 Self-checks remain necessary for novel conditionals where a hook hasn't been wired yet. They are not sufficient.
 
-**prospective-memory:4. Quit-as-default-when-uncertain.** Per ["Check Yourself Before You Wreck Yourself: Selectively Quitting Improves LLM Agent Safety"](https://arxiv.org/pdf/2510.16492): when the conditional's status is ambiguous (you can't verify whether it holds, OR you can't remember the conditional verbatim, OR the standing instruction is from far enough back that recall is suspect), **the default action is to NOT execute and to ask**. Asking costs one message; the readiness-burgers-analogy failure mode costs a remediation conversation.
+**prospective-memory:4. Scope uncertainty to the gated action.** The cited study supports explicit quitting for potentially harmful or otherwise unsafe tool actions. Apply that safety principle to the action governed by the conditional: if its condition is ambiguous, do not perform that action until you verify it. First re-read the originating instruction and current canonical task state; age or uncertainty in recall is a reason to recover the source, not evidence that the grant expired. If the condition still cannot be verified, record the exact dependency and responsible owner, then ask only if the missing information is material and cannot be recovered through the normal handoff. Continue every independent authorized path toward the parent outcome. An ambiguous or stale hold summary must never suspend unrelated work.
 
-The siege existing rule `[rule:verify-before-execute]` § Evidence requires same-turn tool calls for corrections. This rule extends the principle to standing-conditional checks: same-turn verification or no action. If the verification can't be produced in the same turn, the action does not happen.
+The siege existing rule `[rule:verify-before-execute]` § Evidence requires same-turn tool calls for corrections. Apply that same-turn evidence requirement to the gated action itself. If its condition cannot be verified in the same turn, hold only that action; do not convert the uncertainty into a whole-mission stop.
 
 ## What this rule is NOT
 
 - **NOT a directive to re-quote every instruction in every verification block.** Only standing conditionals -- instructions that carry into future actions via a "when X" gate. A one-shot user instruction in the immediately preceding turn is not a standing conditional; the verify block already covers it via Standards/Intent.
 - **NOT a substitute for the hooks.** Mechanical enforcement (rule 3 above) is the strongest mitigation. The verification-block additions (rule 1) are the second-best when no hook is available. Don't read the rule as "the verify block alone is enough."
-- **NOT applicable to instruction following at the per-turn level.** Per-turn instructions ("read file X then summarize") are not prospective memory tasks -- they execute in the immediate trajectory. This rule applies specifically to standing instructions that gate FUTURE actions on FUTURE conditions.
+- **NOT a general mission-stop rule.** Per-turn instructions ("read file X then summarize") execute in the immediate trajectory. For a standing instruction, only the specific future action gated by an unverified condition is held; independent work remains active.
 
 ## Relationship to other rules
 
@@ -56,7 +56,7 @@ The originating session's 2026-06-09T05:17Z diagnosis (smooth-gold session `2606
 
 - **2e (long-context conditional decay)** -- directly addressed by rules 1 (repeat) and 2 (position).
 - **2d (no mechanical enforcement)** -- directly addressed by rule 3 (prefer hooks).
-- **2g (multi-agent visibility gap)** -- addressed by rule 4 (quit-when-uncertain; ask rather than infer).
+- **2g (multi-agent visibility gap)** -- addressed by rule 4 (recover the canonical handoff or ask the responsible owner if needed, while independent work continues).
 
 Mechanism 2a (training selection toward completion) is not addressable at the rule layer; it requires training-side intervention (see ["Sycophancy in Large Language Models"](https://arxiv.org/html/2411.15287v1) for the canonical analysis). The runtime mitigations in this rule do not fix the underlying disposition but reduce the surface area where it produces wrong actions.
 

@@ -1,0 +1,18 @@
+## Assumptions
+Goal source: ElectInfo Deep Think's report and the live `dheeraj@electinfo` CraftAgents session on 2026-11-30.
+The session recorded `hooks/git/self-review.sh` refusing `gh pr merge 1009 --merge --match-head-commit 942035bd` because the local checkout's latest commit lacked review trailers. The command targeted PR #1009's remote head, and amending it would invalidate its exact-head review. Source `hooks/git/pr-base-guard.sh` permits `promote/*` to target `main`; the failure evidenced here is merge-time validation against the wrong commit object.
+
+## Test plan
+- Focused `lean_publication_review` cases: 11 passed. A pinned full-SHA merge ignores unrelated local metadata; missing/abbreviated pins and chained or newline-separated merges block; ordinary PR creation still requires review metadata; only one main promotion accepted by the route guard can open without that metadata; quoted title text cannot spoof the target base; mixed PR/create-merge commands block.
+- `bash hooks/_test/pr_base_guard.test.sh` — all 36 route scenarios passed.
+- `git diff --check` — passed.
+- `uv run --with PyYAML==6.0.3 python bin/build.py` — completed package generation and validation. It reports pre-existing skill-quality warnings; generated inventories/catalogs changed as expected for the included skill revisions, and no additional `dist/` artifacts changed for this hook fix.
+- The hosted preflight exposed that `bin/build.py` alone leaves the checked-in skill inventory stale. `uv run --with PyYAML==6.0.3 python bin/skill-inventory.py` and `uv run --with PyYAML==6.0.3 python bin/generated-source-authority.py` regenerated the catalogs; the subsequent `... generated-source-authority.py --check` passed (199 sources, 808 artifact snapshots, 2952 generated mappings).
+- The create-pr and merge skills now explicitly assign agents ownership of normal `develop` → `main` promotions and authorized rollback PRs, with the exact-head, checks, independent review, and Traffic Cop conditions retained.
+- Hosted CI and runtime installation remain pending this commit and PR review.
+
+## Findings
+None in the focused fixtures. The fix is scoped to self-review metadata validation at merge time; other hooks, hosted checks, review requirements, branch protection, exact-head pinning and merge-queue policy remain active.
+
+## Independent review
+The independent review found and prompted fixes for four bypasses in earlier revisions: a chained command could carry one pinned merge and one unpinned merge; a quoted title token could spoof a main target; a main PR could hide a second PR or merge; and a newline could hide a second publication effect. Both exceptions now require exactly one parsed publication effect plus one direct invocation, reject command separators, and the main-route classification comes from `pr-base-guard.sh`. Regressions cover all four. Request a fresh review of the resulting exact PR head before merge. PR #1530 is the review destination.

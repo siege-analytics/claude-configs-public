@@ -27,6 +27,18 @@ Verify immediately before the merge:
 - Your role and existing grant cover this operation, including its destination and method.
 - No applicable owner hold, ownership conflict or unresolved material choice blocks it.
 
+For a production promotion or an already authorized rollback, an agent may
+open and merge the PR/MR without handing either routine step to the operator
+when each operation is a single PR merge pinned with its full 40-character
+reviewed head SHA, required hosted checks pass, an independent reviewer has approved that exact head, and the
+Traffic Cop's required go-ahead is recorded. Use the configured protected
+merge path and method. Do not rewrite a reviewed head to satisfy local metadata
+checks; resolve those checks against the PR's actual head. A human-only sign-in,
+account choice or acceptance test remains with the operator, while the agent
+owns the authorized rollback if that test fails. If a host still blocks the
+action, report the exact failing control and keep the task moving on eligible
+work; do not substitute a manual click request or an unprotected path.
+
 ## Perform the approved merge
 
 Use the project's normal pull request, merge queue or approved Git procedure and configured merge method. Bind the operation to the reviewed head where the host supports it. Do not substitute local protected-branch pushes for the declared workflow or invent an admin/billing exception when a check rejects the operation.
