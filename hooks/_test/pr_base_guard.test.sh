@@ -29,7 +29,7 @@ git commit -q -m "seed"
 make_payload() {
     # $1 = command, $2 = HEAD branch to switch to before checking
     git checkout -q -B "$2" 2>/dev/null
-    printf '{"tool_input":{"command":"%s"},"cwd":"%s"}' "$1" "$TMP_REPO"
+    python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$1" "$TMP_REPO"
 }
 
 # --- BLOCKS: feature head + main-role base, no bypass ---
@@ -155,6 +155,12 @@ expect_block "(ag4) long and short --base aliases cannot disagree" "$HOOK" \
 
 expect_block "(ag5) long and short --head aliases cannot disagree" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head promote/foo -H feature/foo --title x' 'develop')"
+
+expect_block "(ag6) quoted shell fragments cannot hide the effective --head" "$HOOK" \
+    "$(make_payload 'gh pr create --base main --he"ad" feature/foo --title x' 'develop')"
+
+expect_block "(ag7) quoted shell fragments cannot hide the PR subcommand" "$HOOK" \
+    "$(make_payload 'gh pr cr"eate" --base main --head feature/foo --title x' 'develop')"
 
 expect_pass "(ah) #648: --head release/v1 wins over cwd feature/foo branch" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head release/v1 --title x' 'feature/foo')"

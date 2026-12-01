@@ -59,42 +59,58 @@ if [[ -z "$COMMAND" ]]; then
     exit 0
 fi
 
-# Match `gh pr create` (GitHub) or `glab mr create` (GitLab) as the invoked
-# subcommand, not as substring in a quoted body. #648 caught a false positive
-# where `gh issue create --body 'use gh pr create --base main'` tripped this
-# hook because TRIGGER matched the string inside the quoted body.
-#
-# The fix: strip single-quoted and double-quoted string content before matching,
-# so only the actual command surface is scanned. Portable word-boundary form
-# (BSD grep does not support `\b`); see issue #106 fix for self-review.
-#
-# Both platforms use the same develop-first rule (CCP#201); the parser below
-# switches on which CLI matched to handle the per-CLI flag shapes (--base
-# vs --target-branch).
-COMMAND_UNQUOTED=$(printf '%s' "$COMMAND" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g")
-TRIGGER='(^|[^[:alnum:]])(gh[[:space:]]+pr[[:space:]]+create|glab[[:space:]]+mr[[:space:]]+create)([^[:alnum:]]|$)'
-if ! echo "$COMMAND_UNQUOTED" | grep -qE "$TRIGGER"; then
-    exit 0
-fi
+# Parse the actual shell words so option names assembled from adjacent quoted
+# fragments are still recognized. Quoted prose remains one argv token, so a
+# help string mentioning `gh pr create` cannot trigger the route guard.
+# Both platforms use the develop-first rule (CCP#201), with CLI-specific flags.
 
-# Duplicate routing selectors are ambiguous: provider parsers may use the
-# first or last occurrence, while the guard's route check must bind one target
-# and source. Fail closed instead of letting a valid-looking first selector
-# hide a later main target or feature head.
-DUPLICATE_ROUTE_SELECTOR=$(python3 -c 'import shlex,sys
-try: t=shlex.split(sys.argv[1])
-except ValueError: print("yes"); raise SystemExit
-gh=len(t)>1 and t[0:2]==["gh","pr"]; glab=len(t)>1 and t[0:2]==["glab","mr"]
-aliases={"--base":"base","-B":"base","--head":"head","-H":"head"} if gh else ({"--target-branch":"base","-b":"base","--source-branch":"head","-H":"head"} if glab else {})
-counts={"base":0,"head":0}
-for x in t[2:]:
- for f,canonical in aliases.items():
-  if x == f or x.startswith(f+"="): counts[canonical]+=1
-print("yes" if any(n>1 for n in counts.values()) else "no")' "$COMMAND_UNQUOTED" 2>/dev/null || echo yes)
-if [[ "$DUPLICATE_ROUTE_SELECTOR" == "yes" ]]; then
-    echo "BLOCKED: PR base/head selectors must each appear once; duplicate selectors make the effective source or target ambiguous." >&2
+# Parse the actual shell words, including adjacent quoted fragments such as
+# --he"ad" (which the shell passes as --head). Route classification must use
+# the same effective selector values as the CLI, not a quote-stripped text
+# approximation. Long/short aliases share one semantic count.
+ROUTE_PARSE=$(python3 -c 'import re,shlex,sys
+try:
+ l=shlex.shlex(sys.argv[1],posix=True,punctuation_chars=";&|"); l.whitespace_split=True; t=list(l)
+except ValueError: print("invalid"); raise SystemExit
+hits=[]
+for i in range(len(t)-2):
+ if t[i:i+3]==["gh","pr","create"]: hits.append((i,"gh"))
+ elif t[i:i+3]==["glab","mr","create"]: hits.append((i,"glab"))
+if not hits: print("none"); raise SystemExit
+if len(hits)!=1: print("ambiguous"); raise SystemExit
+start,cli=hits[0]
+aliases={"--base":"base","-B":"base","--head":"head","-H":"head"} if cli=="gh" else {"--target-branch":"base","-b":"base","--source-branch":"head","-H":"head"}
+values={"base":[],"head":[]}; labels=[]
+i=start+3
+while i<len(t) and t[i] not in (";","&&","||","|","&"):
+ x=t[i]
+ if x=="--": break
+ matched=None; value=None
+ for flag,canonical in aliases.items():
+  if x==flag: matched=canonical; break
+  if x.startswith(flag+"="): matched=canonical; value=x.split("=",1)[1]; break
+ if matched:
+  if value is None:
+   if i+1>=len(t) or t[i+1].startswith("-"): print("invalid"); raise SystemExit
+   value=t[i+1]; i+=1
+  values[matched].append(value)
+ if x=="--label" and i+1<len(t): labels.append(t[i+1]); i+=1
+ elif x.startswith("--label="): labels.append(x.split("=",1)[1])
+ i+=1
+if any(len(v)>1 for v in values.values()): print("ambiguous"); raise SystemExit
+if any(v and not re.fullmatch(r"[A-Za-z0-9_./-]+",v[0]) for v in values.values()): print("invalid"); raise SystemExit
+print("ok\t%s\t%s\t%s\t%s"%(cli,values["base"][0] if values["base"] else "~",values["head"][0] if values["head"] else "~",",".join(labels) if labels else "~"))' "$COMMAND" 2>/dev/null || echo invalid)
+IFS=$'\t' read -r ROUTE_STATUS ROUTE_CLI ROUTE_BASE ROUTE_HEAD ROUTE_LABELS <<< "$ROUTE_PARSE"
+if [[ "$ROUTE_STATUS" == "ambiguous" || "$ROUTE_STATUS" == "invalid" ]]; then
+    echo "BLOCKED: PR base/head selectors must each appear once with an unambiguous value; route parsing could not bind the effective CLI arguments." >&2
     exit 2
 fi
+if [[ "$ROUTE_STATUS" == "none" || -z "$ROUTE_STATUS" ]]; then
+    exit 0
+fi
+[[ "$ROUTE_BASE" == "~" ]] && ROUTE_BASE=""
+[[ "$ROUTE_HEAD" == "~" ]] && ROUTE_HEAD=""
+[[ "$ROUTE_LABELS" == "~" ]] && ROUTE_LABELS=""
 
 # Yield on multi-statement-with-cd shapes (mirrors branch-guard.sh / self-review.sh).
 CD_COUNT=$(echo "$COMMAND" | { grep -oE '(^|[^[:alnum:]])cd[[:space:]]' 2>/dev/null || true; } | wc -l | tr -d ' ')
@@ -139,38 +155,15 @@ fi
 #   glab mr create: --target-branch / --target-branch= / -b  (GitLab)
 # We only need the next bare word; both CLIs accept branch names with
 # no special characters in the role synonyms we care about.
-PR_BASE=""
-if echo "$COMMAND" | grep -qE '(^|[^[:alnum:]])glab[[:space:]]+mr[[:space:]]+create([^[:alnum:]]|$)'; then
-    # GitLab path
-    if [[ "$COMMAND_UNQUOTED" =~ --target-branch[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        PR_BASE="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ --target-branch=([A-Za-z0-9_/.-]+) ]]; then
-        PR_BASE="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ (^|[[:space:]])-b[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        PR_BASE="${BASH_REMATCH[2]}"
-    fi
-    # Fall back to glab's default-branch query.
-    if [[ -z "$PR_BASE" ]]; then
+PR_BASE="$ROUTE_BASE"
+if [[ -z "$PR_BASE" ]]; then
+    if [[ "$ROUTE_CLI" == "glab" ]]; then
         PR_BASE=$(cd "$EFFECTIVE_CWD" && glab repo view --output json 2>/dev/null | python3 "$EXTRACT" default_branch 2>/dev/null || echo "")
-        if [[ -z "$PR_BASE" ]]; then
-            exit 0
-        fi
-    fi
-else
-    # GitHub path (default)
-    if [[ "$COMMAND_UNQUOTED" =~ --base[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        PR_BASE="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ --base=([A-Za-z0-9_/.-]+) ]]; then
-        PR_BASE="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ (^|[[:space:]])-B[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        PR_BASE="${BASH_REMATCH[2]}"
-    fi
-    # Fall back to gh's default-branch query.
-    if [[ -z "$PR_BASE" ]]; then
+    else
         PR_BASE=$(cd "$EFFECTIVE_CWD" && gh repo view --json defaultBranchRef --jq '.defaultBranchRef.name' 2>/dev/null || echo "")
-        if [[ -z "$PR_BASE" ]]; then
-            exit 0
-        fi
+    fi
+    if [[ -z "$PR_BASE" ]]; then
+        exit 0
     fi
 fi
 
@@ -190,11 +183,7 @@ esac
 # the hotfix-direct-to-main bypass label.
 
 # Bypass label check first (cheap; doesn't need git).
-if echo "$COMMAND_UNQUOTED" | grep -qE '(^|[^[:alnum:]])--label[[:space:]]+hotfix-direct-to-main([^[:alnum:]]|$)'; then
-    [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "main-route-allowed"
-    exit 0
-fi
-if echo "$COMMAND_UNQUOTED" | grep -qE '(^|[^[:alnum:]])--label=hotfix-direct-to-main([^[:alnum:]]|$)'; then
+if [[ ",$ROUTE_LABELS," == *,hotfix-direct-to-main,* ]]; then
     [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "main-route-allowed"
     exit 0
 fi
@@ -205,26 +194,7 @@ fi
 # a false-block when the operator invoked `gh pr create --head promote/foo`
 # from a feature branch: the cwd branch was reported (feature/*) but the
 # operator's intent was promote/foo, which is an allowed shape.
-HEAD_BRANCH=""
-if echo "$COMMAND_UNQUOTED" | grep -qE '(^|[^[:alnum:]])glab[[:space:]]+mr[[:space:]]+create([^[:alnum:]]|$)'; then
-    # GitLab: -H / --source-branch
-    if [[ "$COMMAND_UNQUOTED" =~ --source-branch[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        HEAD_BRANCH="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ --source-branch=([A-Za-z0-9_/.-]+) ]]; then
-        HEAD_BRANCH="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ (^|[[:space:]])-H[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        HEAD_BRANCH="${BASH_REMATCH[2]}"
-    fi
-else
-    # GitHub: --head / -H (no --head= form is documented but accept it for symmetry)
-    if [[ "$COMMAND_UNQUOTED" =~ --head[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        HEAD_BRANCH="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ --head=([A-Za-z0-9_/.-]+) ]]; then
-        HEAD_BRANCH="${BASH_REMATCH[1]}"
-    elif [[ "$COMMAND_UNQUOTED" =~ (^|[[:space:]])-H[[:space:]]+([A-Za-z0-9_/.-]+) ]]; then
-        HEAD_BRANCH="${BASH_REMATCH[2]}"
-    fi
-fi
+HEAD_BRANCH="$ROUTE_HEAD"
 if [[ -z "$HEAD_BRANCH" ]]; then
     HEAD_BRANCH=$(git -C "$EFFECTIVE_CWD" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
 fi
@@ -248,7 +218,7 @@ esac
 # the operator-facing surface for this hook and must point at the
 # canonical skill, not just complain.
 # Detect which CLI matched to surface the right remediation flag name.
-if echo "$COMMAND" | grep -qE '(^|[^[:alnum:]])glab[[:space:]]+mr[[:space:]]+create([^[:alnum:]]|$)'; then
+if [[ "$ROUTE_CLI" == "glab" ]]; then
     REMEDIATION_FLAG="--target-branch develop"
     CLI_LABEL="glab mr create"
 else
