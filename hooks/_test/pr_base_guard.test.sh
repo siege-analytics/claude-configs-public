@@ -298,22 +298,30 @@ PATH="$MOCK_BIN:$PATH" expect_block "(ar) subcommand --repo selects the reposito
     "$(make_payload 'gh pr create --repo owner/target --head feature/foo --title x' 'feature/foo')"
 PATH="$MOCK_BIN:$PATH" expect_block "(as) subcommand -R selects the repository whose default is main" "$HOOK" \
     "$(make_payload 'gh pr create -R owner/target --head feature/foo --title x' 'feature/foo')"
-PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(at) inherited GH_REPO default is respected when base is omitted" "$HOOK" \
+PATH="$MOCK_BIN:$PATH" expect_block "(at) attached subcommand -R selects the repository whose default is main" "$HOOK" \
+    "$(make_payload 'gh pr create -Rowner/target --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(au) inherited GH_REPO default is respected when base is omitted" "$HOOK" \
     "$(make_payload 'gh pr create --head feature/foo --title x' 'feature/foo')"
-PATH="$MOCK_BIN:$PATH" expect_block "(au) inline GH_REPO assignment is used for omitted base" "$HOOK" \
+PATH="$MOCK_BIN:$PATH" expect_block "(av) inline GH_REPO assignment is used for omitted base" "$HOOK" \
     "$(make_payload 'GH_REPO=owner/target gh pr create --head feature/foo --title x' 'feature/foo')"
-PATH="$MOCK_BIN:$PATH" expect_block "(av) env GH_REPO assignment is used for omitted base" "$HOOK" \
+PATH="$MOCK_BIN:$PATH" expect_block "(aw) env GH_REPO assignment is used for omitted base" "$HOOK" \
     "$(make_payload 'env GH_REPO=owner/target gh pr create --head feature/foo --title x' 'feature/foo')"
-PATH="$MOCK_BIN:$PATH" expect_block "(aw) env -i GH_REPO assignment is used for omitted base" "$HOOK" \
+PATH="$MOCK_BIN:$PATH" expect_block "(ax) env -i GH_REPO assignment is used for omitted base" "$HOOK" \
     "$(make_payload 'env -i GH_REPO=owner/target gh pr create --head feature/foo --title x' 'feature/foo')"
-PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_pass "(ax) env -i clears inherited GH_REPO for omitted base" "$HOOK" \
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_pass "(ay) env -i clears inherited GH_REPO for omitted base" "$HOOK" \
     "$(make_payload 'env -i gh pr create --head feature/foo --title x' 'feature/foo')"
-PATH="$MOCK_BIN:$PATH" expect_pass "(ay) repository default is used when no override is selected" "$HOOK" \
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_pass "(az) unset clears inherited GH_REPO for omitted base" "$HOOK" \
+    "$(make_payload 'unset GH_REPO; gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(ba) export GH_REPO assignment is used for omitted base" "$HOOK" \
+    "$(make_payload 'export GH_REPO=owner/target; gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_pass "(bb) repository default is used when no override is selected" "$HOOK" \
     "$(make_payload 'gh pr create --head feature/foo --title x' 'feature/foo')"
-PATH="$MOCK_BIN:$PATH" expect_block "(az) glab --repo selects the MR target repository default" "$HOOK" \
+PATH="$MOCK_BIN:$PATH" expect_block "(bc) glab --repo selects the MR target repository default" "$HOOK" \
     "$(make_payload 'glab mr create --repo group/target --source-branch feature/foo --title x' 'feature/foo')"
-PATH="$MOCK_BIN:$PATH" expect_block "(ba) glab -R selects the MR target repository default" "$HOOK" \
+PATH="$MOCK_BIN:$PATH" expect_block "(bd) glab -R selects the MR target repository default" "$HOOK" \
     "$(make_payload 'glab -R group/target mr create --source-branch feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(be) attached glab -R selects the MR target repository default" "$HOOK" \
+    "$(make_payload 'glab -Rgroup/target mr create --source-branch feature/foo --title x' 'feature/foo')"
 
 if [[ "${_HARNESS_FAIL:-0}" -gt 0 ]]; then
     printf '\nFAIL: %d test(s) failed.\n' "$_HARNESS_FAIL" >&2

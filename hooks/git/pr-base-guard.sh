@@ -80,6 +80,14 @@ def inspect(seg):
  while pos<len(seg) and __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",seg[pos]):
   if seg[pos].startswith("GH_REPO="): repo_env_mode="set"; repo_env_value=seg[pos].split("=",1)[1]
   pos+=1
+ if pos<len(seg) and seg[pos]=="export":
+  for x in seg[pos+1:]:
+   if x.startswith("GH_REPO="):
+    repo_env_mode="set"; repo_env_value=x.split("=",1)[1]
+  return
+ if pos<len(seg) and seg[pos]=="unset":
+  if "GH_REPO" in seg[pos+1:]: repo_env_mode="clear"; repo_env_value=""
+  return
  if pos<len(seg) and seg[pos]=="command":
   pos+=1
   if pos<len(seg) and seg[pos]=="-p": pos+=1
@@ -197,6 +205,8 @@ while i<len(segment):
     if kind=="label": labels.append(x.split("=",1)[1])
     if kind=="repo": values["repo"].append(x.split("=",1)[1])
     break
+ elif x.startswith("-R") and len(x)>2:
+  values["repo"].append(x[2:])
  i+=1
 if any(len(v)>1 for v in values.values()): print("ambiguous"); raise SystemExit
 if values["base"] and not re.fullmatch(r"[A-Za-z0-9_./-]+",values["base"][0]): print("invalid"); raise SystemExit
