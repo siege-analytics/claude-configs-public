@@ -44,9 +44,13 @@ for arg in "$@"; do
     [ "$arg" = "owner/target" ] && selected=1
     [ "$arg" = "owner/develop-target" ] && selected=2
 done
-if [ "$selected" = 1 ] || [ "${GH_REPO:-}" = "owner/target" ]; then
+if [ "$selected" = 1 ]; then
     printf main
-elif [ "$selected" = 2 ] || [ "${GH_REPO:-}" = "owner/develop-target" ]; then
+elif [ "$selected" = 2 ]; then
+    printf develop
+elif [ "${GH_REPO:-}" = "owner/target" ]; then
+    printf main
+elif [ "${GH_REPO:-}" = "owner/develop-target" ]; then
     printf develop
 elif [ "${MOCK_DEFAULT:-}" = "main" ]; then
     printf main
@@ -211,6 +215,14 @@ expect_block "(ag7) quoted shell fragments cannot hide the PR subcommand" "$HOOK
 
 expect_block "(ag8) gh -R global repo selector cannot hide main PR route" "$HOOK" \
     "$(make_payload 'gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+PATH="$MOCK_BIN:$PATH" expect_block "(ag8a) -R= global repo selector is parsed" "$HOOK" \
+    "$(make_payload 'gh -R=owner/target pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(ag8b) # inside unquoted title word remains literal" "$HOOK" \
+    "$(make_payload 'gh pr create --base main --head feature/foo --title docs#intro' 'feature/foo')"
+expect_block "(ag8b2) escaped title space keeps # inside the shell word" "$HOOK" \
+    "$(make_payload 'gh pr create --title foo\ #bar --base main --head feature/foo' 'develop')"
+expect_pass "(ag8c) real shell comment cannot add selectors" "$HOOK" \
+    "$(make_payload $'gh pr create --base develop --head feature/foo --title x # --base main\n' 'feature/foo')"
 
 expect_block "(ag9) gh --repo global selector cannot hide main PR route" "$HOOK" \
     "$(make_payload 'gh --repo owner/repo pr create --base main --head feature/foo --title x' 'develop')"
@@ -292,7 +304,7 @@ expect_block "(aj) configured gh-merge-base main is enforced when --base is omit
 expect_pass "(ak) explicit --base takes precedence over configured gh-merge-base" "$HOOK" \
     "$(make_payload 'gh pr create --base develop --head feature/configured-main --title x' 'develop')"
 git config branch.feature/configured-main.gh-merge-base develop
-expect_pass "(al) configured develop base is used for explicit --head" "$HOOK" \
+PATH="$MOCK_BIN:$PATH" MOCK_DEFAULT=main expect_pass "(al) configured develop base is used for explicit --head" "$HOOK" \
     "$(make_payload 'gh pr create --head owner:feature/configured-main --title x' 'feature/cwd')"
 git config branch.feature/configured-main.gh-merge-base main
 expect_block "(am) explicit cross-fork head uses its branch gh-merge-base" "$HOOK" \
@@ -329,6 +341,10 @@ PATH="$MOCK_BIN:$PATH" expect_pass "(bb) repository default is used when no over
     "$(make_payload 'gh pr create --head feature/foo --title x' 'feature/foo')"
 PATH="$MOCK_BIN:$PATH" expect_pass "(bc) explicit target with develop default is classified from that target" "$HOOK" \
     "$(make_payload 'gh -R owner/develop-target pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_pass "(bc2) explicit selector overrides ambient GH_REPO in target lookup" "$HOOK" \
+    "$(make_payload 'gh -R owner/develop-target pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" MOCK_DEFAULT=main expect_block "(bc3) selector on preceding read does not select create target" "$HOOK" \
+    "$(make_payload 'gh -R owner/develop-target pr view 1; gh pr create --head feature/foo --title x' 'feature/foo')"
 PATH="$MOCK_BIN:$PATH" MOCK_DEFAULT=main expect_block_because "(bd) unexported assignment-only GH_REPO cannot spoof the target repo" "$HOOK" \
     "$(make_payload 'GH_REPO=owner/develop-target; gh pr create --head feature/foo --title x' 'feature/foo')" \
     'route parsing could not bind'

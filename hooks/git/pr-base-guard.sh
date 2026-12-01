@@ -71,14 +71,33 @@ fi
 # --he"ad" (which the shell passes as --head). Route classification must use
 # the same effective selector values as the CLI, not a quote-stripped text
 # approximation. Long/short aliases share one semantic count.
-ROUTE_PARSE=$(python3 -c 'import re,shlex,sys
+ROUTE_PARSE=$(python3 -c 'import re,sys,os
+sys.path.insert(0,os.path.abspath(sys.argv[2]))
+from task_actions import shell_tokens,UnknownShape
 try:
- l=shlex.shlex(sys.argv[1],posix=True,punctuation_chars=";&|"); l.whitespace_split=True; t=list(l)
-except ValueError: print("invalid"); raise SystemExit
-hits=[]; segment=[]; global_repos=[]; repo_env_mode="inherit"; repo_env_value=""
+ command=sys.argv[1]; out=[]; quote=""; escaped=False; word_start=True; i=0
+ while i<len(command):
+  c=command[i]
+  if escaped: out.append(c); escaped=False; word_start=False; i+=1; continue
+  if c==chr(92) and quote!=chr(39): out.append(c); escaped=True; word_start=False; i+=1; continue
+  if quote:
+   if c==quote: quote=""
+   out.append(c); i+=1; continue
+  if c in (chr(39),chr(34)): quote=c; word_start=False; out.append(c); i+=1; continue
+  if c=="#" and word_start:
+   end=command.find("\n",i)
+   if end<0: break
+   out.append("\n"); word_start=True; i=end+1; continue
+  out.append(c)
+  word_start=c.isspace() or c in ";&|()<>"
+  i+=1
+ t=shell_tokens("".join(out))
+except (ValueError,UnknownShape): print("invalid"); raise SystemExit
+hits=[]; segment=[]; repo_env_mode="inherit"; repo_env_value=""
 def inspect(seg):
  global repo_env_mode, repo_env_value
  if not seg: return
+ segment_repos=[]
  pos=0
  leading_repo_assignment=False
  while pos<len(seg) and __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",seg[pos]):
@@ -170,11 +189,12 @@ def inspect(seg):
    hits.append(("help",seg,j)); return
   if x in takes_value:
    if j+1>=len(seg): return
-   if x in ("-R","--repo"): global_repos.append(seg[j+1])
+   if x in ("-R","--repo"): segment_repos.append(seg[j+1])
    j+=2; continue
   if any(x.startswith(k+"=") for k in ("--repo","--hostname","--config")) or (x.startswith("-R") and len(x)>2):
-   if x.startswith("--repo="): global_repos.append(x.split("=",1)[1])
-   elif x.startswith("-R") and len(x)>2: global_repos.append(x[2:])
+   if x.startswith("--repo="): segment_repos.append(x.split("=",1)[1])
+   elif x.startswith("-R="): segment_repos.append(x[3:])
+   elif x.startswith("-R") and len(x)>2: segment_repos.append(x[2:])
    j+=1; continue
   if x in booleans: j+=1; continue
   if x.startswith("-") and any(k+1<len(seg) and seg[k]==expected[0] and seg[k+1] in expected[1] for k in range(j+1,len(seg))):
@@ -188,28 +208,34 @@ def inspect(seg):
     hits.append(("help",seg,j)); return
    if x in takes_value:
     if j+1>=len(seg): return
-    if x in ("-R","--repo"): global_repos.append(seg[j+1])
+    if x in ("-R","--repo"): segment_repos.append(seg[j+1])
     j+=2; continue
    if any(x.startswith(k+"=") for k in ("--repo","--hostname","--config")) or (x.startswith("-R") and len(x)>2):
-    if x.startswith("--repo="): global_repos.append(x.split("=",1)[1])
-    elif x.startswith("-R") and len(x)>2: global_repos.append(x[2:])
+    if x.startswith("--repo="): segment_repos.append(x.split("=",1)[1])
+    elif x.startswith("-R="): segment_repos.append(x[3:])
+    elif x.startswith("-R") and len(x)>2: segment_repos.append(x[2:])
     j+=1; continue
    if x.startswith("-") and any(k+1<len(seg) and seg[k]==expected[0] and seg[k+1] in expected[1] for k in range(j+1,len(seg))):
     hits.append(("ambiguous",seg,j)); return
    break
-  if j<len(seg) and seg[j] in expected[1]: hits.append((cli,seg,j+1))
-for x in t:
- if x in (";","&&","||","|","&"):
+  if j<len(seg) and seg[j] in expected[1]: hits.append((cli,seg,j+1,segment_repos,repo_env_mode,repo_env_value))
+for x,operator,_globs in t:
+ if operator and x in (";","&&","||","|","&"):
+  before=(repo_env_mode,repo_env_value)
+  persist=bool(segment and (segment[0] in ("export","unset") or all(__import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",w) for w in segment)))
   inspect(segment); segment=[]
+  if not persist: repo_env_mode,repo_env_value=before
  else: segment.append(x)
+before=(repo_env_mode,repo_env_value)
 inspect(segment)
 if not hits: print("none"); raise SystemExit
 if len(hits)!=1: print("ambiguous"); raise SystemExit
-cli,segment,arg_start=hits[0]
-if cli in ("ambiguous","help"): print(cli); raise SystemExit
+if hits[0][0] in ("ambiguous","help"):
+ print(hits[0][0]); raise SystemExit
+cli,segment,arg_start,segment_repos,repo_env_mode,repo_env_value=hits[0]
 aliases={"--base":"base","-B":"base","--head":"head","-H":"head"} if cli=="gh" else {"--target-branch":"base","-b":"base","--source-branch":"head","-s":"head"}
 value_flags={"--assignee":"assignee","-a":"assignee","--attach":"attach","--body":"body","-b":"body","--body-file":"body","-F":"body","--label":"label","-l":"label","--milestone":"milestone","-m":"milestone","--project":"project","-p":"project","--reviewer":"reviewer","-r":"reviewer","--template":"template","-T":"template","--title":"title","-t":"title","--recover":"recover","-R":"repo","--repo":"repo"} if cli=="gh" else {"--assignee":"assignee","-a":"assignee","--description":"description","-d":"description","--label":"label","-l":"label","--milestone":"milestone","-m":"milestone","--title":"title","-t":"title","--repo":"repo","-R":"repo","--head":"head_repo","-H":"head_repo"}
-values={"base":[],"head":[],"repo":list(global_repos)}; labels=[]
+values={"base":[],"head":[],"repo":list(segment_repos)}; labels=[]
 i=arg_start
 while i<len(segment):
  x=segment[i]
@@ -250,7 +276,7 @@ if values["head"]:
   owner,branch=h.split(":",1)
   if not re.fullmatch(r"[A-Za-z0-9-]+",owner) or not re.fullmatch(r"[A-Za-z0-9_./-]+",branch): print("invalid"); raise SystemExit
  elif not re.fullmatch(r"[A-Za-z0-9_./-]+",h): print("invalid"); raise SystemExit
-print("ok\t%s\t%s\t%s\t%s\t%s\t%s\t%s"%(cli,values["base"][0] if values["base"] else "~",values["head"][0] if values["head"] else "~",values["repo"][0] if values["repo"] else "~",",".join(labels) if labels else "~",repo_env_mode,repo_env_value if repo_env_value else "~"))' "$COMMAND" 2>/dev/null || echo invalid)
+print("ok\t%s\t%s\t%s\t%s\t%s\t%s\t%s"%(cli,values["base"][0] if values["base"] else "~",values["head"][0] if values["head"] else "~",values["repo"][0] if values["repo"] else "~",",".join(labels) if labels else "~",repo_env_mode,repo_env_value if repo_env_value else "~"))' "$COMMAND" "$HOOK_DIR/../lib" 2>/dev/null || echo invalid)
 IFS=$'\t' read -r ROUTE_STATUS ROUTE_CLI ROUTE_BASE ROUTE_HEAD ROUTE_REPO ROUTE_LABELS ROUTE_REPO_ENV_MODE ROUTE_REPO_ENV <<< "$ROUTE_PARSE"
 if [[ "$ROUTE_STATUS" == "help" ]]; then
     exit 0

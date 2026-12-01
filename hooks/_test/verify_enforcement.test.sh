@@ -499,6 +499,28 @@ else
     ok "directory symlink into excluded session evidence fails closed"
 fi
 
+# --- FAIL fixtures: aliases to ancestors of excluded session evidence -------
+
+for alias_case in sessions session-root workspace-root; do
+    EVIDENCE_ANCESTOR="$TMP/evidence-ancestor-$alias_case"
+    cp -r "$WIRED" "$EVIDENCE_ANCESTOR"
+    mkdir -p "$EVIDENCE_ANCESTOR/sessions/old/data"
+    printf 'unscanned evidence instruction\n' > "$EVIDENCE_ANCESTOR/sessions/old/data/AGENTS.md"
+    case "$alias_case" in
+        sessions) ln -s sessions "$EVIDENCE_ANCESTOR/alias" ;;
+        session-root) ln -s sessions/old "$EVIDENCE_ANCESTOR/alias" ;;
+        workspace-root) ln -s . "$EVIDENCE_ANCESTOR/alias" ;;
+    esac
+    cat > "$EVIDENCE_ANCESTOR/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$EVIDENCE_ANCESTOR/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+    if bash "$PROBE" --target "$EVIDENCE_ANCESTOR" --mode craft-agent >/dev/null 2>&1; then
+        bad "directory alias to $alias_case exposes excluded session instructions"
+    else
+        ok "directory alias to $alias_case cannot expose excluded session instructions"
+    fi
+done
+
 # --- FAIL fixture: directory symlink hides external nested instruction -------
 
 NESTED_DIR_LINK="$TMP/nested-dir-link"

@@ -467,6 +467,19 @@ if [[ "$MODE" == "craft-agent" ]]; then
         [[ "$first" == "sessions" && -n "$session" && "$evidence" == "data" ]]
     }
 
+    # A directory alias can expose excluded evidence even when it points to
+    # an ancestor of that evidence. In particular, `.` / `sessions` /
+    # `sessions/<id>` must not be accepted as scanned targets: `find` does not
+    # traverse the alias, so the aliased instruction path is never inspected.
+    is_session_evidence_path_or_ancestor() {
+        local rel="$1" first session evidence remainder
+        case "$rel" in
+            ""|.|sessions) return 0 ;;
+        esac
+        IFS='/' read -r first session evidence remainder <<< "$rel"
+        [[ "$first" == "sessions" && -n "$session" && ( -z "$evidence" || "$evidence" == "data" ) ]]
+    }
+
     # `find` does not traverse directory symlinks by default. An existing
     # directory target is covered only when its canonical path stays under
     # TARGET and outside the excluded session-evidence subtree; the normal
@@ -490,7 +503,7 @@ except (OSError, RuntimeError, ValueError):
     sys.exit(1)
 print(relative.as_posix())
 PY
-            )" && ! is_session_evidence_path "$resolved_rel"; then
+            )" && ! is_session_evidence_path_or_ancestor "$resolved_rel"; then
                 continue
             fi
             unverified_directory_symlinks=$((unverified_directory_symlinks + 1))

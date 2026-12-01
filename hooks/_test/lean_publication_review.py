@@ -137,6 +137,19 @@ class PublicationReview(unittest.TestCase):
         result = self.hook_command('gh pr create --base main --head promote/reviewable --title promotion')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_quoted_operator_word_in_promotion_metadata_is_not_a_shell_operator(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'fix: production promotion candidate')
+        result = self.hook_command("gh pr create --base main --head promote/reviewable --title '|' ")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_valid_promotion_name_may_start_suffix_with_hyphen(self):
+        self.git('checkout', '-q', '-b', 'promote/-docs')
+        self.commit()
+        result = self.hook_command('gh pr create --base main --head promote/-docs --title promotion')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_group_repo_selector_valid_main_promotion_can_open_pr_for_review(self):
         self.git('checkout', '-q', '-b', 'promote/reviewable')
         self.git('add', '.')

@@ -99,17 +99,16 @@ if [[ "$HAS_GH_PR_CREATE" == "yes" && "$MAIN_BASE_ROUTE" != "main-route-allowed"
     exit 2
 fi
 if [[ "$MAIN_BASE_ROUTE" == "main-route-allowed" ]]; then
-    DIRECT_CREATE=$(python3 -c 'import shlex,sys
-import json
+    DIRECT_CREATE=$(python3 -c 'import sys,os,json
+sys.path.insert(0,os.path.abspath(sys.argv[3]))
+from task_actions import shell_tokens,UnknownShape
 if "\n" in sys.argv[1] or "\r" in sys.argv[1]: print("no"); raise SystemExit
-try:
- l=shlex.shlex(sys.argv[1],posix=True,punctuation_chars=";&|"); l.whitespace_split=True; t=list(l)
-except ValueError: print("no"); raise SystemExit
-operators={";","&&","||","|","&"}
+try: t=shell_tokens(sys.argv[1])
+except (ValueError,UnknownShape): print("no"); raise SystemExit
 try: e=json.loads(sys.argv[2]).get("effects",[])
 except (ValueError,TypeError): e=[]
 single_effect=len(e)==1 and e[0].get("kind")=="gh" and (e[0].get("scope")=="gh pr create" or e[0].get("scope","").startswith("gh pr create --repo "))
-print("yes" if t and not any(x in operators for x in t) and single_effect else "no")' "$COMMAND" "$PUBLICATION" 2>/dev/null || echo no)
+print("yes" if t and not any(operator and word in {";","&&","||","|","&"} for word,operator,_ in t) and single_effect else "no")' "$COMMAND" "$PUBLICATION" "$HOOK_DIR/../lib" 2>/dev/null || echo no)
     if [[ "$DIRECT_CREATE" == "yes" ]]; then
         exit 0
     fi
@@ -127,17 +126,23 @@ if [[ "$HAS_GH_MERGE" == "yes" ]]; then
         echo "BLOCKED: use one direct 'gh pr merge' with --merge and a full 40-character head SHA pin; split other actions into separate calls." >&2
         exit 2
     fi
-    MERGE_BASE=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --verified-base "$COMMAND" "$CWD" 2>/dev/null || true)
-    case "$MERGE_BASE" in
-    main|master|prod|production|trunk|stable|release)
+    MERGE_PROOF=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --verified-base "$COMMAND" "$CWD" 2>/dev/null || true)
+    MERGE_BASE_STATUS=$(printf '%s' "$MERGE_PROOF" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status", ""))' 2>/dev/null || true)
+    MERGE_BASE=$(printf '%s' "$MERGE_PROOF" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("base", ""))' 2>/dev/null || true)
+    case "$MERGE_BASE_STATUS:$MERGE_BASE" in
+    ok:main|ok:master|ok:prod|ok:production|ok:trunk|ok:stable|ok:release)
         echo "BLOCKED: merges into main remain a human action under D-5; agents may open the promotion PR for review." >&2
         exit 2
         ;;
-    develop)
+    ok:develop)
         exit 0
         ;;
-    "")
-        echo "BLOCKED: could not verify the pinned PR's current destination branch; retry when GitHub's read API is available." >&2
+    stale:)
+        echo "BLOCKED: the PR head changed after this merge command was pinned. Fetch the current PR head, review that exact commit and update the pin; retrying the old pin cannot succeed." >&2
+        exit 2
+        ;;
+    :)
+        echo "BLOCKED: could not verify the pinned PR's current destination branch because the bounded GitHub read failed. Check connectivity/authentication, then re-run the read before retrying." >&2
         exit 2
         ;;
     esac

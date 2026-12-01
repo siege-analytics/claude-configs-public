@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import task_keyed_gates as fixture
+import task_actions as actions
 
 
 class GitBootstrap(unittest.TestCase):
@@ -38,6 +39,18 @@ class GitBootstrap(unittest.TestCase):
         subprocess.run(['git', '-C', str(self.source), '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'fixture'], check=True, timeout=30)
         self.bundle = self.ws / 'saved.bundle'
         subprocess.run(['git', '-C', str(self.source), 'bundle', 'create', str(self.bundle), '--all'], check=True, timeout=30)
+
+    def test_env_unset_non_git_publication_reaches_cli_classifier(self):
+        proposal = 'gh pr create --repo owner/repo --base develop --head feature/review --title x --body-file note.txt'
+        direct = actions.action(proposal, str(self.source))
+        self.assertEqual(len(direct.get('metadata_posts', [])), 1, direct)
+        for prefix in ('env -u GH_REPO ',
+                       'env -u GIT_CONFIG_COUNT -u GIT_CONFIG_KEY_0 -u GIT_CONFIG_VALUE_0 '):
+            command = prefix + proposal
+            with self.subTest(command=command):
+                wrapped = actions.action(command, str(self.source))
+                self.assertNotIn('error', wrapped, wrapped)
+                self.assertEqual(wrapped.get('metadata_posts'), direct.get('metadata_posts'))
 
     def tearDown(self):
         self.f.tearDown()
