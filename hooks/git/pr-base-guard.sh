@@ -251,7 +251,23 @@ if [[ -z "$PR_BASE" ]]; then
     if [[ "$ROUTE_CLI" == "glab" ]]; then
         PR_BASE=$(cd "$EFFECTIVE_CWD" && glab repo view --output json 2>/dev/null | python3 "$EXTRACT" default_branch 2>/dev/null || echo "")
     else
-        PR_BASE=$(cd "$EFFECTIVE_CWD" && gh repo view --json defaultBranchRef --jq '.defaultBranchRef.name' 2>/dev/null || echo "")
+        # gh pr create resolves an omitted base in this order:
+        # explicit --base, branch.<head>.gh-merge-base, repository default.
+        # The head selector can be supplied as --head owner:branch; GitHub CLI
+        # reads that branch's config, so use the same effective branch here.
+        CONFIG_BRANCH="$ROUTE_HEAD"
+        if [[ "$CONFIG_BRANCH" == *:* ]]; then
+            CONFIG_BRANCH="${CONFIG_BRANCH#*:}"
+        fi
+        if [[ -z "$CONFIG_BRANCH" ]]; then
+            CONFIG_BRANCH=$(git -C "$EFFECTIVE_CWD" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
+        fi
+        if [[ -n "$CONFIG_BRANCH" ]]; then
+            PR_BASE=$(git -C "$EFFECTIVE_CWD" config --get "branch.${CONFIG_BRANCH}.gh-merge-base" 2>/dev/null || echo "")
+        fi
+        if [[ -z "$PR_BASE" ]]; then
+            PR_BASE=$(cd "$EFFECTIVE_CWD" && gh repo view --json defaultBranchRef --jq '.defaultBranchRef.name' 2>/dev/null || echo "")
+        fi
     fi
     if [[ -z "$PR_BASE" ]]; then
         exit 0

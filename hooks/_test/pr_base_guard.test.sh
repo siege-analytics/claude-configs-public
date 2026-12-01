@@ -231,6 +231,20 @@ expect_pass "(ah) #648: --head release/v1 wins over cwd feature/foo branch" "$HO
 expect_block "(ai) #648: --head feature/y on cwd promote/x still blocks (head arg wins)" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head feature/y --title x' 'promote/x')"
 
+# GitHub CLI's omitted-base precedence is explicit --base, then
+# branch.<effective-head>.gh-merge-base, then repository default.
+git config branch.feature/configured-main.gh-merge-base main
+expect_block "(aj) configured gh-merge-base main is enforced when --base is omitted" "$HOOK" \
+    "$(make_payload 'gh pr create --head feature/configured-main --title x' 'develop')"
+expect_pass "(ak) explicit --base takes precedence over configured gh-merge-base" "$HOOK" \
+    "$(make_payload 'gh pr create --base develop --head feature/configured-main --title x' 'develop')"
+git config branch.feature/configured-main.gh-merge-base develop
+expect_pass "(al) configured develop base is used for explicit --head" "$HOOK" \
+    "$(make_payload 'gh pr create --head owner:feature/configured-main --title x' 'feature/cwd')"
+git config branch.feature/configured-main.gh-merge-base main
+expect_block "(am) explicit cross-fork head uses its branch gh-merge-base" "$HOOK" \
+    "$(make_payload 'gh pr create --head owner:feature/configured-main --title x' 'develop')"
+
 if [[ "${_HARNESS_FAIL:-0}" -gt 0 ]]; then
     printf '\nFAIL: %d test(s) failed.\n' "$_HARNESS_FAIL" >&2
     exit 1
