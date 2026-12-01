@@ -24,6 +24,11 @@ Follow-up checks after repairing CI findings and the direct-merge regression:
 - Full `python3 hooks/_test/github_merge_queue.py` — 36 tests passed; full
   `python3 hooks/_test/lean_publication_review.py` — 58 passed; full
   `python3 hooks/_test/quoted_publication_metadata.py` — 13 passed.
+- `uv run --with PyYAML==6.0.3 python bin/_test/review_risk_test.py` — passed
+  after updating the expected helper invocation digest/count for the two new
+  queue-helper calls in self-review.
+- `bash hooks/_test/review_risk_policy.test.sh` — 16 passed;
+  `python3 bin/review-risk-metrics.py --check` — current.
 - `python3 bin/_test/language_scope_test.py` and `python3 bin/_test/data_scope_test.py` — passed after regenerating their stale fixtures.
 - `python3 bin/language-scope.py --check`, `python3 bin/data-scope.py --check`,
   `python3 bin/progressive-loading-metrics.py --check`, and `git diff --check` — passed.
@@ -63,8 +68,16 @@ Follow-up checks after repairing CI findings and the direct-merge regression:
   grammar. Mitigation: only literal leading `-R`, `--repo`, or `--repo=` forms
   are normalized; shell operators/globs and wrappers are rejected, and the
   normalized command still passes the established pinned-merge classifier.
+- The latest hosted preflight found the review-risk test's expected helper-call
+  inventory was stale after the self-review calls were added. A hostile
+  follow-up then found the inventory scanner also missed the negated `if !`
+  `--classify` invocation, so the initially updated count still undercounted
+  actual calls. The scanner now recognizes that shell form; expected count is
+  three, and the measured digest records all three calls. Full review-risk and
+  policy tests pass locally after the correction.
 - Residual: exact hosted CI on the repaired head is still required before
-  merge. This artifact does not claim it has happened.
+  merge. The current run exposed the review-risk inventory mismatch; its
+  correction is in the follow-up and needs a fresh hosted run.
 
 ## Hostile review
 
@@ -75,6 +88,14 @@ them. In its fresh review of this exact working tree, the reviewer returned
 **ACCEPT**, confirming the alias denial, strict PR identity/head/base binding,
 fail-closed behavior when GitHub verification fails, and separation from UMG's
 task/queue decision. No merge or deployment authority was added.
+
+The same reviewer then found that the review-risk test inventory could omit
+the `if ! python3 ... --classify` call. This follow-up changes the scanner to
+record negated conditional invocations, expects all three helper calls, and
+retains the existing mutation check that proves removal of any discovered call
+changes the inventory. The reviewer independently enumerated all three calls,
+confirmed the new digest, and removed the exact `--classify` line to verify the
+inventory check fails. It returned **ACCEPT** for this correction.
 
 ## Independent review
 
