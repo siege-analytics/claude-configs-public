@@ -117,6 +117,10 @@ expect_pass "(ad) glab feature/foo -> develop" "$HOOK" \
     "$(make_payload 'glab mr create --target-branch develop --title x' 'feature/foo')"
 expect_pass "(ae) glab mr list (not mr create)" "$HOOK" \
     "$(make_payload 'glab mr list --target-branch main' 'feature/foo')"
+expect_block "(ae2) glab long and short target aliases cannot disagree" "$HOOK" \
+    "$(make_payload 'glab mr create --target-branch develop -b main --source-branch develop --title x' 'develop')"
+expect_block "(ae3) glab long and short source aliases cannot disagree" "$HOOK" \
+    "$(make_payload 'glab mr create --target-branch main --source-branch promote/foo -H feature/foo --title x' 'develop')"
 
 # --- #648: false positive on gh issue create with 'gh pr create' inside --body ---
 #
@@ -145,6 +149,12 @@ expect_block "(ag2) duplicate --base selectors are ambiguous" "$HOOK" \
 
 expect_block "(ag3) duplicate --head selectors are ambiguous" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head develop --head feature/x --title x' 'develop')"
+
+expect_block "(ag4) long and short --base aliases cannot disagree" "$HOOK" \
+    "$(make_payload 'gh pr create --base develop -B main --head develop --title x' 'develop')"
+
+expect_block "(ag5) long and short --head aliases cannot disagree" "$HOOK" \
+    "$(make_payload 'gh pr create --base main --head promote/foo -H feature/foo --title x' 'develop')"
 
 expect_pass "(ah) #648: --head release/v1 wins over cwd feature/foo branch" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head release/v1 --title x' 'feature/foo')"
