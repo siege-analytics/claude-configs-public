@@ -162,6 +162,12 @@ expect_block "(ag6) quoted shell fragments cannot hide the effective --head" "$H
 expect_block "(ag7) quoted shell fragments cannot hide the PR subcommand" "$HOOK" \
     "$(make_payload 'gh pr cr"eate" --base main --head feature/foo --title x' 'develop')"
 
+expect_block "(ag8) gh -R global repo selector cannot hide main PR route" "$HOOK" \
+    "$(make_payload 'gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
+expect_block "(ag9) gh --repo global selector cannot hide main PR route" "$HOOK" \
+    "$(make_payload 'gh --repo owner/repo pr create --base main --head feature/foo --title x' 'develop')"
+
 expect_pass "(ah) #648: --head release/v1 wins over cwd feature/foo branch" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head release/v1 --title x' 'feature/foo')"
 

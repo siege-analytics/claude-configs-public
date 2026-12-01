@@ -48,7 +48,7 @@ _FAST_CMDS="${_FAST_CMDS//'\n'/ }"; _FAST_CMDS="${_FAST_CMDS//'\t'/ }"; _FAST_CM
 _FAST_BUILT="${_FAST_CMDS//[\"\'\\]/}"
 while [[ "$_FAST_BUILT" == *"  "* ]]; do _FAST_BUILT="${_FAST_BUILT//  / }"; done
 _FAST_FIRST='"tool_input"[[:space:]]*:[[:space:]]*[{][[:space:]]*"command"[[:space:]]*:[[:space:]]*"[^"]'
-_FAST_RE='(^|[^[:alnum:]])(gh[[:space:]]+pr[[:space:]]+create|glab[[:space:]]+mr[[:space:]]+create)([^[:alnum:]]|$)'
+_FAST_RE='(^|[^[:alnum:]])(gh.*pr[[:space:]]+create|glab.*mr[[:space:]]+create)([^[:alnum:]]|$)'
 if [[ $_FAST_FULL == 0 && "$INPUT" =~ $_FAST_FIRST && "$_FAST_ESC" != *'\'* ]] && ! [[ "$_FAST_CMDS" =~ $_FAST_RE || "$_FAST_BUILT" =~ $_FAST_RE ]]; then exit 0; fi
 HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
 EXTRACT="$HOOK_DIR/../lib/extract-json.py"
@@ -72,18 +72,39 @@ ROUTE_PARSE=$(python3 -c 'import re,shlex,sys
 try:
  l=shlex.shlex(sys.argv[1],posix=True,punctuation_chars=";&|"); l.whitespace_split=True; t=list(l)
 except ValueError: print("invalid"); raise SystemExit
-hits=[]
-for i in range(len(t)-2):
- if t[i:i+3]==["gh","pr","create"]: hits.append((i,"gh"))
- elif t[i:i+3]==["glab","mr","create"]: hits.append((i,"glab"))
+hits=[]; segment=[]
+def inspect(seg):
+ if not seg: return
+ pos=0
+ while pos<len(seg) and __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",seg[pos]): pos+=1
+ if pos<len(seg) and seg[pos]=="env": pos+=1
+ if pos>=len(seg) or seg[pos] not in ("gh","glab"): return
+ cli=seg[pos]; j=pos+1
+ takes_value={"-R","--repo","--hostname","--config"}
+ booleans={"--help","-h","--version","-v","--web"}
+ while j<len(seg):
+  x=seg[j]
+  if x in takes_value:
+   if j+1>=len(seg): return
+   j+=2; continue
+  if any(x.startswith(k+"=") for k in ("--repo","--hostname","--config")) or (x.startswith("-R") and len(x)>2): j+=1; continue
+  if x in booleans: j+=1; continue
+  break
+ expected=["pr","create"] if cli=="gh" else ["mr","create"]
+ if seg[j:j+2]==expected: hits.append((cli,seg,j+2))
+for x in t:
+ if x in (";","&&","||","|","&"):
+  inspect(segment); segment=[]
+ else: segment.append(x)
+inspect(segment)
 if not hits: print("none"); raise SystemExit
 if len(hits)!=1: print("ambiguous"); raise SystemExit
-start,cli=hits[0]
+cli,segment,arg_start=hits[0]
 aliases={"--base":"base","-B":"base","--head":"head","-H":"head"} if cli=="gh" else {"--target-branch":"base","-b":"base","--source-branch":"head","-H":"head"}
 values={"base":[],"head":[]}; labels=[]
-i=start+3
-while i<len(t) and t[i] not in (";","&&","||","|","&"):
- x=t[i]
+i=arg_start
+while i<len(segment):
+ x=segment[i]
  if x=="--": break
  matched=None; value=None
  for flag,canonical in aliases.items():
@@ -91,10 +112,10 @@ while i<len(t) and t[i] not in (";","&&","||","|","&"):
   if x.startswith(flag+"="): matched=canonical; value=x.split("=",1)[1]; break
  if matched:
   if value is None:
-   if i+1>=len(t) or t[i+1].startswith("-"): print("invalid"); raise SystemExit
-   value=t[i+1]; i+=1
+   if i+1>=len(segment) or segment[i+1].startswith("-"): print("invalid"); raise SystemExit
+   value=segment[i+1]; i+=1
   values[matched].append(value)
- if x=="--label" and i+1<len(t): labels.append(t[i+1]); i+=1
+ if x=="--label" and i+1<len(segment): labels.append(segment[i+1]); i+=1
  elif x.startswith("--label="): labels.append(x.split("=",1)[1])
  i+=1
 if any(len(v)>1 for v in values.values()): print("ambiguous"); raise SystemExit
