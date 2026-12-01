@@ -2,7 +2,9 @@ name: build-and-publish
 
 on:
   push:
-    branches: [main, develop]
+    # Validation runs on PRs to develop and main; only main pushes publish.
+    # Avoid rerunning the same full suite after a validated PR merges to develop.
+    branches: [main]
   pull_request:
     branches: [main, develop]
   merge_group:
