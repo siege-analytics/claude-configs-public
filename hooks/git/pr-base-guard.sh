@@ -72,11 +72,14 @@ ROUTE_PARSE=$(python3 -c 'import re,shlex,sys
 try:
  l=shlex.shlex(sys.argv[1],posix=True,punctuation_chars=";&|"); l.whitespace_split=True; t=list(l)
 except ValueError: print("invalid"); raise SystemExit
-hits=[]; segment=[]
+hits=[]; segment=[]; global_repos=[]; repo_env_mode="inherit"; repo_env_value=""
 def inspect(seg):
+ global repo_env_mode, repo_env_value
  if not seg: return
  pos=0
- while pos<len(seg) and __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",seg[pos]): pos+=1
+ while pos<len(seg) and __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",seg[pos]):
+  if seg[pos].startswith("GH_REPO="): repo_env_mode="set"; repo_env_value=seg[pos].split("=",1)[1]
+  pos+=1
  if pos<len(seg) and seg[pos]=="command":
   pos+=1
   if pos<len(seg) and seg[pos]=="-p": pos+=1
@@ -113,12 +116,20 @@ def inspect(seg):
   pos+=1
   while pos<len(seg):
    x=seg[pos]
-   if __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",x): pos+=1; continue
-   if x in ("-i","--ignore-environment"): pos+=1; continue
+   if __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",x):
+    if x.startswith("GH_REPO="): repo_env_mode="set"; repo_env_value=x.split("=",1)[1]
+    pos+=1; continue
+   if x in ("-i","--ignore-environment"): repo_env_mode="clear"; repo_env_value=""; pos+=1; continue
    if x in ("-u","--unset"):
     if pos+1>=len(seg): return
+    if seg[pos+1]=="GH_REPO": repo_env_mode="clear"; repo_env_value=""
     pos+=2; continue
-   if x.startswith("--unset="): pos+=1; continue
+   if x.startswith("--unset="):
+    if x.split("=",1)[1]=="GH_REPO": repo_env_mode="clear"; repo_env_value=""
+    pos+=1; continue
+   if __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",x):
+    if x.startswith("GH_REPO="): repo_env_mode="set"; repo_env_value=x.split("=",1)[1]
+    pos+=1; continue
    if x=="--": pos+=1; break
    if x.startswith("-"):
     remainder=" ".join(seg[pos+1:])
@@ -136,8 +147,12 @@ def inspect(seg):
    hits.append(("help",seg,j)); return
   if x in takes_value:
    if j+1>=len(seg): return
+   if x in ("-R","--repo"): global_repos.append(seg[j+1])
    j+=2; continue
-  if any(x.startswith(k+"=") for k in ("--repo","--hostname","--config")) or (x.startswith("-R") and len(x)>2): j+=1; continue
+  if any(x.startswith(k+"=") for k in ("--repo","--hostname","--config")) or (x.startswith("-R") and len(x)>2):
+   if x.startswith("--repo="): global_repos.append(x.split("=",1)[1])
+   elif x.startswith("-R") and len(x)>2: global_repos.append(x[2:])
+   j+=1; continue
   if x in booleans: j+=1; continue
   if x.startswith("-") and any(k+1<len(seg) and seg[k]==expected[0] and seg[k+1] in expected[1] for k in range(j+1,len(seg))):
    hits.append(("ambiguous",seg,j)); return
@@ -154,7 +169,7 @@ cli,segment,arg_start=hits[0]
 if cli in ("ambiguous","help"): print(cli); raise SystemExit
 aliases={"--base":"base","-B":"base","--head":"head","-H":"head"} if cli=="gh" else {"--target-branch":"base","-b":"base","--source-branch":"head","-s":"head"}
 value_flags={"--assignee":"assignee","-a":"assignee","--attach":"attach","--body":"body","-b":"body","--body-file":"body","-F":"body","--label":"label","-l":"label","--milestone":"milestone","-m":"milestone","--project":"project","-p":"project","--reviewer":"reviewer","-r":"reviewer","--template":"template","-T":"template","--title":"title","-t":"title","--recover":"recover","-R":"repo","--repo":"repo"} if cli=="gh" else {"--assignee":"assignee","-a":"assignee","--description":"description","-d":"description","--label":"label","-l":"label","--milestone":"milestone","-m":"milestone","--title":"title","-t":"title","--repo":"repo","-R":"repo","--head":"head_repo","-H":"head_repo"}
-values={"base":[],"head":[]}; labels=[]
+values={"base":[],"head":[],"repo":list(global_repos)}; labels=[]
 i=arg_start
 while i<len(segment):
  x=segment[i]
@@ -174,23 +189,27 @@ while i<len(segment):
  elif x in value_flags:
   if i+1>=len(segment): print("invalid"); raise SystemExit
   if value_flags[x]=="label": labels.append(segment[i+1])
+  if value_flags[x]=="repo": values["repo"].append(segment[i+1])
   i+=1
  elif any(x.startswith(flag+"=") for flag in value_flags):
   for flag,kind in value_flags.items():
    if x.startswith(flag+"="):
     if kind=="label": labels.append(x.split("=",1)[1])
+    if kind=="repo": values["repo"].append(x.split("=",1)[1])
     break
  i+=1
 if any(len(v)>1 for v in values.values()): print("ambiguous"); raise SystemExit
 if values["base"] and not re.fullmatch(r"[A-Za-z0-9_./-]+",values["base"][0]): print("invalid"); raise SystemExit
+if values["repo"] and not re.fullmatch(r"[A-Za-z0-9_.:-]+(?:/[A-Za-z0-9_.-]+)+",values["repo"][0]): print("invalid"); raise SystemExit
+if repo_env_mode=="set" and not re.fullmatch(r"[A-Za-z0-9_.:-]+(?:/[A-Za-z0-9_.-]+)+",repo_env_value): print("invalid"); raise SystemExit
 if values["head"]:
  h=values["head"][0]
  if cli=="gh" and h.count(":")==1:
   owner,branch=h.split(":",1)
   if not re.fullmatch(r"[A-Za-z0-9-]+",owner) or not re.fullmatch(r"[A-Za-z0-9_./-]+",branch): print("invalid"); raise SystemExit
  elif not re.fullmatch(r"[A-Za-z0-9_./-]+",h): print("invalid"); raise SystemExit
-print("ok\t%s\t%s\t%s\t%s"%(cli,values["base"][0] if values["base"] else "~",values["head"][0] if values["head"] else "~",",".join(labels) if labels else "~"))' "$COMMAND" 2>/dev/null || echo invalid)
-IFS=$'\t' read -r ROUTE_STATUS ROUTE_CLI ROUTE_BASE ROUTE_HEAD ROUTE_LABELS <<< "$ROUTE_PARSE"
+print("ok\t%s\t%s\t%s\t%s\t%s\t%s\t%s"%(cli,values["base"][0] if values["base"] else "~",values["head"][0] if values["head"] else "~",values["repo"][0] if values["repo"] else "~",",".join(labels) if labels else "~",repo_env_mode,repo_env_value if repo_env_value else "~"))' "$COMMAND" 2>/dev/null || echo invalid)
+IFS=$'\t' read -r ROUTE_STATUS ROUTE_CLI ROUTE_BASE ROUTE_HEAD ROUTE_REPO ROUTE_LABELS ROUTE_REPO_ENV_MODE ROUTE_REPO_ENV <<< "$ROUTE_PARSE"
 if [[ "$ROUTE_STATUS" == "help" ]]; then
     exit 0
 fi
@@ -203,7 +222,10 @@ if [[ "$ROUTE_STATUS" == "none" || -z "$ROUTE_STATUS" ]]; then
 fi
 [[ "$ROUTE_BASE" == "~" ]] && ROUTE_BASE=""
 [[ "$ROUTE_HEAD" == "~" ]] && ROUTE_HEAD=""
+[[ "$ROUTE_REPO" == "~" ]] && ROUTE_REPO=""
 [[ "$ROUTE_LABELS" == "~" ]] && ROUTE_LABELS=""
+[[ "$ROUTE_REPO_ENV" == "~" ]] && ROUTE_REPO_ENV=""
+if [[ -z "$ROUTE_REPO" && "$ROUTE_REPO_ENV_MODE" == "set" ]]; then ROUTE_REPO="$ROUTE_REPO_ENV"; fi
 
 # Yield on multi-statement-with-cd shapes (mirrors branch-guard.sh / self-review.sh).
 CD_COUNT=$(echo "$COMMAND" | { grep -oE '(^|[^[:alnum:]])cd[[:space:]]' 2>/dev/null || true; } | wc -l | tr -d ' ')
@@ -251,7 +273,11 @@ fi
 PR_BASE="$ROUTE_BASE"
 if [[ -z "$PR_BASE" ]]; then
     if [[ "$ROUTE_CLI" == "glab" ]]; then
-        PR_BASE=$(cd "$EFFECTIVE_CWD" && glab repo view --output json 2>/dev/null | python3 "$EXTRACT" default_branch 2>/dev/null || echo "")
+        if [[ -n "$ROUTE_REPO" ]]; then
+            PR_BASE=$(cd "$EFFECTIVE_CWD" && glab -R "$ROUTE_REPO" repo view --output json 2>/dev/null | python3 "$EXTRACT" default_branch 2>/dev/null || echo "")
+        else
+            PR_BASE=$(cd "$EFFECTIVE_CWD" && glab repo view --output json 2>/dev/null | python3 "$EXTRACT" default_branch 2>/dev/null || echo "")
+        fi
     else
         # gh pr create resolves an omitted base in this order:
         # explicit --base, branch.<head>.gh-merge-base, repository default.
@@ -268,7 +294,13 @@ if [[ -z "$PR_BASE" ]]; then
             PR_BASE=$(git -C "$EFFECTIVE_CWD" config --get "branch.${CONFIG_BRANCH}.gh-merge-base" 2>/dev/null || echo "")
         fi
         if [[ -z "$PR_BASE" ]]; then
-            PR_BASE=$(cd "$EFFECTIVE_CWD" && gh repo view --json defaultBranchRef --jq '.defaultBranchRef.name' 2>/dev/null || echo "")
+            if [[ -n "$ROUTE_REPO" ]]; then
+                PR_BASE=$(cd "$EFFECTIVE_CWD" && gh repo view "$ROUTE_REPO" --json defaultBranchRef --jq '.defaultBranchRef.name' 2>/dev/null || echo "")
+            elif [[ "$ROUTE_REPO_ENV_MODE" == "clear" ]]; then
+                PR_BASE=$(cd "$EFFECTIVE_CWD" && env -u GH_REPO gh repo view --json defaultBranchRef --jq '.defaultBranchRef.name' 2>/dev/null || echo "")
+            else
+                PR_BASE=$(cd "$EFFECTIVE_CWD" && gh repo view --json defaultBranchRef --jq '.defaultBranchRef.name' 2>/dev/null || echo "")
+            fi
         fi
     fi
     if [[ -z "$PR_BASE" ]]; then

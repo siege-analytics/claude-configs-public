@@ -32,6 +32,38 @@ make_payload() {
     python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$1" "$TMP_REPO"
 }
 
+# Mock repo-default lookup so explicit selectors can be distinguished from
+# the checkout's repository. The selected repository has main; cwd defaults
+# to develop. Without selector propagation these feature heads appear safe.
+MOCK_BIN="$TMP_REPO/mock-bin"
+mkdir -p "$MOCK_BIN"
+cat > "$MOCK_BIN/gh" <<'EOF'
+#!/bin/sh
+selected=0
+for arg in "$@"; do
+    [ "$arg" = "owner/target" ] && selected=1
+done
+if [ "$selected" = 1 ] || [ "${GH_REPO:-}" = "owner/target" ]; then
+    printf main
+else
+    printf develop
+fi
+EOF
+chmod +x "$MOCK_BIN/gh"
+cat > "$MOCK_BIN/glab" <<'EOF'
+#!/bin/sh
+selected=0
+for arg in "$@"; do
+    [ "$arg" = "group/target" ] && selected=1
+done
+if [ "$selected" = 1 ]; then
+    printf '{"default_branch":"main"}'
+else
+    printf '{"default_branch":"develop"}'
+fi
+EOF
+chmod +x "$MOCK_BIN/glab"
+
 # --- BLOCKS: feature head + main-role base, no bypass ---
 
 expect_block "(a) feature/foo -> main" "$HOOK" \
@@ -260,6 +292,28 @@ expect_block "(ao) attached -H value cannot hide a feature head" "$HOOK" \
     "$(make_payload 'gh pr create --base main -Hfeature/foo --title x' 'develop')"
 expect_pass "(ap) attached -H promotion head is accepted" "$HOOK" \
     "$(make_payload 'gh pr create --base main -Hpromote/foo --title x' 'feature/cwd')"
+PATH="$MOCK_BIN:$PATH" expect_block "(aq) global -R selects the repository whose default is main" "$HOOK" \
+    "$(make_payload 'gh -R owner/target pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(ar) subcommand --repo selects the repository whose default is main" "$HOOK" \
+    "$(make_payload 'gh pr create --repo owner/target --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(as) subcommand -R selects the repository whose default is main" "$HOOK" \
+    "$(make_payload 'gh pr create -R owner/target --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(at) inherited GH_REPO default is respected when base is omitted" "$HOOK" \
+    "$(make_payload 'gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(au) inline GH_REPO assignment is used for omitted base" "$HOOK" \
+    "$(make_payload 'GH_REPO=owner/target gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(av) env GH_REPO assignment is used for omitted base" "$HOOK" \
+    "$(make_payload 'env GH_REPO=owner/target gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(aw) env -i GH_REPO assignment is used for omitted base" "$HOOK" \
+    "$(make_payload 'env -i GH_REPO=owner/target gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_pass "(ax) env -i clears inherited GH_REPO for omitted base" "$HOOK" \
+    "$(make_payload 'env -i gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_pass "(ay) repository default is used when no override is selected" "$HOOK" \
+    "$(make_payload 'gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(az) glab --repo selects the MR target repository default" "$HOOK" \
+    "$(make_payload 'glab mr create --repo group/target --source-branch feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" expect_block "(ba) glab -R selects the MR target repository default" "$HOOK" \
+    "$(make_payload 'glab -R group/target mr create --source-branch feature/foo --title x' 'feature/foo')"
 
 if [[ "${_HARNESS_FAIL:-0}" -gt 0 ]]; then
     printf '\nFAIL: %d test(s) failed.\n' "$_HARNESS_FAIL" >&2
