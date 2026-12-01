@@ -4,7 +4,7 @@ The session recorded `hooks/git/self-review.sh` refusing `gh pr merge 1009 --mer
 
 ## Test plan
 - `python3 hooks/_test/lean_publication_review.py` — all 56 publication-hook tests passed. A pinned full-SHA merge ignores unrelated local metadata; missing/abbreviated/duplicate pins and chained or newline-separated operations block; ordinary PR creation still requires review metadata; one valid main promotion can use the review-venue exception, including through wrappers and the `gh pr new` alias.
-- `bash hooks/_test/pr_base_guard.test.sh` — all 60 route scenarios passed, including repeated selectors, mixed long/short aliases, quoted shell fragments, GitHub global `-R`/`--repo` options, environment and command wrappers, read-only help, and the `gh pr new` alias.
+- `bash hooks/_test/pr_base_guard.test.sh` — all 62 route scenarios passed, including repeated selectors, mixed long/short aliases, quoted shell fragments, GitHub global `-R`/`--repo` options, environment and command wrappers, pre-subcommand help, and the `gh pr new` alias.
 - `git diff --check` — passed.
 - `uv run --with PyYAML==6.0.3 python bin/build.py` — completed package generation and validation. It reports pre-existing skill-quality warnings; the current checked-in skill inventory was refreshed, and no `dist/` artifacts changed for this hook fix.
 - The hosted preflight exposed that `bin/build.py` alone leaves the checked-in skill inventory stale. `uv run --with PyYAML==6.0.3 python bin/skill-inventory.py` and `uv run --with PyYAML==6.0.3 python bin/generated-source-authority.py` regenerated the catalogs; the subsequent `... generated-source-authority.py --check` passed (199 sources, 808 artifact snapshots, 2952 generated mappings).

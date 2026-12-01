@@ -210,6 +210,12 @@ expect_pass "(ag22) gh pr new alias accepts develop-to-main promotion" "$HOOK" \
 expect_pass "(ag23) gh pr new help is read-only" "$HOOK" \
     "$(make_payload 'gh pr new --help' 'feature/foo')"
 
+expect_pass "(ag24) gh global help before subcommand is read-only" "$HOOK" \
+    "$(make_payload 'gh --help pr create' 'feature/foo')"
+
+expect_pass "(ag25) glab global help before subcommand is read-only" "$HOOK" \
+    "$(make_payload 'glab --help mr create' 'feature/foo')"
+
 expect_pass "(ah) #648: --head release/v1 wins over cwd feature/foo branch" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head release/v1 --title x' 'feature/foo')"
 

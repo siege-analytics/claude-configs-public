@@ -132,6 +132,8 @@ def inspect(seg):
  expected=("pr",{"create","new"}) if cli=="gh" else ("mr",{"create"})
  while j<len(seg):
   x=seg[j]
+  if x in ("--help","-h","--version","-v"):
+   hits.append(("help",seg,j)); return
   if x in takes_value:
    if j+1>=len(seg): return
    j+=2; continue
@@ -149,7 +151,7 @@ inspect(segment)
 if not hits: print("none"); raise SystemExit
 if len(hits)!=1: print("ambiguous"); raise SystemExit
 cli,segment,arg_start=hits[0]
-if cli=="ambiguous": print("ambiguous"); raise SystemExit
+if cli in ("ambiguous","help"): print(cli); raise SystemExit
 aliases={"--base":"base","-B":"base","--head":"head","-H":"head"} if cli=="gh" else {"--target-branch":"base","-b":"base","--source-branch":"head","-H":"head"}
 value_flags={"--assignee":"assignee","-a":"assignee","--attach":"attach","--body":"body","-b":"body","--body-file":"body","-F":"body","--label":"label","-l":"label","--milestone":"milestone","-m":"milestone","--project":"project","-p":"project","--reviewer":"reviewer","-r":"reviewer","--template":"template","-T":"template","--title":"title","-t":"title","--recover":"recover","-R":"repo","--repo":"repo"} if cli=="gh" else {"--assignee":"assignee","-a":"assignee","--description":"description","-d":"description","--label":"label","-l":"label","--milestone":"milestone","-m":"milestone","--title":"title","-t":"title","--repo":"repo","-R":"repo"}
 values={"base":[],"head":[]}; labels=[]
