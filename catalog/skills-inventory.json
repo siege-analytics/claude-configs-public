@@ -9905,10 +9905,10 @@
     },
     {
       "canonical_source": "skills/develop-guard/SKILL.md",
-      "characters": 8916,
-      "content_sha256": "a7a7a9843528378ddbd141873dc3954eb17e48f55d68bc73cd196ec5da7de60a",
+      "characters": 9027,
+      "content_sha256": "136aae8f86e242b789175a7bb417e4b3daa81bf55e9db842f1dd83138f1e9438",
       "description": "Normal development starts at develop. Verify remote refs, bootstrap a missing develop safely, and preserve separately authorized release sources.",
-      "estimated_tokens": 2229,
+      "estimated_tokens": 2257,
       "frontmatter_name": "develop-guard",
       "generated_outputs": [
         "dist/nested/skills/develop-guard",
@@ -9916,6 +9916,7 @@
       ],
       "generated_outputs_verified": true,
       "inbound_source_references": [
+        ".self-review-1529-findings.md",
         "README.md",
         "RESOLVER.md",
         "catalog/generated-source-authority.json",
@@ -9937,7 +9938,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 153,
+      "lines": 154,
       "owner": [
         "unknown"
       ],
@@ -11953,6 +11954,7 @@
       ],
       "generated_outputs_verified": true,
       "inbound_source_references": [
+        ".self-review-1529-findings.md",
         "RESOLVER.md",
         "bin/_test/frontmatter_validation_test.py",
         "bin/_test/package_generation_test.py",
@@ -13120,9 +13122,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2488342,
+    "characters": 2488453,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 622161,
+    "estimated_tokens": 622189,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13143,7 +13145,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1091948
+      "unclassified": 1092059
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13155,7 +13157,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 273027
+      "unclassified": 273055
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,
