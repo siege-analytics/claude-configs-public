@@ -526,7 +526,7 @@ def publication_effects(command, cwd, depth=0, state=None):
                 effects.append({'kind': 'git', 'cwd': cwd, 'scope': ''})
             continue
         original = list(args)
-        args, _environment = literal_prefix(args, strict=True)
+        args, _environment = literal_prefix(args, strict=True, allow_env_options=True)
         if not args:
             continue
         if _PUBLICATION_DYNAMIC in args[0]:
@@ -587,10 +587,11 @@ def publication_effects(command, cwd, depth=0, state=None):
             scope = _publication_cli(args)
             if scope is not None:
                 effects.append({'kind': name, 'cwd': cwd, 'scope': scope})
-        elif name == "exec" and len(args) > 1 and not args[1].startswith('-'):
-            effects.extend(publication_effects(shlex.join(args[1:]), cwd, depth + 1))
-        elif name == "timeout" and len(args) > 2 and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?[smhd]?", args[1]):
-            effects.extend(publication_effects(shlex.join(args[2:]), cwd, depth + 1))
+        elif name in {"exec", "timeout"}:
+            wrapped = _publication_option_dispatch(args)
+            if not wrapped:
+                raise UnknownShape("unresolved publication dispatch")
+            effects.extend(publication_effects(shlex.join(wrapped), cwd, depth + 1))
         elif name in {"sudo", "nice", "command", "env", "exec", "timeout", "if", "then", "for", "do", "while", "until", "!"}:
             raise UnknownShape("unresolved publication dispatch")
     if state is not None:

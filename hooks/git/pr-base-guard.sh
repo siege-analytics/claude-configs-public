@@ -114,11 +114,11 @@ def inspect(seg):
   while pos<len(seg):
    x=seg[pos]
    if __import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",x): pos+=1; continue
-   if x in ("-i","--ignore-environment","-0","--null"): pos+=1; continue
-   if x in ("-u","--unset","-C","--chdir"):
+   if x in ("-i","--ignore-environment"): pos+=1; continue
+   if x in ("-u","--unset"):
     if pos+1>=len(seg): return
     pos+=2; continue
-   if x.startswith(("--unset=","--chdir=")): pos+=1; continue
+   if x.startswith("--unset="): pos+=1; continue
    if x=="--": pos+=1; break
    if x.startswith("-"):
     remainder=" ".join(seg[pos+1:])

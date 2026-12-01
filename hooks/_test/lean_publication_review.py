@@ -153,6 +153,20 @@ class PublicationReview(unittest.TestCase):
         result = self.hook_command(command)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_env_ignore_environment_wrapper_keeps_route_reviewable(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.commit()
+        command = 'env -i gh -R siege/fixture pr create --base main --head promote/reviewable --title promotion'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_timeout_foreground_wrapper_keeps_route_reviewable(self):
+        self.git('checkout', '-q', '-b', 'promote/reviewable')
+        self.commit()
+        command = 'timeout --foreground 5 gh -R siege/fixture pr create --base main --head promote/reviewable --title promotion'
+        result = self.hook_command(command)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_wrapped_main_pr_with_review_metadata_still_checks_source_route(self):
         self.git('checkout', '-q', '-b', 'feature/wrapped-invalid')
         self.commit()
