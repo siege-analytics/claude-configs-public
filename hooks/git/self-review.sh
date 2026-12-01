@@ -88,14 +88,10 @@ case "$PUBLICATION_KIND" in
     publication) ;;
     *) echo "BLOCKED: unresolved direct publication command; use a literal invocation and separate different repository targets into separate calls" >&2; exit 2 ;;
 esac
-# A production promotion PR is the venue where its independent review and
-# hosted checks are collected. Allow an explicit main-role PR creation only
-# when the dedicated PR-base guard accepts its source route; the metadata hook
-# must not prevent opening the review request itself. This grants no merge
-# authority. A merge command operates on the PR's remote head, which can differ
-# from local HEAD, so checking local commit trailers at merge time inspects the
-# wrong object and can pressure agents to rewrite an already-reviewed SHA.
-# Exact-head review, required CI, protected-branch and queue controls remain.
+# A production promotion PR is the venue where independent review and hosted
+# checks are collected. Allow an explicit main-role PR creation only when the
+# dedicated PR-base guard accepts its source route. This exception applies to
+# opening that review venue only; it grants no merge authority.
 MAIN_BASE_ROUTE=$(printf '%s' "$INPUT" | PR_BASE_GUARD_CLASSIFY=1 bash "$HOOK_DIR/pr-base-guard.sh" 2>/dev/null || true)
 HAS_GH_PR_CREATE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind")=="gh" and (x.get("scope")=="gh pr create" or x.get("scope","").startswith("gh pr create --repo ")) for x in e) else "no")' 2>/dev/null || echo no)
 if [[ "$HAS_GH_PR_CREATE" == "yes" && "$MAIN_BASE_ROUTE" != "main-route-allowed" && "$MAIN_BASE_ROUTE" != "not-main-role" ]]; then
@@ -119,70 +115,6 @@ print("yes" if t and not any(x in operators for x in t) and single_effect else "
     fi
     echo "BLOCKED: The production PR review-venue exception applies to one resolved 'gh pr create' command only. Split chained PRs or other actions into separate calls." >&2
     exit 2
-fi
-HAS_GH_MERGE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind") == "gh" and x.get("scope", "").startswith("gh pr merge") for x in e) else "no")' 2>/dev/null || echo no)
-if [[ "$HAS_GH_MERGE" == "yes" ]]; then
-    DIRECT_MERGE=$(python3 -c 'import shlex,sys
-import json
-if "\n" in sys.argv[1] or "\r" in sys.argv[1]: print("no"); raise SystemExit
-try:
- l=shlex.shlex(sys.argv[1],posix=True,punctuation_chars=";&|"); l.whitespace_split=True; t=list(l)
-except ValueError: print("no"); raise SystemExit
-operators={";","&&","||","|","&"}
-try: e=json.loads(sys.argv[2]).get("effects",[])
-except (ValueError,TypeError): e=[]
-single_effect=len(e)==1 and e[0].get("kind")=="gh" and e[0].get("scope","").startswith("gh pr merge")
-print("yes" if t and t[0]=="gh" and not any(x in operators for x in t) and single_effect else "no")' "$COMMAND" "$PUBLICATION" 2>/dev/null || echo no)
-    if [[ "$DIRECT_MERGE" != "yes" ]]; then
-        echo "BLOCKED: Run exactly one direct 'gh pr merge' per tool call so each PR gets its own full-head pin check." >&2
-        exit 2
-    fi
-    SAFE_MERGE_FORM=$(python3 -c 'import re,shlex,sys
-try: t=shlex.split(sys.argv[1])
-except ValueError: print("no"); raise SystemExit
-if not t or t[0] != "gh": print("no"); raise SystemExit
-repos=[]; i=1
-def repo_option(i):
- x=t[i]
- if x in ("--repo","-R") and i+1<len(t): return t[i+1],i+2
- if x.startswith("--repo="): return x.split("=",1)[1],i+1
- if x.startswith("-R") and len(x)>2: return x[2:],i+1
- return None,i
-while i<len(t) and t[i] != "pr":
- repo,next_i=repo_option(i)
- if repo is None: print("no"); raise SystemExit
- repos.append(repo); i=next_i
-if i>=len(t) or t[i] != "pr": print("no"); raise SystemExit
-i+=1
-while i<len(t) and t[i] != "merge":
- repo,next_i=repo_option(i)
- if repo is None: print("no"); raise SystemExit
- repos.append(repo); i=next_i
-if i>=len(t) or t[i] != "merge": print("no"); raise SystemExit
-i+=1
-if i>=len(t) or not re.fullmatch(r"[1-9][0-9]*",t[i]): print("no"); raise SystemExit
-i+=1
-merge=0; pins=[]
-while i<len(t):
- x=t[i]
- if x == "--merge": merge+=1; i+=1
- elif x == "--match-head-commit" and i+1<len(t): pins.append(t[i+1]); i+=2
- elif x in ("--repo","-R") and i+1<len(t): repos.append(t[i+1]); i+=2
- elif x.startswith("--repo="): repos.append(x.split("=",1)[1]); i+=1
- elif x.startswith("-R") and len(x)>2: repos.append(x[2:]); i+=1
- else: print("no"); raise SystemExit
-repo_pattern=r"(?:github\.com/)?[A-Za-z0-9_.:-]+/[A-Za-z0-9_.-]+"
-print("yes" if merge==1 and len(pins)==1 and re.fullmatch(r"[0-9a-fA-F]{40}",pins[0]) and len(repos)<=1 and all(re.fullmatch(repo_pattern,r) for r in repos) else "no")' "$COMMAND" 2>/dev/null || echo no)
-    if [[ "$SAFE_MERGE_FORM" != "yes" ]]; then
-        echo "BLOCKED: Use one direct gh pr merge with a PR number, --merge, and one --match-head-commit pin to its full 40-character head SHA. Extra switches and composed commands stay under their own mutation checks." >&2
-        exit 2
-    fi
-    # The self-review metadata belongs to the pushed source/PR record, not the
-    # caller's potentially unrelated HEAD. The narrow canonical form avoids
-    # local commit-trailer checks against the wrong object; task scope, queue
-    # admission, exact-head verification, hosted checks, and branch protection
-    # remain in force.
-    exit 0
 fi
 EFFECTIVE_CWD=$(printf '%s' "$PUBLICATION" | python3 "$EXTRACT" cwd 2>/dev/null || true)
 [[ -n "$EFFECTIVE_CWD" ]] || { echo "BLOCKED: publication repository is unresolved" >&2; exit 2; }

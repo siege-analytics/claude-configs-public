@@ -1578,29 +1578,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/create-pr",
           "file_count": 1,
-          "tree_sha256": "b0877b4b6826bace17c91adf546c237441982cebc7553e543629617e8c9e46dd"
+          "tree_sha256": "abbc4e309368021942fb956e453a3697982d742582982a8ff0a608b10035f980"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/create-pr",
           "file_count": 1,
-          "tree_sha256": "b0877b4b6826bace17c91adf546c237441982cebc7553e543629617e8c9e46dd"
+          "tree_sha256": "abbc4e309368021942fb956e453a3697982d742582982a8ff0a608b10035f980"
         },
         "flat": {
           "destination": "dist/flat/skills/create-pr",
           "file_count": 1,
-          "tree_sha256": "b0877b4b6826bace17c91adf546c237441982cebc7553e543629617e8c9e46dd"
+          "tree_sha256": "abbc4e309368021942fb956e453a3697982d742582982a8ff0a608b10035f980"
         },
         "nested": {
           "destination": "dist/nested/skills/create-pr",
           "file_count": 1,
-          "tree_sha256": "b0877b4b6826bace17c91adf546c237441982cebc7553e543629617e8c9e46dd"
+          "tree_sha256": "abbc4e309368021942fb956e453a3697982d742582982a8ff0a608b10035f980"
         }
       },
       "canonical_source": "skills/create-pr/SKILL.md",
       "kind": "skill",
       "slug": "create-pr",
       "source_file_count": 1,
-      "source_tree_sha256": "c5e05badc86934eac889565867e9ef0314d07fa2a486614d11fa94a82f293dbd"
+      "source_tree_sha256": "27e7f727401d94338f1f89662a875dc89b981f7e7b150bb8f01d6443bb41dcec"
     },
     {
       "artifacts": {
@@ -2158,29 +2158,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/merge",
           "file_count": 1,
-          "tree_sha256": "77eed4ca8b9fea266a082e3fe8f28a349a98a77e8d13192c3f9054d1becc3c35"
+          "tree_sha256": "b428946b86f6e5968fa271a29331f4660ac3568a5909bcaaf80b233915b7b34b"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/merge",
           "file_count": 1,
-          "tree_sha256": "77eed4ca8b9fea266a082e3fe8f28a349a98a77e8d13192c3f9054d1becc3c35"
+          "tree_sha256": "b428946b86f6e5968fa271a29331f4660ac3568a5909bcaaf80b233915b7b34b"
         },
         "flat": {
           "destination": "dist/flat/skills/merge",
           "file_count": 1,
-          "tree_sha256": "77eed4ca8b9fea266a082e3fe8f28a349a98a77e8d13192c3f9054d1becc3c35"
+          "tree_sha256": "b428946b86f6e5968fa271a29331f4660ac3568a5909bcaaf80b233915b7b34b"
         },
         "nested": {
           "destination": "dist/nested/skills/merge",
           "file_count": 1,
-          "tree_sha256": "77eed4ca8b9fea266a082e3fe8f28a349a98a77e8d13192c3f9054d1becc3c35"
+          "tree_sha256": "b428946b86f6e5968fa271a29331f4660ac3568a5909bcaaf80b233915b7b34b"
         }
       },
       "canonical_source": "skills/merge/SKILL.md",
       "kind": "skill",
       "slug": "merge",
       "source_file_count": 1,
-      "source_tree_sha256": "a676a9a3d3abd6464c727163827d7cc05e3a330ae719eddefb248fde6b902ed9"
+      "source_tree_sha256": "a029b140f74789b7eb6b92a1f0da05b97e4889f27d188b411033a1cc47b73a72"
     },
     {
       "artifacts": {
@@ -2767,29 +2767,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/self-review",
           "file_count": 3,
-          "tree_sha256": "edfa19d76170f08887b588beb5692fbff03e71165a95b0bed49d01ba9f004c6b"
+          "tree_sha256": "ef0a00bb9f5b107b0df82999aecdf6fbd5f3d028bc5974c3045e1e92e36a7d31"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/self-review",
           "file_count": 3,
-          "tree_sha256": "edfa19d76170f08887b588beb5692fbff03e71165a95b0bed49d01ba9f004c6b"
+          "tree_sha256": "ef0a00bb9f5b107b0df82999aecdf6fbd5f3d028bc5974c3045e1e92e36a7d31"
         },
         "flat": {
           "destination": "dist/flat/skills/self-review",
           "file_count": 3,
-          "tree_sha256": "edfa19d76170f08887b588beb5692fbff03e71165a95b0bed49d01ba9f004c6b"
+          "tree_sha256": "ef0a00bb9f5b107b0df82999aecdf6fbd5f3d028bc5974c3045e1e92e36a7d31"
         },
         "nested": {
           "destination": "dist/nested/skills/self-review",
           "file_count": 3,
-          "tree_sha256": "edfa19d76170f08887b588beb5692fbff03e71165a95b0bed49d01ba9f004c6b"
+          "tree_sha256": "ef0a00bb9f5b107b0df82999aecdf6fbd5f3d028bc5974c3045e1e92e36a7d31"
         }
       },
       "canonical_source": "skills/self-review/SKILL.md",
       "kind": "skill",
       "slug": "self-review",
       "source_file_count": 3,
-      "source_tree_sha256": "abd71b82e865535beb081970ec56f2e8c9c598b2b66e58c1de9588590a3bc7ea"
+      "source_tree_sha256": "4488ad31e9995d03f689cab81dc3358312eb0d138229b9178e54e254a94c2224"
     },
     {
       "artifacts": {

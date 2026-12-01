@@ -8959,6 +8959,7 @@
         "hooks/_test/reader_git_safety.py",
         "hooks/_test/scaffold_test_stub.test.sh",
         "hooks/_test/scanner_execution.py",
+        "hooks/_test/source_pr_proposal_test.py",
         "hooks/_test/task_keyed_gates.py",
         "hooks/_test/test_tracking_guard.test.sh",
         "hooks/_test/ticket_propagation_guard.test.sh",
@@ -9569,10 +9570,10 @@
     },
     {
       "canonical_source": "skills/create-pr/SKILL.md",
-      "characters": 16537,
-      "content_sha256": "76f3021a215a904de82bc9e1232dba5fd7dec0d58dfd463f7397c834be7a0c85",
+      "characters": 16398,
+      "content_sha256": "6c79662490f8fdb0c865bacdb9e589c9025bdc725ddff98af16796d665569ee6",
       "description": "Create a pull request with structured description, linked tickets, and commit narrative. Enforces bidirectional linking.",
-      "estimated_tokens": 4135,
+      "estimated_tokens": 4100,
       "frontmatter_name": "create-pr",
       "generated_outputs": [
         "dist/nested/skills/create-pr",
@@ -9600,7 +9601,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 396,
+      "lines": 395,
       "owner": [
         "unknown"
       ],
@@ -10672,10 +10673,10 @@
     },
     {
       "canonical_source": "skills/merge/SKILL.md",
-      "characters": 5179,
-      "content_sha256": "58f5fe23e8aec1e012e74bf34df3969962cf320eb385df8c95571b8bb785c60e",
+      "characters": 4731,
+      "content_sha256": "6dea38a10a7f5156c5ff84ab0b625e3b21e0ed9a550fa58a432e2b9cb4c9e2cc",
       "description": "Merge a reviewed branch or pull request using the target project's approved topology, method and readiness conditions. Use for integration, release or hotfix merges; project policy supplies the applicable route and authority.",
-      "estimated_tokens": 1295,
+      "estimated_tokens": 1183,
       "frontmatter_name": "merge",
       "generated_outputs": [
         "dist/nested/skills/merge",
@@ -10703,7 +10704,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 56,
+      "lines": 51,
       "owner": [
         "unknown"
       ],
@@ -11941,10 +11942,10 @@
     },
     {
       "canonical_source": "skills/self-review/SKILL.md",
-      "characters": 5778,
-      "content_sha256": "1e480ae131ae18d0143e424943d0140e96624d4cb6bdc0464e9e020b81130fcf",
+      "characters": 5344,
+      "content_sha256": "43c24e12bce04949e6193a7449f76a446be45cd1a661bd328dba7e54be6d40b5",
       "description": "Review the actual change against its goal before publication. Record proportionate validation and findings; obtain real independent review for high-risk changes without fictional rank stages or mandatory pre-mortem paperwork.",
-      "estimated_tokens": 1445,
+      "estimated_tokens": 1336,
       "frontmatter_name": "self-review",
       "generated_outputs": [
         "dist/nested/skills/self-review",
@@ -12018,7 +12019,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 62,
+      "lines": 57,
       "owner": [
         "unknown"
       ],
@@ -13119,9 +13120,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2489363,
+    "characters": 2488342,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 622417,
+    "estimated_tokens": 622161,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13142,7 +13143,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1092969
+      "unclassified": 1091948
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13154,7 +13155,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 273283
+      "unclassified": 273027
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,

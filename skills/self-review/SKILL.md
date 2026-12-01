@@ -40,16 +40,11 @@ Hostile-Review: <C actual independent review path or link>
 `Hostile-Review` is a compatibility field name, not a requirement for hostility, a particular provider or an organizational rank. A useful rigorous reviewer helps produce a correct result. Do not fake a review, relax unresolved critical findings or claim a scanner is clean when it is not.
 
 The self-review publication hook checks commit metadata when pushing and when
-opening ordinary feature PRs. A valid production promotion PR may be opened
-without those trailers when the dedicated PR-base guard accepts its source
-route; opening it is how the independent review and hosted checks are
-collected. The hook requires one direct `gh pr merge` invocation per tool call
-and `--match-head-commit` with that PR's full 40-character head SHA, then skips
-its unrelated local-`HEAD` metadata check: the command acts on the PR's remote
-head, which can differ from the checkout. Do not amend an already-reviewed
-head to satisfy a local merge-time trailer check. The PR's exact-head review, required CI,
-protected-branch policy and any merge queue remain the controls for merge
-admission; this metadata hook grants no merge authority.
+opening ordinary feature PRs. A valid `promote/*` PR to `main` may be opened
+without those trailers so independent review and hosted checks can run. This
+exception applies only to creating that review venue; it grants no merge
+authority. While D-5 merge-side issues B1–B3 remain open, a human performs
+merges into `main`.
 
 ## Promotion and delivery
 

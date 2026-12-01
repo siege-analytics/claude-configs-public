@@ -97,41 +97,14 @@ class PublicationReview(unittest.TestCase):
                 finally:
                     fixture.doCleanups()
 
-    def test_merge_does_not_revalidate_local_head_for_remote_pr(self):
-        # The PR merge acts on its pinned GitHub head, not the caller's local
-        # checkout. Missing local trailers must not block a reviewed merge or
-        # pressure a rewrite of the reviewed remote commit.
+    def test_merge_has_no_local_metadata_bypass(self):
+        # The self-review hook does not authorize merges based on a remote pin.
+        # Main merges remain a human action under the current D-5 decision.
         self.git('add', '.')
         self.git('commit', '-q', '-m', 'fix: reviewed remote change')
         result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-    def test_merge_without_full_head_pin_stays_blocked(self):
-        self.git('add', '.')
-        self.git('commit', '-q', '-m', 'fix: unpinned remote change')
-        duplicates = ' --match-head-commit ' + 'a' * 40 + ' --match-head-commit ' + 'b' * 40
-        for suffix in ('', ' --match-head-commit abcdef1', duplicates):
-            with self.subTest(pin=suffix or 'missing'):
-                result = self.hook_command('gh pr merge 42 --merge' + suffix)
-                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-                self.assertIn('full 40-character head SHA', result.stderr)
-
-    def test_chained_merges_cannot_share_one_head_pin(self):
-        self.git('add', '.')
-        self.git('commit', '-q', '-m', 'fix: chained remote changes')
-        command = 'gh pr merge 42 --merge --match-head-commit ' + 'a' * 40
-        command += ' && gh pr merge 43 --merge'
-        result = self.hook_command(command)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn('exactly one direct', result.stderr)
-
-    def test_merge_exception_cannot_hide_newline_git_push(self):
-        self.git('add', '.')
-        self.git('commit', '-q', '-m', 'fix: mixed merge and push')
-        command = 'gh pr merge 42 --merge --match-head-commit ' + 'a' * 40 + '\ngit push'
-        result = self.hook_command(command)
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn('exactly one direct', result.stderr)
+        self.assertIn('Latest commit lacks', result.stderr)
 
     def test_create_still_requires_review_metadata(self):
         self.git('add', '.')

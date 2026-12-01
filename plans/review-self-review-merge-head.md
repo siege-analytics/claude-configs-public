@@ -1,24 +1,62 @@
-## Assumptions
-Goal source: ElectInfo Deep Think's report and the live `dheeraj@electinfo` CraftAgents session on 2026-11-30.
-The session recorded `hooks/git/self-review.sh` refusing `gh pr merge 1009 --merge --match-head-commit 942035bd` because the local checkout's latest commit lacked review trailers. The command targeted PR #1009's remote head, and amending it would invalidate its exact-head review. Source `hooks/git/pr-base-guard.sh` permits `promote/*` to target `main`; the failure evidenced here is merge-time validation against the wrong commit object.
+## Evidence and decision
 
-## Test plan
-- `python3 hooks/_test/lean_publication_review.py` — all 60 publication-hook tests passed. A pinned full-SHA merge ignores unrelated local metadata; missing/abbreviated/duplicate pins and chained or newline-separated operations block; ordinary PR creation still requires review metadata; valid GitHub main promotions can use the review-venue exception, including through wrappers, group-level `-R/--repo`, `gh pr new`, and cross-fork heads. The shared publication analyzer recognizes `glab mr new` as an MR-create effect.
-- `bash hooks/_test/pr_base_guard.test.sh` — all 97 route scenarios passed, including repeated long/short and attached selectors; GitLab's `-H` head-repository selector; repository selectors before and after the PR/MR verb; selected repository defaults through `-R`/`--repo`, `GH_REPO`, `env`, exported shell state, and `unset`; ambiguous assignment-only `GH_REPO` fails closed both with and without inherited export state; quoted shell fragments and wrappers; help; both `new` aliases; cross-fork branch suffix validation; and `gh-merge-base` precedence.
-- `bash hooks/_test/quoted_publication_metadata.test.sh` — all 13 publication metadata cases passed after a hosted shard exposed that self-review's route classifier invoked `gh repo view` while evaluating the candidate PR command. Classifier mode now stays local; the separate route-admission hook still resolves and enforces the effective remote default.
-- `python3 hooks/_test/github_merge_queue.py` — all 35 queue-policy cases passed. A canonical direct merge with one full SHA pin skips checks against unrelated local commit trailers, but remains subject to task scope and queue admission. Missing or abbreviated pins, extra switches, duplicate selectors, composition and unscoped actions remain rejected. An explicit `--repo` before or after `pr` uses the same narrow canonical route.
-- `python3 bin/_test/language_scope_test.py` — 51 source/consumer fixtures passed after refreshing measurements for the instruction-size changes.
-- `uv run --with PyYAML==6.0.3 python bin/_test/review_risk_test.py` and `uv run --with PyYAML==6.0.3 bash hooks/_test/review_risk_policy.test.sh` — both passed. Hosted preflight initially caught the intentional helper-use change as a stale dependency digest/count; the route lookup was consolidated to retain its declared helper count and the exact use-site digest was refreshed.
-- `uv run --with PyYAML==6.0.3 python bin/review-risk-metrics.py --check` — current.
-- `git diff --check` — passed.
-- `uv run --with PyYAML==6.0.3 python bin/build.py` — completed package generation and validation. It reports pre-existing skill-quality warnings; the current checked-in skill inventory was refreshed, and no `dist/` artifacts changed for this hook fix.
-- The hosted preflight exposed that `bin/build.py` alone leaves the checked-in skill inventory stale. `uv run --with PyYAML==6.0.3 python bin/skill-inventory.py` and `uv run --with PyYAML==6.0.3 python bin/generated-source-authority.py` regenerated the catalogs; the subsequent `... generated-source-authority.py --check` passed (199 sources, 808 artifact snapshots, 2952 generated mappings).
-- The create-pr and merge skills explicitly assign agents ownership of normal `develop` → `main` promotions and authorized rollback PRs, with the exact-head, checks, independent review, and Traffic Cop conditions retained. Production creation names `--base main` / `--target-branch main` explicitly so the review-venue exception needs no remote CLI lookup.
-- Independent review of the final parser delta confirmed invalid/ambiguous main routes still fail closed, omitted-base local classification cannot grant the review exception, and PR-group repo selectors are parsed without changing reader behavior. The reviewer found no remaining concrete bypass or false block.
-- Hosted CI and runtime installation remain pending this commit and PR review.
+Goal source: ElectInfo Deep Think and the live `dheeraj@electinfo` CraftAgents
+sessions on 2026-11-30.
 
-## Findings
-The hosted regression exposed two real friction points: self-review duplicated the PR-route gate and queried the same CLI named by the candidate command, and its merge selector only recognized one spelling of a direct PR merge. Those paths could prevent an otherwise valid promotion from reaching its review venue or inspect an unrelated local checkout. Route admission is now owned by `pr-base-guard.sh`; self-review grants the review-venue exception only for a named, admitted main route and a single create command. For merges, only the canonical `gh pr merge <number> --merge --match-head-commit <full SHA>` shape (with at most one repository selector) skips local-HEAD metadata checks. Queue/task scope, required checks, independent review and protected host controls remain active. No blanket prohibition on `main` is intended or present in the written rules; the deployed hook version still must be verified after promotion.
+Two distinct gates were involved in production PR work:
 
-## Independent review
-The independent review uncovered bypasses involving duplicate merge-head pins, chained merge commands, quoted text spoofing a main target, chained or newline-hidden publications, mixed long/short selectors, attached short-option values, GitLab's distinct source-branch and head-repository flags, selected-repository defaults, quoted option fragments, global and PR-group `gh -R` / `--repo` options, `GH_REPO` assignments and shell-state export behavior, wrappers, and both CLIs' `new` aliases; it also found help being route-blocked, valid cross-fork heads being rejected, and omitted `--base` ignoring GitHub CLI's `branch.<head>.gh-merge-base` setting. The fixes bind route classification to effective arguments, align repo-default lookup with the command's actual repository and exported environment, fail closed when a publication route or shell-state change cannot be parsed, align supported wrapper grammar with the shared publication parser, normalize `new` to `create` in route and publication analysis, exempt actual help flags, validate the branch suffix of one GitHub `owner:branch` head, resolve configured merge-base before repository default, and parse each CLI's attached selectors according to its documented option meanings. Only one resolved main-role GitHub PR-create effect uses the review-venue exception. Merge still requires one full SHA pin; other checks, review, branch protection, and queue policy remain active. During this delta review the reviewer found a fail-open, which was corrected; a second pass verified invalid routes fail closed and omitted-base classification cannot grant the exception. PR-group repo selector parsing was also reviewed with no remaining issue. Regressions cover these cases. Hosted CI and exact-head review of the committed SHA are still required before merge. PR #1530 is the review destination.
+- The `self-review` publication hook could reject `gh pr create --base main`
+  before the independent review venue existed.
+- The task-scoped source-proposal path in `hooks/lib/task_actions.py` accepted
+  only `--base develop`. The live EI source test explicitly rejected `--base
+  main`, so the actual universal mutation gate still blocked an agent from
+  opening a promotion PR even when `pr-base-guard.sh` recognized a `promote/*`
+  head. PR #1530 initially changed the Git hook and prose but omitted this
+  runtime path. That was not a deployed fix.
+
+TC's D-5 ruling is split: agents may open a pinned, already-reviewed
+`promote/*` → `main` PR after the repair is deployed and passes a fresh live
+check; a human remains responsible for merging into `main` until B1–B3 are
+resolved. The source change therefore admits only a typed PR-creation action
+with the explicit `main` base and `promote/*` head. It does not authorize
+merging, deployment, or a generic main-targeted feature PR.
+
+## Current implementation
+
+- `task_actions.py` permits the existing `develop` source-proposal path and a
+  narrow `main` promotion path from `promote/*`; it returns the actual base in
+  the typed action record.
+- Source proposal tests cover allowed promotions and reject feature or release
+  branch names on `main`.
+- `self-review.sh` retains only the single admitted main-PR creation exception;
+  the local-HEAD merge bypass has been removed.
+- `create-pr`, `merge`, and `self-review` instructions state that agents open
+  the promotion request and a human performs the main merge under current D-5.
+
+## Local verification
+
+- `hooks/_test/task_keyed_gates.test.sh`: 97 tests passed.
+- `hooks/_test/source_pr_proposal_test.py`: 13 tests passed, including the
+  positive promotion route through both the task gate and Bash guard.
+- `hooks/_test/lean_publication_review.py`: 57 tests passed; main PR opening is
+  admitted only through the route guard, and the self-review hook no longer
+  grants a merge bypass.
+- `bin/build.py` completed. Existing skill-quality warnings remain.
+- Skill inventory, generated-source authority and review-risk metrics checks
+  are current; `git diff --check` passed.
+
+These results are for the current local tree. Hosted CI and independent review
+must cover the final pushed SHA before merge.
+
+## Acceptance criteria
+
+1. Focused source-proposal and publication tests pass at the final commit.
+2. The final PR head passes hosted CI and receives independent exact-head
+   review.
+3. The PR merges through `develop`; installed EI rules are then checked against
+   the exact `main` source before and after update.
+4. A fresh live EI task proves an agent opens the authorized pinned promotion
+   PR without a human creating it; no merge occurs as part of that test.
+
+Until all four are verified, D-5 remains open and the live universal mutation
+gate must be reported as blocking this action.

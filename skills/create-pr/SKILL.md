@@ -34,15 +34,14 @@ base, not authority to rewrite an existing branch.
 4. Write the PR title and description (see PR structure below)
 5. Create a normal-development PR with an explicit develop base: `gh pr create --base develop` or `glab mr create --target-branch develop`. Do not let the CLI default branch select main. If develop is absent, use [skill:develop-guard] to bootstrap it safely first. An explicitly authorized release/backport uses its separately approved target.
 
-For the normal `develop` → `main` promotion, or an already authorized
-production rollback, the agent owns opening the reviewable PR/MR. Do not route
-PR creation to the operator just because `main` is the destination. Use the
-approved promotion/rollback branch and exact source, and name the production
-base explicitly (`--base main` for GitHub or `--target-branch main` for
-GitLab). This lets local review classify the intended review venue without
-relying on a CLI default or running another CLI command while evaluating the
-candidate. Then let the required review and hosted checks run on that PR. The
-operator's time is reserved for steps that require their identity or judgment.
+For a develop → main promotion, once the installed promotion route has been
+verified and the current decision authorizes it, the agent owns opening the
+reviewable PR from the pinned, reviewed source. Do not route PR creation to the
+operator just because `main` is the destination. Use a `promote/*` branch and
+name the production base explicitly (`--base main` for GitHub). Opening the PR
+starts its review and hosted checks; it does not authorize merging or
+deployment. While D-5 merge-side issues B1–B3 remain open, a human merges to
+`main`.
 6. **Move each referenced ticket to In Review** per `[rule:ticket-lifecycle]` (or add `Status: In Review` comment when no mutable status field is available)
 7. **Update each referenced ticket with a comment linking back to the PR** (bidirectional linking)
 8. Add reviewers, labels, and project board assignment as appropriate
