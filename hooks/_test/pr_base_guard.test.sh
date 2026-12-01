@@ -195,6 +195,21 @@ expect_block "(ag17) time wrapper cannot hide a main PR route" "$HOOK" \
 expect_block "(ag18) timeout wrapper cannot hide a main PR route" "$HOOK" \
     "$(make_payload 'timeout 5 gh -R owner/repo pr create --base main --head feature/foo --title x' 'develop')"
 
+expect_pass "(ag19) gh PR help is read-only and allowed from a feature branch" "$HOOK" \
+    "$(make_payload 'gh pr create --help' 'feature/foo')"
+
+expect_pass "(ag20) glab MR help is read-only and allowed from a feature branch" "$HOOK" \
+    "$(make_payload 'glab mr create --target-branch main --source-branch feature/foo --help' 'feature/foo')"
+
+expect_block "(ag21) gh pr new alias enforces the main-route source policy" "$HOOK" \
+    "$(make_payload 'gh pr new --base main --head feature/foo --title x' 'develop')"
+
+expect_pass "(ag22) gh pr new alias accepts develop-to-main promotion" "$HOOK" \
+    "$(make_payload 'gh pr new --base main --head promote/reviewable --title x' 'feature/foo')"
+
+expect_pass "(ag23) gh pr new help is read-only" "$HOOK" \
+    "$(make_payload 'gh pr new --help' 'feature/foo')"
+
 expect_pass "(ah) #648: --head release/v1 wins over cwd feature/foo branch" "$HOOK" \
     "$(make_payload 'gh pr create --base main --head release/v1 --title x' 'feature/foo')"
 

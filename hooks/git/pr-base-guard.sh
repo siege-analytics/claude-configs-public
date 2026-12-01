@@ -48,7 +48,7 @@ _FAST_CMDS="${_FAST_CMDS//'\n'/ }"; _FAST_CMDS="${_FAST_CMDS//'\t'/ }"; _FAST_CM
 _FAST_BUILT="${_FAST_CMDS//[\"\'\\]/}"
 while [[ "$_FAST_BUILT" == *"  "* ]]; do _FAST_BUILT="${_FAST_BUILT//  / }"; done
 _FAST_FIRST='"tool_input"[[:space:]]*:[[:space:]]*[{][[:space:]]*"command"[[:space:]]*:[[:space:]]*"[^"]'
-_FAST_RE='(^|[^[:alnum:]])(gh.*pr[[:space:]]+create|glab.*mr[[:space:]]+create)([^[:alnum:]]|$)'
+_FAST_RE='(^|[^[:alnum:]])(gh.*pr[[:space:]]+(create|new)|glab.*mr[[:space:]]+create)([^[:alnum:]]|$)'
 if [[ $_FAST_FULL == 0 && "$INPUT" =~ $_FAST_FIRST && "$_FAST_ESC" != *'\'* ]] && ! [[ "$_FAST_CMDS" =~ $_FAST_RE || "$_FAST_BUILT" =~ $_FAST_RE ]]; then exit 0; fi
 HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
 EXTRACT="$HOOK_DIR/../lib/extract-json.py"
@@ -94,7 +94,7 @@ def inspect(seg):
    if x=="-a" and pos+1<len(seg): pos+=2; continue
    if x.startswith("-a") and len(x)>2: pos+=1; continue
    remainder=" ".join(seg[pos+1:])
-   if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+create|glab\s+.*\bmr\s+create)(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
+   if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+(?:create|new)|glab\s+.*\bmr\s+create)(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
    return
   inspect(seg[pos:]); return
  if pos<len(seg) and seg[pos]=="timeout":
@@ -105,7 +105,7 @@ def inspect(seg):
    if x in ("-s","--signal","-k","--kill-after") and pos+1<len(seg): pos+=2; continue
    if x.startswith(("--signal=","--kill-after=")) or __import__("re").match(r"^-[sk].+",x): pos+=1; continue
    remainder=" ".join(seg[pos+1:])
-   if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+create|glab\s+.*\bmr\s+create)(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
+   if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+(?:create|new)|glab\s+.*\bmr\s+create)(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
    return
   if pos<len(seg) and __import__("re").fullmatch(r"[0-9]+(?:\.[0-9]+)?[smhd]?",seg[pos]): pos+=1
   inspect(seg[pos:]); return
@@ -122,14 +122,14 @@ def inspect(seg):
    if x=="--": pos+=1; break
    if x.startswith("-"):
     remainder=" ".join(seg[pos+1:])
-    if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+create|glab\s+.*\bmr\s+create)(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
+    if __import__("re").search(r"(?:^|\s)(?:gh\s+.*\bpr\s+(?:create|new)|glab\s+.*\bmr\s+create)(?:\s|$)",remainder): hits.append(("ambiguous",seg,pos))
     return
    break
  if pos>=len(seg) or seg[pos] not in ("gh","glab"): return
  cli=seg[pos]; j=pos+1
  takes_value={"-R","--repo","--hostname","--config"}
  booleans={"--help","-h","--version","-v","--web"}
- expected=["pr","create"] if cli=="gh" else ["mr","create"]
+ expected=("pr",{"create","new"}) if cli=="gh" else ("mr",{"create"})
  while j<len(seg):
   x=seg[j]
   if x in takes_value:
@@ -137,10 +137,10 @@ def inspect(seg):
    j+=2; continue
   if any(x.startswith(k+"=") for k in ("--repo","--hostname","--config")) or (x.startswith("-R") and len(x)>2): j+=1; continue
   if x in booleans: j+=1; continue
-  if x.startswith("-") and any(seg[k:k+2]==expected for k in range(j+1,len(seg))):
+  if x.startswith("-") and any(k+1<len(seg) and seg[k]==expected[0] and seg[k+1] in expected[1] for k in range(j+1,len(seg))):
    hits.append(("ambiguous",seg,j)); return
   break
- if seg[j:j+2]==expected: hits.append((cli,seg,j+2))
+ if j+1<len(seg) and seg[j]==expected[0] and seg[j+1] in expected[1]: hits.append((cli,seg,j+2))
 for x in t:
  if x in (";","&&","||","|","&"):
   inspect(segment); segment=[]
@@ -157,6 +157,7 @@ i=arg_start
 while i<len(segment):
  x=segment[i]
  if x=="--": break
+ if x in ("--help","-h"): print("help"); raise SystemExit
  matched=None; value=None
  for flag,canonical in aliases.items():
   if x==flag: matched=canonical; break
@@ -180,6 +181,9 @@ if any(len(v)>1 for v in values.values()): print("ambiguous"); raise SystemExit
 if any(v and not re.fullmatch(r"[A-Za-z0-9_./-]+",v[0]) for v in values.values()): print("invalid"); raise SystemExit
 print("ok\t%s\t%s\t%s\t%s"%(cli,values["base"][0] if values["base"] else "~",values["head"][0] if values["head"] else "~",",".join(labels) if labels else "~"))' "$COMMAND" 2>/dev/null || echo invalid)
 IFS=$'\t' read -r ROUTE_STATUS ROUTE_CLI ROUTE_BASE ROUTE_HEAD ROUTE_LABELS <<< "$ROUTE_PARSE"
+if [[ "$ROUTE_STATUS" == "help" ]]; then
+    exit 0
+fi
 if [[ "$ROUTE_STATUS" == "ambiguous" || "$ROUTE_STATUS" == "invalid" ]]; then
     echo "BLOCKED: PR base/head selectors must each appear once with an unambiguous value; route parsing could not bind the effective CLI arguments." >&2
     exit 2

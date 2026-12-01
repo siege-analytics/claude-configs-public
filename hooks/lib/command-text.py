@@ -342,6 +342,10 @@ def _publication_cli(args):
         return None
     if any(_PUBLICATION_DYNAMIC in word for word in positionals[:2]):
         return ''
+    # GitHub's documented `gh pr new` alias has the same publication effect as
+    # `gh pr create`; normalize it so route and review hooks share one scope.
+    if resource == 'pr' and positionals[1] == 'new':
+        positionals[1] = 'create'
     if positionals[0] != resource:
         if any(char in positionals[0] for char in '*?[') and fnmatch.fnmatchcase(resource, positionals[0]) and positionals[1] in {'create', 'merge'}:
             return ''
@@ -666,7 +670,7 @@ def publication_trigger(command, cwd, depth=0):
         if released_read_verdict(command) == 0:
             return {'kind': 'none'}
         normalized = re.sub(r"[\\\"']", "", command)
-        plausible = re.search(r"(?:^|[^A-Za-z0-9_])(?:git(?:\s+[^;|&]*?\bpush)|(?:gh|glab)\s+[^;|&]*?\b(?:pr|mr)\s+[^;|&]*?\b(?:create|merge))\b", normalized)
+        plausible = re.search(r"(?:^|[^A-Za-z0-9_])(?:git(?:\s+[^;|&]*?\bpush)|(?:gh|glab)\s+[^;|&]*?\b(?:pr|mr)\s+[^;|&]*?\b(?:create|new|merge))\b", normalized)
         dynamic = re.search(r"(?:^|[;&|]\s*)[^\s]*[$`*?\[][^\s]*\s+(?:push|pr|mr)\b", normalized) or re.search(r"\b(?:git|gh(?:\s+pr)?|glab(?:\s+mr)?)\s+[^\s]*[$`*?\[]", normalized)
         return {'kind': 'unknown', 'error': str(exc)} if plausible or dynamic or 'Git alias' in str(exc) else {'kind': 'none'}
 
