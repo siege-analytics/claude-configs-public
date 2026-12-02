@@ -6,15 +6,15 @@ allowed-tools: Read Grep Glob Bash Edit Write
 
 # Lessons Learned (Tier 1 Ledger)
 
-This skill owns the **Tier 1** raw-observations layer of the rules pipeline. Findings from CodeRabbit, human reviewers, production incidents, and self-review get appended here as evidence. They later get promoted to Tier 2 (project rules) by [skill:distill-lessons], and from there to Tier 3 (org-wide `_*-rules.md` in claude-configs-public) by human PR.
+This skill owns the **Tier 1** raw-observations layer of the rules pipeline. Findings from CodeRabbit, human reviewers, production incidents, and self-review get appended here as evidence. They can be promoted to Tier 2 (project rules) by [skill:distill-lessons] and inform Tier 3 (org-wide `_*-rules.md` in claude-configs-public). Tier progression is useful provenance, not a mandatory relay: a verified systemic incident or explicit owner direction can justify a direct Tier 3 repair through the normal reviewed PR path.
 
 ## The three tiers
 
 | Tier | Lives in | Owns | Promotion gate |
 |---|---|---|---|
 | **1 -- Ledger** | `<repo>/LESSONS.md` | This skill | recurrence ≥ 3, or 1 production incident, or explicit reviewer flag → Tier 2 |
-| **2 -- Project rules** | `<repo>/.claude/rules/<topic>.md` | [skill:distill-lessons] | appears in 2+ projects, or is language/framework-level → Tier 3 |
-| **3 -- Org rules** | `claude-configs-public/skills/_*-rules.md` | Human PR with cited evidence | (top of pipeline) |
+| **2 -- Project rules** | `<repo>/.claude/rules/<topic>.md` | [skill:distill-lessons] | Cross-project recurrence is strong evidence for Tier 3 |
+| **3 -- Org rules** | `claude-configs-public/skills/_*-rules.md` | Authorized contributor PR with concise evidence and normal review | Org-wide rules |
 
 Tier 3 files follow the per-act decomposition (`_writing-code-rules.md`, `_writing-tests-rules.md`, `_writing-claims-rules.md`, `_writing-releases-rules.md`, `_writing-prose-rules.md`). When a Tier-2 entry is ready for Tier-3 promotion, target the per-act file matching the failure-mode category. The legacy `_no-ai-fingerprints-rules.md` was the single Tier-3 file before v2.0.0; consult `_coverage.md` to confirm the current home for any pre-v2.0.0 reference.
 
@@ -112,9 +112,9 @@ If `LESSONS.md` doesn't exist in the repo:
 Entries become eligible for Tier-2 promotion when **any** of the following are true:
 
 - Recurrence ≥ 3 (default threshold, configurable per repo)
-- Recurrence ≥ 2 if the pattern caused any production incident
+- Recurrence ≥ 1 if the pattern caused a production incident
 - Recurrence ≥ 1 if the original finding was Critical (security, data loss)
-- Explicit reviewer flag: any entry tagged `**Promotion-requested:** <reviewer-handle>`
+- Explicit reviewer or owner direction; capture the request and the evidence/scope
 
 This skill does not perform the promotion -- that's [skill:distill-lessons]. This skill only logs and surfaces eligibility.
 

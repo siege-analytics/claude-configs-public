@@ -1,38 +1,38 @@
 ---
 name: rules-audit
-description: "Cross-tier hygiene pass over the lessons-learned pipeline. Surfaces promotion-overdue Tier-1 entries, conflicts between Tier-2 rules, upstream-promotion candidates, and stale rules across all three tiers. Worklist output, never auto-acts."
+description: "Inspect and improve coherence across lessons, project rules, and org rules; fix authorized, well-evidenced conflicts instead of leaving a worklist when action is requested."
 allowed-tools: Read Grep Glob Bash Edit Write
 ---
 
 # Rules Audit
 
-This skill is the **meta-curation** layer of the rules pipeline. The per-tier skills ([skill:lessons-learned] for Tier 1 capture, [skill:distill-lessons] for Tier 1 → Tier 2 promotion) each handle a single transition. This skill owns the **health of the system as a whole**: what's overdue, what's stale, what conflicts, what's ready to promote upstream.
+This skill reviews the **health of the rules system as a whole**: what is stale, duplicated, contradictory, or ready to improve. The ledger and distillation skills provide specialized capture and editing guidance; this skill can use them without turning each tier into a handoff gate.
 
-It produces **worklists for human review** -- never auto-acts. Every output is a decision the user makes, not an action the skill takes.
+When the user asks for an audit or repair, fix clear conflicts and authorized hygiene issues in the same pass. Preserve evidence and resolve related rules together. Leave a concise worklist only for decisions outside the current grant or genuinely ambiguous scope; a worklist is not a substitute for available repair work.
 
 ## When to run
 
 Two triggers:
 
-1. **On-demand** -- `/rules-audit` (or via [skill:wrap-up]'s 60-day nudge).
+1. **On-demand** -- `/rules-audit` or an explicit request to reconcile rules.
 2. **Project events** -- after a significant LESSONS.md import, before a quarterly retrospective, when starting work on a long-untouched repo.
 
-The audit is read-mostly and idempotent. Re-running it does no harm.
+The audit should be targeted and low-overhead. It may update clear, authorized rules in place; re-running should find no new changes unless evidence changed.
 
 ## What the audit covers
 
-The audit runs four phases in order. Each phase produces a section of the final worklist; phases are independent and can be invoked individually with `--phase`.
+The audit checks four areas. Resolve in-scope issues as you find them; phases can be invoked individually with `--phase`.
 
 ### Phase 1 -- Tier 1 hygiene (`<repo>/LESSONS.md`)
 
-Read every entry in `LESSONS.md`. For each, check:
+For a focused request, inspect the relevant entries and their linked rules. Read the full ledger only for an explicit full audit. Check:
 
 | Check | Worklist label | Action |
 |---|---|---|
 | Entry has no link | **Evidence missing** | Find the link or remove the entry |
 | Phrased as advice ("be careful", "consider") | **Phrasing weak** | Rewrite as imperative rule, or drop |
 | Recurrence = 1 AND >6 months old | **Stale candidate** | Archive (move to `LESSONS-archive.md`) or justify keeping |
-| Eligible for promotion (per [skill:distill-lessons] thresholds) but not yet promoted | **Promotion overdue** | Run [skill:distill-lessons] for this entry |
+| Evidence clearly supports a useful rule that is still absent | **Rule gap** | Add or update the smallest relevant rule; use [skill:distill-lessons] for Tier 1 → Tier 2 |
 | Marked `**Conflicts-with:**` and not resolved | **Unresolved conflict** | Resolve before any further updates to either entry |
 
 ### Phase 2 -- Tier 2 hygiene (`<repo>/.claude/rules/*.md`)
@@ -52,11 +52,11 @@ This phase is what justifies a single audit skill instead of three per-tier skil
 
 | Check | Worklist label | Action |
 |---|---|---|
-| Tier-2 rule appears in 2+ projects (compare `.claude/rules/` across known repos) | **Ready for upstream PR** | Cite both repos' evidence; open PR against `claude-configs-public` `_<topic>-rules.md` |
+| A systemic failure is supported by project evidence, a production incident, or explicit owner direction | **Org rule gap** | Prepare the focused Tier 3 change through the normal PR path; cross-project recurrence strengthens evidence but is not a prerequisite |
 | Tier-3 (org) rule conflicts with newer Tier-2 evidence | **Upstream needs updating** | Open PR against `claude-configs-public` to amend the org rule |
 | Tier-3 rule has no Tier-1/Tier-2 evidence anywhere across known repos | **Stale upstream rule** | Surface for review; org rule may have outlived its evidence |
 
-For Phase 3 to work, the audit needs a list of "known repos" to scan. Default behavior: run only on the current repo's Tier 1+2; flag Phase 3 as "manual cross-repo step required" with a printable checklist of repos to check. If the user supplies `--repos <path1>,<path2>,...`, scan those too.
+For cross-repo claims, use repositories the user has identified or that are already available in the workspace. If none are available, state that evidence limit and act on the verified local or incident evidence; do not turn unavailable repositories into a prerequisite for a focused repair.
 
 ### Phase 4 -- Coverage
 
@@ -68,45 +68,19 @@ For Phase 3 to work, the audit needs a list of "known repos" to scan. Default be
 
 ## Output format
 
-A single Markdown report, written to `<repo>/RULES-AUDIT-YYYY-MM-DD.md`. The report has one section per phase, with each finding numbered for traceability:
+A concise summary of changes and unresolved decisions is the default. Write a dated Markdown report only when requested or when a broad multi-repo audit needs a durable worklist:
 
 ```markdown
-# Rules Audit -- <repo-name> -- YYYY-MM-DD
+## Changes made
 
-**Tier 1 entries scanned:** N
-**Tier 2 rule files scanned:** M
-**Cross-repo scope:** <current repo only | repos: a, b, c>
+- <file>: <contradiction or duplicate resolved and behavior now expected>
 
-## Phase 1 -- Tier 1 Hygiene
+## Remaining decisions
 
-### 1.1 Promotion overdue (3 findings)
-
-- **2026-03-15 -- Cast FEC IDs as StringType**
-  Recurrence: 4. Eligible since 2026-04-22. Run: `distill-lessons --entry "2026-03-15"`
-
-(...)
-
-## Phase 2 -- Tier 2 Hygiene
-
-(...)
-
-## Phase 3 -- Cross-Tier
-
-(...)
-
-## Phase 4 -- Coverage
-
-(...)
-
-## Suggested order of action
-
-1. Resolve conflicts (1.5, 2.1) -- they block other promotions
-2. Promote overdue Tier-1 entries (1.1) -- the main backlog
-3. Scan cross-repo for Tier-3 candidates (3.1) -- quarterly cadence
-4. (...)
+- <only an out-of-scope or genuinely ambiguous decision, with owner and next action>
 ```
 
-After writing the report, **update the audit timestamp** in `LESSONS.md`'s header:
+When a durable audit report is requested, record its date in the report. Updating a ledger timestamp is optional and must not create a new edit solely for audit bookkeeping:
 
 ```markdown
 - **Last audit:** YYYY-MM-DD (report: `RULES-AUDIT-YYYY-MM-DD.md`)
@@ -118,24 +92,17 @@ After writing the report, **update the audit timestamp** in `LESSONS.md`'s heade
 
 > Heads up: rules-audit hasn't run in N days. Consider `/rules-audit` before the next session.
 
-The nudge is **not a blocker**. Hygiene-as-theater is worse than no hygiene. The user decides whether to run the audit; the nudge just ensures the question gets asked.
+The nudge is **not a blocker**. Run the audit only when it can change a rule or repair a real defect; do not repeat it to satisfy a calendar.
 
-## What this skill does NOT do
+## Scope and handoff
 
-- **It doesn't promote entries.** That's [skill:distill-lessons], invoked one entry at a time.
-- **It doesn't capture new lessons.** That's [skill:lessons-learned].
-- **It doesn't open upstream PRs.** Phase 3 surfaces candidates; the human opens the PR with cited evidence.
-- **It doesn't enforce hardening.** Phase 2 surfaces "code-checkable rule with no enforcement"; the human writes the lint rule / pre-commit / CI test as a follow-up ticket.
-- **It doesn't auto-archive stale entries.** Phase 1 surfaces stale candidates; the human decides whether to archive.
-
-The discipline is: surface, never auto-act. Decisions about what stays, what goes, and what gets promoted are judgment calls -- the skill's job is to make sure the question gets asked.
+Use [skill:lessons-learned] to capture a new observation and [skill:distill-lessons] for focused Tier 1 → Tier 2 edits. Continue through the normal PR path for Tier 3 changes. Make clear, reversible hygiene repairs in scope; reserve a decision for the user only when scope, ownership, or consequences are genuinely ambiguous.
 
 ## Anti-patterns
 
-- **Running the audit and not acting on it.** The report is worthless if it accumulates. If the worklist is consistently ignored, raise the frequency or shrink the scope.
-- **Treating worklist items as automation candidates.** They're judgment calls, not mechanical tasks. Auto-archiving stale entries silently is exactly the failure mode that killed the previous attempt at rule curation.
-- **Skipping Phase 3 because it's manual.** Cross-repo promotion is the highest-leverage output of this whole pipeline -- that's where org-wide standards actually evolve. If you're not doing Phase 3, you're not getting the value.
-- **Editing entries during the audit.** The audit is read-only with respect to rules. Findings get written to the audit report; rule edits happen via [skill:lessons-learned] or [skill:distill-lessons] in a separate pass.
+- **Leaving a well-supported repair as a worklist item.** If the authority and scope are clear, make the change.
+- **Turning the evidence ladder into a waiting ladder.** Use evidence to make a proportionate decision; do not require repeated incidents when one verified production failure already demonstrates the defect.
+- **Bulk removal on age alone.** Verify that a rule is obsolete before removing it; preserve useful history and links.
 
 ## Attribution
 

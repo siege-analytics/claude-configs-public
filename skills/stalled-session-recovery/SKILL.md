@@ -310,28 +310,26 @@ acts.
 
 #### Retire the full superseded ancestor chain
 
-When a successor replaces a session that itself replaced an earlier holder,
-reconcile the complete role-succession chain, not only the immediate
-predecessor. For each ancestor, verify from session info, handoff records and
-live child/return state that its role, task ownership and children have moved
-to the designated current holder. Inventory unfinished direct and nested
-spokes, pending returns, durable artifacts, and known spokes for the same
-thread that have become unparented. Reparent unfinished worker children to the
-successor through native controls; preserve the workers' descendants and task
-state. Attach known unparented spokes to their owning hub in place. Keep hubs
-and steward peers at workspace-root level and transfer their coordination
-owner and return routes without making them children. Every active spoke must
-have one accountable hub and a valid parent/return path. Stop duplicate
-automation only after confirming the current holder is live and owns it.
-Preserve each ancestor's transcript and handoff artifacts.
+Apply the **Thread integrity** rule in [rule:session-coordination] as the
+source of truth for ownership and hierarchy. For recovery, make succession
+part of the spawn/respawn operation rather than later cleanup:
 
-Make this a spawn/respawn operation, not follow-up cleanup. Before creating a
-successor, inventory the whole thread and choose its peer level, intended
-parent, owner, descendants, and return routes. Use native spawn options to
-place it correctly; if the host applies a default parent, correct that link
-immediately, before dispatching dependent work. Do not create new spokes until
-their owning hub and parent are known. Prefer attaching an existing same-thread
-spoke over spawning a duplicate.
+1. Before spawning, inventory the role-succession chain, active descendants,
+   same-thread orphans, pending returns, artifacts, and peer links. Choose the
+   successor's peer level, owner, parent, and return routes. Prefer attaching
+   an existing spoke over spawning a duplicate.
+2. Use native spawn options for correct placement. If Craft applies a default
+   parent, correct it immediately before dispatching work that depends on the
+   relationship. Do not create a new spoke until its owning hub and parent are
+   known.
+3. Through native controls, transfer unfinished children and return routes to
+   the successor; preserve each worker's descendants and task state. Keep
+   stewards/hubs as root peers. Confirm one owner and a valid return for every
+   active spoke, then stop duplicate automation only when the current holder
+   is live and owns it.
+4. Preserve ancestor transcripts and handoff artifacts. Mark and archive
+   superseded ancestors as below; do not defer their retirement to a later
+   sweep.
 
 After those checks, mark **every superseded ancestor** with the host's
 `delete-me`/`Delete Me` retirement-candidate marker and retire/archive it using
