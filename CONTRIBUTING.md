@@ -175,6 +175,13 @@ CI runs `--check` on every PR. If it fails, run the script locally and re-push.
 - **On push to main:** the validate job + publishes `dist/nested/` to `release/nested` branch and `dist/flat/` to `release/flat` branch
 - **On source tag push (`vX.Y.Z`):** no build-and-publish run. After a separately published GitHub release, `publish-consumption-tags.yml` may tag already-published `release/nested` and `release/flat` as `vX.Y.Z-nested` / `vX.Y.Z-flat` for consumer pinning; the tag alone does not publish artifacts.
 
+After merging `develop` into `main`, reconcile that resulting `main` commit
+back into `develop` through the normal reviewed PR path before the next
+promotion. Protected promotion checks require the current `main` commit in the
+`develop` ancestry; matching trees alone do not satisfy that ancestry check.
+This keeps each later `develop` → `main` promotion eligible for the main-only
+release workflow without bypassing branch protection.
+
 ## How downstream consumes this repo
 
 ### Claude Code with the resolver hook (nested layout)
