@@ -255,7 +255,7 @@ The `_*-rules.md` files at `skills/_*-rules.md` are **Tier 3** of a three-tier e
 | 2 -- Project rules | `<consumer-repo>/.claude/rules/<topic>.md` | `[skill:distill-lessons]` | Cross-project recurrence is strong promotion evidence; one verified systemic incident or explicit owner direction can justify direct Tier 3 repair |
 | **3 -- Org rules (this repo)** | `claude-configs-public/skills/_<topic>-rules.md` | Authorized contributor PR with concise evidence and normal review | Org-wide rules |
 
-`[skill:rules-audit]` runs the cross-tier hygiene pass that surfaces Tier-3 promotion candidates.
+`[skill:rules-audit]` checks cross-tier coherence and repairs authorized, well-evidenced gaps; it leaves a worklist only for genuinely unresolved decisions.
 
 ### Opening a Tier 3 PR
 
