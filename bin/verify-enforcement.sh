@@ -493,7 +493,23 @@ if [[ "$MODE" == "craft-agent" ]]; then
         if [[ -d "$descendant_link" ]]; then
             if resolved_rel="$(python3 - "$TARGET" "$descendant_link" <<'PY'
 from pathlib import Path
+import os
 import sys
+
+def same_path(left, right):
+    try:
+        return os.path.samefile(left, right)
+    except (OSError, RuntimeError):
+        return False
+
+def equal_or_below(path, parent):
+    current = path
+    while True:
+        if same_path(current, parent):
+            return True
+        if current == current.parent:
+            return False
+        current = current.parent
 
 try:
     root = Path(sys.argv[1]).resolve(strict=True)
@@ -501,6 +517,19 @@ try:
     relative = resolved.relative_to(root)
 except (OSError, RuntimeError, ValueError):
     sys.exit(1)
+
+# Path.resolve can retain a symbolic-link case spelling on a case-insensitive
+# filesystem. Compare actual filesystem objects as well as lexical path
+# segments so a case-variant sessions path cannot alias excluded evidence.
+sessions = root / "sessions"
+if same_path(resolved, sessions):
+    sys.exit(1)
+if sessions.is_dir():
+    for session_dir in sessions.iterdir():
+        if not session_dir.is_dir():
+            continue
+        if same_path(resolved, session_dir) or equal_or_below(resolved, session_dir / "data"):
+            sys.exit(1)
 print(relative.as_posix())
 PY
             )" && ! is_session_evidence_path_or_ancestor "$resolved_rel"; then

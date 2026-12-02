@@ -10678,10 +10678,10 @@
     },
     {
       "canonical_source": "skills/merge/SKILL.md",
-      "characters": 4915,
-      "content_sha256": "53e497fda574dd90ec26b35d9c768d2d4ab9bb1c1e9eade753dad075e5e7253f",
+      "characters": 5646,
+      "content_sha256": "5e5585b452d253f36111e166219d9477fbcd81cf345288f064d6ff0f060a4795",
       "description": "Merge a reviewed branch or pull request using the target project's approved topology, method and readiness conditions. Use for integration, release or hotfix merges; project policy supplies the applicable route and authority.",
-      "estimated_tokens": 1229,
+      "estimated_tokens": 1412,
       "frontmatter_name": "merge",
       "generated_outputs": [
         "dist/nested/skills/merge",
@@ -10710,7 +10710,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 53,
+      "lines": 64,
       "owner": [
         "unknown"
       ],
@@ -11949,10 +11949,10 @@
     },
     {
       "canonical_source": "skills/self-review/SKILL.md",
-      "characters": 5466,
-      "content_sha256": "f832ae03b1ed404f9d9e61a695fec561b0f071557faec87b38de286f10a04767",
+      "characters": 5790,
+      "content_sha256": "e8450ed4d14266e76a5e764e7d7c5d402986c5489e2937556fd829f3e1348916",
       "description": "Review the actual change against its goal before publication. Record proportionate validation and findings; obtain real independent review for high-risk changes without fictional rank stages or mandatory pre-mortem paperwork.",
-      "estimated_tokens": 1367,
+      "estimated_tokens": 1448,
       "frontmatter_name": "self-review",
       "generated_outputs": [
         "dist/nested/skills/self-review",
@@ -12027,7 +12027,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 58,
+      "lines": 63,
       "owner": [
         "unknown"
       ],
@@ -13128,9 +13128,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2492968,
+    "characters": 2494023,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 623319,
+    "estimated_tokens": 623583,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13151,7 +13151,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1096574
+      "unclassified": 1097629
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13163,7 +13163,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 274185
+      "unclassified": 274449
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,

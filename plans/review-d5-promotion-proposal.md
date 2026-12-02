@@ -1,13 +1,17 @@
 ## Assumptions
 
 > **Superseded status (2026-12-02):** The operator authorized agents to
-> complete reviewed production PRs through the verified merge queue. The
-> earlier human-only merge limitation is withdrawn for exact, full-head-pinned
-> queue requests after required review and checks. Direct merge bypasses remain
+> complete reviewed production PRs through the normal delivery route: use the
+> exact, full-head-pinned merge queue when the server requires it, or the
+> ordinary task-scoped merge path otherwise. The earlier human-only merge
+> limitation is withdrawn. Independent review, required checks and verified
+> server-side main protection still apply; direct merge bypasses remain
 > prohibited.
 
 - The promotion route admits only a reviewed `promote/*` source to `main`; the
-  assigned agent can enqueue the exact reviewed head after required checks pass.
+  assigned agent can enqueue the exact reviewed head when a queue is required
+  or use the ordinary task-scoped merge path when it is not, after required
+  review, status checks and server-side release restrictions pass.
 - The existing typed source-proposal action is the runtime path reported by
   EI's Workspace Config and must agree with `pr-base-guard.sh`.
 - `develop` remains the base for ordinary feature work.

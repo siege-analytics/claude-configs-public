@@ -40,12 +40,17 @@ Hostile-Review: <C actual independent review path or link>
 `Hostile-Review` is a compatibility field name, not a requirement for hostility, a particular provider or an organizational rank. A useful rigorous reviewer helps produce a correct result. Do not fake a review, relax unresolved critical findings or claim a scanner is clean when it is not.
 
 The self-review publication hook checks commit metadata when pushing and when
-opening ordinary feature PRs. A valid `promote/*` PR to `main` may be opened
-without those trailers so independent review and hosted checks can run. Once
-that exact head has required review and checks, an authorized agent can enqueue
-it through the verified merge queue. The queue request must be pinned to the
-full head SHA and must not use an admin or REST bypass. A non-queue merge keeps
-the ordinary task scope and full publication checks.
+opening ordinary feature PRs. A valid `promote/*` PR may use the trailer
+exception only when the create command explicitly selects `main` with
+`--base main` or `--base=main`; omitting `--base` uses ordinary trailer checks,
+even when the repository default is `main`. This exception lets independent
+review and hosted checks run. For promotion, verify the live server-side
+approval/release restriction and required checks for `main`; queue eligibility
+does not replace them. Once the exact head has required review and checks, an
+authorized agent can enqueue it through the verified merge queue. The queue
+request must be pinned to the full head SHA and must not use an admin or REST
+bypass. A non-queue merge keeps the ordinary task scope and full publication
+checks.
 
 ## Promotion and delivery
 

@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -141,6 +142,40 @@ class PublicationReview(unittest.TestCase):
         self.fake_pr_view('develop', queue=False, head=head)
         result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + head)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_ordinary_merge_publication_checks_keep_the_verified_pin_if_head_moves(self):
+        self.commit(review=False)
+        pinned = self.git('rev-parse', 'HEAD').stdout.strip()
+        base_branch = self.git('branch', '--show-current').stdout.strip()
+        self.git('checkout', '-q', '-b', 'moving')
+        self.commit(artifact=COMPACT + "\nMoving branch validation.", review=True)
+        self.git('checkout', '-q', base_branch)
+        self.fake_pr_view('develop', queue=False, head=pinned)
+
+        binary = self.repo/'fake-bin'
+        real_git = shutil.which('git')
+        marker = self.repo/'pin-checked'
+        wrapper = binary/'git'
+        wrapper.write_text(
+            '#!/usr/bin/env python3\n'
+            'import os, subprocess, sys\n'
+            f'real_git={real_git!r}\n'
+            f'repo={str(self.repo)!r}\n'
+            f'marker={str(marker)!r}\n'
+            'args=sys.argv[1:]\n'
+            'if args[-3:] == ["rev-parse", "--verify", "HEAD"] and not os.path.exists(marker):\n'
+            ' result=subprocess.run([real_git,*args],capture_output=True,text=True)\n'
+            ' open(marker,"w").close()\n'
+            ' subprocess.run([real_git,"-C",repo,"checkout","-q","moving"],check=True)\n'
+            ' sys.stdout.write(result.stdout); sys.stderr.write(result.stderr); sys.exit(result.returncode)\n'
+            'os.execv(real_git,[real_git,*args])\n')
+        wrapper.chmod(0o755)
+        self.env['PATH'] = str(binary) + os.pathsep + self.env['PATH']
+
+        result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + pinned)
+        self.assertTrue(marker.exists(), result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('Latest commit lacks', result.stderr)
 
     def test_required_queue_may_merge_remote_head_without_local_publication_metadata(self):
         self.fake_pr_view('develop', queue=True)
