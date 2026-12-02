@@ -41,7 +41,7 @@ The command must remain standalone. Admin, unpinned merge, auto-merge, REST merg
 
 Pure `--classify` inspection recognizes grammar and carries no permission. Local publication guards use `--queue-required COMMAND CWD`: both forms perform fresh bounded lookups before skipping unrelated local HEAD/test checks. Only UMG writes the own-session admission audit.
 
-A valid CLI proof that confirms a non-exempt base or no required queue returns to the normal task/scope path and all local publication checks. For a non-queue `main` merge, the local checkout's `HEAD` must also equal the verified PR head pin, so publication evidence is evaluated against the code being merged. Supported ordinary CLI options receive no queue exemption and keep those existing checks. These include:
+A CLI proof that confirms a non-exempt base or no required queue returns to the normal task/scope path and all local publication checks. For every non-queue merge, the local checkout's `HEAD` must equal the command's full PR head pin, so publication evidence is evaluated against the code being merged. This applies to `develop`, `main`, and production aliases such as `master`, `prod`, `production`, `trunk`, `stable`, and `release`. A failed or unavailable queue read grants no exemption; the pinned local head and ordinary checks still apply. Supported ordinary CLI options receive no queue exemption and keep those checks. These include:
 - auto-merge;
 - squash or rebase;
 - branch deletion;

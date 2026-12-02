@@ -374,6 +374,12 @@ if __name__ == '__main__':
             print('pinned merge queue: ' + reason)
             sys.exit(3)
         sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == '--pinned-head':
+        target = parse(sys.argv[2])
+        if target and target.get('form') == 'cli':
+            print(target['head'])
+            sys.exit(0)
+        sys.exit(1)
     if len(sys.argv) == 4 and sys.argv[1] == '--verified-base':
         try:
             target = parse(sys.argv[2])

@@ -115,43 +115,26 @@ print("yes" if t and not any(operator and word in {";","&&","||","|","&"} for wo
     echo "BLOCKED: The production PR review-venue exception applies to one resolved 'gh pr create' command only. Split chained PRs or other actions into separate calls." >&2
     exit 2
 fi
-# A PR's reviewed remote head can differ from local HEAD. For a canonical
-# full-head-pinned merge, skip unrelated local commit-trailer inspection only
-# after a bounded read verifies its base. Queue admission remains owned by the
-# universal mutation gate; ordinary merges retain the full publication checks.
+# Only a freshly verified required-queue merge may skip local publication
+# evidence: GitHub enforces its reviewed head and required checks in the queue.
+# Ordinary merges must inspect evidence from the exact commit named by the pin.
 HAS_GH_MERGE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind")=="gh" and x.get("scope","").startswith("gh pr merge") for x in e) else "no")' 2>/dev/null || echo no)
 if [[ "$HAS_GH_MERGE" == "yes" ]]; then
     if ! python3 "$HOOK_DIR/../lib/github-merge-queue.py" --classify "$COMMAND" >/dev/null 2>&1; then
         echo "BLOCKED: use one direct 'gh pr merge' with --merge and a full 40-character head SHA pin; split other actions into separate calls." >&2
         exit 2
     fi
-    MERGE_PROOF=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --verified-base "$COMMAND" "$CWD" 2>/dev/null || true)
-    MERGE_BASE_STATUS=$(printf '%s' "$MERGE_PROOF" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status", ""))' 2>/dev/null || true)
-    MERGE_BASE=$(printf '%s' "$MERGE_PROOF" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("base", ""))' 2>/dev/null || true)
-    MERGE_HEAD=$(printf '%s' "$MERGE_PROOF" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("head", ""))' 2>/dev/null || true)
-    case "$MERGE_BASE_STATUS:$MERGE_BASE" in
-    ok:main)
-        # A non-queue main merge is not exempt: UMG requires its normal task
-        # scope, and this hook continues through the ordinary review checks.
-        # A required queue already returned through the verified fast path above.
-        LOCAL_HEAD=$(git -C "$CWD" rev-parse --verify HEAD 2>/dev/null || true)
-        if [[ -z "$MERGE_HEAD" || "$LOCAL_HEAD" != "$MERGE_HEAD" ]]; then
-            echo "BLOCKED: this non-queue main merge must run publication checks against its pinned PR head ($MERGE_HEAD). Check out that exact commit in this repository, then retry; task scope and all publication checks still apply." >&2
-            exit 2
-        fi
-        ;;
-    ok:develop)
+    if python3 "$HOOK_DIR/../lib/github-merge-queue.py" --queue-required "$COMMAND" "$CWD" >/dev/null 2>&1; then
+        # The UMG still enforces task scope and admission; GitHub enforces the
+        # pinned reviewed head and merge-group checks for this verified route.
         exit 0
-        ;;
-    stale:)
-        echo "BLOCKED: the PR head changed after this merge command was pinned. Fetch the current PR head, review that exact commit and update the pin; retrying the old pin cannot succeed." >&2
+    fi
+    PINNED_HEAD=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --pinned-head "$COMMAND" 2>/dev/null || true)
+    LOCAL_HEAD=$(git -C "$CWD" rev-parse --verify HEAD 2>/dev/null || true)
+    if [[ -z "$PINNED_HEAD" || "$LOCAL_HEAD" != "$PINNED_HEAD" ]]; then
+        echo "BLOCKED: this ordinary merge must run publication checks against its pinned PR head ($PINNED_HEAD). Check out that exact commit in this repository, then retry; task scope and all publication checks still apply." >&2
         exit 2
-        ;;
-    :)
-        echo "BLOCKED: could not verify the pinned PR's current destination branch because the bounded GitHub read failed. Check connectivity/authentication, then re-run the read before retrying." >&2
-        exit 2
-        ;;
-    esac
+    fi
 fi
 EFFECTIVE_CWD=$(printf '%s' "$PUBLICATION" | python3 "$EXTRACT" cwd 2>/dev/null || true)
 [[ -n "$EFFECTIVE_CWD" ]] || { echo "BLOCKED: publication repository is unresolved" >&2; exit 2; }

@@ -125,11 +125,25 @@ class PublicationReview(unittest.TestCase):
             with self.subTest(base=base):
                 result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn('against its pinned PR head', result.stderr)
                 self.assertNotIn('human action', result.stderr)
 
-    def test_verified_develop_merge_skips_unrelated_local_head_metadata(self):
-        # A reviewed remote PR head is independent of an unrelated local HEAD.
-        self.fake_pr_view('develop')
+    def test_nonqueue_develop_merge_binds_publication_checks_to_pinned_head(self):
+        self.fake_pr_view('develop', queue=False)
+        self.commit()  # Valid evidence for local commit B, not remote pinned commit A.
+        result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('against its pinned PR head', result.stderr)
+
+        # Once the checked local commit with valid evidence is the pin, the
+        # ordinary task/review checks can authorize the merge.
+        head = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.fake_pr_view('develop', queue=False, head=head)
+        result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + head)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_required_queue_may_merge_remote_head_without_local_publication_metadata(self):
+        self.fake_pr_view('develop', queue=True)
         self.git('add', '.')
         self.git('commit', '-q', '-m', 'unrelated local checkout')
         result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)

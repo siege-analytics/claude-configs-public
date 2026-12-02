@@ -302,10 +302,19 @@ else: sys.exit(99)
                                         env=self.env,capture_output=True,timeout=5)
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
 
-    def test_nonqueue_pinned_merges_skip_wrong_local_head_review_but_keep_other_guards(self):
+    def test_nonqueue_pinned_merges_require_matching_local_head_and_keep_other_guards(self):
         subprocess.run(['git','-C',str(self.f.repo),'remote','add','origin','https://github.com/siege-analytics/siege_utilities.git'],check=True,timeout=5)
+        review = self.f.repo/'plans'/'local-review.md'; review.parent.mkdir()
+        review.write_text('## Assumptions\nGoal source: authorized fixture\nRead exact source and target.\n'
+                          '## Test plan\nFocused fixture passed.\n## Findings\nNone.\n'
+                          '## Independent review\nSeparate reviewer inspected exact local commit.\n')
+        (self.f.repo/'tracked.txt').write_text('local commit B with valid review evidence\n')
         subprocess.run(['git','-C',str(self.f.repo),'-c','core.hooksPath=/dev/null','-c','user.name=Fixture',
-                        '-c','user.email=fixture@example.invalid','commit','--allow-empty','-qm','Unreviewed fixture HEAD'],check=True,timeout=5)
+                        '-c','user.email=fixture@example.invalid','add','tracked.txt','plans/local-review.md'],check=True,timeout=5)
+        subprocess.run(['git','-C',str(self.f.repo),'-c','core.hooksPath=/dev/null','-c','user.name=Fixture',
+                        '-c','user.email=fixture@example.invalid','commit','-qm','fix: locally reviewed commit B #1794\n\n'
+                        'Review-Tier: C\nSelf-Review: focused fixture\nSelf-Review-Source: plans/local-review.md\n'
+                        'Hostile-Review: plans/local-review.md'],check=True,timeout=5)
         (self.f.repo/'.gitignore').write_text('tests/\n')
         tests = self.f.repo/'tests'; tests.mkdir(); (tests/'test_ignored.py').write_text('assert True\n')
         self.mode.write_text('noqueue')
@@ -329,18 +338,19 @@ else: sys.exit(99)
                     payload = fixture.craft_payload(tool_name='Bash',cwd=str(self.f.repo),tool_input={'command':command})
                     run = subprocess.run(['bash',str(self.install/'hooks'/guard)],input=json.dumps(payload),
                                          env=self.env,cwd=self.f.repo,text=True,capture_output=True,timeout=12)
-                    # A canonical, full-head-pinned remote PR merge must not
-                    # inspect this fixture's unrelated local HEAD. The
-                    # universal gate above still owns task scope and queue
-                    # policy; malformed/expanded merge forms remain blocked
-                    # by self-review, and test tracking remains independent.
-                    expected = 0 if guard == 'git/self-review.sh' and command == CLI else 2
+                    # Even valid evidence on local commit B cannot be used to
+                    # publish pinned remote commit A. Queue admission remains
+                    # separate; the task scope and test-tracking guard still run.
+                    expected = 2
                     self.assertEqual(run.returncode,expected,(guard,command,run.stdout,run.stderr))
+                    if guard == 'git/self-review.sh' and command == CLI:
+                        self.assertIn('against its pinned PR head',run.stderr)
         self.hook(global_repo_cli)
         payload = fixture.craft_payload(tool_name='Bash',cwd=str(self.f.repo),tool_input={'command':global_repo_cli})
         run = subprocess.run(['bash',str(self.install/'hooks/git/self-review.sh')],input=json.dumps(payload),
                              env=self.env,cwd=self.f.repo,text=True,capture_output=True,timeout=12)
-        self.assertEqual(run.returncode,0,(global_repo_cli,run.stdout,run.stderr))
+        self.assertEqual(run.returncode,2,(global_repo_cli,run.stdout,run.stderr))
+        self.assertIn('against its pinned PR head',run.stderr)
         self.hook(CLI+' && touch '+str(self.f.ws/'outside-owned-task.txt'),2)
         self.hook(CLI.replace(SHA,'bad'),2)
         self.hook(CLI+' --admin',2)
