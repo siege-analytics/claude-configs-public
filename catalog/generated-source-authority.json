@@ -186,29 +186,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "792222a9147748f0979154c92143d86bba2e5d9ece59ec7fd94104f923b2ff9f"
+          "tree_sha256": "e6e12c3fd5d0d2dab39064d61ace4d972ff99edf551d97387645fb4f879ccdb8"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "792222a9147748f0979154c92143d86bba2e5d9ece59ec7fd94104f923b2ff9f"
+          "tree_sha256": "e6e12c3fd5d0d2dab39064d61ace4d972ff99edf551d97387645fb4f879ccdb8"
         },
         "flat": {
           "destination": "dist/flat/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "792222a9147748f0979154c92143d86bba2e5d9ece59ec7fd94104f923b2ff9f"
+          "tree_sha256": "e6e12c3fd5d0d2dab39064d61ace4d972ff99edf551d97387645fb4f879ccdb8"
         },
         "nested": {
           "destination": "dist/nested/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "792222a9147748f0979154c92143d86bba2e5d9ece59ec7fd94104f923b2ff9f"
+          "tree_sha256": "e6e12c3fd5d0d2dab39064d61ace4d972ff99edf551d97387645fb4f879ccdb8"
         }
       },
       "canonical_source": "skills/_autonomy-rules.md",
       "kind": "rule",
       "slug": "autonomy",
       "source_file_count": 1,
-      "source_tree_sha256": "12fe08b72691d5d3cc9f2ce9b2272b467020fb4e5823e21b9e41d3a83c9f3d81"
+      "source_tree_sha256": "988b24a819fd5150a692f5816baa269cb80789823744725e4c41e0bca6f6156f"
     },
     {
       "artifacts": {
@@ -5795,27 +5795,27 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/KERNEL.md",
           "file_count": 1,
-          "tree_sha256": "9be5f641172d11dfaf87ce77e93986ecd15515e923063ab67f088043e0404d7d"
+          "tree_sha256": "fe28221e20b6e2681402469b651908307e57784812aa71416030a35f4eedea6d"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/KERNEL.md",
           "file_count": 1,
-          "tree_sha256": "9be5f641172d11dfaf87ce77e93986ecd15515e923063ab67f088043e0404d7d"
+          "tree_sha256": "fe28221e20b6e2681402469b651908307e57784812aa71416030a35f4eedea6d"
         },
         "flat": {
           "destination": "dist/flat/skills/KERNEL.md",
           "file_count": 1,
-          "tree_sha256": "9be5f641172d11dfaf87ce77e93986ecd15515e923063ab67f088043e0404d7d"
+          "tree_sha256": "fe28221e20b6e2681402469b651908307e57784812aa71416030a35f4eedea6d"
         },
         "nested": {
           "destination": "dist/nested/skills/KERNEL.md",
           "file_count": 1,
-          "tree_sha256": "9be5f641172d11dfaf87ce77e93986ecd15515e923063ab67f088043e0404d7d"
+          "tree_sha256": "fe28221e20b6e2681402469b651908307e57784812aa71416030a35f4eedea6d"
         }
       },
       "canonical_source": "skills/KERNEL.md",
       "source_file_count": 1,
-      "source_tree_sha256": "b9cebec1bb77be65c45b01380707270d87fbfbf9526e4987bbbd1e6d987ffb79"
+      "source_tree_sha256": "a7d9e865086423face4cda02c82ae7befc0ffe67b49be4716253ed104f927099"
     },
     {
       "artifacts": {
