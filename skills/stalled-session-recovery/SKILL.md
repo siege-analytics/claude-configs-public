@@ -325,19 +325,31 @@ have one accountable hub and a valid parent/return path. Stop duplicate
 automation only after confirming the current holder is live and owns it.
 Preserve each ancestor's transcript and handoff artifacts.
 
+Make this a spawn/respawn operation, not follow-up cleanup. Before creating a
+successor, inventory the whole thread and choose its peer level, intended
+parent, owner, descendants, and return routes. Use native spawn options to
+place it correctly; if the host applies a default parent, correct that link
+immediately, before dispatching dependent work. Do not create new spokes until
+their owning hub and parent are known. Prefer attaching an existing same-thread
+spoke over spawning a duplicate.
+
 After those checks, mark **every superseded ancestor** with the host's
 `delete-me`/`Delete Me` retirement-candidate marker and retire/archive it using
 supported controls. This marker is part of every successful respawn handoff,
 not optional cleanup for a later sweep. Do not mark the current holder, an
 active worker, or a session with an untransferred task/return. If host state or
-an active operation prevents retirement, record the exact session ID, missing
-transfer or broken thread link, and next supported repair action; keep the
-ownership roster current and the work moving. A thread transfer is complete
+an active operation prevents retirement, first use another supported control
+or complete the missing ownership transfer and retry when the host permits it.
+Keep the current owner responsible for delivery while that repair proceeds;
+do not send more work through a known broken relationship. Record the exact
+session ID and the specific host-side action still needed only after attempting
+the supported repair paths, and keep the ownership roster current. A thread transfer is complete
 when the successor owns the objective and all unfinished spokes/returns,
 steward/hub roles remain at root, worker parent links are verified, and every
 superseded ancestor is marked for retirement or has a specific host-side
-retirement action recorded. Never permanently delete history to make the
-session list look clean.
+retirement action already initiated and awaiting host state. A note saying
+"needs repair" is not a completed transfer. Never permanently delete history
+to make the session list look clean.
 
 Craft may initially parent a spawned successor to its creator. Correct that
 link through the native parent control as the coordinator's first handoff
