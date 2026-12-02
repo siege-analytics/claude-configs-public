@@ -1,24 +1,24 @@
 {
   "artifacts": {
     "claude-code": {
-      "characters": 8958,
-      "estimated_tokens": 2240,
-      "sha256": "fdbc025d26dac9b44951897f0a8cd81dabef9fa9dbaa8de6af575e66c767a136"
+      "characters": 8294,
+      "estimated_tokens": 2074,
+      "sha256": "def0be91e5439108ab2496d0e2d85e4b901a144e7d095d7aa31643e44c46ee9d"
     },
     "craft-agent": {
-      "characters": 8958,
-      "estimated_tokens": 2240,
-      "sha256": "fdbc025d26dac9b44951897f0a8cd81dabef9fa9dbaa8de6af575e66c767a136"
+      "characters": 8294,
+      "estimated_tokens": 2074,
+      "sha256": "def0be91e5439108ab2496d0e2d85e4b901a144e7d095d7aa31643e44c46ee9d"
     },
     "flat": {
-      "characters": 8958,
-      "estimated_tokens": 2240,
-      "sha256": "fdbc025d26dac9b44951897f0a8cd81dabef9fa9dbaa8de6af575e66c767a136"
+      "characters": 8294,
+      "estimated_tokens": 2074,
+      "sha256": "def0be91e5439108ab2496d0e2d85e4b901a144e7d095d7aa31643e44c46ee9d"
     },
     "nested": {
-      "characters": 8958,
-      "estimated_tokens": 2240,
-      "sha256": "fdbc025d26dac9b44951897f0a8cd81dabef9fa9dbaa8de6af575e66c767a136"
+      "characters": 8294,
+      "estimated_tokens": 2074,
+      "sha256": "def0be91e5439108ab2496d0e2d85e4b901a144e7d095d7aa31643e44c46ee9d"
     }
   },
   "limits": {
@@ -42,9 +42,9 @@
   "schema_version": 1,
   "shelf_isolation_validation": "heuristic text guard; deterministic resolver enforcement belongs to progressive loading",
   "source": {
-    "characters": 8654,
-    "estimated_tokens": 2164,
+    "characters": 7990,
+    "estimated_tokens": 1998,
     "path": "skills/KERNEL.md",
-    "sha256": "24e3fc0fac3e27d016df5887c40dbac9925fc855a06b3b918ec0a4e5176291bc"
+    "sha256": "fd18b2f4d01d2936abc80003769bd2807e29a63e73e5cc8f083b0a2cdb1f2b92"
   }
 }
