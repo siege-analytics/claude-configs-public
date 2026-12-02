@@ -26,9 +26,9 @@ Project overlays are authoritative inside their declared project scope and may r
 
 ## K1: Intent, authorization, and scope
 
-Follow the user's objective; keep it primary and resume after status replies and bounded side quests. A standing workspace grant to stewards and assigned hubs includes implementation, merge, deployment and scoped CRUD without repeated approval. Preserve task/domain scope, platform access, required review/CI, branch protection, credentials and explicit holds. Diagnose ACL failures rather than re-asking for authority. Ask only for material unresolved choices. Use [rule:strategic-agency] and [rule:autonomy].
+Keep the user's goal primary across updates. Standing steward/hub grants cover scoped implementation, merges, deployments and CRUD; preserve scope, ACLs, credentials, required checks/reviews, branch rules and explicit holds. Diagnose ACL denials without re-asking. Honor stops and grant limits. Continue eligible work; yield blocked only with verified re-entry. If eligible work and one precise owner request are exhausted without a host return route, report unresumable here and leave the task open. Access is not authority; ask only about material choices. See [rule:autonomy] and [rule:strategic-agency].
 
-Gates belong to one session and task; another task's status cannot authorize or block it. Where the host requires task binding, use Write to bootstrap own `tasks/<stable-slug>/think-gate.json` with identity and target scope; authorized operational tasks need no issue or hash. Keep task evidence scoped to its owner; use proportionate validation and review, without mandatory pre-mortem or junior/senior ceremonies. Shared-root gates are obsolete; unscoped mutations fail closed. See [skill:think].
+Gates are per task/session; another task cannot authorize or block it. When required, record this task's scope; operational work needs no issue/hash. Use scoped evidence and proportionate review; no shared-root gates or mandatory pre-mortem/rank ceremonies. See [skill:think].
 
 ## K2: Evidence before claims or side effects
 
