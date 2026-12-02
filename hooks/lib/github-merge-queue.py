@@ -15,9 +15,10 @@ from task_actions import shell_tokens, github_graphql, gh_merge_refusal
 SHA = r'[0-9a-fA-F]{40}'
 ID = r'[A-Za-z0-9_-]+'
 REPO = r'[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*'
-# Policy: the only destination branches whose queue enqueue needs no task gate.
-# Any other base (for example a release `main`) keeps the ordinary task path.
-QUEUE_EXEMPT_BASES = ('develop',)
+# Policy: these branches may use the exact, pinned queue route without a
+# separate local task gate only when a fresh read confirms the live merge-queue
+# rule. Without it, CLI merges retain the ordinary task path and GraphQL is denied.
+QUEUE_EXEMPT_BASES = ('develop', 'main')
 NODE_QUERY = 'query($id:ID!){node(id:$id){... on PullRequest{id number baseRefName headRefOid repository{nameWithOwner}}}}'
 
 
@@ -258,6 +259,10 @@ def _verify(target, cwd):
         require(isinstance(pr.get('baseRefName'), str) and pr['baseRefName'], 'missing destination branch')
         if pr['baseRefName'] not in QUEUE_EXEMPT_BASES:
             return None  # No exemption; the ordinary path does not model GraphQL.
+        rules = read(['api', '--hostname', 'github.com', 'repos/' + repo + '/rules/branches/' + quote(pr['baseRefName'], safe='')])
+        require(isinstance(rules, list), 'malformed effective branch rules')
+        require(any(isinstance(rule, dict) and rule.get('type') == 'merge_queue' for rule in rules),
+                'destination does not require a merge queue')
         return dict(target, repository=repo, number=number, base=pr['baseRefName'])
     args = ['pr', 'view', str(target['number']), '--json', 'id,number,url,headRefOid,baseRefName']
     if target['repo']:
@@ -283,9 +288,9 @@ def _verify(target, cwd):
 def verified_cli_base(target, cwd):
     """Return the verified base of one full-head-pinned CLI merge, or None.
 
-    This read is used by self-review to avoid checking unrelated local HEAD
-    metadata for develop merges while preserving the explicit human-only main
-    merge boundary. UMG still owns task scope and queue admission.
+    This read is used by self-review to distinguish a verified queue operation
+    from the ordinary task-scoped merge path. UMG owns task scope and queue
+    admission; the host still enforces all branch protections.
     """
     if target.get('form') != 'cli' or (os.environ.get('GH_HOST') or 'github.com') != 'github.com':
         return None

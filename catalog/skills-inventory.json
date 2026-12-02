@@ -9572,10 +9572,10 @@
     },
     {
       "canonical_source": "skills/create-pr/SKILL.md",
-      "characters": 16398,
-      "content_sha256": "6c79662490f8fdb0c865bacdb9e589c9025bdc725ddff98af16796d665569ee6",
+      "characters": 16618,
+      "content_sha256": "2978b747b990217c848638f309133be9e3fef9e853d1c8acbdea30fdfa13bd40",
       "description": "Create a pull request with structured description, linked tickets, and commit narrative. Enforces bidirectional linking.",
-      "estimated_tokens": 4100,
+      "estimated_tokens": 4155,
       "frontmatter_name": "create-pr",
       "generated_outputs": [
         "dist/nested/skills/create-pr",
@@ -9603,7 +9603,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 395,
+      "lines": 397,
       "owner": [
         "unknown"
       ],
@@ -9907,10 +9907,10 @@
     },
     {
       "canonical_source": "skills/develop-guard/SKILL.md",
-      "characters": 9027,
-      "content_sha256": "136aae8f86e242b789175a7bb417e4b3daa81bf55e9db842f1dd83138f1e9438",
+      "characters": 9085,
+      "content_sha256": "0119a4ec02eb48eec44e486e305f55fcd03cdcea00efb9c2bf397ae707046894",
       "description": "Normal development starts at develop. Verify remote refs, bootstrap a missing develop safely, and preserve separately authorized release sources.",
-      "estimated_tokens": 2257,
+      "estimated_tokens": 2272,
       "frontmatter_name": "develop-guard",
       "generated_outputs": [
         "dist/nested/skills/develop-guard",
@@ -9940,7 +9940,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 154,
+      "lines": 155,
       "owner": [
         "unknown"
       ],
@@ -10676,10 +10676,10 @@
     },
     {
       "canonical_source": "skills/merge/SKILL.md",
-      "characters": 4731,
-      "content_sha256": "6dea38a10a7f5156c5ff84ab0b625e3b21e0ed9a550fa58a432e2b9cb4c9e2cc",
+      "characters": 4892,
+      "content_sha256": "735ba227d61131131dcfa4c1af29af5f971e1ee391bea1580d52004ede6e9095",
       "description": "Merge a reviewed branch or pull request using the target project's approved topology, method and readiness conditions. Use for integration, release or hotfix merges; project policy supplies the applicable route and authority.",
-      "estimated_tokens": 1183,
+      "estimated_tokens": 1223,
       "frontmatter_name": "merge",
       "generated_outputs": [
         "dist/nested/skills/merge",
@@ -10697,6 +10697,7 @@
         "docs/instruction-architecture.md",
         "hooks/_test/progressive_loading.test.sh",
         "plans/instruction-architecture-1157.md",
+        "plans/review-self-review-merge-head.md",
         "plans/self-review-422.md",
         "plans/self-review-epic-962-remediation.md",
         "skills/KERNEL.md",
@@ -10707,7 +10708,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 51,
+      "lines": 53,
       "owner": [
         "unknown"
       ],
@@ -11946,10 +11947,10 @@
     },
     {
       "canonical_source": "skills/self-review/SKILL.md",
-      "characters": 5344,
-      "content_sha256": "43c24e12bce04949e6193a7449f76a446be45cd1a661bd328dba7e54be6d40b5",
+      "characters": 5466,
+      "content_sha256": "f832ae03b1ed404f9d9e61a695fec561b0f071557faec87b38de286f10a04767",
       "description": "Review the actual change against its goal before publication. Record proportionate validation and findings; obtain real independent review for high-risk changes without fictional rank stages or mandatory pre-mortem paperwork.",
-      "estimated_tokens": 1336,
+      "estimated_tokens": 1367,
       "frontmatter_name": "self-review",
       "generated_outputs": [
         "dist/nested/skills/self-review",
@@ -12024,7 +12025,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 57,
+      "lines": 58,
       "owner": [
         "unknown"
       ],
@@ -13125,9 +13126,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2489076,
+    "characters": 2489637,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 622345,
+    "estimated_tokens": 622486,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13148,7 +13149,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1092682
+      "unclassified": 1093243
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13160,7 +13161,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 273211
+      "unclassified": 273352
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,

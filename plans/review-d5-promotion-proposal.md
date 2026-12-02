@@ -1,7 +1,13 @@
 ## Assumptions
 
-- D-5 authorizes an agent to open a reviewed `promote/*` to `main` pull request
-  after the source repair is deployed and checked; it does not authorize merge.
+> **Superseded status (2026-12-02):** The operator authorized agents to
+> complete reviewed production PRs through the verified merge queue. The
+> earlier human-only merge limitation is withdrawn for exact, full-head-pinned
+> queue requests after required review and checks. Direct merge bypasses remain
+> prohibited.
+
+- The promotion route admits only a reviewed `promote/*` source to `main`; the
+  assigned agent can enqueue the exact reviewed head after required checks pass.
 - The existing typed source-proposal action is the runtime path reported by
   EI's Workspace Config and must agree with `pr-base-guard.sh`.
 - `develop` remains the base for ordinary feature work.
@@ -38,12 +44,9 @@ Follow-up checks after repairing CI findings and the direct-merge regression:
 
 - The source-proposal gate allowed only `--base develop`, so it rejected the
   promotion route even though the PR-base guard admitted `promote/*` to `main`.
-- The prior self-review hook also contained a separate direct merge exception.
-  It conflicted with TC's ruling that an agent may open the review venue while
-  a human performs the main merge. The replacement validates a canonical
-  full-head-pinned PR against GitHub, allows the unrelated-local-HEAD exception
-  only for verified develop merges, and blocks all production-role base names
-  (`main`, `master`, `prod`, `production`, `trunk`, `stable`, `release`).
+- The prior self-review hook contained a hard-coded human-only production merge
+  refusal. The follow-up removes that refusal for verified merge-queue requests
+  while retaining normal task and publication checks for non-queue merges.
 - CI exposed that stale generated language/data fixtures fail deterministic
   scope checks. Both fixtures were regenerated and their focused tests pass.
 - CI also exposed that a global `gh -R/--repo ... pr merge` spelling was not
@@ -51,9 +54,10 @@ Follow-up checks after repairing CI findings and the direct-merge regression:
   are now normalized before the existing strict merge grammar; wrappers,
   shell operators, incomplete pins, and unverified PR head/base remain denied.
 - New behavior is narrow: explicit `main` plus `promote/*` is admitted for the
-  typed PR-creation action. Feature and release branches remain rejected for
-  main; promotion branches remain rejected for develop. No merge/deploy action
-  was added.
+  typed PR-creation action; only the exact pinned queue operation is exempt
+  from local task gates when branch rules require a merge queue. Feature and
+  release branches remain rejected for main; promotion branches remain
+  rejected for develop. Queue admission does not bypass checks or review.
 
 ## Adversarial review notes
 

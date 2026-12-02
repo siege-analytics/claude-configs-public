@@ -27,12 +27,14 @@ Verify immediately before the merge:
 - Your role and existing grant cover this operation, including its destination and method.
 - No applicable owner hold, ownership conflict or unresolved material choice blocks it.
 
-After the installed promotion route has been verified and the current decision
-authorizes it, agents may open an approved production promotion PR through the
-reviewable `promote/*` route. Opening it does not authorize merging. While
-D-5 merge-side issues B1–B3 remain open, a human performs merges into `main`.
-Keep the full reviewed head SHA, checks, required review and protected-branch
-conditions attached to that handoff.
+After the installed promotion route has been verified, the agent owns the
+production promotion PR through the reviewable `promote/*` route. Once the
+exact head has required independent review and checks, use the pinned merge
+queue when the destination requires one. A task-specific or standing operator
+grant covers routine queue admission; do not ask the operator to open or enqueue
+the PR again. Without a queue, use the ordinary task-scoped merge path and
+complete its full publication checks. Preserve explicit owner holds and never
+use `--admin`, REST merge, or an unpinned target.
 
 ## Perform the approved merge
 

@@ -41,10 +41,11 @@ Hostile-Review: <C actual independent review path or link>
 
 The self-review publication hook checks commit metadata when pushing and when
 opening ordinary feature PRs. A valid `promote/*` PR to `main` may be opened
-without those trailers so independent review and hosted checks can run. This
-exception applies only to creating that review venue; it grants no merge
-authority. While D-5 merge-side issues B1–B3 remain open, a human performs
-merges into `main`.
+without those trailers so independent review and hosted checks can run. Once
+that exact head has required review and checks, an authorized agent can enqueue
+it through the verified merge queue. The queue request must be pinned to the
+full head SHA and must not use an admin or REST bypass. A non-queue merge keeps
+the ordinary task scope and full publication checks.
 
 ## Promotion and delivery
 
