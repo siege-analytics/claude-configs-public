@@ -6221,10 +6221,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 35847,
-      "content_sha256": "fce5adf55f29f8b82ab2226514e7495398b913511939de6c081e0717b48c2312",
+      "characters": 36447,
+      "content_sha256": "c238d70551b0df2ccb438139d43e6e27aa58affc906ccf5e2a15a23b3f4fca68",
       "description": "Always-on. Cross-session coordination discipline for agent-to-agent message cadence. Nine rules covering processing-state declarations, ping discipline, slow-vs-stuck framing, explicit baton handoff, decision checklist gating, operator control-surface preservation, hub spoke-source selection, worker/reviewer retirement, and collaborator follow-up after handoffs. Operator-overridable in the rule body when the operator is waiting; no `[coordination-skip]` flag.",
-      "estimated_tokens": 8962,
+      "estimated_tokens": 9112,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6449,10 +6449,10 @@
     },
     {
       "canonical_source": "skills/_standing-approval-rules.md",
-      "characters": 13221,
-      "content_sha256": "88c186a2a3a9b57fbc8a3d6fff05e55720906b8cb72f9da2b1ffbf0a5eaf9d19",
+      "characters": 14573,
+      "content_sha256": "d5df690f0e2c888bfd6c201657244bbf8cdb86055474cde252e8698bd0ab8ba8",
       "description": "Act on standing authorization when the applicable conditions are met; preserve real owner holds without inventing new approval ceremonies.",
-      "estimated_tokens": 3306,
+      "estimated_tokens": 3644,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_standing-approval-rules.md",
@@ -6481,7 +6481,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 85,
+      "lines": 87,
       "owner": [
         "unknown"
       ],
@@ -6669,10 +6669,10 @@
     },
     {
       "canonical_source": "skills/_tandem-agent-rules.md",
-      "characters": 7385,
-      "content_sha256": "0c306ee38e0df5e01d53f7b35de78587a77fe625d79c1771a31fff6c144d87e9",
+      "characters": 7638,
+      "content_sha256": "61a500574251b44ec4c78bc0f14e485ddda2af7fb2e0fb573ab582fd2052a920",
       "description": "Always-on. Rules for coordinator, reviewer, and implementer agents working in tandem. Requires explicit role contracts, active collaborator supervision, review-only boundaries, authorization gates before role changes, durable handoffs, and re-review after implementation. No override flag except explicit operator authorization recorded in the work item or coordinator message.",
-      "estimated_tokens": 1847,
+      "estimated_tokens": 1910,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_tandem-agent-rules.md",
@@ -9572,10 +9572,10 @@
     },
     {
       "canonical_source": "skills/create-pr/SKILL.md",
-      "characters": 16618,
-      "content_sha256": "2978b747b990217c848638f309133be9e3fef9e853d1c8acbdea30fdfa13bd40",
+      "characters": 16632,
+      "content_sha256": "89a50d8d86f3821b24eb01a104e15e6876250df46db017783e1c68f99722c66e",
       "description": "Create a pull request with structured description, linked tickets, and commit narrative. Enforces bidirectional linking.",
-      "estimated_tokens": 4155,
+      "estimated_tokens": 4158,
       "frontmatter_name": "create-pr",
       "generated_outputs": [
         "dist/nested/skills/create-pr",
@@ -10676,10 +10676,10 @@
     },
     {
       "canonical_source": "skills/merge/SKILL.md",
-      "characters": 4892,
-      "content_sha256": "735ba227d61131131dcfa4c1af29af5f971e1ee391bea1580d52004ede6e9095",
+      "characters": 4915,
+      "content_sha256": "53e497fda574dd90ec26b35d9c768d2d4ab9bb1c1e9eade753dad075e5e7253f",
       "description": "Merge a reviewed branch or pull request using the target project's approved topology, method and readiness conditions. Use for integration, release or hotfix merges; project policy supplies the applicable route and authority.",
-      "estimated_tokens": 1223,
+      "estimated_tokens": 1229,
       "frontmatter_name": "merge",
       "generated_outputs": [
         "dist/nested/skills/merge",
@@ -13126,9 +13126,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2489637,
+    "characters": 2491879,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 622486,
+    "estimated_tokens": 623046,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13149,7 +13149,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1093243
+      "unclassified": 1095485
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13161,7 +13161,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 273352
+      "unclassified": 273912
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,

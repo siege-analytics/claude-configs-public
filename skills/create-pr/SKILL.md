@@ -41,7 +41,7 @@ operator just because `main` is the destination. Use a `promote/*` branch and
 name the production base explicitly (`--base main` for GitHub). Opening the PR
 starts its review and hosted checks. After the exact PR head receives required
 independent review and checks pass, carry it through the verified merge queue
-under the existing task-specific or standing operator grant. Do not hand PR
+under the standing steward/hub role grant or task-specific operator grant. Do not hand PR
 creation or queue admission back to the operator as routine work. Preserve
 explicit owner holds and never use an admin or direct REST bypass.
 6. **Move each referenced ticket to In Review** per `[rule:ticket-lifecycle]` (or add `Status: In Review` comment when no mutable status field is available)
