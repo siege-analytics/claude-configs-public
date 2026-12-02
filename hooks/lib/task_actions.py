@@ -2005,9 +2005,17 @@ def github_pr_proposal(args, cwd: str):
                        and not head.endswith('/')
                        and subprocess.run(['git', 'check-ref-format', '--branch', head],
                                            capture_output=True, check=False).returncode == 0)
+    # A separately authorized release/backport can open a review venue on
+    # main. This admits only the proposal shape; select_metadata_post_task
+    # requires an exact source grant on the current own implementing Task.
+    valid_backport = (base == 'main' and head.startswith('release-backport/')
+                      and re.fullmatch(r'[A-Za-z0-9_./-]+', head[len('release-backport/'):]) is not None
+                      and not head.endswith('/')
+                      and subprocess.run(['git', 'check-ref-format', '--branch', head],
+                                          capture_output=True, check=False).returncode == 0)
     if (not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', fields['--repo'])
             or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_./-]*', head)
-            or not (valid_develop or valid_promotion)
+            or not (valid_develop or valid_promotion or valid_backport)
             or '..' in head or '@{' in head):
         raise UnknownShape('source PR proposal has unproven repository/head/base')
     # Preserve traversal until the resolver compares lexical and physical paths.
