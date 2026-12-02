@@ -36,6 +36,17 @@ operator to open or enqueue the PR again. Without a queue, use the ordinary task
 complete its full publication checks. Preserve explicit owner holds and never
 use `--admin`, REST merge, or an unpinned target.
 
+For promotion into `main`, verify the live server-side branch protection or
+ruleset for that exact repository. It must require at least one authorized
+independent approval (or an equivalent approved release restriction) and the
+required checks. A merge-queue rule only orders eligible changes; queue
+eligibility alone does not satisfy this release condition. This server-side
+condition does not restore a human-only handoff: an authorized steward or hub
+may complete the promotion once the required review, checks and restriction
+are satisfied. If the server-side condition is missing or cannot be verified,
+hold only the main promotion, route the policy repair to an authorized repo
+administrator, and continue independent work.
+
 ## Perform the approved merge
 
 Use the project's normal pull request, merge queue or approved Git procedure and configured merge method. Bind the operation to the reviewed head where the host supports it. Do not substitute local protected-branch pushes for the declared workflow or invent an admin/billing exception when a check rejects the operation.

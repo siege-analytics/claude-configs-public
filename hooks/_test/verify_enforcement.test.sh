@@ -555,6 +555,26 @@ JSON
     fi
 done
 
+# --- FAIL fixture: case-variant aliases to excluded session evidence --------
+
+CASE_VARIANT_EVIDENCE="$TMP/evidence-case-variant"
+cp -r "$WIRED" "$CASE_VARIANT_EVIDENCE"
+mkdir -p "$CASE_VARIANT_EVIDENCE/sessions/old/data"
+printf 'unscanned case-variant evidence instruction\n' > "$CASE_VARIANT_EVIDENCE/sessions/old/data/AGENTS.md"
+ln -s SeSsIoNs/old/data "$CASE_VARIANT_EVIDENCE/alias"
+if [[ "$CASE_VARIANT_EVIDENCE/SeSsIoNs" -ef "$CASE_VARIANT_EVIDENCE/sessions" ]]; then
+    cat > "$CASE_VARIANT_EVIDENCE/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$CASE_VARIANT_EVIDENCE/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+    if bash "$PROBE" --target "$CASE_VARIANT_EVIDENCE" --mode craft-agent >/dev/null 2>&1; then
+        bad "case-variant directory alias to excluded session evidence should FAIL but passed"
+    else
+        ok "case-variant directory alias cannot expose excluded session evidence"
+    fi
+else
+    echo "SKIP: case-variant alias fixture requires a case-insensitive filesystem"
+fi
+
 # --- FAIL fixture: directory symlink hides external nested instruction -------
 
 NESTED_DIR_LINK="$TMP/nested-dir-link"
