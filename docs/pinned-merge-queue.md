@@ -31,7 +31,7 @@ The hook performs fixed read-only `node(id:)` and branch-rules lookups within th
 - Its head must equal the pinned head.
 - Its base must be an exempt base with a current merge-queue rule.
 
-For a pull request from a fork, the policy check and the audit use the base repository and base branch, where the merge lands. They never use the fork's head repository or head branch, so a fork named or branched `develop` that targets a release `main` is not exempt. The lookup reads `PullRequest.repository` and `baseRefName`. That this field names the base repository is taken from GitHub's published schema; it has not been observed in a live `node()` query against a fork.
+For a pull request from a fork, the policy check and audit use the base repository and destination branch, where the merge lands; the fork name and head branch confer no eligibility. A fork targeting the base repository's `main` is eligible only when that base repository's `main` has a required merge-queue rule. A fork branch named `develop` targeting a non-queue `main` is not eligible. The lookup reads `PullRequest.repository` and `baseRefName`. That this field names the base repository is taken from GitHub's published schema; it has not been observed in a live `node()` query against a fork.
 
 A failed lookup, a malformed answer or any mismatch denies the request. The branch-rules lookup is bound to the PR's server-reported base repository and exact base branch. Do not substitute a generic merge endpoint when this operation is unavailable.
 
@@ -41,7 +41,7 @@ The command must remain standalone. Admin, unpinned merge, auto-merge, REST merg
 
 Pure `--classify` inspection recognizes grammar and carries no permission. Local publication guards use `--queue-required COMMAND CWD`: both forms perform fresh bounded lookups before skipping unrelated local HEAD/test checks. Only UMG writes the own-session admission audit.
 
-A valid CLI proof that confirms a non-exempt base or no required queue returns to the normal task/scope path and all local publication checks. Supported ordinary CLI options receive no queue exemption and keep those existing checks. These include:
+A valid CLI proof that confirms a non-exempt base or no required queue returns to the normal task/scope path and all local publication checks. For a non-queue `main` merge, the local checkout's `HEAD` must also equal the verified PR head pin, so publication evidence is evaluated against the code being merged. Supported ordinary CLI options receive no queue exemption and keep those existing checks. These include:
 - auto-merge;
 - squash or rebase;
 - branch deletion;

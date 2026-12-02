@@ -61,14 +61,12 @@ class PublicationReview(unittest.TestCase):
         return subprocess.run(['bash',str(ROOT/'hooks/git/self-review.sh')],input=json.dumps({'cwd':str(self.repo),'tool_input':{'command':command}}),
             env=self.env,text=True,capture_output=True,timeout=20)
 
-    def fake_pr_view(self, base, queue=True):
+    def fake_pr_view(self, base, queue=True, head='a'*40):
         binary = self.repo/'fake-bin'; binary.mkdir(exist_ok=True)
         gh = binary/'gh'
         gh.write_text('#!/usr/bin/env python3\nimport json,sys\n'
-                      'print(json.dumps(dict(id="PR_fixture",number=42,url="https://github.com/siege-analytics/fixture/pull/42",headRefOid="' + 'a'*40 + '",baseRefName="' + base + '")))\n')
-        gh.write_text('#!/usr/bin/env python3\nimport json,sys\n'
                       'args=sys.argv[1:]\n'
-                      'if args[:2]==["pr","view"]: print(json.dumps(dict(id="PR_fixture",number=42,url="https://github.com/siege-analytics/fixture/pull/42",headRefOid="' + 'a'*40 + '",baseRefName="' + base + '")))\n'
+                      'if args[:2]==["pr","view"]: print(json.dumps(dict(id="PR_fixture",number=42,url="https://github.com/siege-analytics/fixture/pull/42",headRefOid="' + head + '",baseRefName="' + base + '")))\n'
                       'elif args[:3]==["api","--hostname","github.com"] and len(args)==4 and "/rules/branches/" in args[3]: print(json.dumps(' + ('[{"type":"merge_queue"}]' if queue else '[]') + '))\n'
                       'else: sys.exit(1)\n')
         gh.chmod(0o755)
@@ -120,6 +118,7 @@ class PublicationReview(unittest.TestCase):
         self.fake_pr_view('main', queue=False)
         result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('must run publication checks against its pinned PR head', result.stderr)
         self.assertNotIn('human action', result.stderr)
         for base in ('master','prod','production','trunk','stable','release'):
             self.fake_pr_view(base, queue=False)

@@ -128,11 +128,17 @@ if [[ "$HAS_GH_MERGE" == "yes" ]]; then
     MERGE_PROOF=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --verified-base "$COMMAND" "$CWD" 2>/dev/null || true)
     MERGE_BASE_STATUS=$(printf '%s' "$MERGE_PROOF" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status", ""))' 2>/dev/null || true)
     MERGE_BASE=$(printf '%s' "$MERGE_PROOF" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("base", ""))' 2>/dev/null || true)
+    MERGE_HEAD=$(printf '%s' "$MERGE_PROOF" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("head", ""))' 2>/dev/null || true)
     case "$MERGE_BASE_STATUS:$MERGE_BASE" in
     ok:main)
         # A non-queue main merge is not exempt: UMG requires its normal task
         # scope, and this hook continues through the ordinary review checks.
         # A required queue already returned through the verified fast path above.
+        LOCAL_HEAD=$(git -C "$CWD" rev-parse --verify HEAD 2>/dev/null || true)
+        if [[ -z "$MERGE_HEAD" || "$LOCAL_HEAD" != "$MERGE_HEAD" ]]; then
+            echo "BLOCKED: this non-queue main merge must run publication checks against its pinned PR head ($MERGE_HEAD). Check out that exact commit in this repository, then retry; task scope and all publication checks still apply." >&2
+            exit 2
+        fi
         ;;
     ok:develop)
         exit 0

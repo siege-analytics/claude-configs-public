@@ -322,7 +322,7 @@ def verified_cli_base(target, cwd):
         if target['repo'] and target['repo'].lower() != match[1].lower():
             return None
         base = pr.get('baseRefName')
-        return {'status': 'ok', 'base': base} if isinstance(base, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./-]*', base) else None
+        return {'status': 'ok', 'base': base, 'head': target['head']} if isinstance(base, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./-]*', base) else None
     except (OSError, ValueError, TypeError, KeyError, ImportError, SyntaxError, subprocess.SubprocessError):
         return None
 

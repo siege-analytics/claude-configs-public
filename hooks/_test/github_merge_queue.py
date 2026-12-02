@@ -212,7 +212,7 @@ else: sys.exit(99)
             result = subprocess.run([sys.executable,str(helper),'--verified-base',CLI,str(self.f.repo)],
                                     env=self.env,text=True,capture_output=True,timeout=8)
             self.assertEqual(result.returncode,0,result.stderr)
-            self.assertEqual(json.loads(result.stdout),{'status':'ok','base':expected})
+            self.assertEqual(json.loads(result.stdout),{'status':'ok','base':expected,'head':SHA})
         self.mode.write_text('stale')
         result = subprocess.run([sys.executable,str(helper),'--verified-base',CLI,str(self.f.repo)],
                                 env=self.env,text=True,capture_output=True,timeout=8)
