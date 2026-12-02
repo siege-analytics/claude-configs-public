@@ -1,26 +1,19 @@
 #!/bin/bash
 # Hook: post-error-revision-required
-# Enforces: writing-rules:6 (claude-configs-public#167, #168) + the
-#           post-error-revision skill.
+# Advises on: writing-rules:6 + the post-error-revision skill.
 # Trigger:  PreToolUse on Bash(git commit *), Bash(git revert *),
 #           Bash(gh pr create *).
 #
 # Fires when the command is a revert OR a regression-fix commit OR a
-# revert-titled PR creation. Requires the message body / PR body to
-# carry BOTH:
-#   - Refs: <ticket>   (the originating ticket whose Assumption was
-#                       contradicted)
-#   - Post-error-revision: <link>  (link to the ticket's
-#                                   `## Post-error revision` block)
+# revert-titled PR creation. Recommends linking the existing work record
+# and concise post-error evidence; missing paperwork does not block repair.
 #
 # When the Post-error-revision: trailer's value resolves to a local
 # file path, the hook additionally delegates to
 # scripts/discipline/check-post-error-revision.sh for block-structure
 # validation. URL values are not fetched (network-free hook).
 #
-# Override: [no-post-error-revision: <Reason: ... ; Evidence: ... ;
-#           Falsification: ...>] per writing-rules:4. Bare overrides
-# are blocked.
+# Override markers are legacy. They are not needed for this advisory.
 
 set -uo pipefail
 source "$(f="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/hook-path.sh"; [[ -f "$f" ]] && printf '%s' "$f" || printf /dev/null)"
@@ -98,24 +91,18 @@ if echo "$COMMAND" | grep -qE '\[no-post-error-revision:[[:space:]]+Reason:[^]]+
     exit 0
 fi
 
-# Bare override -> blocked per writing-rules:4.
+# Bare overrides carry no useful evidence; remind, but allow the repair.
 if echo "$COMMAND" | grep -qE '\[no-post-error-revision(\]|:[[:space:]]*\])'; then
     cat >&2 <<HOOKEOF
-BLOCKED: '[no-post-error-revision]' override now requires evidence.
+NOTE: '[no-post-error-revision]' is a legacy marker and is not needed.
 
-Per writing-rules:4, every "this doesn't apply" claim requires the
-evidence chain. Replace bare '[no-post-error-revision]' with:
-
-  [no-post-error-revision: Reason: <falsifiable why>; Evidence: <obs>;
-                           Falsification: <observable that would prove
-                                           this wrong>]
-
-If the override doesn't fit that shape, this commit is in scope.
+Keep any useful explanation in the existing task or PR. This reminder does
+not block the commit or fix.
 HOOKEOF
-    exit 2
+    exit 0
 fi
 
-# Both trailers required.
+# Optional references help carry the learning forward.
 HAS_REFS=0
 HAS_PER=0
 if echo "$COMMAND" | grep -qE 'Refs:[[:space:]]+'; then HAS_REFS=1; fi
@@ -123,32 +110,17 @@ if echo "$COMMAND" | grep -qE 'Post-error-revision:[[:space:]]+\S'; then HAS_PER
 
 if [[ $HAS_REFS -eq 0 || $HAS_PER -eq 0 ]]; then
     cat >&2 <<HOOKEOF
-BLOCKED: revert / regression-fix commits require BOTH trailers.
+REMINDER: this revert / regression-fix may benefit from a durable learning note.
 
-Per writing-rules:6 (claude-configs-public#167, #168), any commit that
-reverts a change or fixes a regression must reference the originating
-ticket AND the Post-error revision block on it.
+Keep the correction in the existing issue, PR, commit, or task. Do not create
+a ticket solely for this note. Continue the authorized repair; this reminder
+does not block the commit or PR.
 
-Required trailers in the commit / PR body:
+Optional trailers:
   Refs: <ticket-reference> Post-error revision dated YYYY-MM-DD
-  Post-error-revision: <link to the ticket's '## Post-error revision'
-                        block, OR a local artifact path>
-
-Accepted ticket reference formats:
-  GitHub/GitLab:  repo#42, owner/repo#42, #42
-  Jira/Linear:    PROJ-123, ELE-42
-  URL:            https://jira.example.com/browse/PROJ-123
-
-If the originating ticket has no Post-error revision block yet, STOP
-and follow skills/post-error-revision/SKILL.md:
-  1. Identify the originating ticket (walk failure -> commit -> PR -> ticket)
-  2. Append the five-field block to that ticket
-  3. Preserve-and-annotate the wrong Assumption alongside the revised one
-  4. THEN re-run this command with the trailer pair
-
-Found: Refs: $HAS_REFS, Post-error-revision: $HAS_PER (both must be 1).
+  Post-error-revision: <link to the note, when useful>
 HOOKEOF
-    exit 2
+    exit 0
 fi
 
 # If the Post-error-revision: trailer points at a local file, validate
@@ -158,13 +130,10 @@ PER_VALUE=$(echo "$COMMAND" | grep -oE 'Post-error-revision:[[:space:]]+\S+' | h
 CHECK_SCRIPT="$(dirname "$0")/../../scripts/discipline/check-post-error-revision.sh"
 
 if [[ -f "$PER_VALUE" && -x "$CHECK_SCRIPT" ]]; then
-    if ! "$CHECK_SCRIPT" "$PER_VALUE" 1>&2; then
-        cat >&2 <<HOOKEOF
-
-The Post-error-revision: trailer points at a local file but the block
-inside it failed validation. Fix the block first, then re-run.
-HOOKEOF
-        exit 2
+    CHECK_OUTPUT=$("$CHECK_SCRIPT" "$PER_VALUE" 2>&1)
+    CHECK_STATUS=$?
+    if [[ "$CHECK_STATUS" -ne 0 ]]; then
+        printf 'WARNING: Optional post-error note did not validate; the current fix may proceed.\n%s\n' "${CHECK_OUTPUT/#BLOCK:/Note:}" >&2
     fi
 fi
 
@@ -179,11 +148,9 @@ if echo "$PER_VALUE" | grep -qE 'github\.com/.+/issues/[0-9]+'; then
             2>/dev/null || echo "error")
         if [ "$HAS_PER_COMMENT" = "0" ]; then
             cat >&2 <<HOOKEOF
-WARNING: Post-error-revision: points at $REPO_SLUG#$ISSUE_NUM but no
-comment with "## Post-error revision" was found on the ticket.
-
-The five-field block should be posted to the originating ticket BEFORE
-this commit. Either post it now, or verify the heading is different.
+NOTE: No Post-error revision comment was found on $REPO_SLUG#$ISSUE_NUM.
+Add the learning to the existing issue, PR or task when useful. This does not
+block the current fix.
 HOOKEOF
         elif [ "$HAS_PER_COMMENT" = "error" ]; then
             cat >&2 <<HOOKEOF

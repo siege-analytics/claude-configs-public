@@ -53,7 +53,7 @@ cat >> "$LOG" <<EOF
 {"timestamp": "$old_local", "gate_id": "universal-mutation-gate", "invariant": "old naive block", "command": "touch z", "classified": false}
 EOF
 out=$(cd "$TMP" && env -i PATH="$PATH" HOME="$TMP" CRAFT_AGENT_WORKSPACE="$WS" bash "$WS/hooks/resolver/block-classifier-guard.sh" < /dev/null 2>&1)
-n=$(printf '%s\n' "$out" | sed -n 's/^\([0-9]*\) recent enforcement block(s) are UNCLASSIFIED.*/\1/p')
+n=$(printf '%s\n' "$out" | sed -n 's/^\([0-9]*\) recent enforcement block(s) lack an optional diagnostic label.*/\1/p')
 [[ $n == 2 ]] && r=yes || r=no; check "two real recent blocks reported (got '${n:-none}')" "$r"
 grep -q 'unscoped or ambiguous mutation' <<<"$out" && r=yes || r=no; check "the new UTC block is reported" "$r"
 grep -q 'legacy naive block' <<<"$out" && r=yes || r=no; check "a pre-#1119 naive local block is still reported" "$r"
@@ -67,14 +67,14 @@ echo "== a malformed line does not hide the lines after it"
 printf '[]\n{"timestamp": "not-a-time", "gate_id": "x", "invariant": "unparseable", "command": "c"}\n{"timestamp": "0001-01-01T00:00:00", "gate_id": "x", "invariant": "year one", "command": "c"}\n' > "$TMP/bad.jsonl"
 cat "$TMP/bad.jsonl" "$LOG" > "$TMP/mixed.jsonl" && mv "$TMP/mixed.jsonl" "$LOG"
 out=$(cd "$TMP" && env -i PATH="$PATH" HOME="$TMP" CRAFT_AGENT_WORKSPACE="$WS" bash "$WS/hooks/resolver/block-classifier-guard.sh" < /dev/null 2>&1)
-n=$(printf '%s\n' "$out" | sed -n 's/^\([0-9]*\) recent enforcement block(s) are UNCLASSIFIED.*/\1/p')
+n=$(printf '%s\n' "$out" | sed -n 's/^\([0-9]*\) recent enforcement block(s) lack an optional diagnostic label.*/\1/p')
 [[ $n == 2 ]] && r=yes || r=no; check "two real blocks still reported after malformed lines (got '${n:-none}')" "$r"
 
 echo "== a classified block is no longer reported"
 bid="universal-mutation-gate:$ts"
 printf '{"classifications":[{"block_id":"%s","classification":"normal","class":null,"evidence":""}]}\n' "$bid" > "$WS/block-classification.json"
 out=$(cd "$TMP" && env -i PATH="$PATH" HOME="$TMP" CRAFT_AGENT_WORKSPACE="$WS" bash "$WS/hooks/resolver/block-classifier-guard.sh" < /dev/null 2>&1)
-n=$(printf '%s\n' "$out" | sed -n 's/^\([0-9]*\) recent enforcement block(s) are UNCLASSIFIED.*/\1/p')
+n=$(printf '%s\n' "$out" | sed -n 's/^\([0-9]*\) recent enforcement block(s) lack an optional diagnostic label.*/\1/p')
 [[ $n == 1 ]] && r=yes || r=no; check "one left after classifying the UTC block (got '${n:-none}')" "$r"
 
 printf 'block_log_advisory_utc: %d passed, %d failed\n' "$_PASS" "$_FAIL"

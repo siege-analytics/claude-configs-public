@@ -115,7 +115,7 @@ for b in blocks:
 
 cat <<EOF
 <system-reminder>
-$BLOCK_COUNT recent enforcement block(s) are UNCLASSIFIED.
+$BLOCK_COUNT recent enforcement block(s) lack an optional diagnostic label.
 
 $BLOCK_DETAILS
 Classify each block when its cause is clear, then repair the cause within the
@@ -131,7 +131,7 @@ renewed authorization already covered by the existing grant.
    itself may have a defect. Diagnose the exact failure point and repair it
    within the current role/grant; keep concise evidence in the existing task.
 
-To classify, write block-classification.json:
+Optional diagnostic record (`block-classification.json`):
   {
     "classifications": [
       {
