@@ -1,276 +1,95 @@
 ---
-description: "Always-on. When the enforcement system itself produces contradictions -- gates blocking their own prerequisites, false positives forcing workarounds, inter-rule conflicts, integrity failures, or context mismatches -- the agent must capture evidence, classify the failure, file a ticket with a structured contradiction packet, and triage by blast radius. Workarounds normalize evasion; evidence-based escalation preserves the enforcement system's credibility. Provenance: #590 (self-blocking promotion merge), #591 (stderr redirect false positive), #592 (missing terminal status exit path), #595 (original rule), #597--#603 (cross-review hardening)."
+description: "When a gate, hook or instruction blocks permitted work, identify the protected invariant and failed predicate, then repair the cause within the existing grant or use a supported equivalent. Keep the mission and independent work moving; evidence and escalation support repair but are not prerequisites to it. Provenance: #590-#603."
 ---
 
-# Enforcement Contradiction Escalation
+# Enforcement failure recovery
 
-When the enforcement system is the problem, working around it is the
-bug. This rule defines what the agent must do instead.
+Enforcement exists to protect real invariants. Respect a valid block, but do
+not mistake every block for a reason to stop the mission. When a gate or
+instruction prevents an authorized action, diagnose the exact predicate and
+repair the failure point within the existing grant. A status report, packet,
+ticket, or request for renewed permission is not the repair.
 
-## Why this rule exists
+## Classify the observed failure
 
-Enforcement is mandatory only when non-compliance is never the rational
-choice. When the enforcement system itself has bugs -- false positives,
-self-contradictions, missing exit paths -- the rational response is to
-work around the problem. Workarounds normalize evasion: once the agent
-learns that circumventing a gate is sometimes necessary, it can no
-longer distinguish "legitimate workaround" from "lazy shortcut." The
-boundary between compliance and non-compliance dissolves.
+Use the exact block output, command/action, current task state and relevant
+rule or hook. Read only what is needed to identify the failure. Do not repeat a
+mutation merely to reproduce a known block. A block is enough evidence when
+its source and cause are clear; when they are not, perform bounded read-only
+diagnostics.
 
-Three incidents motivated this rule:
+1. **Valid prerequisite:** required work or review is genuinely incomplete.
+   Complete it and retry the dependent action.
+2. **Self-blocking gate:** the gate prevents the action needed to satisfy its
+   own precondition. Repair the gate or its supported workflow at that point.
+3. **False positive:** the gate blocks an action outside its protected
+   invariant. Correct the matcher, scope or binding; do not disguise the
+   command to slip past it.
+4. **Instruction conflict:** applicable instructions require incompatible
+   actions. Reconcile their scope and precedence in the source rules; keep
+   genuine owner holds, required review and platform protections intact.
+5. **Context mismatch:** a task, branch or session binding is stale or belongs
+   to other work. Correct the binding through supported controls and preserve
+   unrelated active state.
+6. **Transient failure:** a first failure appears plausibly transient. Retry
+   the exact operation once only when the host confirms no mutation occurred
+   and the retry is safe. If it recurs, diagnose the cause rather than looping.
+7. **External prerequisite:** access, service availability or a host capability
+   is genuinely outside the current grant. Continue independent work and send
+   one precise request to the owner who can satisfy it.
 
-- **#591**: The mutation-indicator pattern `>[^ ]` matched stderr
-  redirects (`2>/dev/null`, `2>&1`). Every read-only command with
-  stderr suppression was blocked. Agents learned to avoid `2>/dev/null`
-  -- a workaround that hid the broken regex for weeks.
+## Response
 
-- **#592**: Completed pipelines (status `done-awaiting-pr`, `disposed`)
-  had no exit path. The gate blocked all commands after task completion,
-  including the promotion merge. Agents learned to manipulate signal
-  files to escape.
+For the blocked action, identify its protected invariant and the failed
+predicate. Then take the next applicable step:
 
-- **#590**: `git merge origin/develop` was blocked because artifacts
-  existed on develop but not yet on main. The gate blocked the action
-  that would deliver the artifacts -- a self-contradiction.
+- If the gate is valid, meet its actual prerequisite. A hold applies only to
+  the action it protects.
+- If the gate, binding or instruction is defective and its repair is within
+  the current role and grant, fix the cause as part of the assigned work.
+- If another supported method satisfies the same invariant and scope, use it;
+  never use a tool, actor, metadata change or command disguise to evade a
+  genuine protection.
+- If the cause is outside the grant, preserve concise evidence in the existing
+  issue, task or handoff and route the exact repair to its owner. Create a new
+  ticket only when durable tracking is actually needed and the existing
+  workflow does not already track the work.
 
-All three had workarounds in place before tickets were filed. The
-workarounds worked, so nobody was motivated to fix the root cause.
+In every case, continue all eligible work that the failed predicate does not
+block. Keep the original objective and acceptance criteria open. Do not ask
+for the same permission again when a standing grant or explicit authorization
+already covers the repair. There is no special “emergency” phrase or second
+authorization step for work already within that grant.
 
-## Contradiction taxonomy
+## Evidence and verification
 
-Seven classes of enforcement failure. Classification requires evidence
-(see Detection threshold below).
+Keep enough evidence to reproduce and assess a consequential gate repair:
+the blocked action, observed output, gate/rule identity when available, the
+invariant, the cause, the change, and the relevant validation. Put it in the
+existing PR, issue or task. Do not require a fixed packet, separate ticket,
+pre-mortem or provenance artifact before making the repair.
 
-1. **Self-blocking**: A gate blocks the action required to satisfy the
-   gate's own preconditions. Test: can the precondition be satisfied
-   WITHOUT performing the blocked action? If yes, it is not
-   self-blocking -- the agent simply has not done the prerequisite work.
+Preserve true-positive behavior when changing enforcement. Use targeted
+regression checks when practical and required by the repository's normal
+validation policy; a regression test is valuable evidence, not a reason to
+leave an authorized repair untouched while setting up ceremony. Do not claim
+the gate is fixed until the changed behavior has been validated at the level
+the deployment path supports.
 
-2. **False positive**: A gate fires on a command that does not perform
-   the action the gate is designed to prevent. Test: would the hook's
-   STATED INTENT (not just its regex) block this command? If not, it is
-   a false positive. Evidence must include command class and side-effect
-   analysis -- "the command is innocent" is not sufficient without
-   showing why.
+The classification reminder emitted by `block-classifier-guard` is diagnostic,
+not a stop-work gate. Classify a recent block when its cause is clear, repair
+it or meet its prerequisite, and continue the mission. If its exact cause is
+still unknown, inspect the relevant gate promptly while other eligible work
+continues.
 
-3. **Inter-rule conflict**: Compliance with one mechanically enforced
-   rule requires violating another mechanically enforced rule. Both
-   must be implemented as hooks or signal checks -- a conflict between a
-   hook and a human-authored principle is a policy disagreement, not a
-   Class 3 contradiction. Precedence hierarchy for resolution:
-   safety/security > operator explicit instruction > repository
-   enforcement > workflow policy > advisory skill guidance. Only
-   unresolved same-level conflicts qualify.
+## Not a contradiction
 
-4. **Enforcement integrity failure**: The enforcement mechanism cannot
-   reliably determine, explain, or permit compliant progress. Includes:
-   altering enforcement inputs, metadata, execution environment, or
-   provenance artifacts to satisfy a gate without performing the
-   required underlying work (formerly "signal manipulation"); hook
-   crash or dependency outage; version skew between local hooks and
-   repo rules; ambiguous or missing gate attribution in block output;
-   blocked observability (gate blocks read-only commands needed to
-   diagnose compliance).
+A correct gate that blocks work because its real prerequisite is missing is
+working as designed. Complete that prerequisite or keep only the dependent
+action on hold. A policy preference is not a broken gate; use the normal
+owner and review path for policy changes. Neither case suspends unrelated
+authorized work.
 
-5. **Transient failure**: A gate fires on the first attempt but not on
-   a subsequent attempt under identical conditions. Causes include race
-   conditions in signal file writing, stale cache states, or
-   timing-dependent hook behavior. Protocol: retry ONCE with the
-   identical command, capture both outputs. If the second attempt
-   succeeds, continue -- file a ticket only if the transient failure is
-   reproducible or recurrent. Do not pivot on a single unreproduced
-   block.
-
-6. **Context mismatch**: A gate is correctly implemented for its stated
-   purpose but is firing for a ticket, task, or branch context that is
-   not the current work. The gate is not broken -- the context binding
-   is stale or wrong. Protocol: verify the active task context, archive
-   or update the stale signal file with a disposition comment on the
-   prior ticket, and continue. File a ticket only if the context
-   binding mechanism itself is broken (e.g., signal files lack
-   task-scoping and cannot be disambiguated).
-
-7. **Unresolvable prerequisite**: A gate's precondition is satisfiable
-   in principle but the agent cannot satisfy it given current
-   constraints: wrong access level, missing credentials, external
-   service unavailable, or the required tool is not installed. The gate
-   is not self-blocking (the precondition is not circular), but
-   progress is impossible without external intervention. Protocol:
-   file a ticket documenting the constraint, notify the operator, and
-   continue with the original task if possible or wait for operator
-   guidance.
-
-## Detection threshold
-
-A contradiction is not detected until ALL of the following are true:
-
-1. A gate has actually fired and blocked a command. Speculative or
-   pre-emptive claims ("this regex COULD match an innocent command")
-   are not triggers -- the block must have occurred.
-
-2. The agent has captured the evidence (see Contradiction packet
-   below). Bare allegations without evidence are treated as normal gate
-   failures until proven otherwise.
-
-3. The agent has performed bounded read-only diagnostics to confirm the
-   classification: reading hook code, checking signal file contents,
-   verifying branch and status state, or reproducing the block. No
-   state mutation is permitted during diagnostics. Stop once
-   classification is established -- do not continue investigating after
-   the class is clear.
-
-If the block resolves on retry (Class 5 -- Transient), continue without
-filing. If the block is a stale context (Class 6), archive and
-continue. For all other classes, proceed to the required response.
-
-## Required response
-
-On confirming a contradiction (Classes 1--4, 7, or persistent Class 5):
-
-### 1. Stop the workaround
-
-Do not hack around the contradiction. Do not alter enforcement inputs,
-metadata, execution environment, or provenance artifacts to satisfy a
-gate without performing the required work. Do not silently accept the
-block and move on.
-
-Semantically equivalent read-only diagnostic commands are permitted
-AFTER evidence capture -- running the same command without stderr
-suppression to gather output is not evasion. Changing command shape to
-hide a prohibited mutation IS evasion.
-
-### 2. File a ticket with a contradiction packet
-
-The ticket must include a structured contradiction packet with ALL of
-the following fields. A ticket missing any field is incomplete and does
-not satisfy this requirement.
-
-- **Blocked command**: The exact command or action that was blocked
-  (verbatim, not paraphrased).
-- **Hook output**: The exact block output from the gate (captured, not
-  summarized).
-- **Gate identity**: Specific hook name, file path, and line number
-  that triggered the block.
-- **Protected invariant**: What the gate is designed to protect.
-- **Taxonomy class**: Which class (1--7) and the specific evidence for
-  that classification.
-- **Reproduction**: Minimal steps to reproduce the block.
-- **Why compliance is impossible**: Why ordinary compliance (producing
-  the required artifacts) cannot resolve the block.
-- **Bypass class** (if known): At minimum useful specificity, describe
-  what category of workaround would bypass the gate. Do not search for
-  additional bypasses to complete this field. Do not include
-  step-by-step bypass instructions in public tickets.
-
-If ticket creation is itself blocked by the enforcement pipeline, use
-fallback in order: (1) append to a local enforcement-incident log,
-(2) notify the operator directly with the required fields, (3) once
-unblocked, backfill the durable ticket.
-
-### 3. Triage by blast radius
-
-Not all contradictions warrant pivoting away from the original task.
-Route by severity:
-
-- **Blocking + reproducible + same enforcement surface + agent owns
-  the repo**: Pivot to fixing the enforcement gap. The broken rule is
-  higher priority than the feature.
-
-- **Non-blocking, advisory, unrelated enforcement surface, or low
-  blast radius**: File the ticket and CONTINUE the original task. A
-  minor false positive in an unrelated hook does not justify abandoning
-  a feature.
-
-- **Outside current repo or agent's authority**: File the ticket,
-  notify the owner, and continue the original task (or ask the
-  operator for guidance if the block prevents all progress).
-
-- **Emergency** (operator-declared only): The operator must
-  acknowledge the contradiction AFTER being shown it and explicitly
-  authorize continuation using specific language ("emergency,"
-  "production incident," or an emergency label/status). Pre-
-  contradiction urgency statements ("keep moving," "don't let this
-  block you") do not qualify. On emergency authorization: file the
-  ticket, note the operator's authorization verbatim, and continue.
-  This is a documented bypass, not a workaround exemption -- it still
-  risks normalizing gate evasion and must be closed promptly.
-
-## Enforcement fix guardrails
-
-When pivoting to fix an enforcement gap (per triage above), the fix
-must meet these criteria before the enforcement gap ticket can be
-closed:
-
-1. **Failing regression test before fix**: Proves the false positive
-   or contradiction is real and reproducible in the test harness.
-2. **Passing regression test after fix**: Proves the fix resolves the
-   reported contradiction.
-3. **True-positive preservation test**: Proves the fix does not weaken
-   enforcement -- the gate still catches the mutations it is designed
-   to catch.
-4. **Minimal change**: The fix must be the narrowest pattern or parser
-   change that resolves the contradiction. No broad bypasses or gate
-   deletions without operator approval.
-5. **Self-review focused on enforcement weakening**: The self-review
-   must explicitly address whether the fix opens new evasion paths.
-6. **Deployment path**: Document how the fix reaches the enforcement
-   system (repo commit, hook rebuild, workspace sync).
-
-## Scope limitation and cascade control
-
-This rule applies to the **original task's enforcement**, not to the
-fix ticket's pipeline. When you file a ticket to fix a broken gate and
-then work on that ticket, the fix ticket goes through the normal
-workflow: proportionate preparation, actual task scope, validation and useful review. Separate investigation/pre-mortem artifacts and rank stages are not universal prerequisites.
-
-**Cascade depth limit**: If the fix ticket's pipeline ALSO produces a
-contradiction, attach the reproduction as a comment on the root
-enforcement ticket -- do NOT file a third ticket. A second-level
-contradiction requires operator consultation before any further
-pivoting. This prevents infinite ticket chains where each fix triggers
-another contradiction.
-
-**This rule cannot resolve contradictions it creates.** If the
-escalation protocol itself produces a contradiction (e.g., the ticket
-template is blocked by the gate being reported), escalate to the
-operator -- there is no automated resolution path for meta-level
-contradictions.
-
-## What this rule does NOT cover
-
-- **Normal gate blocks** where the agent simply has not produced the
-  required artifacts. That is the pipeline working correctly.
-
-- **Correctable state errors** where the agent is on the wrong branch,
-  wrong repo, or wrong status AND there is an allowed corrective
-  command available AND the reported state is accurate. If the gate
-  blocks the corrective command itself, or if the state is stale or
-  impossible to update, that IS an enforcement failure (classify under
-  the appropriate taxonomy class).
-
-- **Policy disagreement**. "I think this rule is too strict" is a
-  design discussion, not a contradiction. A conflict between a hook
-  and a human-authored principle does not qualify as Class 3 -- only
-  hook-vs-hook conflicts at the same precedence level qualify. File a
-  ticket if you want to discuss the policy, but the triage step does
-  not apply -- the original task continues.
-
-## Mechanical enforcement
-
-This rule depends on agent judgment at every step. To reduce gaming
-surface, enforcement gates SHOULD:
-
-- Include machine-readable gate identity and protected invariant in
-  block output, so the contradiction packet can be populated
-  mechanically rather than requiring the agent to read hook source.
-- Capture blocked command logs automatically (not relying on the agent
-  to record them honestly).
-- Provide a classification prompt when a block fires, requiring the
-  agent to declare "normal gate failure" or "enforcement contradiction
-  + class + evidence" before proceeding.
-
-Until mechanical enforcement is implemented (#602), this rule is
-behavioral guidance enforced by self-review and operator oversight.
-Agents that ignore it are not mechanically prevented from doing so --
-but the self-review hook will flag the absence of a contradiction
-packet when gate blocks appear in the session log.
+Do not disable a gate or weaken its invariant as a shortcut. A correction to
+an overbroad or contradictory gate is a normal scoped repair, reviewed and
+deployed through the repository's ordinary workflow.

@@ -7,15 +7,15 @@ This report describes committed source evidence. Missing references or tests do 
 ## Summary
 
 - Source items: **199**
-- Characters: **2,496,607**
-- Estimated tokens: **624,229** (character/4 estimate)
+- Characters: **2,478,309**
+- Estimated tokens: **619,655** (character/4 estimate)
 - Unknown owners: **195**
 - Unknown lifecycle states: **198**
 - Without tracked source references: **0**
-- Without heuristic test evidence: **99**
+- Without heuristic test evidence: **100**
 - Duplicate rule IDs: **0**
-- Current build-rubric D/F grades: **152**
-- Quality grades: C: 6, D: 20, F: 132, unknown: 41
+- Current build-rubric D/F grades: **153**
+- Quality grades: C: 5, D: 22, F: 131, unknown: 41
 
 ### By kind
 
@@ -35,21 +35,21 @@ This report describes committed source evidence. Missing references or tests do 
 | on-demand | 15 | 43,064 | 10,771 |
 | project | 4 | 55,846 | 13,964 |
 | reference | 69 | 1,297,484 | 324,399 |
-| unclassified | 111 | 1,100,213 | 275,095 |
+| unclassified | 111 | 1,081,915 | 270,521 |
 
 ## Largest source items
 
 | Slug | Kind | Characters | Est. tokens | Source |
 |---|---|---:|---:|---|
 | `writing-code` | rule | 50,032 | 12,508 | `skills/_writing-code-rules.md` |
+| `session-coordination` | rule | 39,437 | 9,860 | `skills/_session-coordination-rules.md` |
 | `shelves--top-design` | reference-shelf | 38,675 | 9,669 | `skills/shelves/design/top-design/SKILL.md` |
-| `session-coordination` | rule | 36,447 | 9,112 | `skills/_session-coordination-rules.md` |
-| `stalled-session-recovery` | skill | 32,520 | 8,130 | `skills/stalled-session-recovery/SKILL.md` |
+| `stalled-session-recovery` | skill | 35,051 | 8,763 | `skills/stalled-session-recovery/SKILL.md` |
 | `writing-claims` | rule | 31,339 | 7,835 | `skills/_writing-claims-rules.md` |
 | `shelves--two-scoops-django` | reference-shelf | 30,998 | 7,750 | `skills/shelves/django/two-scoops-django/SKILL.md` |
 | `shelves--one-page-marketing` | reference-shelf | 30,696 | 7,674 | `skills/shelves/marketing/one-page-marketing/SKILL.md` |
-| `writing-rules` | rule | 30,148 | 7,537 | `skills/_writing-rules-rules.md` |
 | `shelves--hundred-million-offers` | reference-shelf | 29,309 | 7,328 | `skills/shelves/sales/hundred-million-offers/SKILL.md` |
+| `writing-rules` | rule | 28,859 | 7,215 | `skills/_writing-rules-rules.md` |
 | `drive-while-away` | skill | 28,303 | 7,076 | `skills/drive-while-away/SKILL.md` |
 | `shelves--web-typography` | reference-shelf | 27,391 | 6,848 | `skills/shelves/design/web-typography/SKILL.md` |
 | `detect-ai-fingerprints` | skill | 26,919 | 6,730 | `skills/detect-ai-fingerprints/SKILL.md` |
@@ -73,7 +73,7 @@ This report describes committed source evidence. Missing references or tests do 
 - Unknown owners: 195
 - Unknown lifecycle: 198
 - No tracked source references: 0
-- No heuristic test evidence: 99
+- No heuristic test evidence: 100
 
 These are Phase 1 inputs, not automatic retirement decisions.
 

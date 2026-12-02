@@ -175,6 +175,13 @@ CI runs `--check` on every PR. If it fails, run the script locally and re-push.
 - **On push to main:** the validate job + publishes `dist/nested/` to `release/nested` branch and `dist/flat/` to `release/flat` branch
 - **On source tag push (`vX.Y.Z`):** no build-and-publish run. After a separately published GitHub release, `publish-consumption-tags.yml` may tag already-published `release/nested` and `release/flat` as `vX.Y.Z-nested` / `vX.Y.Z-flat` for consumer pinning; the tag alone does not publish artifacts.
 
+After merging `develop` into `main`, reconcile that resulting `main` commit
+back into `develop` through the normal reviewed PR path before the next
+promotion. Protected promotion checks require the current `main` commit in the
+`develop` ancestry; matching trees alone do not satisfy that ancestry check.
+This keeps each later `develop` → `main` promotion eligible for the main-only
+release workflow without bypassing branch protection.
+
 ## How downstream consumes this repo
 
 ### Claude Code with the resolver hook (nested layout)
@@ -247,30 +254,29 @@ mcp__session__skill_validate(skillSlug="<slug>")
 
 ## How rules get promoted into this repo
 
-The `_*-rules.md` files at `skills/_*-rules.md` are **Tier 3** of a three-tier rules pipeline. Rules don't get added here based on opinion -- they get promoted from evidence accumulated in downstream consumer repos.
+The `_*-rules.md` files at `skills/_*-rules.md` are **Tier 3** of a three-tier evidence pipeline. Evidence from downstream projects helps identify recurring patterns, but the pipeline is a way to improve confidence and traceability, not a permission gate. A verified production incident, repeated cross-workspace failure, or explicit owner direction can justify a direct Tier 3 repair; do not make the same failure recur in two project repos just to satisfy a promotion threshold.
 
-| Tier | Lives in | Owned by | Promotion gate |
+| Tier | Lives in | Maintained by | Evidence that supports promotion |
 |---|---|---|---|
-| 1 -- Ledger | `<consumer-repo>/LESSONS.md` | `[skill:lessons-learned]` | recurrence ≥ 3, or 1 production incident, or Critical-severity → Tier 2 |
-| 2 -- Project rules | `<consumer-repo>/.claude/rules/<topic>.md` | `[skill:distill-lessons]` | appears in 2+ projects, or is language/framework-level → Tier 3 |
-| **3 -- Org rules (this repo)** | `claude-configs-public/skills/_<topic>-rules.md` | **Human PR with cited evidence** | (top of pipeline) |
+| 1 -- Ledger | `<consumer-repo>/LESSONS.md` | `[skill:lessons-learned]` | Recurrence, a production incident, or a material systemic risk can justify a project rule |
+| 2 -- Project rules | `<consumer-repo>/.claude/rules/<topic>.md` | `[skill:distill-lessons]` | Cross-project recurrence is strong promotion evidence; one verified systemic incident or explicit owner direction can justify direct Tier 3 repair |
+| **3 -- Org rules (this repo)** | `claude-configs-public/skills/_<topic>-rules.md` | Authorized contributor PR with concise evidence and normal review | Org-wide rules |
 
-`[skill:rules-audit]` runs the cross-tier hygiene pass that surfaces Tier-3 promotion candidates.
+`[skill:rules-audit]` checks cross-tier coherence and repairs authorized, well-evidenced gaps; it leaves a worklist only for genuinely unresolved decisions.
 
 ### Opening a Tier 3 PR
 
-When you propose adding or amending a rule in any `_*-rules.md` file, the PR description must:
+When you propose adding or amending a rule in any `_*-rules.md` file, the PR description should:
 
-1. **Cite at least two Tier-2 projects** that have independently arrived at the same rule (link to `.claude/rules/<topic>.md` in each).
-2. **OR** cite a single Tier-2 project plus a justification for why the rule is language/framework-level (and therefore broadly applicable beyond that one project).
-3. **List the originating Tier-1 evidence** -- link to the `LESSONS.md` entries that fed each Tier-2 rule. Reviewers should be able to trace every clause back to a real incident, comment, or code-review finding.
-4. **Pass the conflict gate** -- confirm the new rule does not contradict an existing rule in the same file. If it does, the PR amends or retires the conflicting rule in the same change.
+1. **Name the motivating evidence** -- link the issue, incident, observed session behavior, or project lesson that demonstrates the failure. Cite related Tier-1/Tier-2 records when they exist; do not create intermediary tickets or lessons solely to qualify the change.
+2. **Explain the scope** -- state why the rule belongs at Tier 3 and what observed failure it prevents. Repeated evidence across projects strengthens the case but is not mandatory when a real incident or explicit owner direction already establishes it.
+3. **Resolve conflicts in the same change** -- identify directly overlapping instructions and amend or retire contradictions instead of stacking another rule on top.
 
-PRs that propose new rules without cited evidence will be asked to either gather evidence first (open a Tier-1/Tier-2 PR in the relevant consumer repo) or downgrade to a discussion issue.
+The change follows the normal develop → main review and release path. Authorized stewards and contributors may prepare and advance it under the standing role grant; this section does not add a human-only author, approval, or ticket gate. Required branch protection, CI, and independent review for high-risk changes still apply.
 
-### Why this discipline
+### Why keep evidence
 
-The rules in `_*-rules.md` get loaded into every session that uses this repo. Adding a rule based on opinion means every reviewer in every project pays the cost of a rule that may not actually solve a recurring problem. Requiring evidence keeps the rules earning their slot.
+The rules in `_*-rules.md` get loaded into every session that uses this repo. Evidence keeps rules tied to observed failures and helps us remove rules that do not solve them. Keep the evidence note concise and proportional; do not turn provenance into a prerequisite chain that delays a demonstrated repair.
 
 The reverse pipeline (Tier 3 → Tier 2 → Tier 1) doesn't exist by design: org-wide rules don't flow downstream as new evidence; they apply uniformly. Evidence flows up; rules apply down.
 
@@ -278,10 +284,10 @@ The reverse pipeline (Tier 3 → Tier 2 → Tier 1) doesn't exist by design: org
 
 This repo's own contributions are subject to the [Definition of Done](skills/_definition-of-done-rules.md) it ships:
 
-1. **Code-reviewed** -- at least self-review of the diff; CodeRabbit on PR
+1. **Reviewed** -- inspect the cumulative diff; use independent review when required by repository policy or proportionate to risk. Resolve substantive bot or reviewer findings; bot availability is not a universal gate.
 2. **Edge cases explored** -- for the skill content itself: does it handle absent dependencies, partial state, alternative tools?
 3. **Tests** -- for `bin/` scripts, add a smoke test if behavior is non-trivial
-4. **Ticket updated** -- link the PR to the ticket; close on merge
-5. **Work has a ticket** -- every PR references at least one tracked issue
+4. **Tracking updated** -- link the PR to an existing ticket when one exists and update its status on merge
+5. **Work has a traceable reason** -- reference a ticket when available; otherwise cite the authorized request or task. Do not create a ticket solely to satisfy this rule.
 
-The PR-creation skill (`/create-pr` in workspaces using this repo) gates on all five before opening. PRs that fail any criterion open as drafts with the failures listed.
+The PR-creation skill (`/create-pr` in workspaces using this repo) uses these criteria to decide readiness. A useful draft may open earlier, with missing checks and follow-up stated; required CI and review still gate merge.

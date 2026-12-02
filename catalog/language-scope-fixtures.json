@@ -645,18 +645,18 @@
       "slugs": [],
       "measurements": {
         "source": {
-          "characters": 148910,
-          "estimated_tokens": 37231,
+          "characters": 149128,
+          "estimated_tokens": 37286,
           "items": 13
         },
         "claude-code": {
-          "characters": 151408,
-          "estimated_tokens": 37856,
+          "characters": 151626,
+          "estimated_tokens": 37911,
           "items": 13
         },
         "craft-agent": {
-          "characters": 151408,
-          "estimated_tokens": 37856,
+          "characters": 151626,
+          "estimated_tokens": 37911,
           "items": 13
         }
       },

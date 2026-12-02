@@ -604,6 +604,7 @@
       "cascading-documentation",
       "coderabbit-response",
       "consolidate",
+      "cross-review",
       "decision-to-ticket",
       "distill-lessons",
       "engagement-post-mortem",
@@ -4106,6 +4107,7 @@
         "skills/_standing-approval-rules.md",
         "skills/_strategic-agency-rules.md",
         "skills/ask-questions/SKILL.md",
+        "skills/post-error-revision/SKILL.md",
         "skills/stalled-session-recovery/host-controls.md",
         "skills/think/SKILL.md"
       ],
@@ -4327,6 +4329,7 @@
         "skills/create-pr/SKILL.md",
         "skills/engagement-post-mortem/SKILL.md",
         "skills/knowledge-base/SKILL.md",
+        "skills/post-error-revision/SKILL.md",
         "skills/pre-work-check/SKILL.md",
         "skills/python/SKILL.md",
         "skills/ticket-decomposition/SKILL.md",
@@ -4508,10 +4511,10 @@
     },
     {
       "canonical_source": "skills/_enforcement-contradiction-rules.md",
-      "characters": 13841,
-      "content_sha256": "202b3a86e9f16f2b75bd6adf31d7b58153fd9b389ab0e67260e6313f42de332d",
-      "description": "Always-on. When the enforcement system itself produces contradictions -- gates blocking their own prerequisites, false positives forcing workarounds, inter-rule conflicts, integrity failures, or context mismatches -- the agent must capture evidence, classify the failure, file a ticket with a structured contradiction packet, and triage by blast radius. Workarounds normalize evasion; evidence-based escalation preserves the enforcement system's credibility. Provenance: #590 (self-blocking promotion merge), #591 (stderr redirect false positive), #592 (missing terminal status exit path), #595 (original rule), #597--#603 (cross-review hardening).",
-      "estimated_tokens": 3461,
+      "characters": 5279,
+      "content_sha256": "87d24561df9f8c5b453eda12b2d233d977ed4782e1fad9645fed96c78a0f528e",
+      "description": "When a gate, hook or instruction blocks permitted work, identify the protected invariant and failed predicate, then repair the cause within the existing grant or use a supported equivalent. Keep the mission and independent work moving; evidence and escalation support repair but are not prerequisites to it. Provenance: #590-#603.",
+      "estimated_tokens": 1320,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_enforcement-contradiction-rules.md",
@@ -4534,7 +4537,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 276,
+      "lines": 95,
       "owner": [
         "unknown"
       ],
@@ -4952,6 +4955,7 @@
         "skills/django/SKILL.md",
         "skills/engagement-post-mortem/SKILL.md",
         "skills/lessons-learned/SKILL.md",
+        "skills/post-error-revision/SKILL.md",
         "skills/postgis/SKILL.md",
         "skills/publish-flat-layout/SKILL.md",
         "skills/python-patterns/SKILL.md",
@@ -6222,10 +6226,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 36447,
-      "content_sha256": "c238d70551b0df2ccb438139d43e6e27aa58affc906ccf5e2a15a23b3f4fca68",
+      "characters": 39437,
+      "content_sha256": "8117057bdbc628588cce2a33600d4c2e7402d03f65a4d17a538fd7780930e6a9",
       "description": "Always-on. Cross-session coordination discipline for agent-to-agent message cadence. Nine rules covering processing-state declarations, ping discipline, slow-vs-stuck framing, explicit baton handoff, decision checklist gating, operator control-surface preservation, hub spoke-source selection, worker/reviewer retirement, and collaborator follow-up after handoffs. Operator-overridable in the rule body when the operator is waiting; no `[coordination-skip]` flag.",
-      "estimated_tokens": 9112,
+      "estimated_tokens": 9860,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6253,12 +6257,13 @@
         "skills/_ticket-lifecycle-rules.md",
         "skills/ask-questions/SKILL.md",
         "skills/drive-while-away/SKILL.md",
-        "skills/drive-while-away/references/session-coordination-background.md"
+        "skills/drive-while-away/references/session-coordination-background.md",
+        "skills/stalled-session-recovery/SKILL.md"
       ],
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 175,
+      "lines": 187,
       "owner": [
         "unknown"
       ],
@@ -7792,10 +7797,10 @@
     },
     {
       "canonical_source": "skills/_writing-rules-rules.md",
-      "characters": 30148,
-      "content_sha256": "93f0433e31ac0c313c534b68175f2473069d544e2b5d52495d26b207b8d14438",
+      "characters": 28859,
+      "content_sha256": "a0eb8fde8ad60247f5ab027288e6f02f589dff0b70e941358efc701d3b52b433",
       "description": "Always-on. Discipline for how rules themselves are written and deployed -- when a \"always-do-X\" rule needs an automated enforcement layer, and when it can live as prose alone. Read whenever you're about to add a memory entry, a skill, or a project convention that asks an actor to always (or never) do something.",
-      "estimated_tokens": 7537,
+      "estimated_tokens": 7215,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_writing-rules-rules.md",
@@ -7819,7 +7824,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 317,
+      "lines": 311,
       "owner": [
         "unknown"
       ],
@@ -9574,10 +9579,10 @@
     },
     {
       "canonical_source": "skills/create-pr/SKILL.md",
-      "characters": 16723,
-      "content_sha256": "781619ca591af3a46931616a16c2bafdd990b5a9add36c187078a1fe08044a1f",
+      "characters": 16941,
+      "content_sha256": "b5497c90a9351bf2be18ee527a02b1d36874bc21d73f1fff4e009b831e09d338",
       "description": "Create a pull request with structured description, linked tickets, and commit narrative. Enforces bidirectional linking.",
-      "estimated_tokens": 4181,
+      "estimated_tokens": 4236,
       "frontmatter_name": "create-pr",
       "generated_outputs": [
         "dist/nested/skills/create-pr",
@@ -9605,7 +9610,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 397,
+      "lines": 398,
       "owner": [
         "unknown"
       ],
@@ -9732,9 +9737,7 @@
       "rule_definitions": [],
       "slug": "cross-review",
       "source_path": "skills/cross-review/SKILL.md",
-      "test_evidence": [
-        "bin/_test/frontmatter_validation_test.py"
-      ],
+      "test_evidence": [],
       "tier": "unclassified",
       "tier_basis": "no committed tier metadata",
       "verification": "unknown"
@@ -9968,10 +9971,10 @@
     },
     {
       "canonical_source": "skills/distill-lessons/SKILL.md",
-      "characters": 6362,
-      "content_sha256": "8cb50b984b6c397b9679e5607fa27f677c14b4107c610f7c6c988342d12bec13",
-      "description": "Promote eligible Tier-1 lessons (from LESSONS.md) into Tier-2 project rules at <repo>/.claude/rules/<topic>.md. Single-rule-at-a-time, with conflict gate and human wording confirmation.",
-      "estimated_tokens": 1591,
+      "characters": 6238,
+      "content_sha256": "bfb619adfe4129766cdcc2944ae58a7ba00bcfe2325da16e882716dfcc47ed70",
+      "description": "Turn useful Tier-1 lessons (from LESSONS.md) into coherent Tier-2 project rules at <repo>/.claude/rules/<topic>.md, resolving conflicts as part of the edit.",
+      "estimated_tokens": 1560,
       "frontmatter_name": "distill-lessons",
       "generated_outputs": [
         "dist/nested/skills/distill-lessons",
@@ -9996,7 +9999,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 143,
+      "lines": 132,
       "owner": [
         "unknown"
       ],
@@ -10293,8 +10296,7 @@
         "catalog/skill-lifecycle-legacy.json",
         "scripts/discipline/README.md",
         "skills/RESOLVER.md",
-        "skills/decision-to-ticket/SKILL.md",
-        "skills/post-error-revision/SKILL.md"
+        "skills/decision-to-ticket/SKILL.md"
       ],
       "kind": "skill",
       "last_reviewed": "unknown",
@@ -10582,10 +10584,10 @@
     },
     {
       "canonical_source": "skills/lessons-learned/SKILL.md",
-      "characters": 7138,
-      "content_sha256": "21fef2979d0b76abfedeecaf18a18651aabe2c5c678ca21cee7d412b769bcd12",
+      "characters": 7324,
+      "content_sha256": "503e42cfd50f4e8868247229bca6044920c143e9eee3679d01270643783486ac",
       "description": "Capture recurring code-review findings, bot comments, and incident lessons into a per-repo LESSONS.md ledger (Tier 1 of the rules pipeline). Other skills call this when they detect a pattern worth recording.",
-      "estimated_tokens": 1785,
+      "estimated_tokens": 1831,
       "frontmatter_name": "lessons-learned",
       "generated_outputs": [
         "dist/nested/skills/lessons-learned",
@@ -10934,10 +10936,10 @@
     },
     {
       "canonical_source": "skills/post-error-revision/SKILL.md",
-      "characters": 16893,
-      "content_sha256": "e66c490ae0f9c603444dfd9c7d30b9b3ae4c24aa427982ed2acf4006db706bad",
-      "description": "MANDATORY when a failure contradicts a documented Assumption. Walk failure -> commit -> PR -> ticket; append a five-field Post-error revision block (Triggered by / Observed / Falsified assumption / Revised model / Implication) to the originating ticket; preserve-and-annotate the original Assumption; THEN draft the fix or revert PR with a Refs: + Post-error-revision: trailer pair. Implements writing-rules:6. Canonical implementations: scripts/discipline/check-post-error-revision.sh (block-structure validator), hooks/git/post-error-revision-required.sh (trailer requirement on revert / regression-fix).",
-      "estimated_tokens": 4224,
+      "characters": 3641,
+      "content_sha256": "f13c0c70b5adebb7c202a357e64c2b2ec4626717aab540741e5698711f0c0fa6",
+      "description": "Record what changed when empirical evidence disproves a durable assumption. Preserve the learning in the existing task or PR while the fix moves forward; do not create a ticket or delay repair just to complete a template.",
+      "estimated_tokens": 911,
       "frontmatter_name": "post-error-revision",
       "generated_outputs": [
         "dist/nested/skills/post-error-revision",
@@ -10950,7 +10952,6 @@
         "catalog/generated-source-authority.json",
         "catalog/skill-lifecycle-bootstrap.json",
         "catalog/skill-lifecycle-legacy.json",
-        "hooks/git/post-error-revision-required.sh",
         "plans/self-review-per-trailer-1291.md",
         "scripts/discipline/check-post-error-revision.sh",
         "skills/verify-failure-premise/SKILL.md"
@@ -10958,18 +10959,18 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 232,
+      "lines": 85,
       "owner": [
         "unknown"
       ],
       "project": null,
       "quality": {
-        "completeness": 40,
+        "completeness": 20,
         "cross_references": 100.0,
-        "grade": "C",
-        "provenance": 40,
+        "grade": "D",
+        "provenance": 20,
         "structure": 100.0,
-        "total": 70.0
+        "total": 60.0
       },
       "rule_definitions": [],
       "slug": "post-error-revision",
@@ -11749,10 +11750,10 @@
     },
     {
       "canonical_source": "skills/rules-audit/SKILL.md",
-      "characters": 7723,
-      "content_sha256": "cdf71f932706e48d561ed33e24733d85753d6e7bfc4f6c1bf1266a868b109a4c",
-      "description": "Cross-tier hygiene pass over the lessons-learned pipeline. Surfaces promotion-overdue Tier-1 entries, conflicts between Tier-2 rules, upstream-promotion candidates, and stale rules across all three tiers. Worklist output, never auto-acts.",
-      "estimated_tokens": 1931,
+      "characters": 6727,
+      "content_sha256": "6a5c8df4529d0f0d2348d84a015695a0400567cee5fea7560aa868740ced8b4e",
+      "description": "Inspect and improve coherence across lessons, project rules, and org rules; fix authorized, well-evidenced conflicts instead of leaving a worklist when action is requested.",
+      "estimated_tokens": 1682,
       "frontmatter_name": "rules-audit",
       "generated_outputs": [
         "dist/nested/skills/rules-audit",
@@ -11775,7 +11776,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 142,
+      "lines": 109,
       "owner": [
         "unknown"
       ],
@@ -11783,10 +11784,10 @@
       "quality": {
         "completeness": 20,
         "cross_references": 100.0,
-        "grade": "F",
-        "provenance": 0,
+        "grade": "D",
+        "provenance": 20,
         "structure": 100.0,
-        "total": 55.0
+        "total": 60.0
       },
       "rule_definitions": [],
       "slug": "rules-audit",
@@ -12013,7 +12014,6 @@
         "skills/engagement-post-mortem/SKILL.md",
         "skills/investigate/SKILL.md",
         "skills/merge/SKILL.md",
-        "skills/post-error-revision/SKILL.md",
         "skills/post-mortem/SKILL.md",
         "skills/pre-mortem/SKILL.md",
         "skills/pre-work-check/SKILL.md",
@@ -12392,10 +12392,10 @@
     },
     {
       "canonical_source": "skills/stalled-session-recovery/SKILL.md",
-      "characters": 32520,
-      "content_sha256": "4cbe808c3f7dfef2c54b9fd0bf622322a2814ae0e24ee2ea886ce8eb5ce7f8eb",
+      "characters": 35051,
+      "content_sha256": "1ab02144808a878b3a4552c1b0b3891b17289af1d6a70d73f94490321c5db979",
       "description": "How to diagnose and recover a session that has stopped producing useful turns -- stuck on a repeating error, silent for an abnormal stretch, or looping on the same tool call. Invoke when checking on a session that \"seems stuck,\" when a session's own error looks like it should have cleared but hasn't, when a hub is deciding whether to nudge or respawn a worker, or when auditing a fleet of sessions for health. Covers four failure shapes (transient request error, shared provider throttling, persistent misconfiguration, wedged tool call) with distinct diagnostics and distinct fixes, the discipline of reading the last coherent content instead of trusting the error label, and how to respawn without duplicating work or losing in-flight state.",
-      "estimated_tokens": 8130,
+      "estimated_tokens": 8763,
       "frontmatter_name": "stalled-session-recovery",
       "generated_outputs": [
         "dist/nested/skills/stalled-session-recovery",
@@ -12415,7 +12415,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 365,
+      "lines": 407,
       "owner": [
         "unknown"
       ],
@@ -13128,9 +13128,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2496607,
+    "characters": 2478309,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 624229,
+    "estimated_tokens": 619655,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13141,17 +13141,17 @@
       "skill": 74
     },
     "quality_grade_counts": {
-      "C": 6,
-      "D": 20,
-      "F": 132,
+      "C": 5,
+      "D": 22,
+      "F": 131,
       "unknown": 41
     },
-    "quality_low_grade_count": 152,
+    "quality_low_grade_count": 153,
     "tier_characters": {
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1100213
+      "unclassified": 1081915
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13163,11 +13163,11 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 275095
+      "unclassified": 270521
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,
     "without_source_references_count": 0,
-    "without_test_evidence_count": 99
+    "without_test_evidence_count": 100
   }
 }

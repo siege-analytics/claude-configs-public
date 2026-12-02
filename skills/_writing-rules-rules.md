@@ -181,36 +181,32 @@ If the observable named in Falsification later surfaces, the original Trivial-ch
 
 The full post-error-revision discipline is writing-rules:6 below.
 
-**writing-rules:6. After a failure contradicts a documented Assumption, the originating ticket gets a Post-error revision block before the fix or revert PR lands.**
+**writing-rules:6. When a failure contradicts a documented Assumption, preserve the correction in the existing work record as part of the repair.**
 
-writing-rules:5 ships the substrate (Cannot-produce-error claims with Falsification observables). writing-rules:6 ships the back-edge: when one of those observables surfaces -- or any documented Assumption is contradicted by empirical evidence -- the originating ticket gets a structured revision block. Engineering knowledge then compounds on the ticket instead of being re-discovered by the next agent who reads the same wrong Assumption.
+writing-rules:5 ships the substrate (Cannot-produce-error claims with Falsification observables). writing-rules:6 ships the back-edge: when one of those observables surfaces -- or any documented Assumption is contradicted by empirical evidence -- record what changed in the existing issue, PR, commit or task. Preserve the old assumption as superseded when that context supports it. This learning is part of the repair, not a prerequisite that delays it or a reason to create a new ticket.
 
 ### When the loop fires (six triggers)
 
 | Trigger | What it looks like | Where the revision goes |
 |---|---|---|
-| Runtime failure (any deployed env) | Page, customer report, bad data, exception in dev/staging/prod logs, failed smoke test on a preview deploy, repro on a developer's local end-to-end stack | Originating ticket of the failed-Assumption work |
-| CI regression | Test that wasn't catching the regression now catches it; OR new test fails against pre-fix code | Originating ticket of the work that introduced the regression |
-| Post-merge code-review finding | Reviewer of a later PR identifies a contradiction with an earlier PR's stated invariants | The earlier PR's originating ticket |
-| Revert PR | Any revert is itself evidence the original change was wrong | The originating ticket of the reverted change |
-| Trivial-change Falsification surface | The observable named in a Trivial-change block's Falsification field surfaces | A new ticket filed retroactively, citing the failed block as Goal source |
-| Cross-ticket contradiction | A new ticket's investigation falsifies an Assumption documented on a closed ticket | The closed ticket gets the revision; the new ticket cross-links it |
+| Runtime failure (any deployed env) | Page, customer report, bad data, exception in dev/staging/prod logs, failed smoke test on a preview deploy, repro on a developer's local end-to-end stack | Existing issue, PR, or task for the failed-assumption work |
+| CI regression | Test that wasn't catching the regression now catches it; OR new test fails against pre-fix code | Existing record for the work that introduced the regression |
+| Post-merge code-review finding | Reviewer of a later PR identifies a contradiction with an earlier PR's stated invariants | Earlier PR or its originating issue, when one exists |
+| Revert PR | Any revert is itself evidence the original change was wrong | Existing record of the reverted change |
+| Trivial-change Falsification surface | The observable named in a Trivial-change block's Falsification field surfaces | Revise the existing PR/task or originating ticket; create a new ticket only for separately owned follow-up work |
+| Cross-ticket contradiction | A new ticket's investigation falsifies an Assumption documented on a closed ticket | Update the closed ticket and cross-link from the current task |
 
-**Not a trigger -- but only when BOTH conditions hold:** (a) the failure is in the agent's own iteration cycle (write -> test -> fail -> fix, pre-commit), AND (b) NO durably-documented contract is being contradicted anywhere. "Durably documented" includes: hook contracts in `hooks/**`, SKILL.md prose, rule files (`_*-rules.md`), ticket Assumptions blocks, self-review artifacts, Trivial-change blocks, and source-code docstrings on the function being touched.
+Ordinary iteration that does not contradict a durable assumption needs no post-error note. A documented assumption that is contradicted remains useful learning even when discovered during the agent's own iteration cycle; record it with the fix, without pausing the repair.
 
-If a push hook blocks the commit, that's a contract documented in the hook's SKILL.md being contradicted -- condition (b) fails, so the carve-out does NOT apply, even though the agent is in their own loop. Same for: a CI lint blocking on a rule the agent's code violates; a type checker rejecting a function signature the agent wrote against a docstring; a downstream consumer flagging a schema change the agent didn't see documented.
+### Learn while repairing
 
-The first version of this rule was too generous on the carve-out -- three real-time triggers were missed in the rule's own dogfood (siege-analytics/claude-configs-public#169, #178, #181) because "I'm in my own fix loop" was treated as sufficient. It is not. The contradiction can be durably documented even when the agent is mid-iteration.
-
-### Pre-fix pause (the gate)
-
-The first action when ANY failure fires -- push-hook block, CI red, runtime exception, blocked merge, customer report -- is **not the fix**. It is one sentence, out loud or in chat:
+When a failure fires -- push-hook block, CI red, runtime exception, blocked merge, or customer report -- identify the assumption it falsifies and capture that observation in the existing work record as part of the repair:
 
 > "What did I believe that this evidence contradicts?"
 
-If the answer names a durable artifact (skill / rule / ticket / hook / docstring / Trivial-change block), the Post-error revision block comes before the fix. If the answer is "nothing durable -- I formed this belief minutes ago," the carve-out applies and the fix continues. The pause is the discipline; the documentation step only kicks in if the pause finds a durable contract.
+Do not pause delivery to complete this reflection. For a live or otherwise authorized defect, repair first when necessary to restore service, then finish the concise record in the same task/PR. If no durable assumption was falsified, ordinary iteration needs no post-error record.
 
-### Block format
+### Structured format when useful
 
 ```
 ## Post-error revision
@@ -229,33 +225,31 @@ Implication: <what changes -- file paths edited, docs updated, Assumptions
              on future tickets, Trivial-change category to remove>
 ```
 
-### The discipline
+### Keep the loop short
 
 When a trigger fires:
 
-1. Walk failure -> commit -> PR -> ticket. If the chain breaks (no ticket -- e.g., a Trivial-change escape), file the missing ticket FIRST, then proceed.
-2. Re-read the originating ticket's Assumptions block. Find the specific belief the failure contradicts.
-3. Append a `## Post-error revision` block to that ticket with the five required fields.
-4. Update the ticket's Assumptions block. The original wrong Assumption is NOT deleted -- it is preserved with a `(superseded by Post-error revision YYYY-MM-DD)` annotation, and the revised Assumption is added alongside. The original-wrong + revised-correct pair documents the learning explicitly.
-5. THEN draft the fix or revert PR. Reference the Post-error revision in the PR body via `Refs: <originating ticket> Post-error revision`.
+1. Find the existing issue, PR, commit or task associated with the failed assumption. Do not create a new ticket merely because the original work had none.
+2. State the observation, the falsified assumption, the corrected model and the change that follows. Use the five-field block below when it materially improves handoff or future diagnosis; otherwise write a concise revision in the existing record.
+3. Preserve the old assumption as superseded when it is still useful to explain the failure. Keep the repair and learning in the same delivery path; do not make the record a precondition for fixing the defect.
 
 ### The Cannot-produce-error -> Post-error revision pipeline
 
 writing-rules:5 + writing-rules:6 are a closed loop:
 
 - writing-rules:5: each Trivial-change declaration names a falsifiable Cannot-produce-error claim with an observable Falsification.
-- writing-rules:6: when that observable surfaces, the originating ticket (or a retroactively-filed ticket) gets the revision block.
+- writing-rules:6: when that observable surfaces, the existing work record captures the correction as part of repair.
 - When ≥3 Post-error revisions blame the same Trivial-change Category, the controlled vocabulary itself is revised -- the Category comes off the trivial-safe list. v1 does this manually (the agent encountering the third instance files a writing-rules:5 meta-ticket); v2 will automate the count via a CI scanner.
 
 ### Enforcement
 
-- **v1 (this rule):** Hook on revert / fix-PR drafts requires `Refs: <originating ticket>` + `Post-error-revision: <link>` trailers in the commit body. The hook delegates to `scripts/discipline/check-post-error-revision.sh` for the block-structure check on the referenced ticket.
-- **v2 (deferred):** CI scanner walks the diff: for any commit whose message contains `fix(...): regression` / `revert`, verifies the referenced ticket has a Post-error revision block dated on or after the commit's authored-date.
+- The `post-error-revision-required` hook emits a reminder on revert/regression-fix commits; it does not block the repair for missing post-error paperwork.
+- `scripts/discipline/check-post-error-revision.sh` remains available when a structured five-field block is useful. Its validation is not an additional publication gate.
 
 Canonical implementations:
 - Prose / template -- `post-error-revision/SKILL.md` (the discipline + worked example).
 - Script -- `scripts/discipline/check-post-error-revision.sh` (block-structure validation).
-- Hook -- `hooks/git/post-error-revision-required.sh` (trailer requirement on revert / regression-fix commits).
+- Hook -- `hooks/git/post-error-revision-required.sh` (non-blocking reminder on revert / regression-fix commits).
 
 **writing-rules:7. Rules apply at session-scale, not just per-action invocation. `Pairs with` relationships are dependencies, not hints.**
 

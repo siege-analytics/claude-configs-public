@@ -29,8 +29,9 @@ base, not authority to rewrite an existing branch.
    3. Preserve explicit project-specific tracking requirements
 3. Determine if the branch is ready
    1. All commits should be pushed to the remote
-   2. Tests should pass (run the test suite before opening the PR)
-   3. No merge conflicts with the base branch
+   2. Run the relevant checks for the changed surface; use the repo's CI as the complete validation path
+   3. Check for merge conflicts with the pinned base
+   4. If reviewable work exists but validation or integration remains, open a draft and state what remains. Do not hold a useful reviewable draft for completion of every readiness check.
 4. Write the PR title and description (see PR structure below)
 5. Create a normal-development PR with an explicit develop base: `gh pr create --base develop` or `glab mr create --target-branch develop`. Do not let the CLI default branch select main. If develop is absent, use [skill:develop-guard] to bootstrap it safely first. An explicitly authorized release/backport may use the exact Task-bound main proposal path documented in [skill:develop-guard]; the branch name alone grants no authority.
 
@@ -60,9 +61,9 @@ A PR is a narrative, not a dump of commits. The reviewer is reading the PR to de
 
 # Readiness and tracking
 
-Before opening a PR, inspect the cumulative diff and provide the problem, resulting behavior, relevant validation and any remaining limitations. Use [skill:self-review] and [rule:definition-of-done]. Link the existing task or issue when available; a clear authorized request may be cited directly unless the project policy requires a ticket.
+Before requesting review, inspect the cumulative diff and provide the problem, resulting behavior, relevant validation and any remaining limitations. Use [skill:self-review] and [rule:definition-of-done]. Link the existing task or issue when available; a clear authorized request may be cited directly unless project policy requires a ticket.
 
-A draft PR is useful for work that is still being reviewed or validated. State what remains. Opening a reviewable draft does not require every deployment check to have completed, and it does not certify merge readiness. Do not stop the whole goal for missing board placement, a bot or ceremonial artifact.
+A draft PR may be opened as soon as it gives reviewers useful context. State what remains. Opening a draft does not certify merge readiness. Required checks and review must pass before merging; do not hold the draft for missing board placement, an unavailable bot, or a ceremonial artifact.
 
 ## Task references
 
