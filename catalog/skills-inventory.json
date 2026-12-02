@@ -9521,6 +9521,7 @@
         "hooks/_test/git_file_operands_1166.py",
         "hooks/_test/git_hook_fast_skip.test.sh",
         "hooks/_test/metadata_comment_reporting.py",
+        "hooks/_test/pr_base_guard.test.sh",
         "skills/detect-ai-fingerprints/test_writing_code_8.sh"
       ],
       "tier": "unclassified",
