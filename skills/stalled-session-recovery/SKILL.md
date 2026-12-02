@@ -299,13 +299,14 @@ predecessor's work.
 Before starting an operational successor, identify the current incumbent and
 any other candidate sessions for that role. Keep one clearly designated
 current holder. Send the durable handoff to the successor and the current
-coordination partners at their existing level (WC, TC and DT remain workspace
-root peers); an old predecessor is not the only valid reporting target. Verify
-delivery and the successor's first useful, non-overlapping action. Then
-transfer ownership exactly once, correct parent links through native controls,
-and retire only the genuinely superseded predecessor. A missing reply from a
-peer is not permission to duplicate the role: keep the handoff visible and
-continue independent authorized work while the named owner acts.
+coordination partners at their existing level (stewards and domain hubs remain
+workspace-root peers); an old predecessor is not the only valid reporting
+target. Verify delivery and the successor's first useful, non-overlapping
+action. Then transfer ownership exactly once, correct parent links through
+native controls, and retire only the genuinely superseded predecessor. A
+missing reply from a peer is not permission to duplicate the role: keep the
+handoff visible and continue independent authorized work while the named owner
+acts.
 
 #### Retire the full superseded ancestor chain
 
@@ -313,11 +314,16 @@ When a successor replaces a session that itself replaced an earlier holder,
 reconcile the complete role-succession chain, not only the immediate
 predecessor. For each ancestor, verify from session info, handoff records and
 live child/return state that its role, task ownership and children have moved
-to the designated current holder. Reparent eligible worker children through
-native controls; keep hub and steward peers at workspace-root level and transfer
-their coordination/return routes without making them children. Stop duplicate
-automation only after confirming the current holder's replacement is live and
-owns that automation. Preserve each ancestor's transcript and handoff artifacts.
+to the designated current holder. Inventory unfinished direct and nested
+spokes, pending returns, durable artifacts, and known spokes for the same
+thread that have become unparented. Reparent unfinished worker children to the
+successor through native controls; preserve the workers' descendants and task
+state. Attach known unparented spokes to their owning hub in place. Keep hubs
+and steward peers at workspace-root level and transfer their coordination
+owner and return routes without making them children. Every active spoke must
+have one accountable hub and a valid parent/return path. Stop duplicate
+automation only after confirming the current holder is live and owns it.
+Preserve each ancestor's transcript and handoff artifacts.
 
 After those checks, mark **every superseded ancestor** with the host's
 `delete-me`/`Delete Me` retirement-candidate marker and retire/archive it using
@@ -325,9 +331,13 @@ supported controls. This marker is part of every successful respawn handoff,
 not optional cleanup for a later sweep. Do not mark the current holder, an
 active worker, or a session with an untransferred task/return. If host state or
 an active operation prevents retirement, record the exact session ID, missing
-transfer, and next supported retirement action; keep one current owner and the
-work moving. Never permanently delete history to make the session list look
-clean.
+transfer or broken thread link, and next supported repair action; keep the
+ownership roster current and the work moving. A thread transfer is complete
+when the successor owns the objective and all unfinished spokes/returns,
+steward/hub roles remain at root, worker parent links are verified, and every
+superseded ancestor is marked for retirement or has a specific host-side
+retirement action recorded. Never permanently delete history to make the
+session list look clean.
 
 Craft may initially parent a spawned successor to its creator. Correct that
 link through the native parent control as the coordinator's first handoff
@@ -355,7 +365,7 @@ A minimal respawn prompt is a liability. Include, at minimum:
 - **The real diagnosis**, not the surface error -- state plainly what actually killed the predecessor and why the visible error was misleading, so the successor doesn't waste its own time re-diagnosing or repeat the same mistake.
 - **The last coherent task state** -- what was confirmed done, what was in flight, what open question was blocking forward progress.
 - **Any incomplete live mutation**, with instructions to verify actual state before continuing (see diagnostic step 4).
-- **Children and return routes** -- inventory the predecessor's direct children and pending returns. Transfer their coordination ownership and report targets to the successor, preserving session IDs, work and subordinate trees. Use supported hierarchy controls to reparent non-steward children to the successor. Keep any steward children at the shared workspace level (WC, TC and DT are peers); transfer their coordination ownership and return routes without making them subordinate. Retain the successor's intended role level. Message sessions with unfinished work or pending returns directly with the new return target; do not wake an archived, completed child merely for an acknowledgment. Verify the resulting links rather than treating a role label as a hierarchy change. If reparenting is unsupported, record the remaining graph discrepancy and the explicit coordination roster; do not edit private session storage or respawn healthy workers to disguise it. This host limitation does not suspend their eligible work.
+- **Thread and return routes** -- inventory all unfinished direct/nested children, pending returns, and known same-thread spokes that have become unparented. Transfer ownership and return targets to the successor, preserving session IDs, work and subordinate trees. Use supported hierarchy controls to reparent worker children and known orphaned spokes to their owning hub; do not move unrelated work. Keep every steward and hub at workspace root and transfer peer coordination without making them subordinate. Message sessions with unfinished work or pending returns with the new return target; do not wake completed children for acknowledgment. Verify the resulting graph and a single accountable owner per active spoke. If native reparenting is unavailable, record the exact graph discrepancy and keep an explicit ownership/return roster current; do not edit private session storage or respawn healthy workers to disguise it. That host limitation does not suspend eligible work.
 - **An explicit instruction not to reproduce the failure mode** that killed the predecessor (chunk large pushes; verify live state before big mutations; don't build ad hoc polling loops; manage context deliberately if the predecessor was already a quota/context-exhaustion successor itself).
 
 ## Archiving
