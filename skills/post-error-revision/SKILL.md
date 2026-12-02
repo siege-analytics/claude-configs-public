@@ -51,6 +51,17 @@ commit or PR when useful, but it is not an extra approval or publication
 condition. The `post-error-revision-required` hook surfaces a reminder; it
 does not block a correction for missing post-error paperwork.
 
+When an existing issue tracks the work, the repository's commit policy accepts
+references such as:
+
+```text
+Refs: #<originating-ticket>
+Refs: #NNN
+```
+
+These are examples of reference syntax, not a requirement to create a ticket.
+Follow any stricter repository commit policy that applies to the work.
+
 Use the repository's normal, risk-proportionate checks and review. The
 standalone `check-post-error-revision.sh` can validate the five-field form when
 that form is used; its output does not replace fixing the defect.
