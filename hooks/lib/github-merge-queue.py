@@ -15,9 +15,10 @@ from task_actions import shell_tokens, github_graphql, gh_merge_refusal
 SHA = r'[0-9a-fA-F]{40}'
 ID = r'[A-Za-z0-9_-]+'
 REPO = r'[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*'
-# Policy: the only destination branches whose queue enqueue needs no task gate.
-# Any other base (for example a release `main`) keeps the ordinary task path.
-QUEUE_EXEMPT_BASES = ('develop',)
+# Policy: these branches may use the exact, pinned queue route without a
+# separate local task gate only when a fresh read confirms the live merge-queue
+# rule. Without it, CLI merges retain the ordinary task path and GraphQL is denied.
+QUEUE_EXEMPT_BASES = ('develop', 'main')
 NODE_QUERY = 'query($id:ID!){node(id:$id){... on PullRequest{id number baseRefName headRefOid repository{nameWithOwner}}}}'
 
 
@@ -258,6 +259,10 @@ def _verify(target, cwd):
         require(isinstance(pr.get('baseRefName'), str) and pr['baseRefName'], 'missing destination branch')
         if pr['baseRefName'] not in QUEUE_EXEMPT_BASES:
             return None  # No exemption; the ordinary path does not model GraphQL.
+        rules = read(['api', '--hostname', 'github.com', 'repos/' + repo + '/rules/branches/' + quote(pr['baseRefName'], safe='')])
+        require(isinstance(rules, list), 'malformed effective branch rules')
+        require(any(isinstance(rule, dict) and rule.get('type') == 'merge_queue' for rule in rules),
+                'destination does not require a merge queue')
         return dict(target, repository=repo, number=number, base=pr['baseRefName'])
     args = ['pr', 'view', str(target['number']), '--json', 'id,number,url,headRefOid,baseRefName']
     if target['repo']:
@@ -278,48 +283,6 @@ def _verify(target, cwd):
     if not any(isinstance(rule, dict) and rule.get('type') == 'merge_queue' for rule in rules):
         return None  # Confirmed ordinary merge: retain task and publication checks.
     return dict(target, repository=repo, number=pr['number'], node=pr['id'], base=pr['baseRefName'])
-
-
-def verified_cli_base(target, cwd):
-    """Return the verified base of one full-head-pinned CLI merge, or None.
-
-    This read is used by self-review to avoid checking unrelated local HEAD
-    metadata for develop merges while preserving the explicit human-only main
-    merge boundary. UMG still owns task scope and queue admission.
-    """
-    if target.get('form') != 'cli' or (os.environ.get('GH_HOST') or 'github.com') != 'github.com':
-        return None
-    try:
-        spec = importlib.util.spec_from_file_location('queue_runner', Path(__file__).with_name('craft-settings-router.py'))
-        runner = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(runner)
-        deadline = time.monotonic() + 3.0
-        args = ['pr', 'view', str(target['number']), '--json', 'id,number,url,headRefOid,baseRefName']
-        if target['repo']:
-            args += ['--repo', target['repo']]
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return None
-        result, output, _error = runner.execute_hook(
-            'cd -- ' + shlex.quote(cwd) + ' && ' + shlex.join(['gh'] + args), b'', dict(os.environ), remaining)
-        if result != 0 or len(output.encode()) > 65536:
-            return None
-        pr = json.loads(output)
-        if not isinstance(pr, dict):
-            return None
-        match = re.fullmatch(r'https://github\.com/(' + REPO + r')/pull/([1-9][0-9]*)', pr.get('url', ''))
-        if not (match and int(match[2]) == pr.get('number') == target['number']):
-            return None
-        if not re.fullmatch(SHA, pr.get('headRefOid', '')):
-            return None
-        if pr['headRefOid'].lower() != target['head']:
-            return {'status': 'stale'}
-        if target['repo'] and target['repo'].lower() != match[1].lower():
-            return None
-        base = pr.get('baseRefName')
-        return {'status': 'ok', 'base': base} if isinstance(base, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./-]*', base) else None
-    except (OSError, ValueError, TypeError, KeyError, ImportError, SyntaxError, subprocess.SubprocessError):
-        return None
 
 
 def audit(target, session, directory):
@@ -369,14 +332,10 @@ if __name__ == '__main__':
             print('pinned merge queue: ' + reason)
             sys.exit(3)
         sys.exit(0)
-    if len(sys.argv) == 4 and sys.argv[1] == '--verified-base':
-        try:
-            target = parse(sys.argv[2])
-            base = verified_cli_base(target, sys.argv[3]) if target else None
-        except (OSError, ValueError, TypeError, KeyError, ImportError, SyntaxError):
-            base = None
-        if base:
-            print(json.dumps(base, sort_keys=True))
+    if len(sys.argv) == 3 and sys.argv[1] == '--pinned-head':
+        target = parse(sys.argv[2])
+        if target and target.get('form') == 'cli':
+            print(target['head'])
             sys.exit(0)
         sys.exit(1)
     # Pure grammar inspection has no authority. Guard exemptions use the fresh

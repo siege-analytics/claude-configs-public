@@ -39,9 +39,11 @@ verified and the current decision authorizes it, the agent owns opening the
 reviewable PR from the pinned, reviewed source. Do not route PR creation to the
 operator just because `main` is the destination. Use a `promote/*` branch and
 name the production base explicitly (`--base main` for GitHub). Opening the PR
-starts its review and hosted checks; it does not authorize merging or
-deployment. While D-5 merge-side issues B1–B3 remain open, a human merges to
-`main`.
+starts its review and hosted checks. After the exact PR head receives required
+independent review and checks pass, carry it through the verified merge queue
+under the standing steward/hub role grant or task-specific operator grant. Do not hand PR
+creation or queue admission back to the operator as routine work. Preserve
+explicit owner holds and never use an admin or direct REST bypass.
 6. **Move each referenced ticket to In Review** per `[rule:ticket-lifecycle]` (or add `Status: In Review` comment when no mutable status field is available)
 7. **Update each referenced ticket with a comment linking back to the PR** (bidirectional linking)
 8. Add reviewers, labels, and project board assignment as appropriate

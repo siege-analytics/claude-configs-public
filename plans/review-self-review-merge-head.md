@@ -1,5 +1,13 @@
 ## Evidence and decision
 
+> **Archived decision (2026-12-02):** The D-5 human-only merge restriction
+> described below was withdrawn by the operator. It is historical evidence,
+> not current guidance. The active route is in
+> [`docs/pinned-merge-queue.md`](../docs/pinned-merge-queue.md) and
+> [`skills/merge/SKILL.md`](../skills/merge/SKILL.md): agents own reviewed
+> production promotion through the required queue or the ordinary task-scoped
+> path, while preserving checks, independent review and explicit owner holds.
+
 Goal source: ElectInfo Deep Think and the live `dheeraj@electinfo` CraftAgents
 sessions on 2026-11-30.
 
@@ -14,10 +22,11 @@ Two distinct gates were involved in production PR work:
   head. PR #1530 initially changed the Git hook and prose but omitted this
   runtime path. That was not a deployed fix.
 
-TC's D-5 ruling is split: agents may open a pinned, already-reviewed
-`promote/*` → `main` PR after the repair is deployed and passes a fresh live
-check; a human remains responsible for merging into `main` until B1–B3 are
-resolved. The source change therefore admits only a typed PR-creation action
+At the time of this investigation, TC's D-5 ruling was split: agents could
+open a pinned, already-reviewed `promote/*` → `main` PR after deployment and
+live verification; a human remained responsible for merging into `main`.
+That hold is withdrawn by the operator-authorized follow-up tracked in
+`plans/review-d5-promotion-proposal.md`. The original source change admitted only a typed PR-creation action
 with the explicit `main` base and `promote/*` head. It does not authorize
 merging, deployment, or a generic main-targeted feature PR.
 
@@ -30,8 +39,9 @@ merging, deployment, or a generic main-targeted feature PR.
   branch names on `main`.
 - `self-review.sh` retains only the single admitted main-PR creation exception;
   the local-HEAD merge bypass has been removed.
-- `create-pr`, `merge`, and `self-review` instructions state that agents open
-  the promotion request and a human performs the main merge under current D-5.
+- At the time of this review, `create-pr`, `merge`, and `self-review`
+  instructions stated that a human performed the main merge under D-5. Those
+  instructions have since been updated in the active skill files.
 
 ## Local verification
 
@@ -55,8 +65,9 @@ must cover the final pushed SHA before merge.
    review.
 3. The PR merges through `develop`; installed EI rules are then checked against
    the exact `main` source before and after update.
-4. A fresh live EI task proves an agent opens the authorized pinned promotion
-   PR without a human creating it; no merge occurs as part of that test.
+4. The original acceptance test asked an agent to open the authorized pinned
+   promotion PR and did not test its merge. That limited test is superseded by
+   the follow-up's exact-head queue/task-path tests and live runtime proof.
 
-Until all four are verified, D-5 remains open and the live universal mutation
-gate must be reported as blocking this action.
+Those historical criteria do not describe the current D-5 decision or live
+mutation policy.

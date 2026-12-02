@@ -115,37 +115,21 @@ print("yes" if t and not any(operator and word in {";","&&","||","|","&"} for wo
     echo "BLOCKED: The production PR review-venue exception applies to one resolved 'gh pr create' command only. Split chained PRs or other actions into separate calls." >&2
     exit 2
 fi
-# A PR's reviewed remote head can differ from local HEAD. For a canonical
-# full-head-pinned merge, skip local commit-trailer inspection only after a
-# bounded read verifies that the PR still targets develop. Task scope and
-# queue admission remain owned by the universal mutation gate. Agents may not
-# merge into main under the current D-5 decision.
+# The required-queue fast path above is the only route that skips local
+# publication evidence. Every merge reaching this point uses ordinary checks
+# against the exact commit named by its pin.
 HAS_GH_MERGE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind")=="gh" and x.get("scope","").startswith("gh pr merge") for x in e) else "no")' 2>/dev/null || echo no)
 if [[ "$HAS_GH_MERGE" == "yes" ]]; then
     if ! python3 "$HOOK_DIR/../lib/github-merge-queue.py" --classify "$COMMAND" >/dev/null 2>&1; then
         echo "BLOCKED: use one direct 'gh pr merge' with --merge and a full 40-character head SHA pin; split other actions into separate calls." >&2
         exit 2
     fi
-    MERGE_PROOF=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --verified-base "$COMMAND" "$CWD" 2>/dev/null || true)
-    MERGE_BASE_STATUS=$(printf '%s' "$MERGE_PROOF" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status", ""))' 2>/dev/null || true)
-    MERGE_BASE=$(printf '%s' "$MERGE_PROOF" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("base", ""))' 2>/dev/null || true)
-    case "$MERGE_BASE_STATUS:$MERGE_BASE" in
-    ok:main|ok:master|ok:prod|ok:production|ok:trunk|ok:stable|ok:release)
-        echo "BLOCKED: merges into main remain a human action under D-5; agents may open the promotion PR for review." >&2
+    PINNED_HEAD=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --pinned-head "$COMMAND" 2>/dev/null || true)
+    LOCAL_HEAD=$(git -C "$CWD" rev-parse --verify HEAD 2>/dev/null || true)
+    if [[ -z "$PINNED_HEAD" || "$LOCAL_HEAD" != "$PINNED_HEAD" ]]; then
+        echo "BLOCKED: this ordinary merge must run publication checks against its pinned PR head ($PINNED_HEAD). Check out that exact commit in this repository, then retry; task scope and all publication checks still apply." >&2
         exit 2
-        ;;
-    ok:develop)
-        exit 0
-        ;;
-    stale:)
-        echo "BLOCKED: the PR head changed after this merge command was pinned. Fetch the current PR head, review that exact commit and update the pin; retrying the old pin cannot succeed." >&2
-        exit 2
-        ;;
-    :)
-        echo "BLOCKED: could not verify the pinned PR's current destination branch because the bounded GitHub read failed. Check connectivity/authentication, then re-run the read before retrying." >&2
-        exit 2
-        ;;
-    esac
+    fi
 fi
 EFFECTIVE_CWD=$(printf '%s' "$PUBLICATION" | python3 "$EXTRACT" cwd 2>/dev/null || true)
 [[ -n "$EFFECTIVE_CWD" ]] || { echo "BLOCKED: publication repository is unresolved" >&2; exit 2; }

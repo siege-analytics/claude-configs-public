@@ -61,11 +61,14 @@ class PublicationReview(unittest.TestCase):
         return subprocess.run(['bash',str(ROOT/'hooks/git/self-review.sh')],input=json.dumps({'cwd':str(self.repo),'tool_input':{'command':command}}),
             env=self.env,text=True,capture_output=True,timeout=20)
 
-    def fake_pr_view(self, base):
+    def fake_pr_view(self, base, queue=True, head='a'*40):
         binary = self.repo/'fake-bin'; binary.mkdir(exist_ok=True)
         gh = binary/'gh'
         gh.write_text('#!/usr/bin/env python3\nimport json,sys\n'
-                      'print(json.dumps(dict(id="PR_fixture",number=42,url="https://github.com/siege-analytics/fixture/pull/42",headRefOid="' + 'a'*40 + '",baseRefName="' + base + '")))\n')
+                      'args=sys.argv[1:]\n'
+                      'if args[:2]==["pr","view"]: print(json.dumps(dict(id="PR_fixture",number=42,url="https://github.com/siege-analytics/fixture/pull/42",headRefOid="' + head + '",baseRefName="' + base + '")))\n'
+                      'elif args[:3]==["api","--hostname","github.com"] and len(args)==4 and "/rules/branches/" in args[3]: print(json.dumps(' + ('[{"type":"merge_queue"}]' if queue else '[]') + '))\n'
+                      'else: sys.exit(1)\n')
         gh.chmod(0o755)
         self.env['PATH'] = str(binary) + os.pathsep + os.environ.get('PATH','')
 
@@ -105,20 +108,42 @@ class PublicationReview(unittest.TestCase):
                 finally:
                     fixture.doCleanups()
 
-    def test_merge_has_no_local_metadata_bypass(self):
+    def test_main_merge_queue_skips_local_metadata_but_other_bases_keep_normal_checks(self):
         self.git('add', '.')
         self.git('commit', '-q', '-m', 'fix: reviewed remote change')
-        # Every main-role synonym stays human-only even with a full pin.
-        for base in ('main','master','prod','production','trunk','stable','release'):
-            self.fake_pr_view(base)
+        self.fake_pr_view('main', queue=True)
+        result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        self.fake_pr_view('main', queue=False)
+        result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('must run publication checks against its pinned PR head', result.stderr)
+        self.assertNotIn('human action', result.stderr)
+        for base in ('master','prod','production','trunk','stable','release'):
+            self.fake_pr_view(base, queue=False)
             with self.subTest(base=base):
                 result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-                self.assertIn('merges into main remain a human action', result.stderr)
+                self.assertIn('against its pinned PR head', result.stderr)
+                self.assertNotIn('human action', result.stderr)
 
-    def test_verified_develop_merge_skips_unrelated_local_head_metadata(self):
-        # A reviewed remote PR head is independent of an unrelated local HEAD.
-        self.fake_pr_view('develop')
+    def test_nonqueue_develop_merge_binds_publication_checks_to_pinned_head(self):
+        self.fake_pr_view('develop', queue=False)
+        self.commit()  # Valid evidence for local commit B, not remote pinned commit A.
+        result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('against its pinned PR head', result.stderr)
+
+        # Once the checked local commit with valid evidence is the pin, the
+        # ordinary task/review checks can authorize the merge.
+        head = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.fake_pr_view('develop', queue=False, head=head)
+        result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + head)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_required_queue_may_merge_remote_head_without_local_publication_metadata(self):
+        self.fake_pr_view('develop', queue=True)
         self.git('add', '.')
         self.git('commit', '-q', '-m', 'unrelated local checkout')
         result = self.hook_command('gh pr merge 42 --merge --match-head-commit ' + 'a' * 40)
