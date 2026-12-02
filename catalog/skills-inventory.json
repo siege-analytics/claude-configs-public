@@ -9574,10 +9574,10 @@
     },
     {
       "canonical_source": "skills/create-pr/SKILL.md",
-      "characters": 16632,
-      "content_sha256": "89a50d8d86f3821b24eb01a104e15e6876250df46db017783e1c68f99722c66e",
+      "characters": 16723,
+      "content_sha256": "781619ca591af3a46931616a16c2bafdd990b5a9add36c187078a1fe08044a1f",
       "description": "Create a pull request with structured description, linked tickets, and commit narrative. Enforces bidirectional linking.",
-      "estimated_tokens": 4158,
+      "estimated_tokens": 4181,
       "frontmatter_name": "create-pr",
       "generated_outputs": [
         "dist/nested/skills/create-pr",
@@ -9909,10 +9909,10 @@
     },
     {
       "canonical_source": "skills/develop-guard/SKILL.md",
-      "characters": 9085,
-      "content_sha256": "0119a4ec02eb48eec44e486e305f55fcd03cdcea00efb9c2bf397ae707046894",
+      "characters": 9749,
+      "content_sha256": "8234bb89c3420a94180fa15830beea69f4204fa7af71d61b1cbbc63cad2789f5",
       "description": "Normal development starts at develop. Verify remote refs, bootstrap a missing develop safely, and preserve separately authorized release sources.",
-      "estimated_tokens": 2272,
+      "estimated_tokens": 2438,
       "frontmatter_name": "develop-guard",
       "generated_outputs": [
         "dist/nested/skills/develop-guard",
@@ -9942,7 +9942,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 155,
+      "lines": 165,
       "owner": [
         "unknown"
       ],
@@ -13128,9 +13128,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2495852,
+    "characters": 2496607,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 624040,
+    "estimated_tokens": 624229,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13151,7 +13151,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1099458
+      "unclassified": 1100213
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13163,7 +13163,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 274906
+      "unclassified": 275095
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,

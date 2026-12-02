@@ -1066,18 +1066,18 @@
       },
       "measurements": {
         "source": {
-          "characters": 148819,
-          "estimated_tokens": 37208,
+          "characters": 148910,
+          "estimated_tokens": 37231,
           "items": 13
         },
         "claude-code": {
-          "characters": 151294,
-          "estimated_tokens": 37828,
+          "characters": 151408,
+          "estimated_tokens": 37856,
           "items": 13
         },
         "craft-agent": {
-          "characters": 151294,
-          "estimated_tokens": 37828,
+          "characters": 151408,
+          "estimated_tokens": 37856,
           "items": 13
         }
       },

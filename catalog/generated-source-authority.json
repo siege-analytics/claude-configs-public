@@ -1578,29 +1578,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/create-pr",
           "file_count": 1,
-          "tree_sha256": "816c39efb155c8e45fdc583e6615b98fcfe0499431fa0c24b96c2b48f7001319"
+          "tree_sha256": "cda526469f7dc8a0a954a6dcb601d8b42bcf13d499c847413fe62e524c9526e5"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/create-pr",
           "file_count": 1,
-          "tree_sha256": "816c39efb155c8e45fdc583e6615b98fcfe0499431fa0c24b96c2b48f7001319"
+          "tree_sha256": "cda526469f7dc8a0a954a6dcb601d8b42bcf13d499c847413fe62e524c9526e5"
         },
         "flat": {
           "destination": "dist/flat/skills/create-pr",
           "file_count": 1,
-          "tree_sha256": "816c39efb155c8e45fdc583e6615b98fcfe0499431fa0c24b96c2b48f7001319"
+          "tree_sha256": "cda526469f7dc8a0a954a6dcb601d8b42bcf13d499c847413fe62e524c9526e5"
         },
         "nested": {
           "destination": "dist/nested/skills/create-pr",
           "file_count": 1,
-          "tree_sha256": "816c39efb155c8e45fdc583e6615b98fcfe0499431fa0c24b96c2b48f7001319"
+          "tree_sha256": "cda526469f7dc8a0a954a6dcb601d8b42bcf13d499c847413fe62e524c9526e5"
         }
       },
       "canonical_source": "skills/create-pr/SKILL.md",
       "kind": "skill",
       "slug": "create-pr",
       "source_file_count": 1,
-      "source_tree_sha256": "839f18a238a40ee0cd2b2ea1fb8ab44550d84acdb0be5d81449aa9becf60e872"
+      "source_tree_sha256": "820fc332f8c6df426a4943f35f42aa97b46bf25b72a86aa4cdc7b505bc43ab14"
     },
     {
       "artifacts": {
@@ -1752,29 +1752,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/develop-guard",
           "file_count": 1,
-          "tree_sha256": "be3dd2c77063b211abc7dc629270fcef8c72a6a61f452d7668d224bf69e03f48"
+          "tree_sha256": "b36ccd87500da0a9ddf5f9497f37de72ee22a7bea1d7276ecbd80be0585084ba"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/develop-guard",
           "file_count": 1,
-          "tree_sha256": "be3dd2c77063b211abc7dc629270fcef8c72a6a61f452d7668d224bf69e03f48"
+          "tree_sha256": "b36ccd87500da0a9ddf5f9497f37de72ee22a7bea1d7276ecbd80be0585084ba"
         },
         "flat": {
           "destination": "dist/flat/skills/develop-guard",
           "file_count": 1,
-          "tree_sha256": "be3dd2c77063b211abc7dc629270fcef8c72a6a61f452d7668d224bf69e03f48"
+          "tree_sha256": "b36ccd87500da0a9ddf5f9497f37de72ee22a7bea1d7276ecbd80be0585084ba"
         },
         "nested": {
           "destination": "dist/nested/skills/develop-guard",
           "file_count": 1,
-          "tree_sha256": "be3dd2c77063b211abc7dc629270fcef8c72a6a61f452d7668d224bf69e03f48"
+          "tree_sha256": "b36ccd87500da0a9ddf5f9497f37de72ee22a7bea1d7276ecbd80be0585084ba"
         }
       },
       "canonical_source": "skills/develop-guard/SKILL.md",
       "kind": "skill",
       "slug": "develop-guard",
       "source_file_count": 1,
-      "source_tree_sha256": "be3dd2c77063b211abc7dc629270fcef8c72a6a61f452d7668d224bf69e03f48"
+      "source_tree_sha256": "b36ccd87500da0a9ddf5f9497f37de72ee22a7bea1d7276ecbd80be0585084ba"
     },
     {
       "artifacts": {

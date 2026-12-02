@@ -150,6 +150,8 @@ expect_pass "(z) glab develop -> main" "$HOOK" \
     "$(make_payload 'glab mr create --target-branch main --title x' 'develop')"
 expect_pass "(aa) glab release/v1 -> main" "$HOOK" \
     "$(make_payload 'glab mr create --target-branch main --title x' 'release/v1')"
+expect_pass "(aa2) gh release-backport/slug -> main proposal shape" "$HOOK" \
+    "$(make_payload 'gh pr create --base main --title x' 'release-backport/slug')"
 expect_pass "(ab) glab promote/develop-to-main -> main" "$HOOK" \
     "$(make_payload 'glab mr create --target-branch main --title x' 'promote/develop-to-main')"
 expect_pass "(ac) glab feature/foo -> main WITH hotfix-direct-to-main label" "$HOOK" \

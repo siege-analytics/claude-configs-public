@@ -32,7 +32,7 @@ base, not authority to rewrite an existing branch.
    2. Tests should pass (run the test suite before opening the PR)
    3. No merge conflicts with the base branch
 4. Write the PR title and description (see PR structure below)
-5. Create a normal-development PR with an explicit develop base: `gh pr create --base develop` or `glab mr create --target-branch develop`. Do not let the CLI default branch select main. If develop is absent, use [skill:develop-guard] to bootstrap it safely first. An explicitly authorized release/backport uses its separately approved target.
+5. Create a normal-development PR with an explicit develop base: `gh pr create --base develop` or `glab mr create --target-branch develop`. Do not let the CLI default branch select main. If develop is absent, use [skill:develop-guard] to bootstrap it safely first. An explicitly authorized release/backport may use the exact Task-bound main proposal path documented in [skill:develop-guard]; the branch name alone grants no authority.
 
 For a develop → main promotion, once the installed promotion route has been
 verified and the current decision authorizes it, the agent owns opening the

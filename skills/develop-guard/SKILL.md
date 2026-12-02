@@ -115,6 +115,16 @@ points to this supported CLI Task route rather than inventing a name/label bypas
 Detached exact-commit review
 worktrees do not create development branches and remain available for inspection.
 
+An already-authorized backport may open a main-targeted review PR from
+`release-backport/<task-slug>`. Use the ordinary literal `gh pr create` proposal
+form (`--repo`, `--base main`, `--head`, `--title`, `--body-file`). The current
+own implementing Task must carry the exact `branch_source_authorization` above;
+the resolver checks the selected repository, exact destination head, named
+source ref and full source commit. A branch name or PR label alone authorizes
+nothing. This only opens a review venue: exact-head CI, non-author review, and
+the protected merge procedure still apply. `gh api` or GraphQL is not a fallback
+when this modeled command is refused.
+
 For the Siege scaffold, K5 retains feature/fix -> develop -> main and exact current
 remote-main installation. `develop` validates and does not publish, deploy or
 install. Other projects keep their approved release/deployment mechanics; a
