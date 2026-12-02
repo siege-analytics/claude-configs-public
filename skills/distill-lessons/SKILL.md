@@ -1,21 +1,21 @@
 ---
 name: distill-lessons
-description: "Promote eligible Tier-1 lessons (from LESSONS.md) into Tier-2 project rules at <repo>/.claude/rules/<topic>.md. Single-rule-at-a-time, with conflict gate and human wording confirmation."
+description: "Turn useful Tier-1 lessons (from LESSONS.md) into coherent Tier-2 project rules at <repo>/.claude/rules/<topic>.md, resolving conflicts as part of the edit."
 allowed-tools: Read Grep Glob Bash Edit Write
 ---
 
 # Distill Lessons (Tier 1 → Tier 2 promotion)
 
-This skill promotes a single eligible Tier-1 entry from `LESSONS.md` into a Tier-2 project rule at `<repo>/.claude/rules/<topic>.md`. It is intentionally **one rule at a time** -- distillation is a high-stakes act that benefits from focused attention, not batch processing.
+This skill turns relevant Tier-1 evidence from `LESSONS.md` into clear Tier-2 project rules at `<repo>/.claude/rules/<topic>.md`. Group closely related findings when one coherent edit removes duplication; split changes when they have different owners, outcomes, or risk.
 
 For the source ledger spec, see [skill:lessons-learned]. For cross-tier hygiene and finding what to promote, see [skill:rules-audit].
 
 ## When to use
 
-Run after [skill:rules-audit] surfaces a "promotion overdue" worklist, or directly when you know a specific entry is ready (e.g., a 🔴 Critical finding logged once that needs immediate codification).
+Run when evidence needs to become a usable project rule, whether or not [skill:rules-audit] has produced a worklist. A critical incident or explicit owner direction can be acted on directly; do not wait for a recurrence threshold to prevent a demonstrated failure.
 
 Do **not** use this skill for:
-- Promoting from Tier 2 → Tier 3 -- that's always a human PR with cited evidence
+- Promoting from Tier 2 → Tier 3 -- follow the repo's evidence and normal PR guidance in `CONTRIBUTING.md`; human-only authorship is not required
 - Capturing a new lesson -- that's [skill:lessons-learned]
 - Auditing the system as a whole -- that's [skill:rules-audit]
 
@@ -26,9 +26,9 @@ An entry is eligible when **any** of:
 | Trigger | Threshold |
 |---|---|
 | Default recurrence | ≥ 3 |
-| Production incident in the entry's history | ≥ 2 |
+| Production incident in the entry's history | ≥ 1 |
 | Critical-severity finding (security, data loss) | ≥ 1 |
-| Explicit reviewer flag (`**Promotion-requested:**`) | always |
+| Explicit reviewer or owner direction | sufficient to act; still state the evidence and scope |
 
 Eligibility is informational on the Tier-1 entry itself -- this skill verifies it before proceeding.
 
@@ -37,8 +37,8 @@ Eligibility is informational on the Tier-1 entry itself -- this skill verifies i
 ### 1. Identify the entry
 
 If invoked with `--entry <date-or-title>`, jump to step 2.
-If invoked with `--all`, iterate over every eligible entry one at a time (do not batch-promote).
-If invoked with no args, ask the user which entry to promote.
+If invoked with `--all`, group related entries into coherent edits and keep unrelated topics separate.
+If invoked with no args, select the clearest eligible entry and proceed; ask only if scope or ownership is materially ambiguous.
 
 ### 2. Verify eligibility
 
@@ -50,21 +50,14 @@ Determine the appropriate `<topic>.md` under `<repo>/.claude/rules/`:
 
 - Read the entry's content and identify the topic (e.g., "data-types", "idempotency", "auth", "spark-write-modes").
 - If a matching file exists, that's the target.
-- If no matching file exists, propose a name to the user before creating it. **Do not invent a topic file silently** -- topic taxonomy is a long-lived design choice.
+- If no matching file exists, create a focused, consistently named topic file unless the topic's ownership or scope is materially ambiguous.
 - The `.claude/rules/` directory is created if missing.
 
-### 4. Conflict gate (mandatory)
+### 4. Resolve conflicts in the same edit
 
-Read the existing rules in the target file (and adjacent `.claude/rules/*.md` files if they're related). If the new rule contradicts an existing rule:
+Read the existing rules in the target file and adjacent files when they overlap. If the new rule contradicts or duplicates an existing one, inspect the evidence and amend, replace, or combine the rules in the same edit. Preserve a genuinely unresolved owner decision, but do not stop unrelated eligible work or ask the user to resolve a conflict the evidence already settles.
 
-1. **Stop. Do not write.**
-2. Surface both rules to the user side-by-side with their evidence.
-3. Ask the user to resolve: amend one, retire one, or merge them. Soft coexistence is rejected.
-4. Only proceed once the conflict is explicitly resolved.
-
-This gate exists because contradictory rule files are worse than missing rules -- they make every review a judgment call rather than a check.
-
-### 5. Draft the rule (with user confirmation)
+### 5. Draft the rule
 
 Distill the Tier-1 entry into a Tier-2 rule entry:
 
@@ -80,11 +73,7 @@ Distill the Tier-1 entry into a Tier-2 rule entry:
 **Evidence:** [LESSONS.md entry: `<date> -- <title>`](../../LESSONS.md#<anchor>)
 ```
 
-**Show the draft to the user before writing.** Distillation is the moment when phrasing matters most -- the rule will be read by every future reviewer in this repo. Iterate on wording with the user before committing.
-
 ### 6. Write the rule
-
-Once the user confirms wording:
 
 1. Append the rule to the chosen `<topic>.md` (or create the file with a header if new).
 2. Update the Tier-1 entry in `LESSONS.md` with a `**Promoted:**` line referencing the target file and today's date.
@@ -92,13 +81,13 @@ Once the user confirms wording:
 
 ### 7. Suggest enforcement
 
-If the rule is code-checkable, propose the enforcement mechanism (lint rule config, pre-commit hook, CI test) as a follow-up ticket. **Do not write the enforcement here** -- that's a separate piece of work with its own review.
+If enforcement is worthwhile and fits the task, implement it with the rule. If it needs separate ownership or delivery, record a concrete follow-up with an owner; lack of enforcement does not block the usable rule.
 
 If the rule is not code-checkable, ensure it's wired into [skill:code-review] by updating the project's `.claude/rules/<topic>.md` (which `code-review` reads at the top of every review).
 
 ### 8. Commit
 
-One commit per promotion:
+Use one commit for a coherent set of related promotions:
 
 ```
 task: Promote LESSONS.md entry "<title>" to .claude/rules/<topic>.md
@@ -132,11 +121,11 @@ For the promotion process, see [skill:distill-lessons]. For the source ledger, s
 
 ## Anti-patterns
 
-- **Batch promotion.** Promoting 5 entries in one pass produces sloppy phrasing on at least 2 of them. One at a time.
-- **Inventing topic files.** Topic taxonomy is a project-design choice. Always confirm the topic name with the user before creating a new file.
+- **Unrelated batch promotion.** Keep unrelated failure modes separate, but combine closely related evidence when it yields one clearer rule and removes repetition.
+- **Inventing topic files.** Follow established topic taxonomy. Create a focused topic file when needed; ask only when the ownership or scope is genuinely ambiguous.
 - **Skipping the conflict gate.** "I'll resolve it later" turns into "we have two contradictory rules now" within a quarter.
 - **Deleting the Tier-1 entry after promotion.** The Tier-1 entry is the evidence; without it, the Tier-2 rule has no audit trail.
-- **Promoting an entry that's only ever appeared in one repo when the rule is generic.** That entry should keep accumulating evidence (or get promoted directly to Tier 3 via human PR with `claude-configs-public` as the destination).
+- **Treating one project entry as universal without checking scope.** Verify that the failure is systemic or make the rule explicitly project-scoped. A real cross-workspace incident or explicit owner direction can justify direct Tier 3 work through the ordinary reviewed path.
 
 ## Attribution
 
