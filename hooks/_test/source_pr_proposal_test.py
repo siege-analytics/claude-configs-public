@@ -43,6 +43,42 @@ class Proposals(unittest.TestCase):
                                 capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_exact_task_authorized_backport_can_open_main_review_venue(self):
+        source_commit = fixture.fixture_git('-C', self.repo, 'rev-parse', 'HEAD',
+                                            check=True, capture_output=True, text=True).stdout.strip()
+        fixture.fixture_git('-C', self.repo, 'tag', 'v0.15.6', source_commit, check=True)
+        branch = 'release-backport/3048-routea'
+        fixture.fixture_git('-C', self.repo, 'checkout', '-q', '-b', branch, check=True)
+        data = json.loads((self.gate / 'think-gate.json').read_text())
+        grant = {'kind': 'release-backport', 'source_ref': 'v0.15.6',
+                 'source_commit': source_commit, 'destination_branch': branch,
+                 'user_grant_reference': 'TC authorization for electinfo/airflow#3048'}
+        gate_file = self.gate / 'think-gate.json'
+        gate_file.write_text(json.dumps({**data, 'branch_source_authorization': grant}))
+        command = self.command.replace('--base develop', '--base main').replace(
+            '--head feat/3133-source', '--head ' + branch)
+        for candidate in (command, command.replace(' --draft', '')):
+            with self.subTest(candidate=candidate):
+                result = self.hook(candidate, cwd=self.ws)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                payload = fixture.craft_payload(tool_name='Bash', cwd=str(self.ws),
+                                                tool_input={'command': candidate})
+                result = subprocess.run(['bash', str(fixture.ROOT / 'hooks/bash/destructive-guard.sh')],
+                                        input=json.dumps(payload), env=self.env, text=True,
+                                        capture_output=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+        for changed in [
+                dict(grant, destination_branch='release-backport/other'),
+                dict(grant, source_commit='f' * 40),
+                dict(grant, source_ref='missing-tag'),
+                dict(grant, user_grant_reference=''),
+                dict(grant, kind='other')]:
+            gate_file.write_text(json.dumps({**data, 'branch_source_authorization': changed}))
+            self.assertEqual(self.hook(command, cwd=self.ws).returncode, 2, changed)
+        gate_file.write_text(json.dumps(data))
+        self.assertEqual(self.hook(command, cwd=self.ws).returncode, 2)  # Exact grant is required.
+
     def test_main_review_venue_requires_promotion_branch(self):
         for base, head in [('main', 'feat/3133-source'), ('main', 'release/3133'),
                            ('develop', 'promote/3133-release')]:

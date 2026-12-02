@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+### Fixed: Task-authorized main backport proposals (#1552)
+
+- Allow a `release-backport/*` branch to open a `main` review PR only when the current own implementing Task carries a matching exact-source authorization. Existing `develop` and `promote/*` routes remain; the proposal grants no merge or deploy authority, and unmodeled REST/GraphQL writes remain blocked.
+
 ### Changed: event-driven session recovery
 
 - Remove default duration, transcript-byte and generic context-percentage triggers for spawning session successors. Prefer in-session compaction and checkpointing; renew only on a concrete continuation or transport failure, lost required return, or explicit role transition.

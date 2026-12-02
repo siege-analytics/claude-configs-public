@@ -458,12 +458,15 @@ if [[ -z "$HEAD_BRANCH" ]]; then
 fi
 
 # Allow develop-role heads (canonical promote) and release/promote/hotfix shapes.
+# `release-backport/*` is also a valid main PR proposal shape. The universal
+# mutation gate still requires the exact current-Task source authorization;
+# this branch-name check grants no publication, review or merge authority.
 case "$HEAD_BRANCH" in
     develop|dev|development|next|integration|staging|develop-next)
         [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "main-route-allowed"
         exit 0
         ;;
-    release/*|promote/*|hotfix/*)
+    release/*|release-backport/*|promote/*|hotfix/*)
         [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "main-route-allowed"
         exit 0
         ;;

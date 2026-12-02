@@ -1061,6 +1061,58 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
     return result
 
 
+def _authorized_backport_proposal(data: dict, target: dict, root: str, git_environment: dict) -> bool:
+    """Validate the existing exact release grant for one main-targeted proposal.
+
+    Branch names only select this validation path. The grant remains on the
+    current own Task and is checked against the literal repository, destination
+    head, source ref and immutable source commit. Passing opens a review venue;
+    it grants no merge, deploy or release action.
+    """
+    grant = data.get('branch_source_authorization')
+    keys = {'kind', 'source_ref', 'source_commit', 'destination_branch', 'user_grant_reference'}
+    if not isinstance(grant, dict) or set(grant) != keys:
+        return False
+    if (grant.get('kind') != 'release-backport'
+            or target.get('base') != 'main'
+            or not isinstance(target.get('head'), str)
+            or not target['head'].startswith('release-backport/')
+            or grant.get('destination_branch') != target['head']):
+        return False
+    role = str(data.get('role', '')).lower()
+    if re.search(r'read.only|review.only', role) or role in {'reviewer', 'comment-only'}:
+        return False
+    reference = grant.get('user_grant_reference')
+    if not isinstance(reference, str) or not reference.strip() or any(ord(char) < 32 for char in reference):
+        return False
+    commit = grant.get('source_commit')
+    if not isinstance(commit, str) or not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})', commit):
+        return False
+    source_ref = grant.get('source_ref')
+    if not isinstance(source_ref, str) or not source_ref or source_ref.startswith('-'):
+        return False
+    # A bare release name resolves only in tags; explicit refs must identify a
+    # tag or branch. Do not let revision operators, option-looking strings or
+    # ambiguous short branch names choose a different commit.
+    if source_ref.startswith(('refs/tags/', 'refs/heads/')):
+        resolved_ref = source_ref
+    elif re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]*', source_ref):
+        resolved_ref = 'refs/tags/' + source_ref
+    else:
+        return False
+    try:
+        valid = subprocess.run(['git', '-C', root, 'check-ref-format', resolved_ref],
+                               capture_output=True, timeout=3, env=git_environment)
+        if valid.returncode:
+            return False
+        resolved = subprocess.run(['git', '-C', root, 'rev-parse', '--verify', '--quiet',
+                                   '--end-of-options', resolved_ref + '^{commit}'],
+                                  capture_output=True, text=True, timeout=3, env=git_environment)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return resolved.returncode == 0 and resolved.stdout.strip() == commit
+
+
 def select_metadata_post_task(workspace: str, shape: dict) -> dict:
     """Bind descriptive remote posts to existing own-Task repository authority.
 
@@ -1176,6 +1228,10 @@ def select_metadata_post_task(workspace: str, shape: dict) -> dict:
                             source_roots.append(root)
                     except (OSError, subprocess.SubprocessError):
                         continue
+                if (target.get('base') == 'main' and target.get('head', '').startswith('release-backport/')
+                        and (len(source_roots) != 1
+                             or not _authorized_backport_proposal(data, target, source_roots[0], inspection_environment))):
+                    matched = False; break
                 body = target['body_path']
                 private = own_session_data_root(workspace)
                 if len(source_roots) != 1 or not (any(_within(body, root) for root in source_roots)
