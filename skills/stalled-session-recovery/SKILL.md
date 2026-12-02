@@ -307,6 +307,28 @@ and retire only the genuinely superseded predecessor. A missing reply from a
 peer is not permission to duplicate the role: keep the handoff visible and
 continue independent authorized work while the named owner acts.
 
+#### Retire the full superseded ancestor chain
+
+When a successor replaces a session that itself replaced an earlier holder,
+reconcile the complete role-succession chain, not only the immediate
+predecessor. For each ancestor, verify from session info, handoff records and
+live child/return state that its role, task ownership and children have moved
+to the designated current holder. Reparent eligible worker children through
+native controls; keep hub and steward peers at workspace-root level and transfer
+their coordination/return routes without making them children. Stop duplicate
+automation only after confirming the current holder's replacement is live and
+owns that automation. Preserve each ancestor's transcript and handoff artifacts.
+
+After those checks, mark **every superseded ancestor** with the host's
+`delete-me`/`Delete Me` retirement-candidate marker and retire/archive it using
+supported controls. This marker is part of every successful respawn handoff,
+not optional cleanup for a later sweep. Do not mark the current holder, an
+active worker, or a session with an untransferred task/return. If host state or
+an active operation prevents retirement, record the exact session ID, missing
+transfer, and next supported retirement action; keep one current owner and the
+work moving. Never permanently delete history to make the session list look
+clean.
+
 Craft may initially parent a spawned successor to its creator. Correct that
 link through the native parent control as the coordinator's first handoff
 housekeeping, then verify the successor's actual parent with native session
