@@ -115,19 +115,14 @@ print("yes" if t and not any(operator and word in {";","&&","||","|","&"} for wo
     echo "BLOCKED: The production PR review-venue exception applies to one resolved 'gh pr create' command only. Split chained PRs or other actions into separate calls." >&2
     exit 2
 fi
-# Only a freshly verified required-queue merge may skip local publication
-# evidence: GitHub enforces its reviewed head and required checks in the queue.
-# Ordinary merges must inspect evidence from the exact commit named by the pin.
+# The required-queue fast path above is the only route that skips local
+# publication evidence. Every merge reaching this point uses ordinary checks
+# against the exact commit named by its pin.
 HAS_GH_MERGE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind")=="gh" and x.get("scope","").startswith("gh pr merge") for x in e) else "no")' 2>/dev/null || echo no)
 if [[ "$HAS_GH_MERGE" == "yes" ]]; then
     if ! python3 "$HOOK_DIR/../lib/github-merge-queue.py" --classify "$COMMAND" >/dev/null 2>&1; then
         echo "BLOCKED: use one direct 'gh pr merge' with --merge and a full 40-character head SHA pin; split other actions into separate calls." >&2
         exit 2
-    fi
-    if python3 "$HOOK_DIR/../lib/github-merge-queue.py" --queue-required "$COMMAND" "$CWD" >/dev/null 2>&1; then
-        # The UMG still enforces task scope and admission; GitHub enforces the
-        # pinned reviewed head and merge-group checks for this verified route.
-        exit 0
     fi
     PINNED_HEAD=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --pinned-head "$COMMAND" 2>/dev/null || true)
     LOCAL_HEAD=$(git -C "$CWD" rev-parse --verify HEAD 2>/dev/null || true)

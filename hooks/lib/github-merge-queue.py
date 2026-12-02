@@ -285,48 +285,6 @@ def _verify(target, cwd):
     return dict(target, repository=repo, number=pr['number'], node=pr['id'], base=pr['baseRefName'])
 
 
-def verified_cli_base(target, cwd):
-    """Return the verified base of one full-head-pinned CLI merge, or None.
-
-    This read is used by self-review to distinguish a verified queue operation
-    from the ordinary task-scoped merge path. UMG owns task scope and queue
-    admission; the host still enforces all branch protections.
-    """
-    if target.get('form') != 'cli' or (os.environ.get('GH_HOST') or 'github.com') != 'github.com':
-        return None
-    try:
-        spec = importlib.util.spec_from_file_location('queue_runner', Path(__file__).with_name('craft-settings-router.py'))
-        runner = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(runner)
-        deadline = time.monotonic() + 3.0
-        args = ['pr', 'view', str(target['number']), '--json', 'id,number,url,headRefOid,baseRefName']
-        if target['repo']:
-            args += ['--repo', target['repo']]
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return None
-        result, output, _error = runner.execute_hook(
-            'cd -- ' + shlex.quote(cwd) + ' && ' + shlex.join(['gh'] + args), b'', dict(os.environ), remaining)
-        if result != 0 or len(output.encode()) > 65536:
-            return None
-        pr = json.loads(output)
-        if not isinstance(pr, dict):
-            return None
-        match = re.fullmatch(r'https://github\.com/(' + REPO + r')/pull/([1-9][0-9]*)', pr.get('url', ''))
-        if not (match and int(match[2]) == pr.get('number') == target['number']):
-            return None
-        if not re.fullmatch(SHA, pr.get('headRefOid', '')):
-            return None
-        if pr['headRefOid'].lower() != target['head']:
-            return {'status': 'stale'}
-        if target['repo'] and target['repo'].lower() != match[1].lower():
-            return None
-        base = pr.get('baseRefName')
-        return {'status': 'ok', 'base': base, 'head': target['head']} if isinstance(base, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./-]*', base) else None
-    except (OSError, ValueError, TypeError, KeyError, ImportError, SyntaxError, subprocess.SubprocessError):
-        return None
-
-
 def audit(target, session, directory):
     """Permission decision is durable before allow; this is not enqueue success."""
     root = Path(directory)
@@ -378,16 +336,6 @@ if __name__ == '__main__':
         target = parse(sys.argv[2])
         if target and target.get('form') == 'cli':
             print(target['head'])
-            sys.exit(0)
-        sys.exit(1)
-    if len(sys.argv) == 4 and sys.argv[1] == '--verified-base':
-        try:
-            target = parse(sys.argv[2])
-            base = verified_cli_base(target, sys.argv[3]) if target else None
-        except (OSError, ValueError, TypeError, KeyError, ImportError, SyntaxError):
-            base = None
-        if base:
-            print(json.dumps(base, sort_keys=True))
             sys.exit(0)
         sys.exit(1)
     # Pure grammar inspection has no authority. Guard exemptions use the fresh
