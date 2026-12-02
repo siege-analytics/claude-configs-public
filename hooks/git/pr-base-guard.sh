@@ -240,6 +240,10 @@ for x,operator,_globs in t:
    and_list_before=before
   persist=bool(segment and x in (";","&&","||") and not piped and (segment[0] in ("export","unset") or all(__import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",w) for w in segment)))
   inspect(segment); segment=[]
+  if and_list_open and not piped and (repo_env_mode,repo_env_value)!=before:
+   # Later AND-OR operands are conditional. Without executing shell commands,
+   # their environment edits cannot safely select the following PR default.
+   repo_env_mode,repo_env_value="ambiguous",""
   if not persist: repo_env_mode,repo_env_value=before
   if x in ("&&","||"):
    and_list_open=True
@@ -300,7 +304,7 @@ while i<len(segment):
  elif x.startswith("-R") and len(x)>2:
   values["repo"].append(x[2:])
  i+=1
-if any(len(v)>1 for v in values.values()) or (repo_env_mode=="ambiguous" and not values["repo"]): print("ambiguous"); raise SystemExit
+if any(len(v)>1 for v in values.values()) or (repo_env_mode=="ambiguous" and not values["repo"] and not values["base"]): print("ambiguous"); raise SystemExit
 if values["base"] and not re.fullmatch(r"[A-Za-z0-9_./-]+",values["base"][0]): print("invalid"); raise SystemExit
 if values["repo"] and not re.fullmatch(r"[A-Za-z0-9_.:-]+(?:/[A-Za-z0-9_.-]+)+",values["repo"][0]): print("invalid"); raise SystemExit
 if repo_env_mode=="set" and not re.fullmatch(r"[A-Za-z0-9_.:-]+(?:/[A-Za-z0-9_.-]+)+",repo_env_value): print("invalid"); raise SystemExit
