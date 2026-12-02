@@ -319,7 +319,7 @@ hooks/write/branch-guard.sh|hooks/lib/hook-path.sh
 hooks/write/write-guard.sh|hooks/lib/hook-path.sh
 """.strip().splitlines()
 }
-REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "730523ba18ed2b44456e0400acce24201fc0cc476043e6166fe4ec167b681c7b"
+REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "ac6bde23cc8deb1a57ba073bc8510b14325089faab7908e5b3d27d9abb82113f"
 REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "254dd1c995efc71b3be05ca8dc270a55c0a59520fd60c9916cdda4b0253ed0e0"
 REQUIRED_HELPER_USE_COUNTS = {
  (source,target):int(count) for source,target,count in (

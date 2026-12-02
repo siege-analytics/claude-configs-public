@@ -229,13 +229,40 @@ def inspect(seg):
    break
   if j<len(seg) and seg[j] in expected[1]: hits.append((cli,seg,j+1,segment_repos,repo_env_mode,repo_env_value))
 piped=False
+and_list_open=False
+and_list_before=None
 for x,operator,_globs in t:
  if operator and x in (";","&&","||","|","&"):
   before=(repo_env_mode,repo_env_value)
+  if x in ("&&","||") and not and_list_open:
+   # Remember the environment before the entire AND-OR list. If a later
+   # ampersand backgrounds it, earlier exports/unsets also ran in a subshell.
+   and_list_before=before
   persist=bool(segment and x in (";","&&","||") and not piped and (segment[0] in ("export","unset") or all(__import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*",w) for w in segment)))
   inspect(segment); segment=[]
-  piped=x in ("|","&")
+  if and_list_open and not piped and (repo_env_mode,repo_env_value)!=before:
+   # Later AND-OR operands are conditional. Without executing shell commands,
+   # their environment edits cannot safely select the following PR default.
+   repo_env_mode,repo_env_value="ambiguous",""
   if not persist: repo_env_mode,repo_env_value=before
+  if x in ("&&","||"):
+   and_list_open=True
+   piped=False
+  elif x=="|":
+   # Pipeline commands run in a subshell; following changes cannot escape it.
+   piped=True
+  elif x=="&":
+   # The background operator applies to the whole preceding AND-OR list,
+   # not just its last simple command. Restore changes since that list began.
+   if and_list_open and and_list_before is not None:
+    repo_env_mode,repo_env_value=and_list_before
+   and_list_open=False
+   and_list_before=None
+   piped=False
+  else:  # A semicolon completes a foreground AND-OR list.
+   and_list_open=False
+   and_list_before=None
+   piped=False
  else: segment.append(x)
 before=(repo_env_mode,repo_env_value)
 inspect(segment)
@@ -277,7 +304,7 @@ while i<len(segment):
  elif x.startswith("-R") and len(x)>2:
   values["repo"].append(x[2:])
  i+=1
-if any(len(v)>1 for v in values.values()) or (repo_env_mode=="ambiguous" and not values["repo"]): print("ambiguous"); raise SystemExit
+if any(len(v)>1 for v in values.values()) or (repo_env_mode=="ambiguous" and not values["repo"] and not values["base"]): print("ambiguous"); raise SystemExit
 if values["base"] and not re.fullmatch(r"[A-Za-z0-9_./-]+",values["base"][0]): print("invalid"); raise SystemExit
 if values["repo"] and not re.fullmatch(r"[A-Za-z0-9_.:-]+(?:/[A-Za-z0-9_.-]+)+",values["repo"][0]): print("invalid"); raise SystemExit
 if repo_env_mode=="set" and not re.fullmatch(r"[A-Za-z0-9_.:-]+(?:/[A-Za-z0-9_.-]+)+",repo_env_value): print("invalid"); raise SystemExit

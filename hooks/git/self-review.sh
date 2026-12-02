@@ -115,37 +115,26 @@ print("yes" if t and not any(operator and word in {";","&&","||","|","&"} for wo
     echo "BLOCKED: The production PR review-venue exception applies to one resolved 'gh pr create' command only. Split chained PRs or other actions into separate calls." >&2
     exit 2
 fi
-# A PR's reviewed remote head can differ from local HEAD. For a canonical
-# full-head-pinned merge, skip local commit-trailer inspection only after a
-# bounded read verifies that the PR still targets develop. Task scope and
-# queue admission remain owned by the universal mutation gate. Agents may not
-# merge into main under the current D-5 decision.
+# The required-queue fast path above is the only route that skips local
+# publication evidence. Every merge reaching this point uses ordinary checks
+# against the exact commit named by its pin.
 HAS_GH_MERGE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind")=="gh" and x.get("scope","").startswith("gh pr merge") for x in e) else "no")' 2>/dev/null || echo no)
+CHECKED_COMMIT=HEAD
 if [[ "$HAS_GH_MERGE" == "yes" ]]; then
     if ! python3 "$HOOK_DIR/../lib/github-merge-queue.py" --classify "$COMMAND" >/dev/null 2>&1; then
         echo "BLOCKED: use one direct 'gh pr merge' with --merge and a full 40-character head SHA pin; split other actions into separate calls." >&2
         exit 2
     fi
-    MERGE_PROOF=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --verified-base "$COMMAND" "$CWD" 2>/dev/null || true)
-    MERGE_BASE_STATUS=$(printf '%s' "$MERGE_PROOF" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status", ""))' 2>/dev/null || true)
-    MERGE_BASE=$(printf '%s' "$MERGE_PROOF" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("base", ""))' 2>/dev/null || true)
-    case "$MERGE_BASE_STATUS:$MERGE_BASE" in
-    ok:main|ok:master|ok:prod|ok:production|ok:trunk|ok:stable|ok:release)
-        echo "BLOCKED: merges into main remain a human action under D-5; agents may open the promotion PR for review." >&2
+    PINNED_HEAD=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --pinned-head "$COMMAND" 2>/dev/null || true)
+    LOCAL_HEAD=$(git -C "$CWD" rev-parse --verify HEAD 2>/dev/null || true)
+    if [[ -z "$PINNED_HEAD" || "$LOCAL_HEAD" != "$PINNED_HEAD" ]]; then
+        echo "BLOCKED: this ordinary merge must run publication checks against its pinned PR head ($PINNED_HEAD). Check out that exact commit in this repository, then retry; task scope and all publication checks still apply." >&2
         exit 2
-        ;;
-    ok:develop)
-        exit 0
-        ;;
-    stale:)
-        echo "BLOCKED: the PR head changed after this merge command was pinned. Fetch the current PR head, review that exact commit and update the pin; retrying the old pin cannot succeed." >&2
-        exit 2
-        ;;
-    :)
-        echo "BLOCKED: could not verify the pinned PR's current destination branch because the bounded GitHub read failed. Check connectivity/authentication, then re-run the read before retrying." >&2
-        exit 2
-        ;;
-    esac
+    fi
+    # Freeze every later publication read to the commit verified above. The
+    # checkout can move after this predicate; rereading HEAD would let the
+    # evidence describe a different commit than gh pr merge's head pin.
+    CHECKED_COMMIT="$PINNED_HEAD"
 fi
 EFFECTIVE_CWD=$(printf '%s' "$PUBLICATION" | python3 "$EXTRACT" cwd 2>/dev/null || true)
 [[ -n "$EFFECTIVE_CWD" ]] || { echo "BLOCKED: publication repository is unresolved" >&2; exit 2; }
@@ -168,7 +157,7 @@ if [[ -z "$EFFECTIVE_CWD" ]] || ! git -C "$EFFECTIVE_CWD" rev-parse --git-dir >/
     exit 0
 fi
 
-COMMIT_MSG=$(git -C "$EFFECTIVE_CWD" log -1 --pretty=%B 2>/dev/null || true)
+COMMIT_MSG=$(git -C "$EFFECTIVE_CWD" log -1 --pretty=%B "$CHECKED_COMMIT" 2>/dev/null || true)
 if [[ -z "$COMMIT_MSG" ]]; then
     exit 0
 fi
@@ -204,9 +193,9 @@ MISSING=()
 PROTECTED_RE='^(bin/review-risk\.py|catalog/review-risk-policy\.json|\.githooks/commit-msg|hooks/git/(self-review|pre-push-self-review)\.sh)$'
 if [[ "$TIER_COUNT" -ne 1 || ! "$REVIEW_TIER" =~ ^[ABC]$ ]]; then
     POLICY_PATH="$HOOK_DIR/../../catalog/review-risk-policy.json"
-    COMMIT_EPOCH=$(git -C "$EFFECTIVE_CWD" log -1 --format=%ct HEAD 2>/dev/null || echo 0)
+    COMMIT_EPOCH=$(git -C "$EFFECTIVE_CWD" log -1 --format=%ct "$CHECKED_COMMIT" 2>/dev/null || echo 0)
     LEGACY_EPOCH=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["legacy_before_epoch"])' "$POLICY_PATH" 2>/dev/null || echo 0)
-    if ! RISK_RESULT=$(python3 "$RISK_SCRIPT" --repo "$EFFECTIVE_CWD" --commit HEAD 2>&1); then
+    if ! RISK_RESULT=$(python3 "$RISK_SCRIPT" --repo "$EFFECTIVE_CWD" --commit "$CHECKED_COMMIT" 2>&1); then
         echo "BLOCKED: review classifier failure: $RISK_RESULT" >&2; exit 2
     fi
     COMPUTED_TIER=$(printf '%s' "$RISK_RESULT" | python3 -c 'import json,sys; print(json.loads(sys.stdin.read().strip().splitlines()[-1])["computed_tier"])' 2>/dev/null || true)
@@ -215,7 +204,7 @@ if [[ "$TIER_COUNT" -ne 1 || ! "$REVIEW_TIER" =~ ^[ABC]$ ]]; then
             echo "BLOCKED: post-policy commit requires exactly one Review-Tier: A|B|C trailer." >&2
             exit 2
         fi
-        git -C "$EFFECTIVE_CWD" diff-tree --root --no-renames --name-only -r HEAD | grep -Eq "$PROTECTED_RE" && COMPUTED_TIER="C"
+        git -C "$EFFECTIVE_CWD" diff-tree --root --no-renames --name-only -r "$CHECKED_COMMIT" | grep -Eq "$PROTECTED_RE" && COMPUTED_TIER="C"
         MISSING+=("Review-Tier: $COMPUTED_TIER  (post-policy commit requires exactly one Review-Tier: A|B|C trailer; computed minimum is Tier $COMPUTED_TIER)")
         REVIEW_TIER="$COMPUTED_TIER"
     else
@@ -224,10 +213,10 @@ if [[ "$TIER_COUNT" -ne 1 || ! "$REVIEW_TIER" =~ ^[ABC]$ ]]; then
         REVIEW_TIER="C"
         echo "[self-review] warn: legacy commit has no Review-Tier; computed Tier $COMPUTED_TIER and preserving legacy full validation." >&2
     fi
-elif [[ "$REVIEW_TIER" != "C" ]] && git -C "$EFFECTIVE_CWD" diff-tree --root --no-renames --name-only -r HEAD | grep -Eq "$PROTECTED_RE"; then
+elif [[ "$REVIEW_TIER" != "C" ]] && git -C "$EFFECTIVE_CWD" diff-tree --root --no-renames --name-only -r "$CHECKED_COMMIT" | grep -Eq "$PROTECTED_RE"; then
     MISSING+=("Review-Tier: C  (review-policy bootstrap files independently require Tier C)")
     REVIEW_TIER="C"
-elif ! RISK_RESULT=$(python3 "$RISK_SCRIPT" --repo "$EFFECTIVE_CWD" --commit HEAD --declared "$REVIEW_TIER" 2>&1); then
+elif ! RISK_RESULT=$(python3 "$RISK_SCRIPT" --repo "$EFFECTIVE_CWD" --commit "$CHECKED_COMMIT" --declared "$REVIEW_TIER" 2>&1); then
     COMPUTED_TIER=$(printf '%s' "$RISK_RESULT" | python3 -c 'import json,sys; print(json.loads(sys.stdin.read().strip().splitlines()[-1]).get("computed_tier", ""))' 2>/dev/null || true)
     if [[ ! "$COMPUTED_TIER" =~ ^[ABC]$ ]]; then
         echo "BLOCKED: review tier downgrade or classifier failure: $RISK_RESULT" >&2
@@ -383,7 +372,7 @@ while IFS= read -r -d '' f; do
         IS_TRANSFORM=true
         break
     fi
-done < <(git -C "$EFFECTIVE_CWD" diff-tree --no-commit-id --name-only -r -z HEAD 2>/dev/null)
+done < <(git -C "$EFFECTIVE_CWD" diff-tree --no-commit-id --name-only -r -z "$CHECKED_COMMIT" 2>/dev/null)
 
 if [ "$IS_TRANSFORM" = "true" ]; then
     DRYRUN_LINE=$(echo "$COMMIT_MSG" | { grep -E '^Pre-ship-dry-run:[[:space:]]+\S' || true; } | head -1)

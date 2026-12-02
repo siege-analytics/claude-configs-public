@@ -4081,10 +4081,10 @@
     },
     {
       "canonical_source": "skills/_autonomy-rules.md",
-      "characters": 9524,
-      "content_sha256": "cac48319b92f79adceb7ece6c218a885f5ca1d2037f28f354ab7b90beac88867",
+      "characters": 10613,
+      "content_sha256": "b8480aab569e2d559e07d6a710c0a2a3c9148bb87fd70df0354ea941e1e0d57e",
       "description": "unknown",
-      "estimated_tokens": 2381,
+      "estimated_tokens": 2654,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_autonomy-rules.md",
@@ -4092,6 +4092,7 @@
       ],
       "generated_outputs_verified": true,
       "inbound_source_references": [
+        ".self-review-autonomy-return-1547.md",
         ".self-review-outcome-based-delegation.md",
         "RESOLVER.md",
         "catalog/generated-source-authority.json",
@@ -6221,10 +6222,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 35224,
-      "content_sha256": "ee5b7fb69ee9b01147c83a2061af1fca92ab105ed241a7130f314fb71fe92630",
+      "characters": 36447,
+      "content_sha256": "c238d70551b0df2ccb438139d43e6e27aa58affc906ccf5e2a15a23b3f4fca68",
       "description": "Always-on. Cross-session coordination discipline for agent-to-agent message cadence. Nine rules covering processing-state declarations, ping discipline, slow-vs-stuck framing, explicit baton handoff, decision checklist gating, operator control-surface preservation, hub spoke-source selection, worker/reviewer retirement, and collaborator follow-up after handoffs. Operator-overridable in the rule body when the operator is waiting; no `[coordination-skip]` flag.",
-      "estimated_tokens": 8806,
+      "estimated_tokens": 9112,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6257,7 +6258,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 173,
+      "lines": 175,
       "owner": [
         "unknown"
       ],
@@ -6449,10 +6450,10 @@
     },
     {
       "canonical_source": "skills/_standing-approval-rules.md",
-      "characters": 13221,
-      "content_sha256": "88c186a2a3a9b57fbc8a3d6fff05e55720906b8cb72f9da2b1ffbf0a5eaf9d19",
+      "characters": 14573,
+      "content_sha256": "d5df690f0e2c888bfd6c201657244bbf8cdb86055474cde252e8698bd0ab8ba8",
       "description": "Act on standing authorization when the applicable conditions are met; preserve real owner holds without inventing new approval ceremonies.",
-      "estimated_tokens": 3306,
+      "estimated_tokens": 3644,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_standing-approval-rules.md",
@@ -6481,7 +6482,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 85,
+      "lines": 87,
       "owner": [
         "unknown"
       ],
@@ -6669,10 +6670,10 @@
     },
     {
       "canonical_source": "skills/_tandem-agent-rules.md",
-      "characters": 7385,
-      "content_sha256": "0c306ee38e0df5e01d53f7b35de78587a77fe625d79c1771a31fff6c144d87e9",
+      "characters": 7638,
+      "content_sha256": "61a500574251b44ec4c78bc0f14e485ddda2af7fb2e0fb573ab582fd2052a920",
       "description": "Always-on. Rules for coordinator, reviewer, and implementer agents working in tandem. Requires explicit role contracts, active collaborator supervision, review-only boundaries, authorization gates before role changes, durable handoffs, and re-review after implementation. No override flag except explicit operator authorization recorded in the work item or coordinator message.",
-      "estimated_tokens": 1847,
+      "estimated_tokens": 1910,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_tandem-agent-rules.md",
@@ -8918,6 +8919,7 @@
         "bin/_test/gate_contract_test.py",
         "bin/_test/kernel_budget_test.py",
         "bin/_test/language_scope_test.py",
+        "bin/_test/local_validation_test.py",
         "bin/_test/native_push_test.py",
         "bin/_test/notebook_edit_guards_test.py",
         "bin/_test/ontology_test.py",
@@ -9520,6 +9522,7 @@
         "hooks/_test/git_file_operands_1166.py",
         "hooks/_test/git_hook_fast_skip.test.sh",
         "hooks/_test/metadata_comment_reporting.py",
+        "hooks/_test/pr_base_guard.test.sh",
         "skills/detect-ai-fingerprints/test_writing_code_8.sh"
       ],
       "tier": "unclassified",
@@ -9571,10 +9574,10 @@
     },
     {
       "canonical_source": "skills/create-pr/SKILL.md",
-      "characters": 16398,
-      "content_sha256": "6c79662490f8fdb0c865bacdb9e589c9025bdc725ddff98af16796d665569ee6",
+      "characters": 16632,
+      "content_sha256": "89a50d8d86f3821b24eb01a104e15e6876250df46db017783e1c68f99722c66e",
       "description": "Create a pull request with structured description, linked tickets, and commit narrative. Enforces bidirectional linking.",
-      "estimated_tokens": 4100,
+      "estimated_tokens": 4158,
       "frontmatter_name": "create-pr",
       "generated_outputs": [
         "dist/nested/skills/create-pr",
@@ -9602,7 +9605,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 395,
+      "lines": 397,
       "owner": [
         "unknown"
       ],
@@ -9906,10 +9909,10 @@
     },
     {
       "canonical_source": "skills/develop-guard/SKILL.md",
-      "characters": 9027,
-      "content_sha256": "136aae8f86e242b789175a7bb417e4b3daa81bf55e9db842f1dd83138f1e9438",
+      "characters": 9085,
+      "content_sha256": "0119a4ec02eb48eec44e486e305f55fcd03cdcea00efb9c2bf397ae707046894",
       "description": "Normal development starts at develop. Verify remote refs, bootstrap a missing develop safely, and preserve separately authorized release sources.",
-      "estimated_tokens": 2257,
+      "estimated_tokens": 2272,
       "frontmatter_name": "develop-guard",
       "generated_outputs": [
         "dist/nested/skills/develop-guard",
@@ -9939,7 +9942,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 154,
+      "lines": 155,
       "owner": [
         "unknown"
       ],
@@ -10675,10 +10678,10 @@
     },
     {
       "canonical_source": "skills/merge/SKILL.md",
-      "characters": 4731,
-      "content_sha256": "6dea38a10a7f5156c5ff84ab0b625e3b21e0ed9a550fa58a432e2b9cb4c9e2cc",
+      "characters": 5646,
+      "content_sha256": "5e5585b452d253f36111e166219d9477fbcd81cf345288f064d6ff0f060a4795",
       "description": "Merge a reviewed branch or pull request using the target project's approved topology, method and readiness conditions. Use for integration, release or hotfix merges; project policy supplies the applicable route and authority.",
-      "estimated_tokens": 1183,
+      "estimated_tokens": 1412,
       "frontmatter_name": "merge",
       "generated_outputs": [
         "dist/nested/skills/merge",
@@ -10696,6 +10699,7 @@
         "docs/instruction-architecture.md",
         "hooks/_test/progressive_loading.test.sh",
         "plans/instruction-architecture-1157.md",
+        "plans/review-self-review-merge-head.md",
         "plans/self-review-422.md",
         "plans/self-review-epic-962-remediation.md",
         "skills/KERNEL.md",
@@ -10706,7 +10710,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 51,
+      "lines": 64,
       "owner": [
         "unknown"
       ],
@@ -10731,6 +10735,7 @@
         "bin/_test/effective_policy_test.py",
         "bin/_test/frontmatter_validation_test.py",
         "bin/_test/language_scope_test.py",
+        "bin/_test/local_validation_test.py",
         "bin/_test/native_push_test.py",
         "bin/_test/package_generation_test.py",
         "bin/_test/progressive_mount_test.py",
@@ -11944,10 +11949,10 @@
     },
     {
       "canonical_source": "skills/self-review/SKILL.md",
-      "characters": 5344,
-      "content_sha256": "43c24e12bce04949e6193a7449f76a446be45cd1a661bd328dba7e54be6d40b5",
+      "characters": 5790,
+      "content_sha256": "e8450ed4d14266e76a5e764e7d7c5d402986c5489e2937556fd829f3e1348916",
       "description": "Review the actual change against its goal before publication. Record proportionate validation and findings; obtain real independent review for high-risk changes without fictional rank stages or mandatory pre-mortem paperwork.",
-      "estimated_tokens": 1336,
+      "estimated_tokens": 1448,
       "frontmatter_name": "self-review",
       "generated_outputs": [
         "dist/nested/skills/self-review",
@@ -12022,7 +12027,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 57,
+      "lines": 63,
       "owner": [
         "unknown"
       ],
@@ -12387,10 +12392,10 @@
     },
     {
       "canonical_source": "skills/stalled-session-recovery/SKILL.md",
-      "characters": 30691,
-      "content_sha256": "ad7beaf8cad2b135b7c8d1e2a63f2bad4ad410c71990f78dbe34b90d423bfe7a",
-      "description": "How to diagnose and recover a session that has stopped producing useful turns -- stuck on a repeating error, silent for an abnormal stretch, or looping on the same tool call. Invoke when checking on a session that \"seems stuck,\" when a session's own error looks like it should have cleared but hasn't, when a hub is deciding whether to nudge or respawn a worker, or when auditing a fleet of sessions for health. Covers three failure shapes (transient error, persistent misconfiguration, wedged tool call) with distinct diagnostics and distinct fixes, the discipline of reading the last coherent content instead of trusting the error label, and how to respawn without duplicating work or losing in-flight state.",
-      "estimated_tokens": 7673,
+      "characters": 32520,
+      "content_sha256": "4cbe808c3f7dfef2c54b9fd0bf622322a2814ae0e24ee2ea886ce8eb5ce7f8eb",
+      "description": "How to diagnose and recover a session that has stopped producing useful turns -- stuck on a repeating error, silent for an abnormal stretch, or looping on the same tool call. Invoke when checking on a session that \"seems stuck,\" when a session's own error looks like it should have cleared but hasn't, when a hub is deciding whether to nudge or respawn a worker, or when auditing a fleet of sessions for health. Covers four failure shapes (transient request error, shared provider throttling, persistent misconfiguration, wedged tool call) with distinct diagnostics and distinct fixes, the discipline of reading the last coherent content instead of trusting the error label, and how to respawn without duplicating work or losing in-flight state.",
+      "estimated_tokens": 8130,
       "frontmatter_name": "stalled-session-recovery",
       "generated_outputs": [
         "dist/nested/skills/stalled-session-recovery",
@@ -12410,7 +12415,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 352,
+      "lines": 365,
       "owner": [
         "unknown"
       ],
@@ -13123,9 +13128,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2488842,
+    "characters": 2496241,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 622286,
+    "estimated_tokens": 624137,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13146,7 +13151,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1092448
+      "unclassified": 1099847
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13158,7 +13163,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 273152
+      "unclassified": 275003
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,

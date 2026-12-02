@@ -125,6 +125,16 @@ class LocalValidation(unittest.TestCase):
         module.ROOT = ROOT
         self.assertEqual(module.workflow_steps()[-1]['run'], module.LOCAL_HOOK_COMMAND)
 
+    def test_ci_event_matrix_avoids_duplicate_develop_push_validation(self):
+        workflow = yaml.load(
+            (ROOT / '.github/workflows/build-and-publish.yml').read_text(),
+            Loader=yaml.BaseLoader,
+        )
+        events = workflow['on']
+        self.assertEqual(events['push']['branches'], ['main'])
+        self.assertEqual(events['pull_request']['branches'], ['main', 'develop'])
+        self.assertIn('merge_group', events)
+
     def shard_workflow(self):
         workflow = yaml.safe_load((ROOT / '.github/workflows/build-and-publish.yml').read_text())
         # Exercise the actual reviewed CI job contract, while running only tiny

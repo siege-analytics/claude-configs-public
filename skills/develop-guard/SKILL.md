@@ -19,8 +19,9 @@ needs a develop branch; it does not become a main-based feature workflow.
 `develop` to `main` is an expected delivery step after its required review and
 checks. Follow the repository's protected promotion or merge-queue procedure;
 do not ask the operator to open that PR by hand merely because `main`
-is the destination. While D-5 requires a human to merge into `main`, report
-that handoff clearly and keep independent in-scope work moving. A separately authorized release, hotfix or rollback may
+is the destination. After required review and checks, complete the verified
+queue or ordinary task-scoped merge path under the existing grant; do not leave
+a routine queue handoff for the operator. A separately authorized release, hotfix or rollback may
 also use its exact approved source and the existing protected review path. If
 an installed hook claims that every `main`-targeted PR is forbidden, inspect
 the exact refusal and active package version: the normal feature-branch

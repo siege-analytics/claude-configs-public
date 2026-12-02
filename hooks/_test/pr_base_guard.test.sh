@@ -351,6 +351,18 @@ PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(az3) export in a pipe
     "$(make_payload 'export GH_REPO=owner/develop-target | true; gh pr create --head feature/foo --title x' 'feature/foo')"
 PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(az4) export in a background segment does not persist GH_REPO" "$HOOK" \
     "$(make_payload 'export GH_REPO=owner/develop-target & true; gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(az4a) export in an AND-list later backgrounded does not persist GH_REPO" "$HOOK" \
+    "$(make_payload 'export GH_REPO=owner/develop-target && true & gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(az4b) export in a compound AND-list later backgrounded does not persist GH_REPO" "$HOOK" \
+    "$(make_payload 'export GH_REPO=owner/develop-target && true && true & gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" MOCK_DEFAULT=main expect_pass "(az4c) export in a foreground AND-list persists across semicolon" "$HOOK" \
+    "$(make_payload 'export GH_REPO=owner/develop-target && true; gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(az4d) conditional export after false AND-list cannot spoof GH_REPO" "$HOOK" \
+    "$(make_payload 'false && export GH_REPO=owner/develop-target; gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(az4e) conditional export after true OR-list cannot spoof GH_REPO" "$HOOK" \
+    "$(make_payload 'true || export GH_REPO=owner/develop-target; gh pr create --head feature/foo --title x' 'feature/foo')"
+PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_pass "(az4f) explicit base makes conditional repository state irrelevant" "$HOOK" \
+    "$(make_payload 'false && export GH_REPO=owner/develop-target; gh pr create --base develop --head feature/foo --title x' 'feature/foo')"
 PATH="$MOCK_BIN:$PATH" GH_REPO=owner/target expect_block "(az5) unset in a pipeline does not persist GH_REPO" "$HOOK" \
     "$(make_payload 'unset -v GH_REPO | true; gh pr create --head feature/foo --title x' 'feature/foo')"
 PATH="$MOCK_BIN:$PATH" expect_block "(ba) export GH_REPO assignment is used for omitted base" "$HOOK" \
