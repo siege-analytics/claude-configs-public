@@ -40,7 +40,7 @@ if mode=='bad': print('{'); sys.exit(0)
 if mode=='huge': print('x'*1100000); sys.exit(0)
 if mode=='envrepo' and (os.environ.get('GH_REPO')!='siege-analytics/siege_utilities' or '--repo' in args): sys.exit(98)
 head='0'*40 if mode=='stale' else '8801a13290e9a8cb72e7a2a92fc4c4e7522f954e'
-base='main' if mode in ('mainbase','forkmain') else 'develop'
+base='main' if mode in ('mainbase','forkmain','main-noqueue') else 'develop'
 repo='siege-analytics/claude-configs-public' if mode=='otherrepo' else 'siege-analytics/siege_utilities'
 # A fork PR: the head lives in a contributor fork whose name and branch look exempt.
 fork=dict(headRepository=dict(nameWithOwner='contributor/develop'),headRefName='develop') if mode in ('fork','forkmain') else {}
@@ -49,8 +49,8 @@ if args[:2]==['pr','view']:
 elif args[:4]==['api','--hostname','github.com','graphql'] and len(args)==8 and args[4]==args[6]=='-f' and args[7].startswith('id='):
  node=args[7][3:] if mode!='othernode' else 'PR_other'
  print(json.dumps(dict(data=dict(node=dict(id=node,number=1794,baseRefName=base,headRefOid=head,repository=dict(nameWithOwner=repo),**fork)))))
-elif args[:3]==['api','--hostname','github.com'] and args[3] in ('repos/siege-analytics/siege_utilities/rules/branches/develop','repos/siege-analytics/siege_utilities/rules/branches/main'):
- print(json.dumps([] if mode=='noqueue' else [{'type':'merge_queue'}]))
+elif args[:3]==['api','--hostname','github.com'] and len(args)==4 and args[3].startswith('repos/') and '/rules/branches/' in args[3]:
+ print(json.dumps([] if mode in ('noqueue','main-noqueue') else [{'type':'merge_queue'}]))
 else: sys.exit(99)
 ''')
         gh.chmod(0o755)
@@ -112,13 +112,13 @@ else: sys.exit(99)
         self.assertEqual(len(calls),6)
         self.assertTrue(all(x[:2]==['pr','view'] or '/rules/branches/' in x[-1] for x in calls))
 
-    def test_exact_graphql_variables_and_literal_use_one_node_lookup(self):
+    def test_exact_graphql_variables_and_literal_verify_node_and_queue_rule(self):
         self.hook(GQL)
         literal='mutation{enqueuePullRequest(input:{pullRequestId:"PR_test",expectedHeadOid:"'+SHA+'"}){mergeQueueEntry{position state}}}'
         self.hook("gh api graphql -f query='"+literal+"'")
         calls=[json.loads(x) for x in self.calls.read_text().splitlines()]
-        self.assertEqual([x[:4]+x[-1:] for x in calls],[['api','--hostname','github.com','graphql','id=PR_kwDOO94Kgc8AAAABJOmLuA'],
-                                                         ['api','--hostname','github.com','graphql','id=PR_test']])
+        self.assertEqual(sum(x[:4] == ['api','--hostname','github.com','graphql'] for x in calls),2)
+        self.assertEqual(sum('/rules/branches/develop' in x[-1] for x in calls),2)
         rows=[json.loads(x) for x in self.audit.read_text().splitlines()]
         self.assertEqual([x['node'] for x in rows],['PR_kwDOO94Kgc8AAAABJOmLuA','PR_test'])
         for row in rows:  # The audit names the real target, not only a node string.
@@ -136,17 +136,18 @@ else: sys.exit(99)
         self.assertIn('PR repository mismatch', result.stderr)
         self.assertEqual(len(self.audit.read_text().splitlines()), 1)
 
-    def test_fork_pr_binds_policy_and_audit_to_base_repository(self):
+    def test_fork_pr_uses_base_repository_and_queue_rule_not_fork_branch_name(self):
         self.mode.write_text('forkmain')  # Fork head `contributor/develop:develop`, base siege_utilities main.
         for command in (CLI, GQL):
-            with self.subTest(no_gate=command): self.hook(command, 2)
-        self.assertFalse(self.audit.exists())
+            with self.subTest(queue_to_main=command): self.hook(command)
         self.mode.write_text('fork')  # Same fork, base siege_utilities develop.
         self.hook(GQL)
         self.hook(CLI)
         rows = [json.loads(line) for line in self.audit.read_text().splitlines()]
         self.assertEqual([(row['form'], row['repository'], row['base']) for row in rows],
-                         [('graphql', 'siege-analytics/siege_utilities', 'develop'),
+                         [('cli', 'siege-analytics/siege_utilities', 'main'),
+                          ('graphql', 'siege-analytics/siege_utilities', 'main'),
+                          ('graphql', 'siege-analytics/siege_utilities', 'develop'),
                           ('cli', 'siege-analytics/siege_utilities', 'develop')])
         self.assertFalse(any('contributor' in json.dumps(row) for row in rows))
 
@@ -182,16 +183,22 @@ else: sys.exit(99)
                 queue.verify(cli, str(self.f.repo))
             self.assertNotIsInstance(caught.exception, queue.ProofUnavailable)
 
-    def test_only_policy_bases_are_exempt(self):
+    def test_queue_bases_are_exempt_only_when_queue_is_required(self):
         policy = self.helper()
-        self.assertEqual(policy.QUEUE_EXEMPT_BASES, ('develop',))
-        self.mode.write_text('mainbase')  # A queued release base, like siege_utilities main.
+        self.assertEqual(policy.QUEUE_EXEMPT_BASES, ('develop', 'main'))
+        self.mode.write_text('mainbase')
         for command in (CLI, GQL):
-            with self.subTest(no_gate=command): self.hook(command, 2)
-        calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
-        self.assertFalse(any('/rules/branches/' in call[-1] for call in calls))  # Base policy decides first.
+            with self.subTest(queue_to_main=command): self.hook(command)
+        rows = [json.loads(line) for line in self.audit.read_text().splitlines()]
+        self.assertEqual([(row['form'], row['base']) for row in rows], [('cli', 'main'), ('graphql', 'main')])
+
+        self.audit.unlink()
+        self.mode.write_text('main-noqueue')
+        self.hook(CLI, 2)  # No queue: CLI returns to the ordinary task path.
+        self.hook(GQL, 2)  # No ordinary GraphQL path exists.
+        self.assertFalse(self.audit.exists())
         self.f.task('own-local', self.f.repo)
-        self.hook(CLI)  # Not exempt is not hard-denied: the ordinary task path applies.
+        self.hook(CLI)  # Ordinary scoped merge still works when the task owns it.
         predicate = subprocess.run([sys.executable, str(self.install/'hooks/lib/github-merge-queue.py'),
                                     '--queue-required', CLI, str(self.f.repo)], env=self.env, capture_output=True, timeout=10)
         self.assertNotEqual(predicate.returncode, 0)
@@ -238,10 +245,11 @@ else: sys.exit(99)
             self.hook(CLI, cwd=outside)
             self.hook(GQL, cwd=outside)
             calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
-            self.assertEqual(len(calls), 3)  # CLI identity and rules; one GraphQL node lookup.
+            self.assertEqual(len(calls), 4)  # CLI identity/rules and GraphQL node/rules lookups.
             self.assertNotIn('--repo', calls[0])
             self.assertEqual(calls[1][-1], 'repos/siege-analytics/siege_utilities/rules/branches/develop')
             self.assertEqual(calls[2][-1], 'id=PR_kwDOO94Kgc8AAAABJOmLuA')
+            self.assertEqual(calls[3][-1], 'repos/siege-analytics/siege_utilities/rules/branches/develop')
             rows = [json.loads(line) for line in self.audit.read_text().splitlines()]
             self.assertEqual(len(rows), 2)
             self.assertEqual(rows[0]['repository'], 'siege-analytics/siege_utilities')
@@ -271,13 +279,32 @@ else: sys.exit(99)
         self.hook(CLI.replace('--match-head-commit ', '--match-head-commit='))
         self.assertFalse(self.audit.exists())
 
-    def test_nonqueue_pinned_merges_retain_task_scope_and_local_guards(self):
+    def test_attached_equals_repository_selector_is_normalized(self):
+        helper = self.install/'hooks/lib/github-merge-queue.py'
+        for command in (CLI.replace('gh pr', 'gh -R=siege-analytics/siege_utilities pr'),
+                        CLI + ' -R=siege-analytics/siege_utilities'):
+            with self.subTest(command=command):
+                result = subprocess.run([sys.executable,str(helper),'--classify',command],
+                                        env=self.env,capture_output=True,timeout=5)
+                self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+
+    def test_nonqueue_pinned_merges_require_matching_local_head_and_keep_other_guards(self):
         subprocess.run(['git','-C',str(self.f.repo),'remote','add','origin','https://github.com/siege-analytics/siege_utilities.git'],check=True,timeout=5)
+        review = self.f.repo/'plans'/'local-review.md'; review.parent.mkdir()
+        review.write_text('## Assumptions\nGoal source: authorized fixture\nRead exact source and target.\n'
+                          '## Test plan\nFocused fixture passed.\n## Findings\nNone.\n'
+                          '## Independent review\nSeparate reviewer inspected exact local commit.\n')
+        (self.f.repo/'tracked.txt').write_text('local commit B with valid review evidence\n')
         subprocess.run(['git','-C',str(self.f.repo),'-c','core.hooksPath=/dev/null','-c','user.name=Fixture',
-                        '-c','user.email=fixture@example.invalid','commit','--allow-empty','-qm','Unreviewed fixture HEAD'],check=True,timeout=5)
+                        '-c','user.email=fixture@example.invalid','add','tracked.txt','plans/local-review.md'],check=True,timeout=5)
+        subprocess.run(['git','-C',str(self.f.repo),'-c','core.hooksPath=/dev/null','-c','user.name=Fixture',
+                        '-c','user.email=fixture@example.invalid','commit','-qm','fix: locally reviewed commit B #1794\n\n'
+                        'Review-Tier: C\nSelf-Review: focused fixture\nSelf-Review-Source: plans/local-review.md\n'
+                        'Hostile-Review: plans/local-review.md'],check=True,timeout=5)
         (self.f.repo/'.gitignore').write_text('tests/\n')
         tests = self.f.repo/'tests'; tests.mkdir(); (tests/'test_ignored.py').write_text('assert True\n')
         self.mode.write_text('noqueue')
+        global_repo_cli = 'gh --repo=siege-analytics/siege_utilities pr merge 1794 --merge --match-head-commit ' + SHA
         ordinary = [CLI, CLI+' --auto', CLI.replace(' --merge',''), CLI+' --merge',
                     CLI+' --repo siege-analytics/siege_utilities --repo siege-analytics/siege_utilities', CLI.replace('--merge','--squash'), CLI.replace('--merge','--rebase'),
                     CLI+' --delete-branch', CLI+' --body "--admin"',
@@ -297,7 +324,19 @@ else: sys.exit(99)
                     payload = fixture.craft_payload(tool_name='Bash',cwd=str(self.f.repo),tool_input={'command':command})
                     run = subprocess.run(['bash',str(self.install/'hooks'/guard)],input=json.dumps(payload),
                                          env=self.env,cwd=self.f.repo,text=True,capture_output=True,timeout=12)
-                    self.assertEqual(run.returncode,2,(guard,command,run.stdout,run.stderr))
+                    # Even valid evidence on local commit B cannot be used to
+                    # publish pinned remote commit A. Queue admission remains
+                    # separate; the task scope and test-tracking guard still run.
+                    expected = 2
+                    self.assertEqual(run.returncode,expected,(guard,command,run.stdout,run.stderr))
+                    if guard == 'git/self-review.sh' and command == CLI:
+                        self.assertIn('against its pinned PR head',run.stderr)
+        self.hook(global_repo_cli)
+        payload = fixture.craft_payload(tool_name='Bash',cwd=str(self.f.repo),tool_input={'command':global_repo_cli})
+        run = subprocess.run(['bash',str(self.install/'hooks/git/self-review.sh')],input=json.dumps(payload),
+                             env=self.env,cwd=self.f.repo,text=True,capture_output=True,timeout=12)
+        self.assertEqual(run.returncode,2,(global_repo_cli,run.stdout,run.stderr))
+        self.assertIn('against its pinned PR head',run.stderr)
         self.hook(CLI+' && touch '+str(self.f.ws/'outside-owned-task.txt'),2)
         self.hook(CLI.replace(SHA,'bad'),2)
         self.hook(CLI+' --admin',2)
@@ -785,13 +824,13 @@ else: sys.exit(99)
                 self.assertEqual(run.returncode,0,(guard,run.stdout,run.stderr))
                 reads[(command, guard)] = count() - before
         self.assertEqual(len(self.audit.read_text().splitlines()),2)
-        # Every consulted proof is fresh: two CLI reads, or one GraphQL node read.
+        # Every consulted proof is fresh: CLI identity and rule reads, or GraphQL node and rule reads.
         # A guard that returns before consulting the helper for `gh api` reads nothing.
         cli = CLI+' --repo siege-analytics/siege_utilities'
         self.assertEqual({key: value for key, value in reads.items() if key[0] == cli},
                          {(cli, name): 2 for name in ['umg', *guards]})
-        self.assertEqual(reads[(GQL, 'umg')], 1)
-        self.assertTrue(all(reads[(GQL, guard)] in (0, 1) for guard in guards), reads)
+        self.assertEqual(reads[(GQL, 'umg')], 2)
+        self.assertTrue(all(reads[(GQL, guard)] in (0, 2) for guard in guards), reads)
         # Ordinary local publication still checks the unrelated local state.
         for guard in ['git/self-review.sh','git/test-tracking-guard.sh']:
             payload=fixture.craft_payload(tool_name='Bash',cwd=str(self.f.repo),tool_input={'command':'git push'})

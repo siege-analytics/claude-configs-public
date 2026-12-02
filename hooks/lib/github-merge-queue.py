@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shlex
 import stat
+import subprocess
 import time
 from urllib.parse import quote
 from task_actions import shell_tokens, github_graphql, gh_merge_refusal
@@ -14,9 +15,10 @@ from task_actions import shell_tokens, github_graphql, gh_merge_refusal
 SHA = r'[0-9a-fA-F]{40}'
 ID = r'[A-Za-z0-9_-]+'
 REPO = r'[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*'
-# Policy: the only destination branches whose queue enqueue needs no task gate.
-# Any other base (for example a release `main`) keeps the ordinary task path.
-QUEUE_EXEMPT_BASES = ('develop',)
+# Policy: these branches may use the exact, pinned queue route without a
+# separate local task gate only when a fresh read confirms the live merge-queue
+# rule. Without it, CLI merges retain the ordinary task path and GraphQL is denied.
+QUEUE_EXEMPT_BASES = ('develop', 'main')
 NODE_QUERY = 'query($id:ID!){node(id:$id){... on PullRequest{id number baseRefName headRefOid repository{nameWithOwner}}}}'
 
 
@@ -80,10 +82,48 @@ def parse(command):
     refusal = gh_merge_refusal(command)
     if refusal:  # Any spelling, any segment (#1207 AC3).
         raise ValueError('pinned merge queue: ' + refusal)
-    if not re.match(r'^\s*gh\s+(?:pr\s+merge|api\s+graphql)(?:\s|$)', command):
-        return None
     tokens = shell_tokens(command)
     args = [word for word, _, _ in tokens]
+    normalized = []
+    for word in args:
+        if word.startswith('-R='):
+            normalized.extend(['-R', word[3:]])
+        else:
+            normalized.append(word)
+    args = normalized
+    # gh accepts a repository selector before the command group as well as
+    # after it. Normalize only literal -R/--repo selectors so the same pinned
+    # merge proof covers both CLI spellings without admitting wrappers.
+    prefix_repo = None
+    if args and args[0] == 'gh':
+        index = 1
+        while index < len(args):
+            word = args[index]
+            if word in {'--repo', '-R'}:
+                if prefix_repo is not None or index + 1 >= len(args):
+                    return None
+                prefix_repo = args[index + 1]
+                index += 2
+            elif word.startswith('--repo='):
+                if prefix_repo is not None:
+                    return None
+                prefix_repo = word.split('=', 1)[1]
+                index += 1
+            elif word.startswith('-R') and len(word) > 2:
+                if prefix_repo is not None:
+                    return None
+                prefix_repo = word[2:]
+                index += 1
+            else:
+                break
+        if args[index:index + 2] == ['pr', 'merge']:
+            args = ['gh', 'pr', 'merge', *args[index + 2:]]
+            if prefix_repo is not None:
+                args.extend(['--repo', prefix_repo])
+    if args[:3] not in (['gh', 'pr', 'merge'], ['gh', 'api', 'graphql']):
+        return None
+    if any(operator or globs for _, operator, globs in tokens):
+        return None
     if args[:3] == ['gh', 'api', 'graphql']:
         try:
             document = github_graphql(args)
@@ -92,8 +132,7 @@ def parse(command):
         if document.get('kind') != 'other-mutation' or 'enqueuePullRequest' not in document.get('fields', []):
             return None
     if args[:3] == ['gh', 'pr', 'merge']:
-        segments = list(command_segments(tokens))
-        flags, pins = merge_flags(segments[0], True)
+        flags, pins = merge_flags(args, True)
         require(len(pins) <= 1, 'one full head pin required')
         if not pins:
             return None  # Ordinary task-scoped merge, never a queue exemption.
@@ -220,6 +259,10 @@ def _verify(target, cwd):
         require(isinstance(pr.get('baseRefName'), str) and pr['baseRefName'], 'missing destination branch')
         if pr['baseRefName'] not in QUEUE_EXEMPT_BASES:
             return None  # No exemption; the ordinary path does not model GraphQL.
+        rules = read(['api', '--hostname', 'github.com', 'repos/' + repo + '/rules/branches/' + quote(pr['baseRefName'], safe='')])
+        require(isinstance(rules, list), 'malformed effective branch rules')
+        require(any(isinstance(rule, dict) and rule.get('type') == 'merge_queue' for rule in rules),
+                'destination does not require a merge queue')
         return dict(target, repository=repo, number=number, base=pr['baseRefName'])
     args = ['pr', 'view', str(target['number']), '--json', 'id,number,url,headRefOid,baseRefName']
     if target['repo']:
@@ -289,6 +332,12 @@ if __name__ == '__main__':
             print('pinned merge queue: ' + reason)
             sys.exit(3)
         sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == '--pinned-head':
+        target = parse(sys.argv[2])
+        if target and target.get('form') == 'cli':
+            print(target['head'])
+            sys.exit(0)
+        sys.exit(1)
     # Pure grammar inspection has no authority. Guard exemptions use the fresh
     # queue predicate; UMG separately owns admission and the single audit.
     try:

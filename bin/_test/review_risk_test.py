@@ -2,6 +2,7 @@
 from __future__ import annotations
 import ast,hashlib,importlib.util,json,re,shlex,subprocess,sys,tempfile
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2];SCRIPT=ROOT/"bin/review-risk.py"
 spec=importlib.util.spec_from_file_location("review_risk",SCRIPT);m=importlib.util.module_from_spec(spec);sys.modules[spec.name]=m;spec.loader.exec_module(m)
@@ -259,7 +260,9 @@ hooks/git/no-sensitive-files.sh|hooks/lib/command-text.sh
 hooks/git/no-sensitive-files.sh|hooks/lib/scope-check.sh
 hooks/git/post-error-revision-required.sh|hooks/lib/extract-json.py
 hooks/git/pr-base-guard.sh|hooks/lib/extract-json.py
+hooks/git/pr-base-guard.sh|hooks/lib/task_actions.py
 hooks/git/self-review.sh|hooks/lib/extract-json.py
+hooks/git/self-review.sh|hooks/lib/task_actions.py
 hooks/git/self-review.sh|hooks/lib/read-only-command.py
 hooks/git/self-review.sh|hooks/lib/probe-runner.py
 hooks/git/self-review.sh|hooks/lib/scope-check.sh
@@ -316,8 +319,8 @@ hooks/write/branch-guard.sh|hooks/lib/hook-path.sh
 hooks/write/write-guard.sh|hooks/lib/hook-path.sh
 """.strip().splitlines()
 }
-REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "aec2e37fe8a61f1713104c4f071b3b5d97b103aec5ef114930cd5f3c956d731a"
-REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "56e0c5292976f886e43c2acfa5d33cd487e5844aceed7b1e6d8275916c330fad"
+REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "ac6bde23cc8deb1a57ba073bc8510b14325089faab7908e5b3d27d9abb82113f"
+REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "254dd1c995efc71b3be05ca8dc270a55c0a59520fd60c9916cdda4b0253ed0e0"
 REQUIRED_HELPER_USE_COUNTS = {
  (source,target):int(count) for source,target,count in (
   row.split("|") for row in """
@@ -460,25 +463,32 @@ def configured_entrypoints()->set[str]:
  return REQUIRED_SOURCE_ENTRYPOINTS|REQUIRED_MANIFEST_ENTRYPOINTS|REQUIRED_GENERATED_SETTINGS_ENTRYPOINTS
 
 def helper_assignment_use_sites(entrypoints:set[str],overrides:dict[str,str]|None=None)->list[tuple[str,str,int,str,str,int,str]]:
- helper_names={path.name for path in (ROOT/"hooks/lib").iterdir() if path.is_file()};uses=[];overrides=overrides or {}
+ helper_names=frozenset(path.name for path in (ROOT/"hooks/lib").iterdir() if path.is_file());uses=[];overrides=overrides or {}
  for entrypoint in sorted(entrypoints):
-  lines=overrides.get(entrypoint,(ROOT/entrypoint).read_text()).splitlines()
-  for assignment_index,line in enumerate(lines):
-   assignment=line.strip()
-   if not assignment or assignment.startswith("#"):continue
-   for helper in helper_names:
-    match=re.match(r'^(?:local )?([A-Za-z_][A-Za-z0-9_]*)=".*'+re.escape(helper)+r'"$',assignment)
-    if not match:continue
-    variable=match.group(1);operand=r'"\$(?:\{'+re.escape(variable)+r'\}|'+re.escape(variable)+r')"'
-    terminator=r"(?=$|[\s;)|&])"
-    command_prefix=r"(?:^|[|;]|&&|\|\||\$\()\s*"
-    python_call=re.compile(command_prefix+r"python3\s+"+operand+terminator)
-    source_call=re.compile(r"^(?:source|\.)\s+"+operand+terminator)
-    for use_index,later in enumerate(lines[assignment_index+1:],assignment_index+1):
-     use=later.strip()
-     if python_call.search(use) or source_call.search(use):
-      uses.append((entrypoint,f"hooks/lib/{helper}",assignment_index,assignment,variable,use_index,use))
+  text=overrides.get(entrypoint)
+  if text is None:text=(ROOT/entrypoint).read_text()
+  uses.extend(_helper_assignment_use_sites_for_text(entrypoint,text,helper_names))
  return uses
+
+@lru_cache(maxsize=512)
+def _helper_assignment_use_sites_for_text(entrypoint:str,text:str,helper_names:frozenset[str])->tuple[tuple[str,str,int,str,str,int,str],...]:
+ lines=text.splitlines();uses=[]
+ for assignment_index,line in enumerate(lines):
+  assignment=line.strip()
+  if not assignment or assignment.startswith("#"):continue
+  for helper in helper_names:
+   match=re.match(r'^(?:local )?([A-Za-z_][A-Za-z0-9_]*)=".*'+re.escape(helper)+r'"$',assignment)
+   if not match:continue
+   variable=match.group(1);operand=r'"\$(?:\{'+re.escape(variable)+r'\}|'+re.escape(variable)+r')"'
+   terminator=r"(?=$|[\s;)|&])"
+   command_prefix=r"(?:^|[|;]|&&|\|\||\$\()\s*"
+   python_call=re.compile(command_prefix+r"python3\s+"+operand+terminator)
+   source_call=re.compile(r"^(?:source|\.)\s+"+operand+terminator)
+   for use_index,later in enumerate(lines[assignment_index+1:],assignment_index+1):
+    use=later.strip()
+    if python_call.search(use) or source_call.search(use):
+     uses.append((entrypoint,f"hooks/lib/{helper}",assignment_index,assignment,variable,use_index,use))
+ return tuple(uses)
 
 # The inline Python guard loads this source-owned helper through all four
 # actual statements; a path string or an unexecuted textual decoy is not a chain.
@@ -535,7 +545,7 @@ def helper_invocation_sites(entrypoints:set[str],overrides:dict[str,str]|None=No
     if helper not in stripped and not (helper.endswith(".py") and Path(helper).stem in stripped):continue
     sourced=bool(re.match(r"^(?:source|\.)\s+.*"+re.escape(helper),stripped))
     literal_operand=r'"[^"]*'+re.escape(helper)+r'"'
-    executed=helper!="probe-runner.py" and bool(re.search(r"(?:^|[|;]|&&|\|\||\$\()\s*python3\s+"+literal_operand+r"(?=$|[\s;)|&])",stripped))
+    executed=helper!="probe-runner.py" and bool(re.search(r"(?:^|[|;]|&&|\|\||\$\()\s*(?:if\s+)?!?\s*python3\s+"+literal_operand+r"(?=$|[\s;)|&])",stripped))
     evidence_validation=helper=="probe-runner.py" and 'doc.get("generator") != "probe-runner.py"' in stripped
     # Inline Python imports are real helper dependencies too, even though
     # no .py filename appears in their module operand.
@@ -584,7 +594,7 @@ def ci_site_problems(overrides:dict[str,str]|None=None)->list[tuple]:
  return problems
 
 # Paired helper calls serve the action/typed-reply consumers and turn metadata/binding.
-REQUIRED_HELPER_INVOCATION_SITE_COUNTS = {("hooks/bash/coordinator-status-guard.sh","hooks/lib/git_command.py"):2, ("hooks/bash/coordinator-status-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/resolver/pipeline-state-guard.sh","hooks/lib/hook_payload.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/github-merge-queue.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/log-block.sh"):2}
+REQUIRED_HELPER_INVOCATION_SITE_COUNTS = {("hooks/bash/coordinator-status-guard.sh","hooks/lib/git_command.py"):2, ("hooks/bash/coordinator-status-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/resolver/pipeline-state-guard.sh","hooks/lib/hook_payload.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/github-merge-queue.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/log-block.sh"):2, ("hooks/git/self-review.sh","hooks/lib/github-merge-queue.py"):3}
 
 def verify_dependency_graph()->None:
  source_settings,manifest,generated_settings=entrypoint_surfaces()

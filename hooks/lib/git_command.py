@@ -39,7 +39,7 @@ def inspect_git(cwd, *args, config=()):
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
-def literal_prefix(words, *, strict=False):
+def literal_prefix(words, *, strict=False, allow_env_options=False):
     """Unwrap only the existing literal assignment/command/env boundary."""
     args = list(words)
     environment = []
@@ -52,6 +52,20 @@ def literal_prefix(words, *, strict=False):
         wrapper = os.path.basename(args.pop(0))
         if wrapper == "command" and args[:1] == ["--"]:
             args.pop(0)
+        if wrapper == "command" and allow_env_options and args[:1] == ["-p"]:
+            args.pop(0)
+        if wrapper == "env" and allow_env_options:
+            while args and args[0].startswith("-"):
+                option = args.pop(0)
+                if option in {"-i", "--ignore-environment"}:
+                    continue
+                if option in {"-u", "--unset"} and args:
+                    args.pop(0)
+                    continue
+                if option.startswith("--unset="):
+                    continue
+                args.insert(0, option)
+                break
         while args and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", args[0]):
             environment.append(args.pop(0).split("=", 1)[0])
         if args and args[0].startswith("-") and (strict or any(os.path.basename(a) == "git" for a in args)):

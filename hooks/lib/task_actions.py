@@ -41,8 +41,14 @@ def child_helper_removal(words, environment=None):
     if not args or os.path.basename(args[0]) != 'env' or args[1:2] != ['-u']:
         return None
     expected = [part for name in CHILD_HELPER_REMOVALS for part in ('-u', name)]
-    if args[1:7] != expected or args[7:9] != ['git', 'clone']:
-        raise UnknownShape('unsupported child Git environment removals')
+    # This special env wrapper exists only for credential-sanitized clones.
+    # Other env-wrapped commands belong to the ordinary command classifier.
+    if args[1:7] != expected:
+        if args[-2:] == ['git', 'clone']:
+            raise UnknownShape('unsupported child Git environment removals')
+        return None
+    if args[7:9] != ['git', 'clone']:
+        return None
     inherited = os.environ if environment is None else environment
     if inherited.get('GIT_CONFIG_COUNT') != '1':
         raise UnknownShape('child helper removal requires exactly one inherited indexed entry')
@@ -1988,19 +1994,36 @@ def github_pr_proposal(args, cwd: str):
             raise UnknownShape('unsupported PR proposal option; use literal source-review fields')
         index += 1
     if set(fields) != {'--repo', '--base', '--head', '--title', '--body-file'}:
-        raise UnknownShape('source PR proposal requires repository, develop base, head, title and body file')
+        raise UnknownShape('source PR proposal requires repository, base, head, title and body file')
+    base, head = fields['--base'], fields['--head']
+    # Normal work stays develop-first. A production promotion is a separate,
+    # reviewable proposal from an explicitly named promote/* branch. This
+    # admits opening the review venue only; it grants no merge or deploy action.
+    valid_develop = base == 'develop' and head not in {'main', 'master', 'develop', 'staging'}
+    valid_promotion = (base == 'main' and head.startswith('promote/')
+                       and re.fullmatch(r'[A-Za-z0-9_./-]+', head[len('promote/'):]) is not None
+                       and not head.endswith('/')
+                       and subprocess.run(['git', 'check-ref-format', '--branch', head],
+                                           capture_output=True, check=False).returncode == 0)
+    # A separately authorized release/backport can open a review venue on
+    # main. This admits only the proposal shape; select_metadata_post_task
+    # requires an exact source grant on the current own implementing Task.
+    valid_backport = (base == 'main' and head.startswith('release-backport/')
+                      and re.fullmatch(r'[A-Za-z0-9_./-]+', head[len('release-backport/'):]) is not None
+                      and not head.endswith('/')
+                      and subprocess.run(['git', 'check-ref-format', '--branch', head],
+                                          capture_output=True, check=False).returncode == 0)
     if (not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', fields['--repo'])
-            or fields['--base'] != 'develop'
-            or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_./-]*', fields['--head'])
-            or fields['--head'] in {'main', 'master', 'develop', 'staging'}
-            or '..' in fields['--head'] or '@{' in fields['--head']):
-        raise UnknownShape('source PR proposal has unproven repository/head/develop base')
+            or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_./-]*', head)
+            or not (valid_develop or valid_promotion or valid_backport)
+            or '..' in head or '@{' in head):
+        raise UnknownShape('source PR proposal has unproven repository/head/base')
     # Preserve traversal until the resolver compares lexical and physical paths.
     body = os.path.join(cwd, fields['--body-file'])
     if fields['--body-file'] == '-' or body.startswith(('/dev/', '/proc/')):
         raise UnknownShape('source PR proposal requires a literal regular body file')
     return {'resource': 'pr', 'operation': 'create', 'repository': fields['--repo'].casefold(),
-            'selector': None, 'head': fields['--head'], 'base': 'develop',
+            'selector': None, 'head': head, 'base': base,
             'body_source': 'file', 'body_path': body, 'cwd': cwd}
 
 
@@ -3004,6 +3027,24 @@ def _action(command: str, cwd: str) -> dict:
                 raise UnknownShape("expanded child environment removal is unresolved")
             args = child_git[0]
             arg_globs = arg_globs[7:]
+        if args and os.path.basename(args[0]) == 'env':
+            index, explicit_unset = 1, False
+            while index < len(args):
+                if args[index] in {'-u', '--unset'}:
+                    if index + 1 >= len(args):
+                        raise UnknownShape('env unset option is missing its variable')
+                    explicit_unset = True
+                    index += 2
+                elif args[index].startswith('--unset='):
+                    explicit_unset = True
+                    index += 1
+                elif args[index] == '--':
+                    index += 1
+                    break
+                else:
+                    break
+            if explicit_unset and args[index:index + 1] in (['gh'], ['glab']):
+                args, arg_globs = args[index:], arg_globs[index:]
         if arg_globs[0]:
             raise UnknownShape('globbed command requires an explicit executable')
         if args[0] == "cd":

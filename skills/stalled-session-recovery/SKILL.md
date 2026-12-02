@@ -1,12 +1,12 @@
 ---
 name: stalled-session-recovery
-description: How to diagnose and recover a session that has stopped producing useful turns -- stuck on a repeating error, silent for an abnormal stretch, or looping on the same tool call. Invoke when checking on a session that "seems stuck," when a session's own error looks like it should have cleared but hasn't, when a hub is deciding whether to nudge or respawn a worker, or when auditing a fleet of sessions for health. Covers three failure shapes (transient error, persistent misconfiguration, wedged tool call) with distinct diagnostics and distinct fixes, the discipline of reading the last coherent content instead of trusting the error label, and how to respawn without duplicating work or losing in-flight state.
+description: How to diagnose and recover a session that has stopped producing useful turns -- stuck on a repeating error, silent for an abnormal stretch, or looping on the same tool call. Invoke when checking on a session that "seems stuck," when a session's own error looks like it should have cleared but hasn't, when a hub is deciding whether to nudge or respawn a worker, or when auditing a fleet of sessions for health. Covers four failure shapes (transient request error, shared provider throttling, persistent misconfiguration, wedged tool call) with distinct diagnostics and distinct fixes, the discipline of reading the last coherent content instead of trusting the error label, and how to respawn without duplicating work or losing in-flight state.
 allowed-tools: Read Grep Glob Bash mcp__session__get_session_info mcp__session__list_sessions mcp__session__send_agent_message mcp__session__spawn_session mcp__session__archive_session mcp__session__list_background_tasks
 ---
 
 # Stalled-Session Recovery
 
-A session that has stopped producing useful turns is not one problem -- it is at least three different problems that happen to look similar from the outside. Treating all of them the same way (wait, or nudge-and-wait) fixes one and wastes hours on the other two. This skill is the diagnostic-then-fix procedure, and the discipline that makes it reliable: **never classify a stalled session from its error's `errorCode`/`errorTitle` alone.** Read the last *coherent* content before deciding what happened.
+A session that has stopped producing useful turns is not one problem -- it is at least four different problems that happen to look similar from the outside. Treating all of them the same way (wait, or nudge-and-wait) fixes one and wastes hours on the others. This skill is the diagnostic-then-fix procedure, and the discipline that makes it reliable: **never classify a stalled session from its error's `errorCode`/`errorTitle` alone.** Read the last *coherent* content before deciding what happened.
 
 Before choosing a repair, read [host controls and deployment navigation](host-controls.md). Verify actual supported controls, current operation state and your existing authority. An observation timeout is not proof that the operation stopped. Preserve actual owner holds and continue independent authorized work.
 
@@ -76,7 +76,15 @@ moving.
 
 For renewal, save the unfinished outcome, next executable step, task/board
 ownership, exact source and evidence references, real holds and pending
-operations. Settle concurrent ownership before the successor writes. Confirm
+operations. Test and command output that exists only in a temporary directory,
+terminal scrollback or the retiring session's volatile context is not a durable
+result: copy the relevant output or a concise evidence record to the task's
+durable artifact location before handoff, and include its path and tested
+revision in the checkpoint. Preserve raw output when the result is surprising,
+contested or needed for reproduction; otherwise retain enough command, exit
+status, revision and result detail to reproduce and assess the claim. Confirm
+the successor can read the artifact before the predecessor is retired. Settle
+concurrent ownership before the successor writes. Confirm
 that the successor has accepted that objective and produced a useful turn,
 not merely a spawn receipt, before retiring the predecessor through supported
 controls. Actual acceptance satisfies this condition; do not add a separate
@@ -187,27 +195,40 @@ deployment. A large but loadable session with active progress should continue
 its mission; compact at a natural boundary and avoid rereading history that the
 owner already has in context.
 
-## The three failure shapes
+## The four failure shapes
 
 Do not assume the shape from the error message. Confirm it from the transcript.
 
 ### 1. Transient error (genuinely short-lived)
 
-Last few transcript entries alternate an operator/system retry ("try again") with an error, and the error is a real, narrow, rate/quota-shaped failure that has not persisted long or shown a worsening pattern.
+Last few transcript entries alternate an operator/system retry ("try again") with an error, and the error is a real, narrow, request-specific failure that has not persisted long or shown a worsening pattern. A provider-wide rate limit or several sessions failing on the same connection belongs to shape 2, even if each error says "try again later."
 
-**Fix:** nudge once with a message asking it to continue. If it recovers, done. If the *same* error recurs after the nudge, stop treating it as transient -- move to shape 2 or 3 below. Do not nudge repeatedly hoping the Nth attempt is the one that clears; that is shape 2 wearing shape 1's clothes.
+**Fix:** nudge the existing owner once with a message asking it to continue. If it recovers, done. If the *same* error recurs after the nudge, stop treating it as transient -- diagnose shapes 2-4 below. Do not repeatedly nudge or respawn hoping the Nth attempt is the one that clears.
 
 **A real transient error backs off; a masked one does not.** Retry gaps that grow between attempts are consistent with real backoff. Retry gaps that stay flat or *shrink* between attempts are not -- that is a tell the label is wrong, not that the system is under more load.
 
-### 2. Persistent misconfiguration (will never clear on its own)
+### 2. Shared provider throttling (capacity, not misconfiguration)
 
-Every attempt fails identically, because the request itself cannot succeed, not because a shared resource is temporarily exhausted. Two common concrete causes, both observed producing a generic "rate limited"-shaped error in practice:
+Structured `rate_limited`/HTTP 429 results, provider text that says "too many requests," or concurrent failures across sessions on the same LLM connection indicate shared provider capacity. Confirm the connection and compare the error timestamps across affected sessions. Do not call this invalid authentication or a wedged session based only on repeated errors: credentials can be valid while the provider is temporarily refusing work.
+
+**Fix:**
+
+- Preserve each task's owner, unfinished outcome, last coherent state and next action. Do not spawn successors, send repeated nudges, or replay the failed request on that same connection.
+- Honor a provider-supplied `Retry-After` or a host-native recovery signal. If neither exists, continue provider-independent work and work already supported by another configured, authenticated and operator-authorized provider. Do not invent a timer, poll in a loop, or add a provider/account.
+- Once the provider reports capacity, send one bounded probe through one existing owner for the highest-priority eligible task. If it succeeds, resume tasks in priority order and avoid a simultaneous burst. If it is still throttled, keep the dependent work pending and continue every independent path.
+- If no independent path or configured alternate remains, keep the mission open, record the exact provider condition and next probe, and route the missing host-native reentry capability to Workspace Config. Do not ask the operator to restart or re-authorize the mission. Route an account/configuration change only when authentication or configuration actually needs to change.
+
+A throttle does not suspend unrelated work or close the standing mission.
+
+### 3. Persistent misconfiguration (will never clear on its own)
+
+Every attempt fails identically, because the request itself cannot succeed, not because a shared resource is temporarily exhausted. Common causes include:
 
 - **Wrong model/connection pair for the account tier** -- e.g. a model listed as selectable for a connection but not actually supported for that specific account type. Every turn errors immediately, with no other activity in between.
-- **Missing or invalid provider authentication** -- the session cannot obtain credentials for its configured connection. Verify this through the host's supported connection-status control; do not diagnose from the generic error text alone. A successor configured with the same unauthenticated connection will fail the same way.
+- **Missing or invalid provider authentication** -- the session cannot obtain credentials for its configured connection. A structured provider error such as `invalid_api_key` or `revoked_token` is direct evidence; for generic authentication-shaped errors, verify through the host's supported connection-status control rather than guessing from prose. A successor configured with the same unauthenticated connection will fail the same way.
 - **Oversized single request** -- e.g. a large diff pushed as one API call. Look for the session's own words a few turns *before* the error run starts; a model that already said something like "the JSON body was too large for a single API call, I'll split this into multiple commits" and then never got the chance to is exactly this shape. Retrying the identical oversized request fails identically forever.
 
-**Fix:** inspect the host's supported configuration, authentication status and retry controls. If an authorized in-place correction or credential refresh is available, apply it and observe a real successful turn. Otherwise select a verified authenticated provider that fits the task and the operator's constraints. If no such provider or supported re-authentication route is available, keep independent authorized work moving and route one precise owner re-auth action with the evidence and return path; do not retry the unchanged failing request, repeatedly spawn against it, transfer raw credentials, or declare the objective complete. For oversized requests, chunk the work before resuming. Preserve the original objective, task state and specific correction.
+**Fix:** inspect the host's supported configuration, authentication status and retry controls. For a structured invalid-credential result, stop retries and successor spawns on that connection immediately; route one precise re-authentication action to the credential owner and wait for that connection to be restored before resuming work that depends on it. If an authorized in-place correction or credential refresh is available, apply it and observe a real successful turn. Otherwise select a verified authenticated provider that fits the task and the operator's constraints. If no working provider or supported re-authentication route is available, keep independent authorized work moving and preserve the original objective, task state, evidence and return condition. Never transfer raw credentials or declare the objective complete on the basis of an error or spawn receipt. For oversized requests, chunk the work before resuming.
 
 A zombie predecessor does not have to recover before its work can move. When
 it cannot accept input or its connection is gone, use its last coherent state
@@ -219,7 +240,7 @@ available, preserve the handoff and continue work that does not depend on that
 connection; route the exact missing connection/re-authentication action. This
 is a dependency of that successor's turn, not a stop on unrelated work.
 
-### 3. Wedged session (a stuck tool call, not a stuck request)
+### 4. Wedged session (a stuck tool call, not a stuck request)
 
 The most dangerous shape because it looks the most "alive." A single tool call gets stuck in an executing state indefinitely and never returns, so the turn never completes and the session can never process new input -- but `session.jsonl` keeps growing, because something (a heartbeat, a polling loop) keeps firing on a fixed interval underneath the stuck call.
 
@@ -233,9 +254,9 @@ An archive refusal such as "currently processing a turn" reports a current host 
 
 1. **Do not read only the last line.** Read the last several non-error entries -- specifically the last *assistant* content before the error run began, not just the trailing error.
 2. **Look for an explicit statement of the real problem**, stated by the session itself shortly before it went quiet (an oversized-payload complaint, an "I don't have enough context to answer" admission, a mid-operation status line).
-3. **Compare transcript size/density against comparable healthy sessions** (same role, similar age). A session that has grown unusually large per-message relative to peers, especially one that is *already* a successor spawned because an earlier predecessor exhausted a context/quota budget, is a candidate for shape 2 (context exhaustion presenting as a generic error) even without an explicit "too large" message. Compare its byte size with the host's advertised WebSocket cap too; a transport-size failure can present as a generic disconnect even when model context remains available.
+3. **Compare transcript size/density against comparable healthy sessions** (same role, similar age). A session that has grown unusually large per-message relative to peers, especially one that is *already* a successor spawned because an earlier predecessor exhausted a context/quota budget, is a candidate for shape 3 (context exhaustion presenting as a generic error) even without an explicit "too large" message. Compare its byte size with the host's advertised WebSocket cap too; a transport-size failure can present as a generic disconnect even when model context remains available.
 4. **Check for an incomplete live mutation.** If the last coherent lines describe applying/writing/deploying a multi-step change and the count of "done" doesn't match the count "expected" (e.g. "all 5 objects match... applying now" followed by "all 4 objects applied"), the operationally important fact is the incomplete mutation, not the error label. The successor's first job is to verify actual live state against the intended end state -- not to blindly retry the operation, and not to assume nothing landed.
-5. **Check for a live tool-call loop** (see shape 3's signature) before concluding "just busy" or "just quiet."
+5. **Check for a live tool-call loop** (see shape 4's signature) before concluding "just busy" or "just quiet."
 
 ## Before respawning: check for a superseding session
 

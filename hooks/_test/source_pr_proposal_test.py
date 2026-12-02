@@ -30,6 +30,64 @@ class Proposals(unittest.TestCase):
             result = subprocess.run(['bash', str(fixture.ROOT / 'hooks/bash/destructive-guard.sh')], input=json.dumps(payload), env=self.env, text=True, capture_output=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_promotion_proposal_can_open_main_review_venue(self):
+        fixture.fixture_git('-C', self.repo, 'checkout', '-q', '-b', 'promote/3133-release',
+                            check=True, timeout=20)
+        command = self.command.replace('--base develop', '--base main').replace(
+            '--head feat/3133-source', '--head promote/3133-release')
+        result = self.hook(command, cwd=self.ws)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = fixture.craft_payload(tool_name='Bash', cwd=str(self.ws), tool_input={'command': command})
+        result = subprocess.run(['bash', str(fixture.ROOT / 'hooks/bash/destructive-guard.sh')],
+                                input=json.dumps(payload), env=self.env, text=True,
+                                capture_output=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_exact_task_authorized_backport_can_open_main_review_venue(self):
+        source_commit = fixture.fixture_git('-C', self.repo, 'rev-parse', 'HEAD',
+                                            check=True, capture_output=True, text=True).stdout.strip()
+        fixture.fixture_git('-C', self.repo, 'tag', 'v0.15.6', source_commit, check=True)
+        branch = 'release-backport/3048-routea'
+        fixture.fixture_git('-C', self.repo, 'checkout', '-q', '-b', branch, check=True)
+        data = json.loads((self.gate / 'think-gate.json').read_text())
+        grant = {'kind': 'release-backport', 'source_ref': 'v0.15.6',
+                 'source_commit': source_commit, 'destination_branch': branch,
+                 'user_grant_reference': 'TC authorization for electinfo/airflow#3048'}
+        gate_file = self.gate / 'think-gate.json'
+        gate_file.write_text(json.dumps({**data, 'branch_source_authorization': grant}))
+        command = self.command.replace('--base develop', '--base main').replace(
+            '--head feat/3133-source', '--head ' + branch)
+        for candidate in (command, command.replace(' --draft', '')):
+            with self.subTest(candidate=candidate):
+                result = self.hook(candidate, cwd=self.ws)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                payload = fixture.craft_payload(tool_name='Bash', cwd=str(self.ws),
+                                                tool_input={'command': candidate})
+                result = subprocess.run(['bash', str(fixture.ROOT / 'hooks/bash/destructive-guard.sh')],
+                                        input=json.dumps(payload), env=self.env, text=True,
+                                        capture_output=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+        for changed in [
+                dict(grant, destination_branch='release-backport/other'),
+                dict(grant, source_commit='f' * 40),
+                dict(grant, source_ref='missing-tag'),
+                dict(grant, user_grant_reference=''),
+                dict(grant, kind='other')]:
+            gate_file.write_text(json.dumps({**data, 'branch_source_authorization': changed}))
+            self.assertEqual(self.hook(command, cwd=self.ws).returncode, 2, changed)
+        gate_file.write_text(json.dumps(data))
+        self.assertEqual(self.hook(command, cwd=self.ws).returncode, 2)  # Exact grant is required.
+
+    def test_main_review_venue_requires_promotion_branch(self):
+        for base, head in [('main', 'feat/3133-source'), ('main', 'release/3133'),
+                           ('develop', 'promote/3133-release')]:
+            command = self.command.replace('--base develop', '--base ' + base).replace(
+                '--head feat/3133-source', '--head ' + head)
+            with self.subTest(base=base, head=head):
+                result = self.hook(command, cwd=self.ws)
+                self.assertEqual(result.returncode, 2, result.stderr)
+
     def test_bare_legacy_create_still_requires_destructive_waiver(self):
         command = 'gh pr create'
         payload = fixture.craft_payload(tool_name='Bash', cwd=str(self.repo), tool_input={'command': command})
@@ -184,7 +242,7 @@ class Proposals(unittest.TestCase):
 
     def test_exact_source_target_and_lifecycle_remain_required(self):
         foreign = self.ws / 'foreign.md'; foreign.write_text('foreign body')
-        for command in [self.command.replace('electinfo/fec-api', 'foreign/repo'), self.command.replace('feat/3133-source', 'feat/foreign'), self.command.replace('--base develop', '--base main'), self.command.replace(str(self.body), str(foreign)), self.command + ' && gh pr close 31', self.command.replace('pr create', 'pr merge'), self.command + ' --repo electinfo/fec-api', self.command + ' --unknown-option', self.command.replace(str(self.body), str(self.body) + '.missing'), self.command.replace('--body-file ' + str(self.body), '--body-file -')]:
+        for command in [self.command.replace('electinfo/fec-api', 'foreign/repo'), self.command.replace('feat/3133-source', 'feat/foreign'), self.command.replace(str(self.body), str(foreign)), self.command + ' && gh pr close 31', self.command.replace('pr create', 'pr merge'), self.command + ' --repo electinfo/fec-api', self.command + ' --unknown-option', self.command.replace(str(self.body), str(self.body) + '.missing'), self.command.replace('--body-file ' + str(self.body), '--body-file -')]:
             with self.subTest(command=command):
                 self.assertEqual(self.hook(command, cwd=self.ws).returncode, 2)
         linked = self.body.parent / 'linked.md'; linked.symlink_to(self.body)

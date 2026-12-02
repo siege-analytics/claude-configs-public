@@ -342,6 +342,10 @@ def _publication_cli(args):
         return None
     if any(_PUBLICATION_DYNAMIC in word for word in positionals[:2]):
         return ''
+    # Both CLIs document `new` as an alias for their create command; normalize
+    # it so route and review hooks share one publication scope.
+    if resource in {'pr', 'mr'} and positionals[1] == 'new':
+        positionals[1] = 'create'
     if positionals[0] != resource:
         if any(char in positionals[0] for char in '*?[') and fnmatch.fnmatchcase(resource, positionals[0]) and positionals[1] in {'create', 'merge'}:
             return ''
@@ -526,7 +530,7 @@ def publication_effects(command, cwd, depth=0, state=None):
                 effects.append({'kind': 'git', 'cwd': cwd, 'scope': ''})
             continue
         original = list(args)
-        args, _environment = literal_prefix(args, strict=True)
+        args, _environment = literal_prefix(args, strict=True, allow_env_options=True)
         if not args:
             continue
         if _PUBLICATION_DYNAMIC in args[0]:
@@ -587,10 +591,11 @@ def publication_effects(command, cwd, depth=0, state=None):
             scope = _publication_cli(args)
             if scope is not None:
                 effects.append({'kind': name, 'cwd': cwd, 'scope': scope})
-        elif name == "exec" and len(args) > 1 and not args[1].startswith('-'):
-            effects.extend(publication_effects(shlex.join(args[1:]), cwd, depth + 1))
-        elif name == "timeout" and len(args) > 2 and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?[smhd]?", args[1]):
-            effects.extend(publication_effects(shlex.join(args[2:]), cwd, depth + 1))
+        elif name in {"exec", "timeout"}:
+            wrapped = _publication_option_dispatch(args)
+            if not wrapped:
+                raise UnknownShape("unresolved publication dispatch")
+            effects.extend(publication_effects(shlex.join(wrapped), cwd, depth + 1))
         elif name in {"sudo", "nice", "command", "env", "exec", "timeout", "if", "then", "for", "do", "while", "until", "!"}:
             raise UnknownShape("unresolved publication dispatch")
     if state is not None:
@@ -665,7 +670,7 @@ def publication_trigger(command, cwd, depth=0):
         if released_read_verdict(command) == 0:
             return {'kind': 'none'}
         normalized = re.sub(r"[\\\"']", "", command)
-        plausible = re.search(r"(?:^|[^A-Za-z0-9_])(?:git(?:\s+[^;|&]*?\bpush)|(?:gh|glab)\s+[^;|&]*?\b(?:pr|mr)\s+[^;|&]*?\b(?:create|merge))\b", normalized)
+        plausible = re.search(r"(?:^|[^A-Za-z0-9_])(?:git(?:\s+[^;|&]*?\bpush)|(?:gh|glab)\s+[^;|&]*?\b(?:pr|mr)\s+[^;|&]*?\b(?:create|new|merge))\b", normalized)
         dynamic = re.search(r"(?:^|[;&|]\s*)[^\s]*[$`*?\[][^\s]*\s+(?:push|pr|mr)\b", normalized) or re.search(r"\b(?:git|gh(?:\s+pr)?|glab(?:\s+mr)?)\s+[^\s]*[$`*?\[]", normalized)
         return {'kind': 'unknown', 'error': str(exc)} if plausible or dynamic or 'Git alias' in str(exc) else {'kind': 'none'}
 

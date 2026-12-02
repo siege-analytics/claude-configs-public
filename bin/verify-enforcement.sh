@@ -41,7 +41,7 @@ NATIVE_GIT_REPO=""
 SETTINGS_OVERRIDE=""
 # Code-owned trust anchor for the canonical compact kernel. This verifier is a
 # Tier C surface; never derive the expected digest from the mutable target.
-EXPECTED_KERNEL_SHA256="1e61dbbc7cd5cbe2d394d308bc792c90fc7f0086b33e65f5d681eaea6ac91ce8"
+EXPECTED_KERNEL_SHA256="61bfe46b1c99ae1b6018486f930f56ce092b1fb6723c5c03e3fee14e9fe8ebd1"
 KERNEL_VERIFIED=0
 
 usage() {
@@ -467,22 +467,80 @@ if [[ "$MODE" == "craft-agent" ]]; then
         [[ "$first" == "sessions" && -n "$session" && "$evidence" == "data" ]]
     }
 
-    # `find` does not traverse directory symlinks by default, so reject every
-    # descendant directory symlink outside the same evidence boundary before
-    # scanning; otherwise an external tree can hide an injected instruction.
-    symlinked_directories=0
+    # A directory alias can expose excluded evidence even when it points to
+    # an ancestor of that evidence. In particular, `.` / `sessions` /
+    # `sessions/<id>` must not be accepted as scanned targets: `find` does not
+    # traverse the alias, so the aliased instruction path is never inspected.
+    is_session_evidence_path_or_ancestor() {
+        local rel="$1" first session evidence remainder
+        case "$rel" in
+            ""|.|sessions) return 0 ;;
+        esac
+        IFS='/' read -r first session evidence remainder <<< "$rel"
+        [[ "$first" == "sessions" && -n "$session" && ( -z "$evidence" || "$evidence" == "data" ) ]]
+    }
+
+    # `find` does not traverse directory symlinks by default. An existing
+    # directory target is covered only when its canonical path stays under
+    # TARGET and outside the excluded session-evidence subtree; the normal
+    # recursive scan reaches that physical path. External targets are rejected.
+    unverified_directory_symlinks=0
     while IFS= read -r -d '' descendant_link; do
         rel_link="${descendant_link#"$TARGET"/}"
         if is_session_evidence_path "$rel_link"; then
             continue
         fi
         if [[ -d "$descendant_link" ]]; then
-            symlinked_directories=$((symlinked_directories + 1))
-            fail "descendant directory symlink is not verifiable: $rel_link"
+            if resolved_rel="$(python3 - "$TARGET" "$descendant_link" <<'PY'
+from pathlib import Path
+import os
+import sys
+
+def same_path(left, right):
+    try:
+        return os.path.samefile(left, right)
+    except (OSError, RuntimeError):
+        return False
+
+def equal_or_below(path, parent):
+    current = path
+    while True:
+        if same_path(current, parent):
+            return True
+        if current == current.parent:
+            return False
+        current = current.parent
+
+try:
+    root = Path(sys.argv[1]).resolve(strict=True)
+    resolved = Path(sys.argv[2]).resolve(strict=True)
+    relative = resolved.relative_to(root)
+except (OSError, RuntimeError, ValueError):
+    sys.exit(1)
+
+# Path.resolve can retain a symbolic-link case spelling on a case-insensitive
+# filesystem. Compare actual filesystem objects as well as lexical path
+# segments so a case-variant sessions path cannot alias excluded evidence.
+sessions = root / "sessions"
+if same_path(resolved, sessions):
+    sys.exit(1)
+if sessions.is_dir():
+    for session_dir in sessions.iterdir():
+        if not session_dir.is_dir():
+            continue
+        if same_path(resolved, session_dir) or equal_or_below(resolved, session_dir / "data"):
+            sys.exit(1)
+print(relative.as_posix())
+PY
+            )" && ! is_session_evidence_path_or_ancestor "$resolved_rel"; then
+                continue
+            fi
+            unverified_directory_symlinks=$((unverified_directory_symlinks + 1))
+            fail "descendant directory symlink does not resolve to a scanned workspace path: $rel_link"
         fi
     done < <(find "$TARGET" -mindepth 1 -type l -print0 2>/dev/null)
-    if [[ "$symlinked_directories" -eq 0 ]]; then
-        ok "no descendant directory symlinks can hide instruction files"
+    if [[ "$unverified_directory_symlinks" -eq 0 ]]; then
+        ok "every resolvable directory symlink stays inside the scanned workspace"
     fi
 
     # Apply the exact-content allowlist to every directly traversable nested
@@ -545,6 +603,8 @@ for event, entries in autos.items():
         continue
     for entry in entries:
         if not isinstance(entry, dict):
+            continue
+        if entry.get("enabled", True) is False:
             continue
         actions = entry.get("actions", [])
         if isinstance(actions, list) and any(

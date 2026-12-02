@@ -13,6 +13,7 @@ Work is done when the requested outcome is delivered and supported by evidence a
 - **Review:** review the diff and resolve material findings. Use [skill:self-review] for proportional records and real independent review of high-risk changes. Required repository CI and actual owner-reserved approvals remain binding; human approval and bot availability are not universal additional gates.
 - **Delivery:** publish by the authorized normal workflow. Update an existing ticket or PR with what changed, validation and any remaining limitations. An authorized operational task or clear user request does not universally require a new issue before work may begin.
 - **Actual outcome:** for runtime work, verify current behavior in the intended environment. For unattended goals, verify working handoffs and continuation until completion or a genuine whole-objective stop condition.
+- **Pipeline correctness:** when the outcome depends on multiple data stages, trace the acceptance evidence from source acquisition through parsing and transformation to the consumed output. Reconcile expected records against source-of-truth totals and identities, including missing, duplicate, rejected and unparsed records where applicable. A green upstream job or successful download proves only that stage; it does not establish downstream correctness.
 
 Update relevant documentation and declared knowledge bases when the change invalidates them. Decompose work when distinct ownership or delivery boundaries help execution, not merely to create more tickets.
 

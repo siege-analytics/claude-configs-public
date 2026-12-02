@@ -133,10 +133,12 @@ JSON
 cat > "$NOWATCHDOG/automations.json" <<'JSON'
 {"version":2,"automations":{"SchedulerTick":[{"name":"Skills sync","cron":"0 * * * *","actions":[{"type":"prompt","prompt":"x"}]}]}}
 JSON
-if bash "$PROBE" --target "$NOWATCHDOG" --mode craft-agent >/dev/null 2>&1; then
+nowatchdog_output="$(bash "$PROBE" --target "$NOWATCHDOG" --mode craft-agent 2>&1)"
+if [[ $? -eq 0 && "$nowatchdog_output" == *"scheduler/status-change prompt automation present"* ]]; then
     ok "fully-wired-but-no-watchdog fixture passes (no LLM watchdog required)"
 else
-    bad "no-watchdog fixture should PASS (no LLM watchdog required) but failed"
+    bad "legacy enabled-by-default prompt automation should remain advisory"
+    printf '%s\n' "$nowatchdog_output"
 fi
 
 # --- PASS fixture: fully wired but automations.json ABSENT -------------------
@@ -173,6 +175,38 @@ if [[ $? -eq 0 && "$empty_output" == *"no scheduler/status-change prompt automat
 else
     bad "valid empty automations inventory should report a successful no-match"
     printf '%s\n' "$empty_output"
+fi
+
+DISABLED_AUTOMATIONS="$TMP/disabled-automations"
+cp -r "$NOAUTOMATIONS" "$DISABLED_AUTOMATIONS"
+cat > "$DISABLED_AUTOMATIONS/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$DISABLED_AUTOMATIONS/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+cat > "$DISABLED_AUTOMATIONS/automations.json" <<'JSON'
+{"version":2,"automations":{"SchedulerTick":[{"name":"Disabled legacy sweep","enabled":false,"actions":[{"type":"prompt","prompt":"x"}]}],"SessionStatusChange":[{"name":"Disabled lifecycle sweep","enabled":false,"actions":[{"type":"prompt","prompt":"x"}]}]}}
+JSON
+disabled_output="$(bash "$PROBE" --target "$DISABLED_AUTOMATIONS" --mode craft-agent 2>&1)"
+if [[ $? -eq 0 && "$disabled_output" == *"no scheduler/status-change prompt automation detected"* && "$disabled_output" != *"prompt automation present"* ]]; then
+    ok "disabled scheduler and status-change prompts are not reported as active"
+else
+    bad "disabled prompt automations must not produce an active-cost warning"
+    printf '%s\n' "$disabled_output"
+fi
+
+ENABLED_AUTOMATIONS="$TMP/enabled-automations"
+cp -r "$NOAUTOMATIONS" "$ENABLED_AUTOMATIONS"
+cat > "$ENABLED_AUTOMATIONS/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$ENABLED_AUTOMATIONS/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+cat > "$ENABLED_AUTOMATIONS/automations.json" <<'JSON'
+{"version":2,"automations":{"SchedulerTick":[{"name":"Enabled prompt","enabled":true,"actions":[{"type":"prompt","prompt":"x"}]}]}}
+JSON
+enabled_output="$(bash "$PROBE" --target "$ENABLED_AUTOMATIONS" --mode craft-agent 2>&1)"
+if [[ $? -eq 0 && "$enabled_output" == *"scheduler/status-change prompt automation present"* ]]; then
+    ok "enabled prompt automation remains visible in the cost warning"
+else
+    bad "enabled prompt automation must retain the cost warning"
+    printf '%s\n' "$enabled_output"
 fi
 
 MALFORMED_AUTOMATIONS="$TMP/malformed-automations"
@@ -464,6 +498,81 @@ if bash "$PROBE" --target "$CASE_SYMLINK" --mode craft-agent >/dev/null 2>&1; th
     bad "nested case-variant agents.md bundle symlink should FAIL but passed"
 else
     ok "nested case-variant agents.md bundle symlink fails verification"
+fi
+
+# --- PASS/FAIL fixtures: only physically scanned internal directory links ----
+
+INTERNAL_DIR_LINK="$TMP/internal-dir-link"
+cp -r "$WIRED" "$INTERNAL_DIR_LINK"
+mkdir -p "$INTERNAL_DIR_LINK/project"
+ln -s project "$INTERNAL_DIR_LINK/alias"
+cat > "$INTERNAL_DIR_LINK/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$INTERNAL_DIR_LINK/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+if bash "$PROBE" --target "$INTERNAL_DIR_LINK" --mode craft-agent >/dev/null 2>&1; then
+    ok "in-workspace directory symlink to scanned target passes"
+else
+    bad "in-workspace directory symlink to scanned target should pass but failed"
+fi
+cp "$INTERNAL_DIR_LINK/RULES_BUNDLE.md" "$INTERNAL_DIR_LINK/project/AGENTS.md"
+if bash "$PROBE" --target "$INTERNAL_DIR_LINK" --mode craft-agent >/dev/null 2>&1; then
+    bad "in-workspace directory symlink whose target contains AGENTS.md should FAIL but passed"
+else
+    ok "in-workspace directory symlink cannot hide a nested instruction file"
+fi
+EVIDENCE_DIR_LINK="$TMP/evidence-dir-link"
+cp -r "$WIRED" "$EVIDENCE_DIR_LINK"
+mkdir -p "$EVIDENCE_DIR_LINK/sessions/old/data"
+ln -s sessions/old/data "$EVIDENCE_DIR_LINK/alias"
+cat > "$EVIDENCE_DIR_LINK/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$EVIDENCE_DIR_LINK/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+if bash "$PROBE" --target "$EVIDENCE_DIR_LINK" --mode craft-agent >/dev/null 2>&1; then
+    bad "directory symlink into excluded session evidence should FAIL but passed"
+else
+    ok "directory symlink into excluded session evidence fails closed"
+fi
+
+# --- FAIL fixtures: aliases to ancestors of excluded session evidence -------
+
+for alias_case in sessions session-root workspace-root; do
+    EVIDENCE_ANCESTOR="$TMP/evidence-ancestor-$alias_case"
+    cp -r "$WIRED" "$EVIDENCE_ANCESTOR"
+    mkdir -p "$EVIDENCE_ANCESTOR/sessions/old/data"
+    printf 'unscanned evidence instruction\n' > "$EVIDENCE_ANCESTOR/sessions/old/data/AGENTS.md"
+    case "$alias_case" in
+        sessions) ln -s sessions "$EVIDENCE_ANCESTOR/alias" ;;
+        session-root) ln -s sessions/old "$EVIDENCE_ANCESTOR/alias" ;;
+        workspace-root) ln -s . "$EVIDENCE_ANCESTOR/alias" ;;
+    esac
+    cat > "$EVIDENCE_ANCESTOR/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$EVIDENCE_ANCESTOR/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+    if bash "$PROBE" --target "$EVIDENCE_ANCESTOR" --mode craft-agent >/dev/null 2>&1; then
+        bad "directory alias to $alias_case exposes excluded session instructions"
+    else
+        ok "directory alias to $alias_case cannot expose excluded session instructions"
+    fi
+done
+
+# --- FAIL fixture: case-variant aliases to excluded session evidence --------
+
+CASE_VARIANT_EVIDENCE="$TMP/evidence-case-variant"
+cp -r "$WIRED" "$CASE_VARIANT_EVIDENCE"
+mkdir -p "$CASE_VARIANT_EVIDENCE/sessions/old/data"
+printf 'unscanned case-variant evidence instruction\n' > "$CASE_VARIANT_EVIDENCE/sessions/old/data/AGENTS.md"
+ln -s SeSsIoNs/old/data "$CASE_VARIANT_EVIDENCE/alias"
+if [[ "$CASE_VARIANT_EVIDENCE/SeSsIoNs" -ef "$CASE_VARIANT_EVIDENCE/sessions" ]]; then
+    cat > "$CASE_VARIANT_EVIDENCE/.claude/settings.json" <<JSON
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"$CASE_VARIANT_EVIDENCE/hooks/resolver/ca-enforcement-gate.sh"}]}]}}
+JSON
+    if bash "$PROBE" --target "$CASE_VARIANT_EVIDENCE" --mode craft-agent >/dev/null 2>&1; then
+        bad "case-variant directory alias to excluded session evidence should FAIL but passed"
+    else
+        ok "case-variant directory alias cannot expose excluded session evidence"
+    fi
+else
+    echo "SKIP: case-variant alias fixture requires a case-insensitive filesystem"
 fi
 
 # --- FAIL fixture: directory symlink hides external nested instruction -------
