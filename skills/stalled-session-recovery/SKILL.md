@@ -153,9 +153,11 @@ without making that repair a prerequisite for a qualifying handoff.
 
 If the host cannot inspect context, preserve task ownership, compact a session,
 or retire a settled predecessor, identify that exact missing capability and
-route its repair to the owner. Do not report renewal as active until a real
-context failure has been recovered and the mission has resumed with verified
-ownership.
+route its repair to the owner. Report a planned renewal as active only after
+the host event occurred, the successor accepted the objective and produced a
+useful turn, and sole ownership is verified. Report failure recovery as active
+only after the context failure has been recovered, the mission has resumed, and
+ownership is verified. A plan, timer, or spawn receipt alone is not proof.
 
 ### End-to-end recovery acceptance
 
