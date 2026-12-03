@@ -51,6 +51,14 @@ metadata and emits no LLM session. Run a targeted recovery when a concrete
 signal identifies a candidate. If a specific LLM automation is necessary for a
 bounded mission, scope it to named owners and objective-linked events, set a
 small explicit run budget, deduplicate dispatch, and close each completed run.
+Every automation invocation has an owner and a terminal lifecycle: do not leave
+its run session at the workspace root after the task ends. Set its final status,
+mark it `Delete Me`, and archive it through supported controls once its result
+and any return are recorded. The cleanup script must be idempotent and
+metadata-only; it may consume explicit retirement markers, but must not infer
+that a session is disposable from its title, age, label, or status alone. Keep a
+small auditable roster of current stewards, hubs, active spokes, and protected
+sessions so cleanup can repair loose threads without deleting their work.
 
 Then keep the mission moving while applying these lifecycle rules:
 
