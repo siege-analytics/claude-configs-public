@@ -143,8 +143,10 @@ def workflow_steps():
                 if step.get('name') == 'Record successful group validation for exact source':
                     continue
                 if selector:
-                    if selector == f"inputs.group == '{group}'":
-                        pass
+                    group_selectors = {f"inputs.group == '{name}'" for name in groups}
+                    if selector in group_selectors:
+                        if selector != f"inputs.group == '{group}'":
+                            continue
                     elif (step.get('name') == 'Resolve first-promotion push provenance' and
                           step.get('uses') == 'actions/github-script@v7' and
                           selector == ("${{ inputs.group == 'integrations' && "
