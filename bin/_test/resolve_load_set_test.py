@@ -10,8 +10,8 @@ CHILD_TIMEOUT=60
 def run_bounded(argv,timeout=CHILD_TIMEOUT):return subprocess.run(argv,text=True,capture_output=True,timeout=timeout)
 def inv():
  def i(s,k="skill"):return {"slug":s,"kind":k,"characters":100,"estimated_tokens":25}
- slugs=["branch","commit","create-pr","merge","code-review","skillbuilder","ticket-guard","create-ticket","update-ticket","close-ticket","ci-billing-failure-merge","coding","python","testing-frameworks","test-coverage-audit","sql","spatial","spark","databricks","unity-catalog","pipeline-jobs","analysis","scala-on-spark","postgis","geopandas","sedona","duckdb-spatial","django","django-rest-framework","react","typescript","vue","rust","stalled-session-recovery","ask-questions","develop-guard","siege-utilities--hostile-review","siege-utilities--notebook-impact","siege-utilities--error-path-tests"]
- return {"items":[i(s,"project-skill" if s.startswith("siege-utilities--") else "skill") for s in slugs]+[i("siege-utilities--rules","project-rule"),i("shelves--security","shelf-item")]}
+ slugs=["branch","commit","create-pr","merge","code-review","skillbuilder","ticket-guard","create-ticket","update-ticket","close-ticket","ci-billing-failure-merge","coding","python","testing-frameworks","test-coverage-audit","sql","spatial","spark","databricks","unity-catalog","pipeline-jobs","analysis","scala-on-spark","postgis","geopandas","sedona","duckdb-spatial","django","django-rest-framework","react","typescript","vue","rust","stalled-session-recovery","session-coordination","ask-questions","develop-guard","siege-utilities--hostile-review","siege-utilities--notebook-impact","siege-utilities--error-path-tests"]
+ return {"items":[i(s,"project-skill" if s.startswith("siege-utilities--") else "rule" if s=="session-coordination" else "skill") for s in slugs]+[i("siege-utilities--rules","project-rule"),i("shelves--security","shelf-item")]}
 def main():
  manifest=json.loads((ROOT/"catalog/resolver-manifest.json").read_text()); inventory=inv()
  a=M.select(manifest,inventory,"review this Python pull request", "github.com/siege-analytics/siege_utilities")
@@ -19,6 +19,8 @@ def main():
  assert a["state"]=="matched" and slugs[0]=="siege-utilities--rules"
  assert "siege-utilities--hostile-review" in slugs and "coding" in slugs
  assert a==M.select(manifest,inventory,"review this Python pull request", "github.com/siege-analytics/siege_utilities")
+ coordination=M.select(manifest,inventory,"Consolidate duplicate Workspace Config sessions, respawn the steward and transfer its workers to the successor")
+ assert coordination["state"]=="matched" and [x["slug"] for x in coordination["selected"]]==["session-coordination"]
  generic=M.select(manifest,inventory,"write a friendly greeting","other/repo")
  assert generic["state"]=="unknown" and generic["selected"]==[] and generic["project"] is None
  # The operator question protocol (#1056) loads on question-session requests. The main route's verbs split the
