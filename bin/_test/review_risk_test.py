@@ -177,7 +177,7 @@ REQUIRED_SOURCE_REGISTRATIONS_SHA256 = "27e4c17f9a5b68f2ad4f25ae8c887b19f21b8697
 REQUIRED_MANIFEST_REGISTRATIONS_SHA256 = "868ca27fe41ca9d2e6f9335e2ddaf05d7cb992617b42f24cbc3ff2794099414b"
 REQUIRED_GENERATED_SETTINGS_REGISTRATIONS_SHA256 = "19a972d9471da0d66c46568c0efb8a16c356ed66f620702b7f06b8251bc809f0"
 CI_INVOCATION_SITES = [
- (".github/workflows/build-and-publish.yml","bin/_test/project_settings_bootstrap_test.py","run: python3 bin/_test/project_settings_bootstrap_test.py",1),
+ (".github/workflows/validation-group.yml","bin/_test/project_settings_bootstrap_test.py","python3 bin/_test/project_settings_bootstrap_test.py",1),
  ("bin/install-craft-hook-router.py","bin/project-settings-bootstrap.py",'project = load(PROJECT_SOURCE, "craft_project_bootstrap")',1),
  ("bin/project-settings-bootstrap.py","hooks/lib/session_anchor.py","anchor = load(package / 'compatibility/hooks/lib/session_anchor.py', 'project_native_session_anchor')",1),
  ("bin/project-settings-bootstrap.py","hooks/lib/session_anchor.py","anchor = load(package / 'compatibility/hooks/lib/session_anchor.py', 'project_headless_session_anchor')",1),
@@ -187,24 +187,25 @@ CI_INVOCATION_SITES = [
  ("bin/core-authoring-profile.py","bin/project-settings-bootstrap.py","bootstrap = load(ROOT / 'bin/project-settings-bootstrap.py', 'core_authoring_bootstrap')",1),
  ("bin/core-authoring-profile.py","bin/core-authoring-profile.py","verifier = load(package / 'bin/core-authoring-profile.py', 'verified_installed_core_profile')",1),
  ("bin/project-settings-bootstrap.py","hooks/lib/craft-settings-router.py","adapter = load(package / 'compatibility/hooks/lib/craft-settings-router.py', 'project_cli_sdk_combiner')",1),
- (".github/workflows/build-and-publish.yml","bin/_test/local_validation_test.py","run: python3 bin/_test/local_validation_test.py",1),
- (".github/workflows/build-and-publish.yml","bin/_test/resident_delivery_test.py","python3 bin/_test/resident_delivery_test.py",1),
- (".github/workflows/build-and-publish.yml","bin/_test/provider_event_test.py","run: python3 bin/_test/provider_event_test.py",1),
- (".github/workflows/build-and-publish.yml","bin/_test/native_push_test.py","run: python3 bin/_test/native_push_test.py",1),
+ (".github/workflows/validation-group.yml","bin/_test/local_validation_test.py","python3 bin/_test/local_validation_test.py",1),
+ (".github/workflows/validation-group.yml","bin/_test/resident_delivery_test.py","python3 bin/_test/resident_delivery_test.py",1),
+ (".github/workflows/validation-group.yml","bin/_test/provider_event_test.py","python3 bin/_test/provider_event_test.py",1),
+ (".github/workflows/validation-group.yml","bin/_test/native_push_test.py","python3 bin/_test/native_push_test.py",1),
  ("bin/generated-source-authority.py","bin/skill-inventory.py",'[sys.executable, str(root / "bin" / "skill-inventory.py"), "--check"],',1),
  ("bin/generated-source-authority.py","bin/build.py",'[sys.executable, str(root / "bin" / "build.py"), "--dist", str(fresh_dist)],',1),
  ("bin/kernel-budget.py","bin/generated-source-authority.py",'[sys.executable, str(root / "bin" / "generated-source-authority.py"), "--check"],',1),
  (".github/workflows/build-and-publish.yml","bin/build.py","run: python3 bin/build.py --check",1),
  (".github/workflows/build-and-publish.yml","bin/build.py","run: python3 bin/build.py",6),
- (".github/workflows/build-and-publish.yml","bin/generated-source-authority.py","python3 bin/generated-source-authority.py --check",2),
- (".github/workflows/build-and-publish.yml","bin/kernel-budget.py","python3 bin/kernel-budget.py --check",1),
- (".github/workflows/build-and-publish.yml","bin/skill-inventory.py","python3 bin/skill-inventory.py --check",1),
- (".github/workflows/build-and-publish.yml","bin/validate-hooks.py","run: python3 bin/validate-hooks.py dist/claude-code/",1),
- (".github/workflows/build-and-publish.yml","bin/validate-hooks.py","run: python3 bin/validate-hooks.py dist/craft-agent/",1),
- (".github/workflows/build-and-publish.yml","bin/validate-hooks.py","run: python3 bin/validate-hooks.py",1),
- (".github/workflows/build-and-publish.yml","bin/_test/review_risk_test.py","python3 bin/_test/review_risk_test.py",1),
- (".github/workflows/build-and-publish.yml","hooks/_test/review_risk_policy.test.sh","bash hooks/_test/review_risk_policy.test.sh",1),
- (".github/workflows/build-and-publish.yml","bin/_test/craft_backend_canary_test.py","python3 bin/_test/craft_backend_canary_test.py",1),
+ (".github/workflows/validation-group.yml","bin/build.py","run: python3 bin/build.py",1),
+ (".github/workflows/validation-group.yml","bin/generated-source-authority.py","python3 bin/generated-source-authority.py --check",2),
+ (".github/workflows/validation-group.yml","bin/kernel-budget.py","python3 bin/kernel-budget.py --check",1),
+ (".github/workflows/validation-group.yml","bin/skill-inventory.py","python3 bin/skill-inventory.py --check",1),
+ (".github/workflows/validation-group.yml","bin/validate-hooks.py","python3 bin/validate-hooks.py dist/claude-code/",1),
+ (".github/workflows/validation-group.yml","bin/validate-hooks.py","python3 bin/validate-hooks.py dist/craft-agent/",1),
+ (".github/workflows/validation-group.yml","bin/validate-hooks.py","python3 bin/validate-hooks.py",1),
+ (".github/workflows/validation-group.yml","bin/_test/review_risk_test.py","python3 bin/_test/review_risk_test.py",1),
+ (".github/workflows/validation-group.yml","hooks/_test/review_risk_policy.test.sh","bash hooks/_test/review_risk_policy.test.sh",1),
+ (".github/workflows/validation-group.yml","bin/_test/craft_backend_canary_test.py","python3 bin/_test/craft_backend_canary_test.py",1),
 ]
 REQUIRED_HELPER_EDGES = {
  tuple(row.split("|")) for row in """
@@ -729,7 +730,7 @@ def main():
  # under Tier C. Mutable policy/fixture candidates remain proposals, not proof.
  for path in AUTHORITY_DEPENDENCY_FLOOR:assert tier([path])=="C",("authority dependency",path)
  for path in ["catalog/effective-policy.json","examples/scaffolding/strict-release-policy.json","examples/scaffolding/synthetic-trunk-policy.json"]:assert tier([path])=="B",("proposal content",path)
- for path in ["hooks/git/self-review.sh","hooks/resolver/skill-enforcement-gate.sh","hooks/resolver/inject-resolver.sh","hooks/settings-snippet.json",".github/workflows/build-and-publish.yml","skills/KERNEL.md","bin/install.sh","bin/resolve-load-set.py","bin/skill-lifecycle.py","bin/data-scope.py","bin/_test/data_scope_test.py","catalog/data-scope-ledger.json","catalog/data-scope-fixtures.json","catalog/review-risk-policy.json","catalog/resolver-manifest.json","catalog/skill-lifecycle-approved-exceptions.json","auth/token.py","VERSION",*AUDITED_ENFORCEMENT_DEPENDENCIES]:assert tier([path])=="C",path
+ for path in ["hooks/git/self-review.sh","hooks/resolver/skill-enforcement-gate.sh","hooks/resolver/inject-resolver.sh","hooks/settings-snippet.json",".github/workflows/build-and-publish.yml",".github/workflows/validation-group.yml","skills/KERNEL.md","bin/install.sh","bin/resolve-load-set.py","bin/skill-lifecycle.py","bin/data-scope.py","bin/_test/data_scope_test.py","catalog/data-scope-ledger.json","catalog/data-scope-fixtures.json","catalog/review-risk-policy.json","catalog/resolver-manifest.json","catalog/skill-lifecycle-approved-exceptions.json","auth/token.py","VERSION",*AUDITED_ENFORCEMENT_DEPENDENCIES]:assert tier([path])=="C",path
  for path in ["hooks/github-project-policy.json","hooks/electinfo/overrides/github-project-policy.json"]:assert tier([path])=="C",("remote standing authority",path)
  assert tier(["docs/github-project-policy-example.json"])=="B"
  for path in ["hooks/lib/log-block.sh","hooks/create-ticket/scaffold-test-stub.sh","bin/review-risk-metrics.py","hooks/agent-comms/future-advisory.sh"]:assert tier([path])=="B",path

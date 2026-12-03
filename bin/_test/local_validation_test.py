@@ -27,6 +27,9 @@ class LocalValidation(unittest.TestCase):
         (self.root / '.github/workflows').mkdir(parents=True)
         for name in ('validate-local.py', 'frontmatter_validation.py'):
             shutil.copy2(ROOT / 'bin' / name, self.root / 'bin' / name)
+        workflow_dir = self.root / '.github/workflows'
+        shutil.copy2(ROOT / '.github/workflows/validation-group.yml',
+                     workflow_dir / 'validation-group.yml')
 
     def workflow(self, steps):
         (self.root / '.github/workflows/build-and-publish.yml').write_text(
@@ -105,7 +108,12 @@ class LocalValidation(unittest.TestCase):
         self.assertEqual(selected, [
             ('Validate token resolution (build --check)', (True, False, False, False)),
             ('Full build for hook validation', (True, False, False, False)),
-            ('Project procedure and resident composition', (True, True, False, False)),
+            ('Build exact-source packages', (True, False, False, False)),
+            ('Project composition and ontology', (True, True, False, False)),
+            ('Build exact-source packages', (True, False, False, False)),
+            ('Build exact-source packages', (True, False, False, False)),
+            ('Build exact-source packages', (True, False, False, False)),
+            ('Build exact-source packages', (True, False, False, False)),
             ('Hook scenario tests', (False, False, True, True)),
         ])
 
@@ -145,6 +153,10 @@ class LocalValidation(unittest.TestCase):
 
     def save_shards(self, workflow):
         (self.root / '.github/workflows/build-and-publish.yml').write_text(yaml.safe_dump(workflow))
+        reusable_path = self.root / '.github/workflows/validation-group.yml'
+        reusable = yaml.safe_load(reusable_path.read_text())
+        reusable['jobs']['validate']['steps'] = []
+        reusable_path.write_text(yaml.safe_dump(reusable))
 
     def test_sharded_ci_local_adapter_discovers_all_files_and_nonfinal_failure(self):
         self.save_shards(self.shard_workflow())

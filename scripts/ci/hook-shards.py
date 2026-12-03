@@ -9,6 +9,14 @@ import subprocess
 import sys
 
 SHARDS = 4
+PREFLIGHT_JOBS = {
+    'validate',
+    'validate-composition',
+    'validate-review-risk',
+    'validate-progressive-loading',
+    'validate-package-compatibility',
+    'validate-integrations',
+}
 
 
 def files(root):
@@ -66,7 +74,7 @@ def run(root, report):
 
 
 def aggregate(root, env, needs):
-    expected = {'validate', *(f'hooks-{i}' for i in range(SHARDS))}
+    expected = {*PREFLIGHT_JOBS, *(f'hooks-{i}' for i in range(SHARDS))}
     if not isinstance(needs, dict) or set(needs) != expected:
         raise ValueError('missing or unexpected validation dependencies')
     source, run_id, attempt = identity(root, env)
@@ -76,7 +84,7 @@ def aggregate(root, env, needs):
         if job.get('result') != 'success':
             raise ValueError('validation dependency did not succeed: ' + name)
         report = json.loads(job.get('outputs', {}).get('report', ''))
-        shard = None if name == 'validate' else int(name[-1])
+        shard = None if name in PREFLIGHT_JOBS else int(name.removeprefix('hooks-'))
         expected_files = manifest if shard is None else partition(manifest, shard)
         keys = {'source', 'run', 'attempt', 'shard', 'files'} | ({'statuses'} if shard is not None else set())
         if set(report) != keys or report['source'] != source or report['run'] != run_id:
