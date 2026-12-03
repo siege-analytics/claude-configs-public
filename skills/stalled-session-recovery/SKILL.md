@@ -211,6 +211,24 @@ Last few transcript entries alternate an operator/system retry ("try again") wit
 
 Structured `rate_limited`/HTTP 429 results, provider text that says "too many requests," or concurrent failures across sessions on the same LLM connection indicate shared provider capacity. Confirm the connection and compare the error timestamps across affected sessions. Do not call this invalid authentication or a wedged session based only on repeated errors: credentials can be valid while the provider is temporarily refusing work.
 
+Do not infer a weekly or plan usage cap from `rate_limited`/429 alone. Read the
+provider's exact error body and reset/retry metadata, and use its supported
+account-usage view when it exposes one. A message that says the limit resets
+after a short period is evidence of a temporary throttle, not proof that a
+weekly allowance is exhausted. If the response does not identify the limit
+window and no authoritative usage view is available, report the window as
+unknown instead of guessing.
+
+When asked to explain token burn, count provider usage records or session token
+counters for the requested time window. Session counts, scheduler ticks,
+prompt lengths, and failed requests are workload signals, not token totals. If
+the available logs or transcripts do not retain token counters, say that the
+amount cannot be reconstructed from them; identify likely waste separately
+from measured consumption. Do not start an LLM fleet audit to estimate its own
+cost. Redact OAuth tokens, API keys, server tokens and authorization headers
+from diagnostic output; inspect structured status fields instead of dumping
+credential-bearing environment or config values.
+
 **Fix:**
 
 - Preserve each task's owner, unfinished outcome, last coherent state and next action. Do not spawn successors, send repeated nudges, or replay the failed request on that same connection.
@@ -226,6 +244,7 @@ Every attempt fails identically, because the request itself cannot succeed, not 
 
 - **Wrong model/connection pair for the account tier** -- e.g. a model listed as selectable for a connection but not actually supported for that specific account type. Every turn errors immediately, with no other activity in between.
 - **Missing or invalid provider authentication** -- the session cannot obtain credentials for its configured connection. A structured provider error such as `invalid_api_key` or `revoked_token` is direct evidence; for generic authentication-shaped errors, verify through the host's supported connection-status control rather than guessing from prose. A successor configured with the same unauthenticated connection will fail the same way.
+- **Authentication failure on a provider side request** -- a 401 while refreshing a model catalog proves that catalog request failed authentication; it does not by itself prove that chat generation failed or that any usage allowance is exhausted. Check the affected session's own generation result and the supported connection-status control before classifying its work as auth-blocked.
 - **Oversized single request** -- e.g. a large diff pushed as one API call. Look for the session's own words a few turns *before* the error run starts; a model that already said something like "the JSON body was too large for a single API call, I'll split this into multiple commits" and then never got the chance to is exactly this shape. Retrying the identical oversized request fails identically forever.
 
 **Fix:** inspect the host's supported configuration, authentication status and retry controls. For a structured invalid-credential result, stop retries and successor spawns on that connection immediately; route one precise re-authentication action to the credential owner and wait for that connection to be restored before resuming work that depends on it. If an authorized in-place correction or credential refresh is available, apply it and observe a real successful turn. Otherwise select a verified authenticated provider that fits the task and the operator's constraints. If no working provider or supported re-authentication route is available, keep independent authorized work moving and preserve the original objective, task state, evidence and return condition. Never transfer raw credentials or declare the objective complete on the basis of an error or spawn receipt. For oversized requests, chunk the work before resuming.
