@@ -6225,10 +6225,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 6404,
-      "content_sha256": "c18cdb7f4e37c2c9265e38ae60c8b26f918ae92d40d12fbcfe2f679cda704d20",
+      "characters": 6456,
+      "content_sha256": "27b68d13340a9adc9c09ea8784aed269c2ec10e066e8d2b4f50e27558abcf03c",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 1601,
+      "estimated_tokens": 1614,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6239,7 +6239,6 @@
         ".self-review-lean-coordination-1571.md",
         "CHANGELOG.md",
         "RESOLVER.md",
-        "bin/_test/self_review_disclosure_test.py",
         "catalog/generated-source-authority.json",
         "catalog/skill-lifecycle-bootstrap.json",
         "catalog/skill-lifecycle-legacy.json",
@@ -8863,10 +8862,10 @@
     },
     {
       "canonical_source": "skills/branch/SKILL.md",
-      "characters": 7467,
-      "content_sha256": "fbb2b7a33be1cc9b5e43998ca8f5f5bbfeea2a932004d8ae67f9b08a6b93e253",
+      "characters": 9082,
+      "content_sha256": "48f557531d65e0c120c52efb2d3c5dbb87cc2255e1a90e2bde216f28d3c0dabe",
       "description": "Create and manage git branches using a consistent naming convention (type/descriptive_string) that mirrors ticket taxonomy.",
-      "estimated_tokens": 1867,
+      "estimated_tokens": 2271,
       "frontmatter_name": "branch",
       "generated_outputs": [
         "dist/nested/skills/branch",
@@ -8874,6 +8873,7 @@
       ],
       "generated_outputs_verified": true,
       "inbound_source_references": [
+        "bin/_test/self_review_disclosure_test.py",
         "catalog/data-scope-fixtures.json",
         "catalog/generated-source-authority.json",
         "catalog/language-scope-fixtures.json",
@@ -8881,12 +8881,13 @@
         "catalog/skill-lifecycle-legacy.json",
         "hooks/_test/progressive_loading.test.sh",
         "skills/RESOLVER.md",
+        "skills/_session-coordination-rules.md",
         "skills/commit/SKILL.md"
       ],
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 171,
+      "lines": 201,
       "owner": [
         "unknown"
       ],
@@ -8896,8 +8897,8 @@
         "cross_references": 100.0,
         "grade": "F",
         "provenance": 0,
-        "structure": 95.0,
-        "total": 48.75
+        "structure": 100.0,
+        "total": 50.0
       },
       "rule_definitions": [],
       "slug": "branch",
@@ -13111,9 +13112,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2448006,
+    "characters": 2449673,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 612079,
+    "estimated_tokens": 612496,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13134,7 +13135,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1051612
+      "unclassified": 1053279
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13146,7 +13147,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 262945
+      "unclassified": 263362
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,
