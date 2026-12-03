@@ -37,7 +37,7 @@ class HookShards(unittest.TestCase):
         self.git('commit', '-qm', 'fixture')
 
     def needs(self):
-        values = {'validate': h.record(self.root, self.env)}
+        values = {name: h.record(self.root, self.env) for name in h.PREFLIGHT_JOBS}
         for i in range(h.SHARDS):
             r = h.record(self.root, self.env, i)
             r['statuses'] = {p: 0 for p in r['files']}
