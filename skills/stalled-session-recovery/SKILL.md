@@ -20,10 +20,15 @@ Before choosing a repair, read [host controls and deployment navigation](host-co
 ## Duration checkpoints and session renewal
 
 Do not assign every session a timer **D** or routinely respawn healthy sessions.
-Elapsed time, transcript bytes, a Working label, or a context percentage alone
-does not mean a session needs replacement. Long sessions are expected to finish
-their objective; renewal is a repair for demonstrated context or continuity
-failure, not fleet housekeeping.
+An explicitly designated long-running role may have a rotation threshold **D**
+when transcript growth or server memory makes a planned handoff cheaper and more
+reliable than continued accumulation. Its host event or metadata-only watcher
+may initiate one checkpoint and successor at **D**; deduplicate the trigger,
+transfer the mission and children once, and retire the predecessor after the
+successor accepts. Do not use an LLM sweep to scan transcripts or respawn the
+whole fleet. Outside an explicit rotation policy, elapsed time, transcript
+bytes, a Working label, or a context percentage alone does not mean a session
+needs replacement. Long sessions are expected to finish their objective.
 
 The session owner checks progress at natural work boundaries and after a real
 signal: an operation error, a host context/transport warning, a missed required
@@ -35,11 +40,12 @@ without waiting for a scheduled sweep or operator prompt.
 When context pressure appears, first use supported in-session compaction or
 summarize durable task state and continue in the same session. A context warning
 or 75% usage is a cue to prepare a compact checkpoint and avoid loading
-unnecessary history; it is not an automatic spawn threshold. Start a successor
-only when the current session cannot reliably continue, context/transport
-failure is demonstrated, or the operator directs a role transition. The current
-owner keeps working while a successor is prepared; transfer ownership exactly
-once after the successor accepts the objective and performs a useful,
+unnecessary history; it is an automatic spawn threshold only for a role whose
+explicit rotation policy says so. Otherwise, start a successor only when the
+current session cannot reliably continue, context/transport failure is
+demonstrated, or the operator directs a role transition. The current owner
+keeps working while a successor is prepared; transfer ownership exactly once
+after the successor accepts the objective and performs a useful,
 non-overlapping action. Reconcile live operations, return routes and hierarchy
 before retiring the predecessor.
 
@@ -75,8 +81,9 @@ Then keep the mission moving while applying these lifecycle rules:
   corresponding diagnosis below. Respawning with the same expired connection
   is not recovery; replacement does not settle an operation's unknown outcome.
 
-Use a host-native event or an explicit task boundary for recovery. Do not add a
-recurring per-session timer or LLM fleet sweep to manufacture activity. If the
+Use a host-native event or an explicit task boundary for recovery. A configured
+rotation threshold may use a recurring metadata-only timer, but it must be
+limited to named roles and must not launch an LLM fleet sweep. Otherwise, if the
 host offers no event, the owner continues in-session and Workspace Config
 responds to a concrete report or observable failure; absence of a scheduled
 check is not a reason to stop work. Any recovery must leave unrelated missions
@@ -146,9 +153,11 @@ without making that repair a prerequisite for a qualifying handoff.
 
 If the host cannot inspect context, preserve task ownership, compact a session,
 or retire a settled predecessor, identify that exact missing capability and
-route its repair to the owner. Do not report renewal as active until a real
-context failure has been recovered and the mission has resumed with verified
-ownership.
+route its repair to the owner. Report a planned renewal as active only after
+the host event occurred, the successor accepted the objective and produced a
+useful turn, and sole ownership is verified. Report failure recovery as active
+only after the context failure has been recovered, the mission has resumed, and
+ownership is verified. A plan, timer, or spawn receipt alone is not proof.
 
 ### End-to-end recovery acceptance
 

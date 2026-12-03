@@ -4103,7 +4103,6 @@
         "plans/coordination-dispatch-1187.md",
         "skills/KERNEL.md",
         "skills/RESOLVER.md",
-        "skills/_session-coordination-rules.md",
         "skills/_standing-approval-rules.md",
         "skills/_strategic-agency-rules.md",
         "skills/ask-questions/SKILL.md",
@@ -6226,10 +6225,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 40908,
-      "content_sha256": "c2362672839c862996b98ccced00472af7f62a86f4baf6b1e4d5450aed14f47b",
-      "description": "Always-on. Cross-session coordination discipline for agent-to-agent message cadence. Nine rules covering processing-state declarations, ping discipline, slow-vs-stuck framing, explicit baton handoff, decision checklist gating, operator control-surface preservation, hub spoke-source selection, worker/reviewer retirement, and collaborator follow-up after handoffs. Operator-overridable in the rule body when the operator is waiting; no `[coordination-skip]` flag.",
-      "estimated_tokens": 10227,
+      "characters": 8670,
+      "content_sha256": "dcfae54fe98f68292a5960b52365bc57c3f00b4d86687bfbd90ad089d6d840ba",
+      "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
+      "estimated_tokens": 2168,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6237,9 +6236,9 @@
       ],
       "generated_outputs_verified": true,
       "inbound_source_references": [
+        ".self-review-lean-coordination-1571.md",
         "CHANGELOG.md",
         "RESOLVER.md",
-        "bin/_test/self_review_disclosure_test.py",
         "catalog/generated-source-authority.json",
         "catalog/skill-lifecycle-bootstrap.json",
         "catalog/skill-lifecycle-legacy.json",
@@ -6263,7 +6262,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 189,
+      "lines": 57,
       "owner": [
         "unknown"
       ],
@@ -6476,7 +6475,6 @@
         "plans/independent-review-goal-continuity-1328.md",
         "skills/RESOLVER.md",
         "skills/_prospective-memory-rules.md",
-        "skills/_session-coordination-rules.md",
         "skills/_strategic-agency-rules.md",
         "skills/_tandem-agent-rules.md",
         "skills/engagement-post-mortem/SKILL.md",
@@ -7330,7 +7328,6 @@
         "plans/self-review-pr-bc.md",
         "skills/KERNEL.md",
         "skills/_prospective-memory-rules.md",
-        "skills/_session-coordination-rules.md",
         "skills/_standing-approval-rules.md",
         "skills/_writing-code-rules.md",
         "skills/_writing-releases-rules.md",
@@ -7591,7 +7588,6 @@
         "plans/self-review-pr-bc.md",
         "scripts/discipline/test_skill_token_chat_safe.sh",
         "skills/RESOLVER.md",
-        "skills/_session-coordination-rules.md",
         "skills/_writing-claims-rules.md",
         "skills/_writing-code-rules.md",
         "skills/code-review/SKILL.md",
@@ -8877,10 +8873,10 @@
     },
     {
       "canonical_source": "skills/branch/SKILL.md",
-      "characters": 7467,
-      "content_sha256": "fbb2b7a33be1cc9b5e43998ca8f5f5bbfeea2a932004d8ae67f9b08a6b93e253",
+      "characters": 9082,
+      "content_sha256": "48f557531d65e0c120c52efb2d3c5dbb87cc2255e1a90e2bde216f28d3c0dabe",
       "description": "Create and manage git branches using a consistent naming convention (type/descriptive_string) that mirrors ticket taxonomy.",
-      "estimated_tokens": 1867,
+      "estimated_tokens": 2271,
       "frontmatter_name": "branch",
       "generated_outputs": [
         "dist/nested/skills/branch",
@@ -8888,6 +8884,7 @@
       ],
       "generated_outputs_verified": true,
       "inbound_source_references": [
+        "bin/_test/self_review_disclosure_test.py",
         "catalog/data-scope-fixtures.json",
         "catalog/generated-source-authority.json",
         "catalog/language-scope-fixtures.json",
@@ -8901,7 +8898,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 171,
+      "lines": 201,
       "owner": [
         "unknown"
       ],
@@ -8911,8 +8908,8 @@
         "cross_references": 100.0,
         "grade": "F",
         "provenance": 0,
-        "structure": 95.0,
-        "total": 48.75
+        "structure": 100.0,
+        "total": 50.0
       },
       "rule_definitions": [],
       "slug": "branch",
@@ -9935,7 +9932,6 @@
         "plans/self-review-self-reviewed-linear-promotion.md",
         "skills/KERNEL.md",
         "skills/RESOLVER.md",
-        "skills/_session-coordination-rules.md",
         "skills/branch/SKILL.md",
         "skills/create-pr/SKILL.md",
         "skills/merge/SKILL.md",
@@ -12392,10 +12388,10 @@
     },
     {
       "canonical_source": "skills/stalled-session-recovery/SKILL.md",
-      "characters": 37214,
-      "content_sha256": "9594cbddf798dbe44ad20c951d4e4bc586fb1a87db21158433301f0c6b70192f",
+      "characters": 38005,
+      "content_sha256": "318f36e965290b6900c3a534233f09af83e630945ff1a4232afdbd5c62b44cd9",
       "description": "How to diagnose and recover a session that has stopped producing useful turns -- stuck on a repeating error, silent for an abnormal stretch, or looping on the same tool call. Invoke when checking on a session that \"seems stuck,\" when a session's own error looks like it should have cleared but hasn't, when a hub is deciding whether to nudge or respawn a worker, or when auditing a fleet of sessions for health. Covers four failure shapes (transient request error, shared provider throttling, persistent misconfiguration, wedged tool call) with distinct diagnostics and distinct fixes, the discipline of reading the last coherent content instead of trusting the error label, and how to respawn without duplicating work or losing in-flight state.",
-      "estimated_tokens": 9304,
+      "estimated_tokens": 9502,
       "frontmatter_name": "stalled-session-recovery",
       "generated_outputs": [
         "dist/nested/skills/stalled-session-recovery",
@@ -12415,7 +12411,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 434,
+      "lines": 443,
       "owner": [
         "unknown"
       ],
@@ -12642,7 +12638,6 @@
         "skills/RESOLVER.md",
         "skills/_authoring-against-state-rules.md",
         "skills/_knowledge-base-rules.md",
-        "skills/_session-coordination-rules.md",
         "skills/_verify-before-execute-rules.md",
         "skills/drive-while-away/SKILL.md",
         "skills/engagement-post-mortem/SKILL.md",
@@ -13128,9 +13123,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2481943,
+    "characters": 2452111,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 620563,
+    "estimated_tokens": 613106,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13151,7 +13146,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1085549
+      "unclassified": 1055717
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13163,7 +13158,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 271429
+      "unclassified": 263972
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,
