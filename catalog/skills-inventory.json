@@ -6226,10 +6226,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 39437,
-      "content_sha256": "8117057bdbc628588cce2a33600d4c2e7402d03f65a4d17a538fd7780930e6a9",
+      "characters": 40908,
+      "content_sha256": "c2362672839c862996b98ccced00472af7f62a86f4baf6b1e4d5450aed14f47b",
       "description": "Always-on. Cross-session coordination discipline for agent-to-agent message cadence. Nine rules covering processing-state declarations, ping discipline, slow-vs-stuck framing, explicit baton handoff, decision checklist gating, operator control-surface preservation, hub spoke-source selection, worker/reviewer retirement, and collaborator follow-up after handoffs. Operator-overridable in the rule body when the operator is waiting; no `[coordination-skip]` flag.",
-      "estimated_tokens": 9860,
+      "estimated_tokens": 10227,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6263,7 +6263,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 187,
+      "lines": 189,
       "owner": [
         "unknown"
       ],
@@ -12392,10 +12392,10 @@
     },
     {
       "canonical_source": "skills/stalled-session-recovery/SKILL.md",
-      "characters": 36591,
-      "content_sha256": "4d477568227e3de8537e3306cd048c56ffc58c24720c4c7accdc4fb035de9c67",
+      "characters": 37214,
+      "content_sha256": "9594cbddf798dbe44ad20c951d4e4bc586fb1a87db21158433301f0c6b70192f",
       "description": "How to diagnose and recover a session that has stopped producing useful turns -- stuck on a repeating error, silent for an abnormal stretch, or looping on the same tool call. Invoke when checking on a session that \"seems stuck,\" when a session's own error looks like it should have cleared but hasn't, when a hub is deciding whether to nudge or respawn a worker, or when auditing a fleet of sessions for health. Covers four failure shapes (transient request error, shared provider throttling, persistent misconfiguration, wedged tool call) with distinct diagnostics and distinct fixes, the discipline of reading the last coherent content instead of trusting the error label, and how to respawn without duplicating work or losing in-flight state.",
-      "estimated_tokens": 9148,
+      "estimated_tokens": 9304,
       "frontmatter_name": "stalled-session-recovery",
       "generated_outputs": [
         "dist/nested/skills/stalled-session-recovery",
@@ -12415,7 +12415,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 426,
+      "lines": 434,
       "owner": [
         "unknown"
       ],
@@ -13128,9 +13128,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2479849,
+    "characters": 2481943,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 620040,
+    "estimated_tokens": 620563,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13151,7 +13151,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1083455
+      "unclassified": 1085549
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13163,7 +13163,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 270906
+      "unclassified": 271429
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,
