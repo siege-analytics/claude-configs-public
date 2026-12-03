@@ -6225,10 +6225,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 6456,
-      "content_sha256": "27b68d13340a9adc9c09ea8784aed269c2ec10e066e8d2b4f50e27558abcf03c",
+      "characters": 8670,
+      "content_sha256": "dcfae54fe98f68292a5960b52365bc57c3f00b4d86687bfbd90ad089d6d840ba",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 1614,
+      "estimated_tokens": 2168,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6262,7 +6262,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 45,
+      "lines": 57,
       "owner": [
         "unknown"
       ],
@@ -6271,7 +6271,17 @@
         "grade": "unknown",
         "reason": "not scored by current build rubric"
       },
-      "rule_definitions": [],
+      "rule_definitions": [
+        "session-coordination:1",
+        "session-coordination:2",
+        "session-coordination:3",
+        "session-coordination:4",
+        "session-coordination:5",
+        "session-coordination:6",
+        "session-coordination:7",
+        "session-coordination:8",
+        "session-coordination:9"
+      ],
       "slug": "session-coordination",
       "source_path": "skills/_session-coordination-rules.md",
       "test_evidence": [
@@ -8831,6 +8841,7 @@
         "catalog/generated-source-authority.json",
         "plans/self-review-1056-ask-questions.md",
         "skills/_autonomy-rules.md",
+        "skills/_session-coordination-rules.md",
         "skills/_strategic-agency-rules.md",
         "skills/drive-while-away/references/session-coordination-background.md"
       ],
@@ -13112,9 +13123,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2449673,
+    "characters": 2451887,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 612496,
+    "estimated_tokens": 613050,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13135,7 +13146,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1053279
+      "unclassified": 1055493
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13147,7 +13158,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 263362
+      "unclassified": 263916
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,
