@@ -8,13 +8,13 @@
     },
     "kernel": 7865,
     "legacy_root_resolver": 35224,
-    "legacy_rules_bundle": 364045,
+    "legacy_rules_bundle": 332116,
     "skill_resolver": 18166
   },
   "fixture_selected_content": {
     "explicit_overflow": {
-      "characters": 149128,
-      "estimated_tokens": 37286,
+      "characters": 150743,
+      "estimated_tokens": 37690,
       "items": 13
     },
     "generic": {

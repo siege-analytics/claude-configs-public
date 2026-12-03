@@ -70,8 +70,11 @@ class ReviewDisclosure(unittest.TestCase):
         self.assertNotIn("evidence line for `sphinx-build`. Required", checks)
 
     def test_dispatch_example_creates_a_named_task_branch_from_remote_ref(self):
-        rules = (ROOT / "skills/_session-coordination-rules.md").read_text()
-        commands = re.findall(r'`(python3 /absolute/installed/claude-configs-public/bin/prepare-task-branch\.py [^`]+)`', rules)
+        # Dispatch mechanics live in the branch skill; session coordination
+        # links to it instead of duplicating its concrete worktree procedure.
+        rules = (ROOT / "skills/branch/SKILL.md").read_text()
+        normalized = " ".join(rules.split())
+        commands = re.findall(r'```bash\n(python3 /absolute/installed/claude-configs-public/bin/prepare-task-branch\.py [^\n]+)\n```', rules)
         self.assertEqual(len(commands), 1)
         command = commands[0]
         self.assertNotIn("\n", command)
@@ -84,7 +87,7 @@ class ReviewDisclosure(unittest.TestCase):
         self.run_cmd(["git", "push", "-q", "origin", "HEAD:refs/heads/develop"])
         worktree = self.base / "isolated worker"
         values = {"/absolute/installed/claude-configs-public/bin/prepare-task-branch.py": str(ROOT / "bin/prepare-task-branch.py"),
-                  "/absolute/project": str(self.repo), "feature/1234_task": "task/fixture-review",
+                  "/absolute/project": str(self.repo), "feature/geographic_enrichment_phase1": "task/fixture-review",
                   "/absolute/unique-task-worktree": str(worktree)}
         argv = [values.get(word, word) for word in shlex.split(command)]
         parent_branch = self.run_cmd(["git", "symbolic-ref", "--short", "HEAD"]).stdout.strip()
@@ -94,8 +97,8 @@ class ReviewDisclosure(unittest.TestCase):
         self.assertEqual(child.stdout.strip(), "task/fixture-review")
         self.assertEqual(self.run_cmd(["git", "-C", str(worktree), "rev-parse", "HEAD"]).stdout.strip(),
                          self.run_cmd(["git", "rev-parse", "origin/develop"]).stdout.strip())
-        self.assertIn("Keep the parent in its own workspace", rules)
-        self.assertIn("set the child's `workingDirectory` to the actual absolute worktree path", rules)
+        self.assertIn("keep the parent in its own workspace", normalized)
+        self.assertIn("absolute worktree path as the child's working directory", normalized)
         # Discovery must include canonical and project-specific names, local
         # branches, remote-only refs and recorded heads with no ticket number.
         branches = ["bugfix/repair_692", "feature/completion_692", "task/cleanup_692",
@@ -104,14 +107,14 @@ class ReviewDisclosure(unittest.TestCase):
             self.run_cmd(["git", "branch", name])
         self.run_cmd(["git", "update-ref", "refs/remotes/origin/project-approved/remote_head", "HEAD"])
         discover = "git for-each-ref --format='%(refname:short)' refs/heads refs/remotes"
-        self.assertIn('`' + discover + '`', rules)
+        self.assertIn(discover, normalized)
         found = self.run_cmd(["bash", "-c", discover]).stdout.splitlines()
         self.assertTrue(set(branches + ["origin/project-approved/remote_head", "task/fixture-review"]).issubset(found))
-        self.assertIn('`git worktree list --porcelain`', rules)
+        self.assertIn('git worktree list --porcelain', normalized)
         worktrees = self.run_cmd(["git", "worktree", "list", "--porcelain"]).stdout
         self.assertIn("branch refs/heads/task/fixture-review", worktrees)
-        self.assertIn("ticket or PR's recorded head branch", rules)
-        self.assertIn("Missing an ID match is not proof that work is absent", rules)
+        self.assertIn("ticket or PR's recorded head branch", normalized)
+        self.assertIn("A missing ID match does not prove that the work is absent", normalized)
 
     def support_fragments(self, entry, directory):
         for link in compose.raw_link_targets(entry):

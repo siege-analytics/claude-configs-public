@@ -373,6 +373,27 @@
       ]
     },
     {
+      "id": "session-coordination",
+      "priority": 92,
+      "terms": [
+        "coordinate sessions",
+        "coordinate hubs",
+        "coordinate workers",
+        "session hierarchy",
+        "session tree",
+        "transfer workers",
+        "transfer child sessions",
+        "respawn the hub",
+        "respawn the steward",
+        "consolidate workspace config sessions",
+        "hub and steward sessions",
+        "cross-session coordination"
+      ],
+      "skills": [
+        "session-coordination"
+      ]
+    },
+    {
       "id": "session-recovery",
       "priority": 95,
       "terms": [

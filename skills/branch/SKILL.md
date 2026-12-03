@@ -103,6 +103,36 @@ feature/add@geographic#enrichment
 
 # Preparing and creating a branch
 
+## Before implementation dispatch
+
+Before assigning implementation, check for existing work; this does not block
+an independent review of an open PR. Resolve the exact verified `develop` ref
+through [skill:develop-guard]. Do not substitute a default branch or guessed
+trunk. For ticket `N`:
+
+1. Enumerate local and remote branches with
+   `git for-each-ref --format='%(refname:short)' refs/heads refs/remotes`, and
+   inspect active worktrees with `git worktree list --porcelain`. Match
+   approved naming patterns and the ticket or PR's recorded head branch,
+   including names without a ticket ID. Inspect commits ahead of verified
+   develop and any PR opened from the branch.
+2. If a branch has an open PR, review that PR instead of spawning duplicate
+   implementation. If a branch exists without a PR, inspect it and either
+   resume the incomplete work or publish the completed work. If no branch
+   exists, search verified develop's history for the ticket and inspect the
+   ticket/PR's recorded branch and merge commit. A missing ID match does not
+   prove that the work is absent.
+
+## Isolate concurrent writers
+
+Parallel sessions must not share a mutable checkout. Use native worktree
+isolation or prepare a separate registered worktree with the canonical helper
+below. Pass its actual absolute path as the child's working directory; a
+directory name containing `worktrees` is not isolation evidence. Keep the parent
+in its own workspace. If worktree isolation is unavailable or impractical,
+serialize the writers. Choose an unused task branch and do not reuse a branch
+already owned by another worker.
+
 Use the canonical helper from the installed source package. It fetches, verifies
 remote develop, safely bootstraps it if absent, and creates an isolated task
 worktree without disturbing active work:
