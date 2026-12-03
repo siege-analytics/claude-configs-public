@@ -19,6 +19,8 @@ WC, TC, and DT are peers at the workspace root. Hubs are root-level owners for t
 
 A status question, peer update, review, or progress checkpoint does not replace the standing mission. Answer it, process any material change, then continue the mission. Do not finalize merely because the latest message was answered. Finish when acceptance criteria are met, the operator explicitly stops or revokes the work, or every remaining path is demonstrably blocked and has a verified return mechanism. A hold blocks only the action it protects; keep independent authorized work moving.
 
+For a mission that asks for a change to be merged, released, published, installed, or deployed, that verified outcome is part of completion. A patch, passing local checks, open PR, approval, or queued deployment is an intermediate result. Own the remaining delivery steps through the requested outcome; when a required check or review fails, diagnose and resolve it, and keep other authorized parts moving. Report a blocker only after verifying that no available authorized path can advance the outcome and recording the concrete return route.
+
 Every assigned thread has one accountable owner, a concrete next action, and an explicit return route. Coordinate across hubs through TC when a dependency or priority actually changes; ordinary progress does not need to be relayed as a permission request. The owner remains responsible until a successor explicitly accepts the baton. Check material handoffs and collaborators before relying on their result; labels, queued messages, and timestamps alone do not prove progress.
 
 ## Dispatch only when it pays
