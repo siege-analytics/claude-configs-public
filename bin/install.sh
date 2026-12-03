@@ -67,14 +67,37 @@ if ! command -v python3 >/dev/null 2>&1; then
     exit 1
 fi
 
-# The build validates every packaged skill/rule frontmatter with PyYAML and
-# fails closed without it (#1046). Stop here, before any build or deploy step.
+# The build validates packaged frontmatter with pinned PyYAML. Keep the host
+# Python environment untouched: if the dependency is missing, bootstrap it in
+# a temporary venv and use that interpreter for the entire install. The pinned
+# requirements file includes hashes, so this remains a reproducible, one-command
+# setup without turning the installer into a system-level package manager.
+VALIDATION_ENV=""
+cleanup_validation_env() {
+    if [[ -n "$VALIDATION_ENV" && -d "$VALIDATION_ENV" ]]; then
+        rm -rf "$VALIDATION_ENV"
+    fi
+}
+trap cleanup_validation_env EXIT
+
 if ! DEPENDENCY_STATUS=$(python3 "$REPO_ROOT/bin/frontmatter_validation.py" --check-dependency 2>&1); then
-    echo "ERROR: PyYAML is required for frontmatter validation: $DEPENDENCY_STATUS" >&2
-    echo "  Supported interpreter: CPython 3.12 (the CI-validated version; 3.9+ is compatible) as python3 on PATH," >&2
-    echo "  with the pinned requirement installed:" >&2
-    echo "    python3 -m pip install --require-hashes -r \"$REPO_ROOT/requirements-validation.txt\"" >&2
-    exit 1
+    echo "Pinned validation dependency missing or mismatched; preparing a temporary environment."
+    if ! VALIDATION_ENV=$(mktemp -d "${TMPDIR:-/tmp}/claude-configs-install.XXXXXX") ||
+       ! python3 -m venv "$VALIDATION_ENV"; then
+        echo "ERROR: python3 with venv support is required to bootstrap pinned dependencies." >&2
+        echo "  Original dependency check: $DEPENDENCY_STATUS" >&2
+        exit 1
+    fi
+    if ! "$VALIDATION_ENV/bin/python3" -m pip install --disable-pip-version-check \
+        --require-hashes -r "$REPO_ROOT/requirements-validation.txt"; then
+        echo "ERROR: unable to install the pinned validation dependencies." >&2
+        exit 1
+    fi
+    export PATH="$VALIDATION_ENV/bin:$PATH"
+    if ! DEPENDENCY_STATUS=$(python3 "$REPO_ROOT/bin/frontmatter_validation.py" --check-dependency 2>&1); then
+        echo "ERROR: dependency bootstrap did not provide the required validator: $DEPENDENCY_STATUS" >&2
+        exit 1
+    fi
 fi
 
 if [[ ! -f "$REPO_ROOT/bin/build.py" ]]; then

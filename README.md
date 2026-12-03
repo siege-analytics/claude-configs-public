@@ -248,6 +248,8 @@ bash bin/install.sh
 - **Craft Agent detected** (`~/.craft-agent/workspaces/` exists): builds the flat layout + rules bundle, deploys skills/hooks/resolver/bundle plus the selector and review-classifier runtimes (`bin/` + `catalog/`) to your workspace, installs hook settings, validates the deployment.
 - **No Craft Agent**: builds both self-contained layouts, including their hook runtimes, and installs hooks to `.claude/settings.local.json` for Claude Code CLI.
 
+The installer checks the pinned validation dependency and bootstraps it in a temporary virtual environment when needed; it does not modify the system Python environment. Python with `venv` support and network access are needed on first use when the dependency is absent.
+
 Options: `--workspace <slug>` to target a specific workspace (default: `my-workspace`), `--no-craft-agent` to force CLI-only mode.
 
 ### Pin to a release tag
