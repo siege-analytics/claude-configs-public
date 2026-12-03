@@ -28,7 +28,6 @@ class LocalValidation(unittest.TestCase):
         for name in ('validate-local.py', 'frontmatter_validation.py'):
             shutil.copy2(ROOT / 'bin' / name, self.root / 'bin' / name)
         workflow_dir = self.root / '.github/workflows'
-        workflow_dir.mkdir(parents=True)
         shutil.copy2(ROOT / '.github/workflows/validation-group.yml',
                      workflow_dir / 'validation-group.yml')
 
