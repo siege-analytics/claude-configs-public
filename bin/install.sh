@@ -81,6 +81,14 @@ cleanup_validation_env() {
 trap cleanup_validation_env EXIT
 
 if ! DEPENDENCY_STATUS=$(python3 "$REPO_ROOT/bin/frontmatter_validation.py" --check-dependency 2>&1); then
+    if [[ ! -f "$REPO_ROOT/requirements-validation.txt" ]]; then
+        echo "ERROR: PyYAML is required for frontmatter validation: $DEPENDENCY_STATUS" >&2
+        echo "  Pinned requirements file is missing: $REPO_ROOT/requirements-validation.txt" >&2
+        echo "  Supported interpreter: CPython 3.12 (the CI-validated version; 3.9+ is compatible) as python3 on PATH," >&2
+        echo "  with the pinned requirement installed:" >&2
+        echo "    python3 -m pip install --require-hashes -r \"$REPO_ROOT/requirements-validation.txt\"" >&2
+        exit 1
+    fi
     echo "Pinned validation dependency missing or mismatched; preparing a temporary environment."
     if ! VALIDATION_ENV=$(mktemp -d "${TMPDIR:-/tmp}/claude-configs-install.XXXXXX") ||
        ! python3 -m venv "$VALIDATION_ENV"; then
