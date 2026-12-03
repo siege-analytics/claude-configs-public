@@ -134,13 +134,13 @@ python3 bin/build.py --check      # validate tokens, no output
 
 `bin/build.py`, `bin/skill-inventory.py`, and `bin/compose-project.py` validate every packaged `SKILL.md` and `_*-rules.md` frontmatter with a real YAML parser (`bin/frontmatter_validation.py`). PyYAML is a required, pinned dependency, and its hashes are pinned in [`requirements-validation.txt`](requirements-validation.txt). If PyYAML is missing, validation **fails closed** with an explicit message. There is no fallback parser and no skip switch.
 
-The supported interpreter is **CPython 3.12**, the version CI validates. The validator is also compatible with 3.9+. Use it as `python3` on `PATH`, with the requirement installed:
+The supported interpreter is **CPython 3.12**, the version CI validates. The validator is also compatible with 3.9+. For direct build or inventory commands, install the pinned requirement in the interpreter environment:
 
 ```bash
 python3 -m pip install --require-hashes -r requirements-validation.txt
 ```
 
-Use the same interpreter for installation and deployment (`bin/install.sh`, `bin/sync-workspace-hooks.sh`, `bin/build.py --deploy`). Both scripts run `python3 bin/frontmatter_validation.py --check-dependency` before any build or workspace mutation. They stop with the instructions above unless `python3` imports exactly the pinned PyYAML version. You can run the same check yourself:
+`bin/install.sh` is the pushbutton consumer installer: when PyYAML is missing or mismatched, it creates a temporary virtual environment, installs the hash-pinned dependency, and uses it for that run. It leaves the system Python unchanged and removes the temporary environment on exit. It still requires Python with `venv` support and network access when the dependency must be downloaded. Lower-level commands such as `bin/sync-workspace-hooks.sh` and `bin/build.py --deploy` continue to fail closed unless the selected `python3` already imports the pinned version. You can check that environment with:
 
 ```bash
 python3 bin/frontmatter_validation.py --check-dependency
