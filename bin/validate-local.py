@@ -142,13 +142,22 @@ def workflow_steps():
                 selector = step.get('if', '')
                 if step.get('name') == 'Record successful group validation for exact source':
                     continue
-                if selector and selector != f"inputs.group == '{group}'":
+                if selector:
+                    if selector == f"inputs.group == '{group}'":
+                        pass
+                    elif (step.get('name') == 'Resolve first-promotion push provenance' and
+                          step.get('uses') == 'actions/github-script@v7' and
+                          selector == ("${{ inputs.group == 'integrations' && "
+                                       "github.event_name == 'push' && "
+                                       "github.ref == 'refs/heads/main' && "
+                                       "github.event.before == 'b2d91ef2900f58ddb37c10e1eb2803a7aeaa6753' }}")):
+                        continue  # Explicit CI-only provenance lookup; never a local command.
+                    else:
+                        raise ValueError('unrecognized validation group selector: ' + str(selector))
+                selected = {key: value for key, value in step.items() if key != 'if'}
+                if 'uses' in selected:
                     continue
-                if not selector or selector == f"inputs.group == '{group}'":
-                    selected = {key: value for key, value in step.items() if key != 'if'}
-                    if 'uses' in selected:
-                        continue
-                    local_groups.append(selected)
+                local_groups.append(selected)
         # The source-bound report, reusable-workflow action and lifecycle event
         # lookup are CI identity mechanics, not local commands.
         steps = [*steps[:-1], *local_groups,
