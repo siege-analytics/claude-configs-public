@@ -75,6 +75,9 @@ class DiffFilesReader(unittest.TestCase):
         tracked = self.f.repo / 'tracked'
         tracked.write_text('before\n')
         self.assertEqual(git('add', 'tracked').returncode, 0)
+        self.assertEqual(git('config', 'user.name', 'fixture').returncode, 0)
+        self.assertEqual(git('config', 'user.email', 'fixture@example.invalid').returncode, 0)
+        self.assertEqual(git('commit', '-m', 'fixture baseline').returncode, 0)
         marker = self.f.ws / 'helper-ran'
         helper = self.f.ws / 'helper.sh'
         helper.write_text('#!/bin/sh\ntouch ' + shlex.quote(str(marker)) + '\nexit 1\n')
@@ -105,9 +108,10 @@ class DiffFilesReader(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(private.read_bytes(), before_private)
         self.assertEqual(git('diff-files', '--quiet').returncode, 1)
-        # Negative real-effects control: quiet does not suppress a trusted helper
-        # enabled by --ext-diff. This shape remains vetoed above.
-        self.assertEqual(git('diff-files', '--quiet', '--ext-diff').returncode, 1)
+        # Negative real-effects control: an explicit external diff really can run
+        # on this Git version. `diff-files --quiet --ext-diff` is not suitable
+        # here: some Git versions suppress the helper for that exact command.
+        git('diff', '--ext-diff', 'HEAD')
         self.assertTrue(marker.exists())
 
 
