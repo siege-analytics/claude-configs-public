@@ -27,20 +27,19 @@ Every assigned thread has one accountable owner, a concrete next action, and an 
 
 Before adding a session, identify the independent deliverable, why another owner is needed, and how its result returns. Reuse an existing suitable session when it can own the work without collision. Keep simple sequential work with one owner. Parallelize only independent lanes; preserve independent review where required. Set an explicit parent at spawn, isolated worktree for concurrent code changes, bounded mission, needed tools/permission mode, expected return channel, and retirement condition. Apply `[rule:tandem-agent]` and `[skill:hostile-review]` for their specific contracts rather than copying their full procedures here.
 
-Choose provider and model to fit the task and live provider capacity. Reserve scarce high-capability models for work that needs them; use scripts or metadata queries for routine inventory and health checks. Do not launch recurring LLM sweeps that read every transcript, nudge idle sessions, or respawn by timer. Prefer event-driven checks or a bounded metadata-only script.
+Choose provider and model to fit the task and live provider capacity. Reserve scarce high-capability models for work that needs them; use scripts or metadata queries for routine inventory and health checks. Do not launch recurring LLM sweeps that read every transcript, nudge idle sessions, or respawn the whole fleet by timer. A designated long-running role may use an explicit rotation threshold `D`; a host event or metadata-only script can trigger one checkpoint and successor handoff at that threshold. Deduplicate it, transfer ownership and children once, and retire the predecessor after acceptance. Do not create repeated successors or scan transcripts to decide whom to rotate.
 
 ## Thread and session lifecycle
 
 Keep one discoverable current holder for each steward role and one current hub per active domain. Retire predecessors only after the successor accepted the work and children/returns are transferred. Archive a session only after confirming it owns no active work, unmerged change, unresolved return, required evidence, or live operation. Preserve its useful handoff first and use supported host controls; never infer disposability from title, age, label, or status alone.
 
-For recovery, use `[skill:stalled-session-recovery]` only when a concrete failure or degraded continuation is present. Elapsed time, transcript size, context percentage, or a quiet period alone is not a reason to spawn. Prefer supported compaction and a concise checkpoint; keep the current owner working while a necessary successor is prepared. Transfer once, verify the tree and return path, then retire the predecessor.
+For recovery, use `[skill:stalled-session-recovery]` when continuation has degraded or an opted-in role reaches its explicit rotation threshold. Outside that policy, elapsed time, transcript size, context percentage, or a quiet period alone is not a reason to spawn. Prefer supported compaction and a concise checkpoint; keep the current owner working while a necessary successor is prepared. Transfer once, verify the tree and return path, then retire the predecessor.
 
 When a completed bounded run needs archival but the host is temporarily processing, record the exact session and terminal state and complete archival after it becomes idle. Cleanup is not a gate on independent work. “Done” closes only the bounded run, not the monitored mission.
 
 ## References
 
-- `[rule:tandem-agent]` defines role authority, review independence, and delegation boundaries.
-- `[rule:tandem-agent]` defines dispatch mechanics and required preflight.
+- `[rule:tandem-agent]` defines role authority, review independence, delegation boundaries, dispatch mechanics, and required preflight.
 - `[skill:stalled-session-recovery]` defines evidence-based recovery and successor transfer.
 - `[skill:drive-while-away]` defines unattended continuation and verified return paths.
 - `[rule:output]` prohibits AI/agent attribution in messages, rules, PRs, and commits.
