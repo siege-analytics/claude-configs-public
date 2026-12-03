@@ -7,8 +7,8 @@ This report describes committed source evidence. Missing references or tests do 
 ## Summary
 
 - Source items: **199**
-- Characters: **2,481,943**
-- Estimated tokens: **620,563** (character/4 estimate)
+- Characters: **2,446,569**
+- Estimated tokens: **611,720** (character/4 estimate)
 - Unknown owners: **195**
 - Unknown lifecycle states: **198**
 - Without tracked source references: **0**
@@ -35,14 +35,13 @@ This report describes committed source evidence. Missing references or tests do 
 | on-demand | 15 | 43,064 | 10,771 |
 | project | 4 | 55,846 | 13,964 |
 | reference | 69 | 1,297,484 | 324,399 |
-| unclassified | 111 | 1,085,549 | 271,429 |
+| unclassified | 111 | 1,050,175 | 262,586 |
 
 ## Largest source items
 
 | Slug | Kind | Characters | Est. tokens | Source |
 |---|---|---:|---:|---|
 | `writing-code` | rule | 50,032 | 12,508 | `skills/_writing-code-rules.md` |
-| `session-coordination` | rule | 40,908 | 10,227 | `skills/_session-coordination-rules.md` |
 | `shelves--top-design` | reference-shelf | 38,675 | 9,669 | `skills/shelves/design/top-design/SKILL.md` |
 | `stalled-session-recovery` | skill | 37,214 | 9,304 | `skills/stalled-session-recovery/SKILL.md` |
 | `writing-claims` | rule | 31,339 | 7,835 | `skills/_writing-claims-rules.md` |
@@ -66,6 +65,7 @@ This report describes committed source evidence. Missing references or tests do 
 | `shelves--data-intensive` | reference-shelf | 23,688 | 5,922 | `skills/shelves/systems-architecture/data-intensive/SKILL.md` |
 | `commit` | skill | 23,681 | 5,921 | `skills/commit/SKILL.md` |
 | `hostile-review` | skill | 23,345 | 5,837 | `skills/hostile-review/SKILL.md` |
+| `shelves--cro-methodology` | reference-shelf | 22,720 | 5,680 | `skills/shelves/marketing/cro-methodology/SKILL.md` |
 
 ## Evidence gaps
 

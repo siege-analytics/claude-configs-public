@@ -4103,7 +4103,6 @@
         "plans/coordination-dispatch-1187.md",
         "skills/KERNEL.md",
         "skills/RESOLVER.md",
-        "skills/_session-coordination-rules.md",
         "skills/_standing-approval-rules.md",
         "skills/_strategic-agency-rules.md",
         "skills/ask-questions/SKILL.md",
@@ -6226,10 +6225,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 40908,
-      "content_sha256": "c2362672839c862996b98ccced00472af7f62a86f4baf6b1e4d5450aed14f47b",
-      "description": "Always-on. Cross-session coordination discipline for agent-to-agent message cadence. Nine rules covering processing-state declarations, ping discipline, slow-vs-stuck framing, explicit baton handoff, decision checklist gating, operator control-surface preservation, hub spoke-source selection, worker/reviewer retirement, and collaborator follow-up after handoffs. Operator-overridable in the rule body when the operator is waiting; no `[coordination-skip]` flag.",
-      "estimated_tokens": 10227,
+      "characters": 5534,
+      "content_sha256": "262c843f95c9921aa7a5946512ff039c6fb13e05b7f816f19017b5a5d375d8cd",
+      "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
+      "estimated_tokens": 1384,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6263,7 +6262,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 189,
+      "lines": 44,
       "owner": [
         "unknown"
       ],
@@ -6272,17 +6271,7 @@
         "grade": "unknown",
         "reason": "not scored by current build rubric"
       },
-      "rule_definitions": [
-        "session-coordination:1",
-        "session-coordination:2",
-        "session-coordination:3",
-        "session-coordination:4",
-        "session-coordination:5",
-        "session-coordination:6",
-        "session-coordination:7",
-        "session-coordination:8",
-        "session-coordination:9"
-      ],
+      "rule_definitions": [],
       "slug": "session-coordination",
       "source_path": "skills/_session-coordination-rules.md",
       "test_evidence": [
@@ -6476,7 +6465,6 @@
         "plans/independent-review-goal-continuity-1328.md",
         "skills/RESOLVER.md",
         "skills/_prospective-memory-rules.md",
-        "skills/_session-coordination-rules.md",
         "skills/_strategic-agency-rules.md",
         "skills/_tandem-agent-rules.md",
         "skills/engagement-post-mortem/SKILL.md",
@@ -7330,7 +7318,6 @@
         "plans/self-review-pr-bc.md",
         "skills/KERNEL.md",
         "skills/_prospective-memory-rules.md",
-        "skills/_session-coordination-rules.md",
         "skills/_standing-approval-rules.md",
         "skills/_writing-code-rules.md",
         "skills/_writing-releases-rules.md",
@@ -7591,7 +7578,6 @@
         "plans/self-review-pr-bc.md",
         "scripts/discipline/test_skill_token_chat_safe.sh",
         "skills/RESOLVER.md",
-        "skills/_session-coordination-rules.md",
         "skills/_writing-claims-rules.md",
         "skills/_writing-code-rules.md",
         "skills/code-review/SKILL.md",
@@ -8845,7 +8831,6 @@
         "catalog/generated-source-authority.json",
         "plans/self-review-1056-ask-questions.md",
         "skills/_autonomy-rules.md",
-        "skills/_session-coordination-rules.md",
         "skills/_strategic-agency-rules.md",
         "skills/drive-while-away/references/session-coordination-background.md"
       ],
@@ -8895,7 +8880,6 @@
         "catalog/skill-lifecycle-legacy.json",
         "hooks/_test/progressive_loading.test.sh",
         "skills/RESOLVER.md",
-        "skills/_session-coordination-rules.md",
         "skills/commit/SKILL.md"
       ],
       "kind": "skill",
@@ -9935,7 +9919,6 @@
         "plans/self-review-self-reviewed-linear-promotion.md",
         "skills/KERNEL.md",
         "skills/RESOLVER.md",
-        "skills/_session-coordination-rules.md",
         "skills/branch/SKILL.md",
         "skills/create-pr/SKILL.md",
         "skills/merge/SKILL.md",
@@ -12642,7 +12625,6 @@
         "skills/RESOLVER.md",
         "skills/_authoring-against-state-rules.md",
         "skills/_knowledge-base-rules.md",
-        "skills/_session-coordination-rules.md",
         "skills/_verify-before-execute-rules.md",
         "skills/drive-while-away/SKILL.md",
         "skills/engagement-post-mortem/SKILL.md",
@@ -13128,9 +13110,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2481943,
+    "characters": 2446569,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 620563,
+    "estimated_tokens": 611720,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13151,7 +13133,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1085549
+      "unclassified": 1050175
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13163,7 +13145,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 271429
+      "unclassified": 262586
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,
