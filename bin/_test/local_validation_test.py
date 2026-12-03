@@ -27,6 +27,10 @@ class LocalValidation(unittest.TestCase):
         (self.root / '.github/workflows').mkdir(parents=True)
         for name in ('validate-local.py', 'frontmatter_validation.py'):
             shutil.copy2(ROOT / 'bin' / name, self.root / 'bin' / name)
+        workflow_dir = self.root / '.github/workflows'
+        workflow_dir.mkdir(parents=True)
+        shutil.copy2(ROOT / '.github/workflows/validation-group.yml',
+                     workflow_dir / 'validation-group.yml')
 
     def workflow(self, steps):
         (self.root / '.github/workflows/build-and-publish.yml').write_text(
@@ -105,7 +109,12 @@ class LocalValidation(unittest.TestCase):
         self.assertEqual(selected, [
             ('Validate token resolution (build --check)', (True, False, False, False)),
             ('Full build for hook validation', (True, False, False, False)),
-            ('Project procedure and resident composition', (True, True, False, False)),
+            ('Build exact-source packages', (True, False, False, False)),
+            ('Build exact-source packages', (True, False, False, False)),
+            ('Build exact-source packages', (True, False, False, False)),
+            ('Build exact-source packages', (True, False, False, False)),
+            ('Build exact-source packages', (True, False, False, False)),
+            ('Project composition and ontology', (True, True, False, False)),
             ('Hook scenario tests', (False, False, True, True)),
         ])
 

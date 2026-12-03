@@ -55,6 +55,8 @@ echo "All ${#files[@]} hook test files passed."'''
 
 def workflow_steps():
     workflow = yaml.safe_load((ROOT / '.github/workflows/build-and-publish.yml').read_text())
+    group_path = ROOT / '.github/workflows/validation-group.yml'
+    group_workflow = yaml.safe_load(group_path.read_text()) if group_path.exists() else {}
     if not isinstance(workflow, dict):
         raise ValueError('CI workflow must be a mapping')
     if 'defaults' in workflow:
@@ -62,7 +64,10 @@ def workflow_steps():
     jobs = workflow.get('jobs')
     if not isinstance(jobs, dict) or not isinstance(jobs.get('validate'), dict):
         raise ValueError('CI workflow must define a validation job')
-    for name in ['validate', 'validation-complete', *(f'hooks-{i}' for i in range(4))]:
+    groups = ['composition', 'review-risk', 'progressive-loading',
+              'package-compatibility', 'integrations']
+    group_jobs = [f'validate-{group}' for group in groups]
+    for name in ['validate', *group_jobs, 'validation-complete', *(f'hooks-{i}' for i in range(4))]:
         job = jobs.get(name)
         if isinstance(job, dict) and any(key in job for key in ('defaults', 'continue-on-error')):
             raise ValueError('unmodeled job execution override: ' + name)
@@ -82,7 +87,7 @@ def workflow_steps():
         if {name for name in jobs if name.startswith('hooks-')} != set(shard_names):
             raise ValueError('unexpected hook shard jobs')
         if (aggregate.get('name') != 'Validate references and build' or
-                aggregate.get('needs') != ['validate', *shard_names] or
+                aggregate.get('needs') != ['validate', *group_jobs, *shard_names] or
                 aggregate.get('if') != '${{ always() }}' or
                 aggregate.get('steps') != [
                     {'uses': 'actions/checkout@v4', 'with': {'fetch-depth': 0}},
@@ -91,6 +96,26 @@ def workflow_steps():
                     'env': {'VALIDATION_NEEDS': '${{ toJSON(needs) }}'},
                     'run': 'python3 scripts/ci/hook-shards.py aggregate'}]):
             raise ValueError('unrecognized complete hook shard contract')
+        for name, group in zip(group_jobs, groups):
+            expected = {'name': {
+                            'composition': 'Validate project composition and ontology',
+                            'review-risk': 'Validate review-risk policy',
+                            'progressive-loading': 'Validate progressive loading and hooks',
+                            'package-compatibility': 'Validate package compatibility',
+                            'integrations': 'Validate integrations and release policies',
+                        }[group],
+                        'uses': './.github/workflows/validation-group.yml',
+                        'with': {'group': group},
+                        'permissions': {'contents': 'read', 'pull-requests': 'read'}}
+            if jobs.get(name) != expected:
+                raise ValueError('unrecognized validation group job: ' + name)
+        if not isinstance(group_workflow, dict) or not isinstance(group_workflow.get('jobs', {}).get('validate'), dict):
+            raise ValueError('validation group workflow must define a validation job')
+        group_steps = group_workflow['jobs']['validate'].get('steps')
+        if not isinstance(group_steps, list):
+            raise ValueError('validation group steps must be an array')
+        if group_workflow.get('on', group_workflow.get(True, {})).get('workflow_call', {}).get('inputs', {}).get('group', {}).get('required') is not True:
+            raise ValueError('validation groups must require a selector')
         for index, name in enumerate(shard_names):
             expected = [
                 {'uses': 'actions/checkout@v4', 'with': {'fetch-depth': 0}},
@@ -109,9 +134,25 @@ def workflow_steps():
         if (steps[-1:] != [report] or jobs['validate'].get('outputs') !=
                 {'report': '${{ steps.source-report.outputs.report }}'}):
             raise ValueError('unrecognized preflight source binding')
-        # Locally run the SAME auto-discovered workload serially, without
-        # fabricating GitHub identity/results or executing CI-only aggregation.
-        steps = [*steps[:-1], {'name': 'Hook scenario tests', 'run': LOCAL_HOOK_COMMAND}]
+        # Locally run the same independently grouped workloads serially. Group
+        # selectors are removed only after validating the exact reusable-job map.
+        local_groups = []
+        for group in groups:
+            for step in group_steps:
+                selector = step.get('if', '')
+                if step.get('name') == 'Record successful group validation for exact source':
+                    continue
+                if selector and selector != f"inputs.group == '{group}'":
+                    continue
+                if not selector or selector == f"inputs.group == '{group}'":
+                    selected = {key: value for key, value in step.items() if key != 'if'}
+                    if 'uses' in selected:
+                        continue
+                    local_groups.append(selected)
+        # The source-bound report, reusable-workflow action and lifecycle event
+        # lookup are CI identity mechanics, not local commands.
+        steps = [*steps[:-1], *local_groups,
+                 {'name': 'Hook scenario tests', 'run': LOCAL_HOOK_COMMAND}]
     return steps
 
 
