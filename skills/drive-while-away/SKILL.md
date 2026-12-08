@@ -74,7 +74,9 @@ There is no standard cadence table. Select a check interval only after establish
 
 Before creating any recurring LLM run, record all of these in the durable task artifact or schedule: the named acceptance outcome, the useful action per fire, the event or reason polling is unavoidable, the maximum runs per hour/day and total run limit, the expiry/stop condition, and the estimated prompt/context size. Deduplicate by task/event ID. Each fired prompt may create a fresh session and consume capacity even when it finds no change; do not treat an unchanged run as free.
 
-If the runtime has no enforceable run counter or expiry, maintain one in durable task state and delete/disable the schedule when the budget is exhausted. Never schedule an unbounded loop.
+An in-prompt `iteration_count` can count only fires that reach the model; it cannot stop or count provider launches rejected before a prompt runs. A scheduler expiry bounds elapsed time, not the number of launches. Do not present either the prompt counter or expiry as a hard total-run budget.
+
+Before creating a recurring model schedule, verify a limit that acts outside the model turn: a native attempt/cost cap that covers failed launches, or an external host-side monitor/failure handler that observes each attempt and disables or backs off the schedule at its limit. Verify that the enforcement is actually available in this runtime and record its handle and state. If neither exists, do not create a recurring model schedule; use an event/script or foreground work. A single one-shot re-entry is acceptable only when a failed fire leaves durable task state and a verified return route for the next attempt. Never rely on the next successful prompt to stop failed launches.
 
 If a provider returns a quota or rate-limit error, do not spawn a successor, switch to another person's connection, or retry on the same interval. Disable or back off that prompt schedule, preserve the task's next step and known reset/return condition, and continue any independent work that does not need the unavailable model. Resume once service is demonstrably available.
 
@@ -126,7 +128,7 @@ Use the Mechanism selection section above. Do not infer `CronCreate` from a long
 
 If a model schedule is justified, call `CronCreate` (or `ScheduleWakeup` for `/loop`) with:
 
-- **For `CronCreate`:** choose a task-appropriate interval; set `recurring: true` only when recurrence is needed; set `durable` only when the work must survive session restart. Keep the prompt compact and point to the durable task artifact rather than embedding large transcripts or repeated work inventories. Include a run counter, stop condition, and rate-limit behavior.
+- **For `CronCreate`:** choose a task-appropriate interval; set `recurring: true` only when recurrence is needed; set `durable` only when the work must survive session restart. Keep the prompt compact and point to the durable task artifact rather than embedding large transcripts or repeated work inventories. Include the per-fire counter and stop condition in the prompt, but enforce the total-attempt budget and provider-failure backoff outside the model turn. If this runtime has no verified failure-aware enforcement, use a one-shot task or no scheduler.
 - **For `ScheduleWakeup`:** use the `/loop` interval the operator actually requested or the minimal useful delay. Pass a compact directive and the durable task reference; do not repeat large context on every wake.
 
 Record the returned job ID (for `CronCreate`) and the remaining run budget so you can stop it on completion, cancellation, transfer, quota exhaustion, or budget exhaustion.
@@ -141,7 +143,7 @@ When a scheduler is used, tell the operator:
 - The targets being watched and the action per result.
 - The termination conditions (what makes you stop on your own).
 - How they can stop the loop (`/cron-delete <id>`, ping you, change standing instructions, etc.).
-- The 7-day auto-expiry (for `CronCreate` recurring) if relevant.
+- The scheduler's verified expiry, if relevant, and its scope. Claude Code recurring `CronCreate` tasks created on v2.1.330 or later expire after 30 days; tasks created on earlier versions retain the 7-day expiry. `/loop` currently expires 30 days after it starts. Check the actual provider/runtime before stating a limit. Expiry is a horizon, not a launch-count budget.
 
 ### Step 6: Continue or hand back
 
@@ -152,14 +154,15 @@ Continue immediately available authorized work. When only a verified wait remain
 Each fired turn runs this loop:
 
 1. Read the compact directive and named durable task artifact. Do not reload full transcripts or unrelated memory files.
-2. Increment `iteration_count` (track in working memory or back into the next schedule call).
-3. Confirm the schedule's event/predicate actually fired. If it did not, exit without starting broader inventory work; ideally the script or event source should have filtered this no-op before invoking the model.
-4. Run the check for each target. Use real tool calls; "I'll check" without checking is the writing-claims:9 failure mode.
-5. Take the prescribed action per result.
-6. Produce substantive progress or new evidence: a completed action, changed authoritative state, or a finding that changes the next action. Preserve its artifact. A repeated status statement or rewritten unchanged blocker is not progress. A freshly verified live wait is a separate valid disposition when no independent authorized action remains.
-7. Before yielding, check the remaining inventory for an authorized next action. Take it if available. Otherwise verify the specific live operation and continuation mechanism, or apply the whole-objective termination criteria below; do not manufacture an artifact to disguise inactivity.
-8. Decide whether to **terminate the loop** (see termination criteria below). If terminating: call `CronDelete <job-id>` (or omit `ScheduleWakeup` for `/loop`).
-9. Hand back after the progress or verified-wait self-check passes. Follow the operator's requested status cadence; otherwise keep routine scheduled turns quiet. An update does not require operator acknowledgment before authorized work continues.
+2. Increment and persist `iteration_count` in the durable task artifact; if persistence fails, cancel the schedule instead of proceeding. This counts only prompts that reached the model. Track provider launch attempts separately through the verified external enforcement path.
+3. Check cancellation, the total-attempt/cost limit, the granted horizon, and the provider-failure backoff before any no-op exit. If a limit or stop condition is reached, cancel the schedule now, even when the event/predicate is unchanged.
+4. Confirm the schedule's event/predicate actually fired. If it did not, exit without starting broader inventory work; ideally the script or event source should have filtered this no-op before invoking the model. The external limit check above still applies.
+5. Run the check for each target. Use real tool calls; "I'll check" without checking is the writing-claims:9 failure mode.
+6. Take the prescribed action per result.
+7. Produce substantive progress or new evidence: a completed action, changed authoritative state, or a finding that changes the next action. Preserve its artifact. A repeated status statement or rewritten unchanged blocker is not progress. A freshly verified live wait is a separate valid disposition when no independent authorized action remains.
+8. Before yielding, check the remaining inventory for an authorized next action. Take it if available. Otherwise verify the specific live operation and continuation mechanism, or apply the whole-objective termination criteria below; do not manufacture an artifact to disguise inactivity.
+9. Decide whether to **terminate the loop** (see termination criteria below). If terminating: call `CronDelete <job-id>` (or omit `ScheduleWakeup` for `/loop`).
+10. Hand back after the progress or verified-wait self-check passes. Follow the operator's requested status cadence; otherwise keep routine scheduled turns quiet. An update does not require operator acknowledgment before authorized work continues.
 
 An existing schedule firing does not prove that another fire is useful. Reassess its measured outcomes, run count, cost, and no-op rate; reduce or replace it when a script/event can filter unchanged state. The agent's job is to advance the assignment, not keep a schedule alive.
 
@@ -200,7 +203,7 @@ You actively stop the whole loop ONLY when:
 
 1. The operator explicitly stops or pauses the whole objective, or replaces it. A target-only pause parks only that target; continue other authorized targets. A status question or the operator returning does not by itself cancel it.
 2. The original objective is genuinely complete.
-3. The granted time horizon or applicable lease expires. Do not silently extend it; renew only within existing authority and current host capabilities. Respect the 7-day `CronCreate` expiry.
+3. The granted time horizon or applicable lease expires. Do not silently extend it; renew only within existing authority and current host capabilities. Respect the verified provider/runtime expiry; for Claude Code, see Step 5. Expiry bounds duration, not attempts.
 4. The whole objective reaches a genuine impasse: no independent authorized action remains and there is no verified live wait or authorized bounded passive watch that can advance it.
 
 When a whole-loop termination criterion is met, record the outcome or blocker and stop the existing job with `CronDelete` or the host's supported equivalent. Do not promise further fires after expiry or without a working scheduler. Stopping the scheduler does not itself cancel external jobs: preserve their handles and do not cancel or replay them without authority. On an authorized resume, inspect existing jobs and current state before restoring continuation. Otherwise keep the existing continuation mechanism; do not create duplicate jobs.
