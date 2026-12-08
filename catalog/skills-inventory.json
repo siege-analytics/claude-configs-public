@@ -4082,10 +4082,10 @@
     },
     {
       "canonical_source": "skills/_autonomy-rules.md",
-      "characters": 10613,
-      "content_sha256": "b8480aab569e2d559e07d6a710c0a2a3c9148bb87fd70df0354ea941e1e0d57e",
+      "characters": 10972,
+      "content_sha256": "aa7acf96340e1a766f1eb66b6c567585aabd7609e3c30e997b68f45cca85da58",
       "description": "unknown",
-      "estimated_tokens": 2654,
+      "estimated_tokens": 2743,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_autonomy-rules.md",
@@ -12977,10 +12977,10 @@
     },
     {
       "canonical_source": "skills/verify-failure-premise/SKILL.md",
-      "characters": 14817,
-      "content_sha256": "3ada8db142a798afb23191130417f2a5ab943f78a2e995697d15f1cc8c203086",
-      "description": "MANDATORY diagnosis-first gate. AUTO-TRIGGER: before debugging any reported failure (someone else's report OR your own non-zero exit). Forbids investigating the stated cause until the failure premise is verified against substantive evidence.",
-      "estimated_tokens": 3705,
+      "characters": 13867,
+      "content_sha256": "1e8f9e1fbf3586727f9e4cd9370b733b9fb9ae137571ba3cec69954a5e3d04a0",
+      "description": "Verify durable effects when a side-effecting operation's error, timeout, or missing reply may disagree with what committed. Not a general gate for read-only lookup failures or pre-execution rejections.",
+      "estimated_tokens": 3467,
       "frontmatter_name": "verify-failure-premise",
       "generated_outputs": [
         "dist/nested/skills/verify-failure-premise",
@@ -12988,6 +12988,7 @@
       ],
       "generated_outputs_verified": true,
       "inbound_source_references": [
+        "RESOLVER.md",
         "catalog/generated-source-authority.json",
         "catalog/skill-lifecycle-bootstrap.json",
         "catalog/skill-lifecycle-legacy.json",
@@ -12996,7 +12997,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 170,
+      "lines": 162,
       "owner": [
         "unknown"
       ],
@@ -13123,9 +13124,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2452111,
+    "characters": 2451520,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 613106,
+    "estimated_tokens": 612957,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13146,7 +13147,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1055717
+      "unclassified": 1055126
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13158,7 +13159,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 263972
+      "unclassified": 263823
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,
