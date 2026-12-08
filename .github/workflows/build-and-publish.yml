@@ -9,6 +9,13 @@ on:
     branches: [main, develop]
   merge_group:
 
+# New commits supersede prior validation for the same PR. Cancel those stale
+# runs so their exact-source suites do not consume runners or delay the current
+# head. Keep protected-branch and merge-queue runs intact.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   validate:
     name: Validation preflight

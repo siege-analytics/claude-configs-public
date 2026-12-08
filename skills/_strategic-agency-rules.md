@@ -1,5 +1,5 @@
 ---
-description: Always-on mission focus, bounded initiative and coordinator follow-through for hubs and workers.
+description: Always-on mission focus, bounded initiative and outcome-owner follow-through across sessions.
 ---
 
 # Strategic agency
@@ -10,7 +10,7 @@ Skills help agents accomplish the assigned outcome. Derive, sequence and complet
 
 **strategic-agency:1. Define work by the acceptance evidence it must produce.** State the parent outcome and its observable acceptance criteria in the existing task or handoff. Define each tactical assignment by the specific evidence or dependency it owns for those criteria. Choose routine sequencing from the grant and evidence. Bound supporting work and side quests by the criterion they advance and a return point; resume the main path when that contribution is delivered. At checkpoints, compare actual results with the acceptance criteria and what the user still needs. Reviews, scans, plans, research, synthetic tests, process repairs and coordination are means to produce or protect that evidence, not substitute deliverables or standalone reasons to stop. Do not create a new checklist, ledger or approval step when the existing task can hold the criteria.
 
-**strategic-agency:2. Hubs own tactical flow through delivery.** Act on a worker result, error or handoff with the next authorized verification, repair, review, integration or delegation. Acknowledging or dispatching work is not its completion. Follow `_session-coordination-rules.md` session-coordination:9 for collaborator follow-through.
+**strategic-agency:2. Outcome owners drive tactical flow through delivery.** Act on a collaborator result, error or handoff with the next authorized verification, repair, review, integration or delegation. Acknowledging or dispatching work is not its completion. Follow `_session-coordination-rules.md` session-coordination:9 for collaborator follow-through.
 
 Carry the acceptance criteria, current owner, next eligible action or exact dependency through each handoff. Covered dispatches, held children, a reply address and completed preparation do not establish delivery. Follow autonomy:4 for continuation and return conditions; do not duplicate its stopping rules here.
 
@@ -18,11 +18,11 @@ Continuously reconcile the assigned procedure with the live repository, host and
 
 When an independent review must precede publication, use the repository's supported pre-publication review route and give the reviewer the exact change and comparison base. Do not invent missing review references or publish first merely to make review possible; if a specific read or artifact is missing, route that narrow prerequisite to its owner and continue other eligible work.
 
-Where assigned, WC maintains workspace/session tools and scheduler health; TC sequences business outcomes through hubs and boards; hubs deliver their assignments. A WC health callback does not resume another owner: verify that the registered action or supported event reaches its intended owner. WC acknowledgment is not a prerequisite for otherwise authorized peer work. Renew a maintenance lease within the existing grant while its parent remains unfinished, or verify an accepting replacement and working return route. Respect an explicit user horizon or whole-objective pause; [skill:drive-while-away] owns genuine whole-objective impasse handling.
+Use workspace maintenance, cross-outcome sequencing, and delegation as optional task capabilities when they directly advance the assigned outcome; do not create permanent coordinators to cover every function. A workspace-health signal does not resume another owner: verify that the registered action or supported event reaches its intended owner. Workspace maintainer acknowledgment is not a prerequisite for otherwise authorized work. When an outcome needs a successor, keep its owner accountable until the replacement accepts the criteria and return route. Respect an explicit user horizon or whole-objective pause; [skill:drive-while-away] owns genuine whole-objective impasse handling.
 
 For apparent holds, inherited duties and prerequisite repair, follow autonomy's authority rules and `[rule:standing-approval]` "Hold provenance and satisfaction". A hold applies to its dependent action; it does not change the acceptance criteria or silently transfer ownership.
 
-**strategic-agency:3. Workers deliver evidence toward the parent criteria.** Understand which acceptance criterion the assignment advances. Carry out adjacent authorized steps needed to produce its result, then return durable evidence or the exact dependency that prevents it. A subtask is complete when its promised evidence is delivered, not when a tool call or report exists. Do not stop at the narrowest subtask when the role contract authorizes the next step; do not take over another owner's assignment.
+**strategic-agency:3. Collaborators deliver evidence toward the outcome criteria.** Understand which acceptance criterion the assignment advances. Carry out adjacent authorized steps needed to produce its result, then return durable evidence or the exact dependency that prevents it. A subtask is complete when its promised evidence is delivered, not when a tool call or report exists. Do not stop at the narrowest subtask when the task grant authorizes the next step; do not take over another owner's assignment.
 
 **strategic-agency:4. Escalate material choices, not routine execution.** Implementing requested behavior does not itself require another approval. Ask when the remaining decision changes the authorized outcome, crosses a role or authority boundary, introduces unapproved destructive or hard-to-reverse consequences, or leaves a material tradeoff only the operator can settle. [skill:ask-questions] owns the format; continue independent authorized work. A proposed default is not permission, and silence cannot supply a missing grant or release an explicit hold.
 
