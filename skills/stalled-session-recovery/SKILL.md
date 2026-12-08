@@ -62,9 +62,10 @@ its run session at the workspace root after the task ends. Set its final status,
 mark it `Delete Me`, and archive it through supported controls once its result
 and any return are recorded. The cleanup script must be idempotent and
 metadata-only; it may consume explicit retirement markers, but must not infer
-that a session is disposable from its title, age, label, or status alone. Keep a
-small auditable roster of current stewards, hubs, active spokes, and protected
-sessions so cleanup can repair loose threads without deleting their work.
+that a session is disposable from its title, age, label, or status alone. Keep
+only the compact outcome-owner and return-path data needed to preserve active
+work; do not maintain a permanent role roster or recreate a hierarchy for
+cleanup's sake.
 
 Then keep the mission moving while applying these lifecycle rules:
 
@@ -82,12 +83,12 @@ Then keep the mission moving while applying these lifecycle rules:
   is not recovery; replacement does not settle an operation's unknown outcome.
 
 Use a host-native event or an explicit task boundary for recovery. A configured
-rotation threshold may use a recurring metadata-only timer, but it must be
-limited to named roles and must not launch an LLM fleet sweep. Otherwise, if the
-host offers no event, the owner continues in-session and Workspace Config
-responds to a concrete report or observable failure; absence of a scheduled
-check is not a reason to stop work. Any recovery must leave unrelated missions
-moving.
+rotation threshold may use a recurring metadata-only timer, but it must not
+launch an LLM fleet sweep or assume permanent roles. Otherwise, if the host
+offers no event, the current outcome owner continues in-session and the
+assigned workspace-maintenance owner responds to a concrete report or
+observable failure; absence of a scheduled check is not a reason to stop work.
+Any recovery must leave unrelated missions moving.
 
 For renewal, save the unfinished outcome, next executable step, task/board
 ownership, exact source and evidence references, real holds and pending
@@ -113,10 +114,12 @@ observing an actual host event and completed recovery.
 
 ### Make a real recovery operational
 
-Workspace Config owns session infrastructure; each hub owns delivery in its
-domain. A skill rule, enabled schedule, or spawned prompt is not proof that
-recovery works. Do not install an hourly LLM scan. When a concrete recovery
-signal exists, verify and repair the following within the existing grant:
+The owner assigned workspace-maintenance work handles session infrastructure;
+the owner assigned a project outcome handles delivery for that outcome. These
+are task capabilities, not permanent seats or prerequisites for other owners.
+A skill rule, enabled schedule, or spawned prompt is not proof that recovery
+works. Do not install an hourly LLM scan. When a concrete recovery signal
+exists, verify and repair the following within the existing grant:
 
 1. Identify the exact owner, assigned outcome, recent substantive action,
    current operation/error, pending returns and real holds through supported
@@ -141,12 +144,13 @@ signal exists, verify and repair the following within the existing grant:
    configured cleanup process consumes the marker; marking a session is not
    physical deletion. Do not use recurring prompt sessions for fleet health.
 
-Routine workspace-session inspection and lifecycle work are part of Workspace
-Config's assigned maintenance role. Use the host's native session inventory,
-message, spawn, status, label and retirement controls within that role. Do not
-invent a business Task, review tier, posted artifact or operator GO as a
-prerequisite for those native maintenance actions. Keep genuine host checks,
-live-operation settlement, successor acceptance and role boundaries intact.
+Routine workspace-session inspection and lifecycle work belong to the task
+owner assigned that maintenance outcome. Use the host's native session
+inventory, message, spawn, status, label and retirement controls within that
+assignment. Do not invent a business Task, review tier, posted artifact or
+operator GO as a prerequisite for those native maintenance actions. Keep
+genuine host checks, live-operation settlement, successor acceptance and
+explicit task boundaries intact.
 When an unrelated file gate blocks a compound inventory command, use supported
 native session reads for the measured candidates and route the exact gate defect
 without making that repair a prerequisite for a qualifying handoff.
@@ -180,8 +184,9 @@ For each recovered target, verify the following through supported host controls:
 4. The resumed conversation has the durable objective, last confirmed state,
    next action, pending returns, and genuine holds. Confirm these from the
    conversation or accepted handoff, not from a spawn receipt.
-5. Required hub/steward peer levels, child ownership, and return routes match
-   the intended workspace hierarchy.
+5. Each active outcome has one accountable owner and a working return route.
+   Parent links are correct where they affect delivery; no fixed hub/steward
+   hierarchy is required.
 
 Report recovery per session against these checks. If loading or a test turn
 fails, name the observed host/backend failure and keep the task's checkpoint
@@ -310,18 +315,17 @@ do not automatically respawn or silently discard the unfinished objective.
 
 ## Respawning: what the successor needs
 
-### Preserve the role and its mission
+### Preserve the outcome and its ownership
 
-An operational respawn replaces a role holder; it is not a clean-room role
-demo. Unless the operator explicitly limits a spawn to an isolated runtime
-test, full succession is the default: recover the predecessor's durable
-responsibilities, current task state, decisions, working relationships, direct
-children, pending returns and intended hierarchy before treating the new
-session as the role's successor. Search the predecessor's session record,
-saved handoff files and relevant live task/board state; reconcile each claim
-against current evidence. Do not assume Craft copied predecessor memory, and do
-not stop at the successor's statement that it received only startup
-instructions.
+Recovery continues an outcome; it does not recreate a permanent role seat.
+Before spawning, verify the predecessor's actual task, acceptance criteria,
+last coherent work, decisions, durable artifacts, unfinished descendants,
+pending returns, and any live mutation. Search its transcript, saved handoff,
+and relevant task or board state; reconcile each claim against current
+evidence. Do not assume Craft copied useful context. Spawn only when the
+existing owner cannot continue and no accepted successor already owns that
+outcome. A session's former title (WC, TC, DT, hub, or steward) does not itself
+justify a replacement.
 
 A runtime-only smoke test may deliberately exclude predecessor work, but that
 session is a test candidate, not the operational replacement: keep it separate
@@ -332,71 +336,49 @@ full succession. Treat test-specific limits such as "no transfer" as scoped to
 the test; they do not override a later operator instruction to recover the
 predecessor's work.
 
-Before starting an operational successor, identify the current incumbent and
-any other candidate sessions for that role. Keep one clearly designated
-current holder. Send the durable handoff to the successor and the current
-coordination partners at their existing level (stewards and domain hubs remain
-workspace-root peers); an old predecessor is not the only valid reporting
-target. Verify delivery and the successor's first useful, non-overlapping
-action. Then transfer ownership exactly once, correct parent links through
-native controls, and retire only the genuinely superseded predecessor. A
-missing reply from a peer is not permission to duplicate the role: keep the
-handoff visible and continue independent authorized work while the named owner
-acts.
+Before spawning, identify the current owner of the outcome and any accepted
+successor. Keep responsibility with the current owner until the successor
+accepts the handoff and takes a useful, non-overlapping action. Transfer the
+acceptance criteria, decisions, durable artifacts, unfinished work, and return
+route. Choose parentage from the task's actual ownership and host capabilities;
+there is no required root roster or permanent WC, TC, DT, hub, or steward
+hierarchy. Reparent only unfinished work that the successor accepts and only
+through supported controls. A missing reply does not justify a duplicate role
+session: keep the handoff visible and continue independent authorized work.
 
-#### Retire the full superseded ancestor chain
+#### Preserve useful work; retire only completed or superseded sessions
 
 Apply the **Thread integrity** rule in [rule:session-coordination] as the
-source of truth for ownership and hierarchy. For recovery, make succession
-part of the spawn/respawn operation rather than later cleanup:
+source of truth for task ownership and return routes. Make succession part of
+the spawn/respawn operation rather than later cleanup:
 
-1. Before spawning, inventory the role-succession chain, active descendants,
-   same-thread orphans, pending returns, artifacts, and peer links. Choose the
-   successor's peer level, owner, parent, and return routes. Prefer attaching
-   an existing spoke over spawning a duplicate.
-2. Use native spawn options for correct placement. If Craft applies a default
-   parent, correct it immediately before dispatching work that depends on the
-   relationship. Do not create a new spoke until its owning hub and parent are
-   known.
-3. Through native controls, transfer unfinished children and return routes to
-   the successor; preserve each worker's descendants and task state. Keep
-   stewards/hubs as root peers. Confirm one owner and a valid return for every
-   active spoke, then stop duplicate automation only when the current holder
-   is live and owns it.
-4. Preserve ancestor transcripts and handoff artifacts. Mark and archive
-   superseded ancestors as below; do not defer their retirement to a later
-   sweep.
+1. Inventory the predecessor's assigned outcome, active descendants, pending
+   returns, artifacts, and peer links. Prefer continuing an existing owner or
+   attaching an existing useful worker over spawning duplicates.
+2. Use native spawn options for useful placement. Correct an accidental
+   default parent when it would break a real task return route; do not impose a
+   workspace-wide hierarchy.
+3. Transfer only unfinished work that advances the same outcome, preserving
+   its state and return route. Confirm one accountable owner for each active
+   outcome and a working way to deliver its result.
+4. Preserve transcripts and handoff artifacts. Retire a predecessor only
+   after its unfinished work and returns have accepted owners and no live
+   mutation remains. Archive completed monitor runs, tests, duplicate shells,
+   and failed predecessors after checking their latest replies and descendants.
 
-After those checks, mark **every superseded ancestor** with the host's
-`delete-me`/`Delete Me` retirement-candidate marker and retire/archive it using
-supported controls. This marker is part of every successful respawn handoff,
-not optional cleanup for a later sweep. Do not mark the current holder, an
-active worker, or a session with an untransferred task/return. If host state or
-an active operation prevents retirement, first use another supported control
-or complete the missing ownership transfer and retry when the host permits it.
-Keep the current owner responsible for delivery while that repair proceeds;
-do not send more work through a known broken relationship. Record the exact
-session ID and the specific host-side action still needed only after attempting
-the supported repair paths, and keep the ownership roster current. A thread transfer is complete
-when the successor owns the objective and all unfinished spokes/returns,
-steward/hub roles remain at root, worker parent links are verified, and every
-superseded ancestor is marked for retirement or has a specific host-side
-retirement action already initiated and awaiting host state. A note saying
-"needs repair" is not a completed transfer. Never permanently delete history
-to make the session list look clean.
+Do not mark or archive every ancestor merely because a successor was spawned.
+Do not retire a session that still owns unique useful work. Use the host's
+retirement marker and archive controls for sessions confirmed obsolete; never
+permanently delete history to make the session list look clean. If a host
+limitation prevents retirement, keep the real owner moving and record the
+specific pending host action without treating it as a blocker for unrelated
+work.
 
-Craft may initially parent a spawned successor to its creator. Correct that
-link through the native parent control as the coordinator's first handoff
-housekeeping, then verify the successor's actual parent with native session
-info before describing it as a root-level steward or hub. The incorrect link
-does not suspend the successor's assigned role or existing authority: it may
-continue its authorized work while the coordinator corrects the metadata. The
-coordinator records the exact parent discrepancy and correction result in the
-successor's durable handoff/continuity record and explicit coordination roster
-used to track role ownership and peer routing. If native correction is
-unavailable, record the unresolved link in those same records and route its
-repair to the coordinator; do not claim that peer placement is verified or
-leave the successor idle.
+Craft may initially parent a spawned session to its creator. Correct that link
+through native controls only when it would break a real ownership or return
+path. The session may continue authorized work while metadata is corrected.
+Record any unresolved placement discrepancy and its practical effect; do not
+leave the session idle over cosmetic hierarchy.
 
 When the work uses [skill:drive-while-away]'s bounded checkpoint journal, read it
 alongside the last coherent transcript. Have the coordinator record supersession
@@ -411,7 +393,7 @@ A minimal respawn prompt is a liability. Include, at minimum:
 - **The real diagnosis**, not the surface error -- state plainly what actually killed the predecessor and why the visible error was misleading, so the successor doesn't waste its own time re-diagnosing or repeat the same mistake.
 - **The last coherent task state** -- what was confirmed done, what was in flight, what open question was blocking forward progress.
 - **Any incomplete live mutation**, with instructions to verify actual state before continuing (see diagnostic step 4).
-- **Thread and return routes** -- inventory all unfinished direct/nested children, pending returns, and known same-thread spokes that have become unparented. Transfer ownership and return targets to the successor, preserving session IDs, work and subordinate trees. Use supported hierarchy controls to reparent worker children and known orphaned spokes to their owning hub; do not move unrelated work. Keep every steward and hub at workspace root and transfer peer coordination without making them subordinate. Message sessions with unfinished work or pending returns with the new return target; do not wake completed children for acknowledgment. Verify the resulting graph and a single accountable owner per active spoke. If native reparenting is unavailable, record the exact graph discrepancy and keep an explicit ownership/return roster current; do not edit private session storage or respawn healthy workers to disguise it. That host limitation does not suspend eligible work.
+- **Thread and return routes** -- inventory unfinished work, pending returns, and useful unparented sessions. Transfer ownership and return targets only for work the successor accepts; preserve session IDs and task state. Reparent through supported controls only when it repairs a real delivery path. Do not recreate the legacy hub/steward tree. Message sessions with unfinished work or pending returns with the new return target; do not wake completed children for acknowledgment. Verify one accountable owner and a working result-delivery path per active outcome. If native reparenting is unavailable, record the exact discrepancy and keep the owner moving on eligible work; do not edit private session storage or respawn healthy workers to disguise it.
 - **An explicit instruction not to reproduce the failure mode** that killed the predecessor (chunk large pushes; verify live state before big mutations; don't build ad hoc polling loops; manage context deliberately if the predecessor was already a quota/context-exhaustion successor itself).
 
 ## Archiving
@@ -421,7 +403,7 @@ ownership is settled, and the successor has produced a useful turn. Elapsed
 time, context percentage, transcript size or a warning alone does not authorize
 deletion.
 Once the handoff is settled, apply the host's retirement/deletion-candidate
-label and retire the obsolete role assignment so it is visibly superseded;
+label only to a session confirmed obsolete and retire it so it is visibly superseded;
 preserve transcript and handoff history rather than physically deleting it
 without authorization. For a wedged session, the host may refuse retirement
 while it is processing. Record the exact session ID and terminal/ownership

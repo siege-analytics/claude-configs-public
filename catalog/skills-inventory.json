@@ -12388,10 +12388,10 @@
     },
     {
       "canonical_source": "skills/stalled-session-recovery/SKILL.md",
-      "characters": 38005,
-      "content_sha256": "318f36e965290b6900c3a534233f09af83e630945ff1a4232afdbd5c62b44cd9",
+      "characters": 36528,
+      "content_sha256": "17223db37b740bda016256b6f003d35f29e86a9247453f30fc385b6fa84fdc50",
       "description": "How to diagnose and recover a session that has stopped producing useful turns -- stuck on a repeating error, silent for an abnormal stretch, or looping on the same tool call. Invoke when checking on a session that \"seems stuck,\" when a session's own error looks like it should have cleared but hasn't, when a hub is deciding whether to nudge or respawn a worker, or when auditing a fleet of sessions for health. Covers four failure shapes (transient request error, shared provider throttling, persistent misconfiguration, wedged tool call) with distinct diagnostics and distinct fixes, the discipline of reading the last coherent content instead of trusting the error label, and how to respawn without duplicating work or losing in-flight state.",
-      "estimated_tokens": 9502,
+      "estimated_tokens": 9132,
       "frontmatter_name": "stalled-session-recovery",
       "generated_outputs": [
         "dist/nested/skills/stalled-session-recovery",
@@ -12411,7 +12411,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 443,
+      "lines": 425,
       "owner": [
         "unknown"
       ],
@@ -13124,9 +13124,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2452406,
+    "characters": 2450929,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 613178,
+    "estimated_tokens": 612808,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13147,7 +13147,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1056012
+      "unclassified": 1054535
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13159,7 +13159,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 264044
+      "unclassified": 263674
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,
