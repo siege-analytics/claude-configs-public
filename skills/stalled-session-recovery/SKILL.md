@@ -361,10 +361,27 @@ the spawn/respawn operation rather than later cleanup:
 3. Transfer only unfinished work that advances the same outcome, preserving
    its state and return route. Confirm one accountable owner for each active
    outcome and a working way to deliver its result.
-4. Preserve transcripts and handoff artifacts. Retire a predecessor only
+4. Transfer predecessor-owned files before retirement. Inventory `data/`,
+   `plans/`, exports, notes, and other session-owned artifacts that the
+   successor needs. A path, symlink, transcript reference, or statement that
+   the successor can read the ancestor is not a transfer. Copy the required
+   contents into the successor's own session or a durable project location;
+   preserve the source until the copy is verified. Record source, destination,
+   exclusions, file count, total bytes, and a checksum manifest, then open or
+   otherwise validate the copied files. Never copy credentials or unrelated
+   private data into a handoff. If an artifact is too large or unsuitable to
+   copy, establish and verify a durable shared location the successor can
+   actually read before retiring the owner.
+5. Preserve transcripts and handoff artifacts. Retire a predecessor only
    after its unfinished work and returns have accepted owners and no live
    mutation remains. Archive completed monitor runs, tests, duplicate shells,
    and failed predecessors after checking their latest replies and descendants.
+
+Do not mark a predecessor `Delete Me`, archive it, or otherwise make its
+session-owned files eligible for removal until the successor has made a useful
+turn using the transferred state and the transfer has passed the checks above.
+When no successor is needed, move any uniquely useful files to a durable
+project location and verify them before marking the session for retirement.
 
 Do not mark or archive every ancestor merely because a successor was spawned.
 Do not retire a session that still owns unique useful work. Use the host's
