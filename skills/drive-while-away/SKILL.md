@@ -1,6 +1,6 @@
 ---
 name: drive-while-away
-description: When the operator hands off continuous work for an extended period ("drive while I'm gone," "monitor X overnight," "keep going while I'm out," "watch this and handle it"), set up an autonomous-re-entry mechanism (CronCreate for regular Claude/Codex sessions, ScheduleWakeup for /loop sessions) when available, but do not claim operator-visible cadence unless the runtime proves those events render in the operator UI. In Craft Agent, use foreground tool calls, durable artifacts, and issue/PR updates for visible evidence; treat async wakeups as agent-internal until proven otherwise. Continuation is automatic only when the scheduler exists and is wired; stopping requires an active decision. Forbids the "do one task, present a progress report, wait for praise" anti-pattern.
+description: When the operator hands off continuous work for an extended period, keep advancing the assigned outcomes and choose the least costly reliable continuation mechanism. Prefer foreground work, actual operation handles, event triggers, and bounded scripts. Schedule an LLM re-entry only when a future model action is necessary and each fire can advance a named acceptance outcome; never create recurring model runs merely to poll, report, or signal activity. Respect explicit run budgets and stop retries on provider limits. Do not claim operator-visible cadence unless this runtime proves it.
 allowed-tools: Read Grep Glob Bash Write Edit
 ---
 
@@ -39,15 +39,17 @@ The operator's message contains any of these shapes:
 
 If the request is a one-shot wait for a single known-completing task ("wait until the build finishes"), use `Monitor` only in runtimes where it exists, and describe its visibility honestly. If `Monitor` events are agent-internal or unproven, do not promise the operator they will see live updates. This skill is for *driving* -- continuous, multi-target, possibly multi-action work that has no single terminal event.
 
-## The two failure modes this skill prevents
+## The failure modes this skill prevents
 
 **Failure mode A: silent-after-handoff.** Agent says "I'll drive" or "standing by" and goes silent for hours. Next user prompt is the only thing that wakes it.
 
-**Failure mode B: progress-summary-then-stop.** Agent does one or several tasks, presents a progress report ("Here's what I did..."), and ends the turn waiting for operator acknowledgment while backlog remains. The next iteration never fires because no further mechanism was scheduled and the agent's `Brief the operator` instinct ended the turn. Doing several items first does not make the stop valid.
+**Failure mode B: progress-summary-then-stop.** Agent does one or several tasks, presents a progress report ("Here's what I did..."), and ends the turn waiting for operator acknowledgment while backlog and useful foreground actions remain. Doing several items first does not make the stop valid; a scheduler is not a substitute for continuing available work.
 
 **Failure mode C: intention-feint-then-stop.** Agent writes "continuing to the next ticket now," "I'll check the reviewer," or "watching release now" and then yields without the tool call or durable artifact. The sentence is a feint: it consumes the conversational turn while leaving no external motion.
 
-All modes have the same shape: **the agent treated continuation as optional and stopping as the default.** This skill inverts that: continuation is the default (the scheduler keeps firing), stopping is the active decision (cancel the scheduler).
+**Failure mode D: activity-by-polling.** A recurring prompt starts a fresh model run to reread large context and check for changes that a script or event could detect. Unchanged runs spend capacity, create session clutter, and can keep retrying after quota exhaustion without advancing the assignment.
+
+Continuation remains the default while eligible work exists; a recurring LLM scheduler does not. Continue useful foreground work. When the current turn must yield, select the cheapest mechanism that can resume the actual work. Stop a schedule only when its mission is complete, cancelled, or transferred with a real return route.
 
 ## Mechanism selection (read this section every time)
 
@@ -57,41 +59,34 @@ Two autonomous-re-entry tools may exist in Claude/Codex-style runtimes. They are
 
 | Session context | Tool | Why |
 |---|---|---|
-| Regular Claude/Codex session, operator says "drive while I'm gone" | **`CronCreate`** (recurring), if available | The cron scheduler fires the agent on schedule. This is re-entry, not proof the operator sees live chat updates. |
-| Craft Agent session without Cron/Schedule tools | **Foreground work + durable artifacts + issue/PR updates** | Do not invent unavailable scheduler tools. Keep working in the current turn, use visible tool results and external artifacts, and state that future turns require operator/platform re-entry unless an automation exists. |
-| User has invoked `/loop` (with or without an interval) and `ScheduleWakeup` exists | **`ScheduleWakeup`** | `ScheduleWakeup` is purpose-built for `/loop` dynamic-mode pacing. Pass the same `/loop` input back as `prompt` so the next firing repeats the loop. Treat visibility as unproven unless the runtime confirms operator delivery. |
-| Work needs to survive across sessions (cross-restart, multi-day, persistent watchdog) | **`CronCreate` with `durable: true`**, if available; otherwise a platform automation or external scheduler | Default `CronCreate` lives only in this session; `durable: true` persists to `.claude/scheduled_tasks.json`. In Craft Agent, use configured automations or operator-visible tracker artifacts rather than promising hidden async updates. |
+| One known operation is still running | Wait on its actual handle (`Monitor`, job ID, CI run, process) | Observe that operation; do not create a periodic model loop around it. |
+| A recurring measurement or health check | Bounded script, native alert, webhook, or platform event; invoke an LLM only for a concrete change or exception | Deterministic checks should not start a model session on every unchanged interval. |
+| Regular Claude/Codex session with a named future reasoning action | `CronCreate` only if no cheaper event or script can trigger it | A scheduled prompt is a model invocation. Use it only when the next fire has useful, authorized work to perform. |
+| User has invoked `/loop` and `ScheduleWakeup` exists | `ScheduleWakeup` for the requested loop | Keep the loop tied to a concrete outcome and suitable interval. A loop is not a license for unrelated fleet polling. |
+| Craft Agent session without a native trigger | Continue foreground work; leave a durable task record and return route | Do not invent tools or create a prompt automation just to make the workspace appear active. |
+| Work must survive a restart or multi-day gap | A durable event source or script first; a bounded LLM schedule only for model-dependent work | Persist task state, ownership, acceptance criteria, run budget, and re-entry trigger together. |
 
-**Default if you are unsure:** if the operator did not type `/loop`, use `CronCreate`. The `/loop` indicator is the user's explicit signal that ScheduleWakeup applies.
+**There is no default recurring LLM schedule.** If unsure, keep working in the current turn or use a deterministic event/check. Ask only when the actual strategy or operator control would change; do not ask for routine scheduling details that can be chosen from the task's deadline and expected state-change rate.
 
-### `CronCreate` cadence reference
+### Cadence and model-run budget
 
-| Cadence the operator wants | `cron` expression (local time) | Notes |
-|---|---|---|
-| Every few minutes (tight polling) | `*/5 * * * *` -- or, to avoid the :00/:30 thundering herd, `*/7 * * * *` | Tight polling burns cache and API; use only when work is in flight. |
-| Every ~half hour | `7,37 * * * *` | Avoid `0,30 * * * *` -- the global fleet of crons fires on those marks. |
-| Every hour | `7 * * * *` | Not `0 * * * *`. |
-| Overnight (a few times) | `17 2,4,6 * * *` | 2-6 a.m. local checkpoints. |
+There is no standard cadence table. Select a check interval only after establishing how quickly the watched state can change and how much delay the outcome can tolerate. Prefer an event trigger over polling. If the host exposes no event, run the measurement in a script and wake a model only when the script reports a material change or failure.
 
-Pick off-minute values (NOT 0 or 30) unless the operator asked for an exact clock time. The runtime adds small jitter on top.
+Before creating any recurring LLM run, record all of these in the durable task artifact or schedule: the named acceptance outcome, the useful action per fire, the event or reason polling is unavoidable, the maximum runs per hour/day and total run limit, the expiry/stop condition, and the estimated prompt/context size. Deduplicate by task/event ID. Each fired prompt may create a fresh session and consume capacity even when it finds no change; do not treat an unchanged run as free.
 
-Recurring `CronCreate` jobs auto-expire after 7 days. If the operator's horizon is longer, say so when briefing them.
+An in-prompt `iteration_count` can count only fires that reach the model; it cannot stop or count provider launches rejected before a prompt runs. A scheduler expiry bounds elapsed time, not the number of launches. Do not present either the prompt counter or expiry as a hard total-run budget.
 
-### `ScheduleWakeup` cadence reference (for `/loop` sessions only)
+Before creating a recurring model schedule, verify a limit that acts outside the model turn: a native attempt/cost cap that covers failed launches, or an external host-side monitor/failure handler that observes each attempt and disables or backs off the schedule at its limit. Verify that the enforcement is actually available in this runtime and record its handle and state. If neither exists, do not create a recurring model schedule; use an event/script or foreground work. A single one-shot re-entry is acceptable only when a failed fire leaves durable task state and a verified return route for the next attempt. Never rely on the next successful prompt to stop failed launches.
 
-| Cadence | `delaySeconds` | Notes |
-|---|---|---|
-| Active work in flight | 60-270 | Keep under the 5-min cache TTL (300s) -- staying under 270 keeps the cache warm. |
-| Periodic check (operator out briefly) | 1200-1800 | Past 300s the cache miss is unavoidable; amortize over a longer wait. |
-| Overnight | 1800-3600 | Clamped to 3600 by the runtime. |
+If a provider returns a quota or rate-limit error, do not spawn a successor, switch to another person's connection, or retry on the same interval. Disable or back off that prompt schedule, preserve the task's next step and known reset/return condition, and continue any independent work that does not need the unavailable model. Resume once service is demonstrably available.
 
-**Why no 5-minute mark for ScheduleWakeup.** 300s = worst-of-both-worlds (cache miss without long amortization). Stay under 270 or jump to 1200+.
+For `/loop` sessions, use the interval the task actually needs. Do not choose intervals to optimize cache reuse at the expense of unnecessary model turns; prefer waiting on an operation handle or using a script/event filter when available.
 
-## Mandatory setup steps (same response, before returning control to the operator)
+## Handoff and re-entry setup
 
-### Step 0: Load the autonomy tool(s)
+### Step 0: Load an autonomy tool only when needed
 
-CronCreate, CronList, CronDelete, ScheduleWakeup are all deferred in the Claude Agent SDK runtime. Before you can call them you must load them:
+CronCreate, CronList, CronDelete, and ScheduleWakeup may be deferred in some runtimes. Load them with `ToolSearch` only when a scheduler is the cheapest reliable mechanism for a necessary future model action:
 
 ```
 ToolSearch(query="select:CronCreate,CronList,CronDelete", max_results=3)
@@ -117,30 +112,30 @@ List every concrete thing each fire will check. For each target:
 - An action to take per answer.
 - A way to know when the target is done.
 
-If a target is too vague to encode this way, ask the operator to narrow it before scheduling. Do not loop on vague targets.
+If a target is too vague to encode this way, continue concrete work that is already authorized and record the uncertainty. Ask only if it materially changes the outcome or authority; do not schedule a vague loop.
 
-### Step 2.5: Pre-stage the work inventory
+### Step 2.5: Record a compact work inventory when handing off
 
-Before scheduling, write or present a work inventory that the fired turns can consume. The inventory must name productive work available after the immediate probe finishes: PRs to review or merge, tickets to update, self-review artifacts to backfill, hostile-review drafts, verification commands, release checks, follow-up tickets to file, or design/investigation artifacts to produce.
+When handing off to an autonomous re-entry mechanism, record a compact work inventory that names productive work available after the immediate probe finishes: PRs to review or merge, tickets to update, verification commands, release checks, or concrete investigation artifacts. Do not create a large inventory ritual for ordinary foreground work.
 
-Use a durable artifact when the runtime permits writes, for example `/data/drive_mode_inventory_<timestamp>.md`; otherwise include the inventory in the scheduler prompt. A handoff without an inventory is incomplete because the next fired turn has no fallback when the first check is unchanged.
+Use a durable artifact when the runtime permits writes; otherwise include the compact inventory in the scheduler prompt. If the first check is unchanged, the next action must still advance the named outcome or exit cheaply.
 
-### Step 3: Pick the cadence and mechanism
+### Step 3: Pick the continuation mechanism
 
-Use the Mechanism selection section above. If the operator did not type `/loop`, you are using `CronCreate`.
+Use the Mechanism selection section above. Do not infer `CronCreate` from a long absence. Keep working in the current turn when useful work is available; choose an event or operation handle for passive waits; use a recurring LLM schedule only when its budget and per-fire action are explicit.
 
-### Step 4: Schedule the recurring fire
+### Step 4: Schedule only when a model fire is necessary
 
-Call `CronCreate` (or `ScheduleWakeup` for `/loop`) with:
+If a model schedule is justified, call `CronCreate` (or `ScheduleWakeup` for `/loop`) with:
 
-- **For `CronCreate`:** `cron` expression per the cadence table, `recurring: true` (default), `durable: false` unless the operator wants cross-session persistence. `prompt` = the full digested directive + target list + work inventory + productive-turn bar + termination criteria + an `iteration_count: 0` field.
-- **For `ScheduleWakeup`:** `delaySeconds` per the cadence table. `prompt` = the same `/loop` input the user provided (so the next firing repeats it), OR the `<<autonomous-loop-dynamic>>` sentinel for autonomous `/loop`.
+- **For `CronCreate`:** choose a task-appropriate interval; set `recurring: true` only when recurrence is needed; set `durable` only when the work must survive session restart. Keep the prompt compact and point to the durable task artifact rather than embedding large transcripts or repeated work inventories. Include the per-fire counter and stop condition in the prompt, but enforce the total-attempt budget and provider-failure backoff outside the model turn. If this runtime has no verified failure-aware enforcement, use a one-shot task or no scheduler.
+- **For `ScheduleWakeup`:** use the `/loop` interval the operator actually requested or the minimal useful delay. Pass a compact directive and the durable task reference; do not repeat large context on every wake.
 
-Record the returned job ID (for `CronCreate`) so you can `CronDelete` it later.
+Record the returned job ID (for `CronCreate`) and the remaining run budget so you can stop it on completion, cancellation, transfer, quota exhaustion, or budget exhaustion.
 
-### Step 5: Brief the operator concretely
+### Step 5: Make the handoff legible
 
-Tell the operator:
+When a scheduler is used, tell the operator:
 
 - The mechanism used (`CronCreate`, `ScheduleWakeup`, configured automation, or no scheduler available) and what it actually guarantees.
 - Whether the mechanism is proven operator-visible in this runtime. If not proven, say that it is agent-internal/re-entry only and that visible evidence will be durable artifacts or foreground tool results when the agent is active.
@@ -148,9 +143,9 @@ Tell the operator:
 - The targets being watched and the action per result.
 - The termination conditions (what makes you stop on your own).
 - How they can stop the loop (`/cron-delete <id>`, ping you, change standing instructions, etc.).
-- The 7-day auto-expiry (for `CronCreate` recurring) if relevant.
+- The scheduler's verified expiry, if relevant, and its scope. Claude Code recurring `CronCreate` tasks created on v2.1.330 or later expire after 30 days; tasks created on earlier versions retain the 7-day expiry. `/loop` currently expires 30 days after it starts. Check the actual provider/runtime before stating a limit. Expiry is a horizon, not a launch-count budget.
 
-### Step 6: Hand back to the operator
+### Step 6: Continue or hand back
 
 Continue immediately available authorized work. When only a verified wait remains and a working scheduler provides re-entry, end the fired response; the existing scheduler supplies the next turn. Without a scheduler, follow the host continuation limits above rather than promising another fire.
 
@@ -158,16 +153,18 @@ Continue immediately available authorized work. When only a verified wait remain
 
 Each fired turn runs this loop:
 
-1. Read the digested directive + target list + work inventory from the fired prompt.
-2. Increment `iteration_count` (track in working memory or back into the next schedule call).
-3. Run the check for each target. Use real tool calls; "I'll check" without checking is the writing-claims:9 failure mode.
-4. Take the prescribed action per result.
-5. Produce substantive progress or new evidence: a completed action, changed authoritative state, or a finding that changes the next action. Preserve its artifact. A repeated status statement or rewritten unchanged blocker is not progress. A freshly verified live wait is a separate valid disposition when no independent authorized action remains.
-6. Before yielding, check the remaining inventory for an authorized next action. Take it if available. Otherwise verify the specific live operation and continuation mechanism, or apply the whole-objective termination criteria below; do not manufacture an artifact to disguise inactivity.
-7. Decide whether to **terminate the loop** (see termination criteria below). If terminating: call `CronDelete <job-id>` (or omit `ScheduleWakeup` for `/loop`).
-8. Hand back after the progress or verified-wait self-check passes. Follow the operator's requested status cadence; otherwise keep routine scheduled turns quiet. An update does not require operator acknowledgment before authorized work continues.
+1. Read the compact directive and named durable task artifact. Do not reload full transcripts or unrelated memory files.
+2. Increment and persist `iteration_count` in the durable task artifact; if persistence fails, cancel the schedule instead of proceeding. This counts only prompts that reached the model. Track provider launch attempts separately through the verified external enforcement path.
+3. Check cancellation, the total-attempt/cost limit, the granted horizon, and the provider-failure backoff before any no-op exit. If a limit or stop condition is reached, cancel the schedule now, even when the event/predicate is unchanged.
+4. Confirm the schedule's event/predicate actually fired. If it did not, exit without starting broader inventory work; ideally the script or event source should have filtered this no-op before invoking the model. The external limit check above still applies.
+5. Run the check for each target. Use real tool calls; "I'll check" without checking is the writing-claims:9 failure mode.
+6. Take the prescribed action per result.
+7. Produce substantive progress or new evidence: a completed action, changed authoritative state, or a finding that changes the next action. Preserve its artifact. A repeated status statement or rewritten unchanged blocker is not progress. A freshly verified live wait is a separate valid disposition when no independent authorized action remains.
+8. Before yielding, check the remaining inventory for an authorized next action. Take it if available. Otherwise verify the specific live operation and continuation mechanism, or apply the whole-objective termination criteria below; do not manufacture an artifact to disguise inactivity.
+9. Decide whether to **terminate the loop** (see termination criteria below). If terminating: call `CronDelete <job-id>` (or omit `ScheduleWakeup` for `/loop`).
+10. Hand back after the progress or verified-wait self-check passes. Follow the operator's requested status cadence; otherwise keep routine scheduled turns quiet. An update does not require operator acknowledgment before authorized work continues.
 
-The cron schedule does NOT need to be refreshed. It fires automatically on its own cadence. The agent's job per fire is to do the work, produce forward motion, and decide whether to stop -- not to remember to keep going.
+An existing schedule firing does not prove that another fire is useful. Reassess its measured outcomes, run count, cost, and no-op rate; reduce or replace it when a script/event can filter unchanged state. The agent's job is to advance the assignment, not keep a schedule alive.
 
 ## Productive-turn bar
 
@@ -206,7 +203,7 @@ You actively stop the whole loop ONLY when:
 
 1. The operator explicitly stops or pauses the whole objective, or replaces it. A target-only pause parks only that target; continue other authorized targets. A status question or the operator returning does not by itself cancel it.
 2. The original objective is genuinely complete.
-3. The granted time horizon or applicable lease expires. Do not silently extend it; renew only within existing authority and current host capabilities. Respect the 7-day `CronCreate` expiry.
+3. The granted time horizon or applicable lease expires. Do not silently extend it; renew only within existing authority and current host capabilities. Respect the verified provider/runtime expiry; for Claude Code, see Step 5. Expiry bounds duration, not attempts.
 4. The whole objective reaches a genuine impasse: no independent authorized action remains and there is no verified live wait or authorized bounded passive watch that can advance it.
 
 When a whole-loop termination criterion is met, record the outcome or blocker and stop the existing job with `CronDelete` or the host's supported equivalent. Do not promise further fires after expiry or without a working scheduler. Stopping the scheduler does not itself cancel external jobs: preserve their handles and do not cancel or replay them without authority. On an authorized resume, inspect existing jobs and current state before restoring continuation. Otherwise keep the existing continuation mechanism; do not create duplicate jobs.
@@ -241,29 +238,28 @@ Do NOT silently accept the handoff. Per `[rule:writing-prose]` writing-prose:5 a
 
 | Anti-pattern | What it looks like | What's wrong |
 |---|---|---|
-| Saying "I'll drive" without scheduling | Last assistant message ends with "Standing by; will probe when it lands." Zero tool calls follow. | No continuation mechanism. Next turn is the operator's next prompt, which may not come for hours. |
-| **One iteration then stop, looking for praise** | First fire does the task, presents a `Here's what I did` summary, ends the turn. No next fire scheduled or already-recurring cron got CronDelete'd. | The praise-seeking pattern. Ending unfinished authorized work for acknowledgment kills continuation. Requested progress updates remain appropriate; send them and continue. |
+| Saying "I'll drive" without a continuation path | Last assistant message ends with "Standing by; will probe when it lands." No operation handle, event, script, bounded schedule, or durable return route exists. | The work cannot resume as claimed. Choose the cheapest mechanism that can advance the outcome; if none exists, state the concrete platform limitation and preserve a return route. |
+| **One iteration then stop, looking for praise** | Agent completes one task, presents a progress report, and yields while authorized work remains. | The report is not a completion signal. Continue available work in the current turn or arrange a useful, bounded return mechanism; never wait for praise or acknowledgment. |
 | **Intention feint** | Last assistant line says "continuing to #111 now" or "watching release now," but no tool call or durable state change follows. | Future-tense chat is not work. In goal mode, action announcements require same-turn action, re-entry, or blocker evidence. |
-| Trying to call `ScheduleWakeup`/`CronCreate` without loading the tool first | The agent reads the skill, calls the tool, gets a tool-not-found error, falls into the "I cannot drive" disclaim path. | Deferred tools need `ToolSearch` to load first. Step 0 above is mandatory. |
-| Using `ScheduleWakeup` in a non-`/loop` session | Single `ScheduleWakeup` call in a regular conversation that needed `CronCreate`. | `ScheduleWakeup` is for `/loop` dynamic-mode pacing; without `/loop` context it isn't the right tool. |
-| Self-rescheduling per fire | Each fired turn calls `ScheduleWakeup` to schedule the next one. Any forgotten call kills the loop. | Use a recurring `CronCreate`. The cron does the rescheduling; the agent only has to remember when to `CronDelete`. |
-| Confusing `Monitor` with driving | "Monitor `bd5po7f0p` will fire on terminal state." Then silence. | `Monitor` watches one bash task. It doesn't iterate, doesn't handle multiple targets, doesn't autonomously wake. |
-| Vague cron prompt | `CronCreate(prompt="check on things")` | Fired turn has no context, can't reconstruct intent, makes wrong decisions. Always encode the digested directive + target list + termination criteria + iteration_count. |
-| Forgetting to `CronDelete` when work is done | Cron keeps firing every cadence for 7 days after the work finished, agent has to no-op each fire. | When termination criteria met, call `CronDelete <job-id>`. |
-| Briefing the operator between fires | Fired turn ends with "Update: PR #42 still pending, will check again next hour." | Publish durable milestones and material transitions. Keep routine chat briefings quiet unless the operator requested updates; honor that cadence without making acknowledgment a condition of continuing. |
+| Calling an unavailable scheduler repeatedly | A tool lookup fails, then the agent retries variants or ends the whole assignment. | Diagnose availability once, use another supported mechanism, and keep independent work moving. |
+| Unbounded recurring LLM prompt | A cron starts sessions on a clock even when nothing changed. | Model invocations cost capacity and create noise. Prefer a script/event filter; if a bounded schedule is the only option, set an explicit budget, expiry, deduplication key, and useful action per fire. |
+| Confusing `Monitor` with driving | "Monitor `bd5po7f0p` will fire on terminal state." Then silence. | `Monitor` watches one operation; it does not itself perform the next task. After the handle completes, use its result to advance the assignment. |
+| Vague scheduled prompt | `CronCreate(prompt="check on things")` | A fired turn cannot recover its goal. Encode the acceptance outcome, next action, compact task reference, budget, and stop condition. |
+| Letting a schedule outlive its purpose | A completed task keeps invoking a model until expiry. | Delete or disable it when the outcome completes, is cancelled, transferred, rate-limited, or reaches its budget. |
+| Briefing the operator between fires | Fired turn says "PR #42 is pending; I'll check again" but takes no available action. | Status is not a handoff. Publish material milestones when useful and continue any available authorized work. |
 
 ## Incident justification
 
 **Incident A (the original failure mode -- silent after Monitor):** an operator-driven session in which the operator said *"I need to be gone for a few hours, can you drive while I am gone?"* The agent's last response set up `Monitor` on one background bash task and ended its turn. **Zero tool calls in the next 8 hours.** Operator returned to *"What happened?"* Root cause: agent thought `Monitor` was the same as driving. `Monitor` notifies on terminal state of one background bash; it does not autonomously fire a new turn.
 
-**Incident B (the praise-seeking failure mode this rewrite addresses):** operator tells the agent to drive. Agent does one task, presents a progress report ("Here's what I did..."), ends the turn waiting for acknowledgment. The next iteration never fires because no recurring scheduler was set up and the agent's `Brief the operator` instinct ended the turn. Operator returns to find one task done out of many. Root cause: the prior version of this skill made continuation a per-fire decision and instructed the agent to "brief the operator" after each wakeup -- two instructions that together produce the one-iteration-then-stop shape.
+**Incident B (the praise-seeking failure mode this rewrite addresses):** operator tells the agent to drive. Agent does one task, presents a progress report, then ends the turn waiting for acknowledgment while work remains. Root cause: treating a status response as a task boundary. The correction is to resume the standing mission after status, keep working when possible, and arrange re-entry only when yielding is necessary. A scheduler is one possible mechanism, not a required ceremony.
 
-The rewrite addresses both by: (1) requiring `CronCreate` (recurring) instead of self-rescheduling `ScheduleWakeup` in regular sessions, so continuation is automatic; (2) keeping routine fires quiet while honoring requested status updates; (3) making termination an active decision (`CronDelete`), not a passive one (forget to reschedule).
+**Incident C (activity-by-polling):** recurring fleet automations launched fresh LLM sessions every 15 minutes even when there was no useful work to do; provider limits then caused repeated failed sessions. The correction is to detect routine state changes cheaply and invoke a model only when it can make a consequential decision or perform a concrete action.
 
 ## Cross-references
 
 - For coordination retrospectives, proposed tooling or historical coverage accounting, read [coordination background](references/session-coordination-background.md). Routine dispatch does not require this reference.
-- `[rule:writing-prose]` writing-prose:5 -- the speech-time rule that requires a mechanism call for future-action commitments. This skill is the operational playbook for which mechanism in which cadence.
+- `[rule:writing-prose]` writing-prose:5 -- use a real mechanism for future-action commitments; this skill chooses one based on the task, not a preset cadence.
 - `[rule:writing-claims]` writing-claims:9 -- applies when the agent claims state about what's happening between fires ("the build took effect"). Each fired turn must probe before claiming.
 - `[skill:wrap-up]` -- the symmetric session-end skill. Use wrap-up when the work is genuinely done; use this skill when the work continues past the operator's availability.
 - `[skill:think]` -- for non-trivial drive-while-away setups (overnight, multi-day, cross-system), run think first to design the loop's termination, escalation, and rollback paths before scheduling.
@@ -273,18 +269,15 @@ The rewrite addresses both by: (1) requiring `CronCreate` (recurring) instead of
 ```
 Operator: "Drive while I'm gone for the next 3 hours."
 
-Agent (same response):
-1. ToolSearch("select:CronCreate,CronList,CronDelete", max_results=3)
-2. Restate directive + identify targets + pick cadence (e.g., every 20 min: "7,27,47 * * * *")
-3. CronCreate(cron="7,27,47 * * * *", recurring=true, prompt="<digested directive + targets + termination + iteration_count=0>")
-4. Brief operator: "Cron job <id> set, firing at :07/:27/:47. Watching <targets>. Stops on <criteria>. Auto-expires in 7 days. Stop with /cron-delete <id>."
-5. Continue available authorized work; end the turn only at a verified wait with working re-entry, or a genuine termination condition.
+Agent:
+1. Identify the acceptance outcome and do available work now.
+2. Wait on existing operation handles or use deterministic/event-based signals where possible.
+3. Create a recurring model schedule only if it is necessary, bounded, and each run can take useful action; record budget and expiry.
+4. Keep a durable task note with current state and next action. Give a concise handoff describing the actual return mechanism.
 
-On each fired turn:
-1. Read directive from prompt.
-2. Check each target via real tool calls.
-3. Take action per result.
-4. If terminated → CronDelete + brief operator with what was accomplished.
-5. If a target needs escalation → surface its concrete blocker, continue independent authorized work, and keep the job unless a whole-loop termination criterion applies.
-6. Otherwise → check the remaining inventory and do any available authorized action. Yield only after verifying a live wait or an authorized bounded passive watch with a working polling target and re-entry within the granted horizon, or applying the termination criteria. A passive watch does not require a currently running target operation. Honor requested status updates; keep routine fires quiet.
+On re-entry:
+1. Read the compact task note and inspect live state.
+2. Resume the next authorized action; do not send a status-only turn while work remains.
+3. If a real dependency blocks one target, park only that target and continue independent work.
+4. Stop or disable any schedule when its outcome completes, transfers, is cancelled, hits quota, or exhausts its budget.
 ```
