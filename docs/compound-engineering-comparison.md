@@ -63,13 +63,13 @@ This granularity exists because batch amortization is the single most common fai
 
 Compound Engineering's error handling is: fix the bug, then compound the learning.
 
-This project interposes two gates before the fix:
+The current rules pair scoped outcome verification with learning during repair:
 
-1. **Verify-failure-premise**: before debugging, confirm the work actually failed. Look at durable-commit evidence (fsync, COMMIT, ACK, downstream-observable), not the failure signal. Pin the commit-point and the signal-point. Establish did-happen / didn't-happen / ambiguous *before* touching anything. If the work succeeded but the signal says it failed, the signal is the bug -- trace the causal path.
+1. **Verify-failure-premise**: when a side effect may have committed despite an error, check its relevant durable state before retrying or reporting its outcome. A failed read-only lookup or pre-execution rejection does not trigger this procedure; it blocks only that observation/action, and other eligible work continues.
 
-2. **Post-error-revision**: when a failure contradicts an Assumption documented on a ticket, self-review artifact, or hook contract, append a five-field revision block (Triggered by, Observed, Falsified assumption, Revised model, Implication) to the originating ticket *before* drafting the fix.
+2. **Post-error-revision**: when evidence falsifies a documented assumption, capture the useful model correction in the existing task, PR, or source rule as part of the repair. A five-field note is useful when it adds clarity; it is never a prerequisite to starting the fix.
 
-This matters because the most expensive bugs are not the ones where the code is wrong -- they're the ones where the *model* is wrong. Fixing code without updating the model guarantees recurrence. Compound Engineering captures the fix in `docs/solutions/`; this project captures the *model correction* on the ticket that encoded the wrong model.
+This matters because a wrong model can cause recurrence. Preserve the correction where future work will find it, while keeping verification proportional and repair moving. Compound Engineering captures the fix in `docs/solutions/`; this project captures a reusable model correction in the relevant task or source rule.
 
 ### 4. Mechanical enforcement vs. advisory instruction
 
