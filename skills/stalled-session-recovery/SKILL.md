@@ -366,16 +366,24 @@ the spawn/respawn operation rather than later cleanup:
    successor needs. A path, symlink, transcript reference, or statement that
    the successor can read the ancestor is not a transfer. Copy the required
    contents into the successor's own session or a durable project location;
-   preserve the source until the copy is verified. Record source, destination,
-   exclusions, file count, total bytes, and a checksum manifest, then open or
-   otherwise validate the copied files. Never copy credentials or unrelated
-   private data into a handoff. If an artifact is too large or unsuitable to
-   copy, establish and verify a durable shared location the successor can
-   actually read before retiring the owner.
+   preserve the source until the final copy is verified. Before that final
+   transfer, stop or otherwise quiesce the predecessor so it cannot write.
+   Build the source manifest after its last write, then copy and verify the
+   destination against that manifest. If the predecessor cannot be quiesced,
+   repeat the copy and checksum after its final write and keep it live until a
+   stable match is verified. Record source, destination, exclusions, file
+   count, total bytes, and checksum manifest, then open or otherwise validate
+   the copied files. Never copy credentials or unrelated private data into a
+   handoff. If an artifact is too large or unsuitable to copy, establish and
+   verify a durable shared location the successor can actually read before
+   retiring the owner.
 5. Preserve transcripts and handoff artifacts. Retire a predecessor only
-   after its unfinished work and returns have accepted owners and no live
-   mutation remains. Archive completed monitor runs, tests, duplicate shells,
-   and failed predecessors after checking their latest replies and descendants.
+   after its unfinished work and returns have accepted owners, no live
+   mutation remains, and the successor's copy still matches the predecessor's
+   final snapshot. Do not permit further source writes between final snapshot
+   verification and retirement; if a write occurs, repeat the transfer and
+   verification. Archive completed monitor runs, tests, duplicate shells, and
+   failed predecessors after checking their latest replies and descendants.
 
 Do not mark a predecessor `Delete Me`, archive it, or otherwise make its
 session-owned files eligible for removal until the successor has made a useful
