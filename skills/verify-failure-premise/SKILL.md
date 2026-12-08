@@ -1,14 +1,14 @@
 ---
 name: verify-failure-premise
-description: "MANDATORY diagnosis-first gate. AUTO-TRIGGER: before debugging any reported failure (someone else's report OR your own non-zero exit). Forbids investigating the stated cause until the failure premise is verified against substantive evidence."
+description: "Verify durable effects when a side-effecting operation's error, timeout, or missing reply may disagree with what committed. Not a general gate for read-only lookup failures or pre-execution rejections."
 allowed-tools: Read Grep Glob Bash
 ---
 
 # Verify the failure premise
 
-A "failure" report is a claim. Before debugging the stated cause, verify the failure premise. Look at substantive evidence -- output files, DB rows, audit tables, partial state -- and confirm the work actually didn't happen. If the substantive work appears complete, **the failure signal is the bug; investigate the reporter, not the reported.**
+A failure signal after a side-effecting operation may not reveal whether it committed. Before retrying or reporting its outcome, inspect relevant durable state. If the work completed, investigate the signal path; if it did not, repair the operation. Keep the check scoped to the affected action and then resume the standing mission.
 
-This is not a suggestion. It is a hard gate.
+This check is mandatory only when the operation may have completed despite its failure signal. It does not apply to failed read-only lookups, unavailable commands, syntax or schema errors rejected before execution, or other observations that could not change state. Those fail only that fact claim or action; use a narrow alternative when useful and continue independent work.
 
 ## Why
 
@@ -99,16 +99,11 @@ When the evidence verdict is **did-happen**, the bug lives somewhere on the caus
 4. **Rank suspects.** Likelihood-of-throw factors: recent changes (`git blame` the path), known-flaky steps (Spark Connect lifecycle, kubectl probes, network-touching steps generally), external-dependency steps, steps that touch the durable store after commit (re-reads, fresh queries, downstream FKs).
 5. **Bisect.** Pick the highest-likelihood suspect; instrument it (log line, breakpoint, intermediate state query). Each negative narrows the path; do not skip the instrumentation in favor of guessing further.
 
-**Strong recommendation, not a hard gate.** The hard gate is the premise verification (Steps 1-3 above). Step 4 is the methodology *given* you're past the gate. Hard-gating "you must enumerate every hook" invites malicious compliance; the discipline is the named-pivots + enumerate-then-bisect shape, not a checklist.
+Use causal tracing when it is needed to explain a false failure signal. Match the depth to impact and available evidence; do not require exhaustive instrumentation for routine recovery.
 
 ### Step 5: When the diagnosis falsifies a documented Assumption
 
-Once Step 4 names the actual cause, check whether that cause contradicts a belief that was *durably documented* before the failure surfaced -- on the originating ticket's Assumptions block, a self-review artifact, or a Trivial-change declaration's Cannot-produce-error claim. If yes, the writing-rules:6 trigger has fired and the response is **not** to just write the fix:
-
-1. Walk the chain (failure → commit → PR → ticket). If the chain breaks, file the missing ticket retroactively.
-2. Append a `## Post-error revision` block (five fields: Triggered by / Observed / Falsified assumption / Revised model / Implication) to that ticket. Use the diagnosis from Steps 1–4 as the `Observed:` and `Revised model:` content.
-3. Preserve-and-annotate the original wrong Assumption alongside the revised one.
-4. THEN draft the fix or revert PR with `Refs:` + `Post-error-revision:` trailers.
+When evidence falsifies a documented assumption, capture the useful correction in the existing task, PR, or source rule while repairing the defect. Follow `skills/post-error-revision/SKILL.md`; do not create a missing paperwork chain or delay the repair to satisfy a template. The record improves the fix; it does not gate it.
 
 See `skills/post-error-revision/SKILL.md` for the full procedure and worked example. The `scripts/discipline/check-post-error-revision.sh` script validates the block; `hooks/git/post-error-revision-required.sh` enforces the trailer pair on `git revert` / `git commit … : regression` / `gh pr create --title "Revert …"`.
 
@@ -127,29 +122,26 @@ In every case, the pattern is the same: a successful substantive operation follo
 
 ## When this skill applies
 
-This skill is **MANDATORY** when:
+Use this skill when:
 
-- A failure is reported to you (Slack, ticket, "can you look at X?")
-- A command you ran exits non-zero
-- A CI check fails
-- A monitor alerts
-- Any work product appears to have an "is-broken" status attached
+- A side-effecting command, API call, deployment, write, or job times out, loses its reply, or reports failure after it may have started.
+- A monitor, CI wrapper, or status reporter may report failure after underlying work committed.
+- Retrying could duplicate or corrupt work unless you first check actual state.
 
-**Exemptions** (the only cases where you may skip):
+Do not invoke it for:
 
-- The substantive evidence is the same thing as the failure signal (e.g., compiler reports a syntax error AND there is no compiled output to check -- the report IS the substantive truth).
-- Trivial failures where the evidence and the claim are obviously the same (e.g., `command not found` -- there's no work to have happened).
-- The user has already done Steps 1–3 and tells you which layer to investigate (or, given that layer is the signal layer, has already named the suspect step on the causal path).
+- Failed read-only search, list, query, or fetch that performed no mutation.
+- Command not found, invalid syntax/schema, permission rejection, or other known pre-execution failure.
+- A test or compiler result that directly establishes a defect and cannot have committed the claimed work.
+
+For these cases, state what observation or action failed, use a narrow supported alternative when useful, and continue eligible work. Do not broaden into an exhaustive search unless completeness is an acceptance criterion.
 
 ## Iron Laws
 
-1. **Verify the premise before debugging the cause.** Not "after a quick look at the trace." Not "while ssh-ing in." Before any debugging.
-2. **Look at durable-commit evidence, not status signals.** Pivot on durability (fsync / COMMIT / ACK / downstream-observable), not on return-value. The exit code is intermediated; the audit row in a fresh transaction is not.
-3. **State the verdict explicitly.** "Evidence says did-happen / didn't-happen / ambiguous." Don't skip this naming.
-4. **Don't pick a layer on ambiguous evidence.** Collect more evidence first. Say "ambiguous" out loud.
-5. **A failed reporter is a bug.** When evidence says work succeeded, the reporter is the bug worth fixing. Don't dismiss it as "weird" and move on; future runs will inherit it.
-6. **Pin both pivots before tracing.** Commit-point (where the work became durable) and signal-point (where FAILED was set). The bug lives on the path between them; if you can't pin the pivots, you cannot enumerate the path.
-7. **Enumerate then bisect, don't guess.** Write the path down before suspecting any single step. Bisect by instrumentation, not by hunch. Each negative narrows the path; each guess that skips instrumentation re-opens it.
+1. **Check actual state before retrying an ambiguous side effect.** A timeout or lost reply does not prove that a write, deployment, or job did not happen.
+2. **Use evidence suited to the operation.** Check durable output or downstream state where relevant; avoid unrelated broad searches.
+3. **State uncertainty honestly.** Distinguish completed, not completed, and unresolved when the available evidence supports that distinction.
+4. **Repair and resume.** Once duplicate-risk is resolved, continue the failed action or another eligible acceptance path. This check never pauses the standing mission.
 
 ## Pairs with
 
