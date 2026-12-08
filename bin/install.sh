@@ -73,6 +73,14 @@ fi
 # requirements file includes hashes, so this remains a reproducible, one-command
 # setup without turning the installer into a system-level package manager.
 VALIDATION_ENV=""
+UV_BIN=""
+if command -v uv >/dev/null 2>&1; then
+    UV_BIN=$(command -v uv)
+elif [[ -x /app/resources/bin/uv ]]; then
+    # Craft Agents bundles uv in its application resources, but does not put
+    # that directory on the container's default PATH.
+    UV_BIN=/app/resources/bin/uv
+fi
 cleanup_validation_env() {
     if [[ -n "$VALIDATION_ENV" && -d "$VALIDATION_ENV" ]]; then
         rm -rf "$VALIDATION_ENV"
@@ -90,17 +98,36 @@ if ! DEPENDENCY_STATUS=$(python3 "$REPO_ROOT/bin/frontmatter_validation.py" --ch
         exit 1
     fi
     echo "Pinned validation dependency missing or mismatched; preparing a temporary environment."
-    if ! VALIDATION_ENV=$(mktemp -d "${TMPDIR:-/tmp}/claude-configs-install.XXXXXX") ||
-       ! python3 -m venv "$VALIDATION_ENV"; then
-        echo "ERROR: python3 with venv support is required to bootstrap pinned dependencies." >&2
+    if ! VALIDATION_ENV=$(mktemp -d "${TMPDIR:-/tmp}/claude-configs-install.XXXXXX"); then
+        echo "ERROR: unable to create a temporary validation environment." >&2
+        exit 1
+    fi
+
+    if python3 -m venv "$VALIDATION_ENV"; then
+        if ! "$VALIDATION_ENV/bin/python3" -m pip install --disable-pip-version-check \
+            --require-hashes -r "$REPO_ROOT/requirements-validation.txt"; then
+            echo "ERROR: unable to install the pinned validation dependencies with pip." >&2
+            exit 1
+        fi
+    elif [[ -n "$UV_BIN" ]]; then
+        echo "Python venv support is unavailable; bootstrapping the temporary environment with uv."
+        if ! "$UV_BIN" venv --clear --python "$(command -v python3)" "$VALIDATION_ENV"; then
+            echo "ERROR: unable to create a temporary validation environment with uv." >&2
+            echo "  Original dependency check: $DEPENDENCY_STATUS" >&2
+            exit 1
+        fi
+        if ! "$UV_BIN" pip install --python "$VALIDATION_ENV/bin/python3" --require-hashes \
+            -r "$REPO_ROOT/requirements-validation.txt"; then
+            echo "ERROR: unable to install the pinned validation dependencies with uv." >&2
+            exit 1
+        fi
+    else
+        echo "ERROR: python3 venv support or uv (on PATH or bundled with Craft Agents) is required to bootstrap pinned dependencies." >&2
         echo "  Original dependency check: $DEPENDENCY_STATUS" >&2
+        echo "  Install the platform's Python venv package or add uv to PATH, then rerun this installer." >&2
         exit 1
     fi
-    if ! "$VALIDATION_ENV/bin/python3" -m pip install --disable-pip-version-check \
-        --require-hashes -r "$REPO_ROOT/requirements-validation.txt"; then
-        echo "ERROR: unable to install the pinned validation dependencies." >&2
-        exit 1
-    fi
+
     export PATH="$VALIDATION_ENV/bin:$PATH"
     if ! DEPENDENCY_STATUS=$(python3 "$REPO_ROOT/bin/frontmatter_validation.py" --check-dependency 2>&1); then
         echo "ERROR: dependency bootstrap did not provide the required validator: $DEPENDENCY_STATUS" >&2
