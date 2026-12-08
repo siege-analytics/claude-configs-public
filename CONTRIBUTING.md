@@ -140,7 +140,7 @@ The supported interpreter is **CPython 3.12**, the version CI validates. The val
 python3 -m pip install --require-hashes -r requirements-validation.txt
 ```
 
-`bin/install.sh` is the pushbutton consumer installer: when PyYAML is missing or mismatched, it creates a temporary virtual environment, installs the hash-pinned dependency, and uses it for that run. It leaves the system Python unchanged and removes the temporary environment on exit. It still requires Python with `venv` support and network access when the dependency must be downloaded. Lower-level commands such as `bin/sync-workspace-hooks.sh` and `bin/build.py --deploy` continue to fail closed unless the selected `python3` already imports the pinned version. You can check that environment with:
+`bin/install.sh` is the pushbutton consumer installer: when PyYAML is missing or mismatched, it creates a temporary virtual environment with Python `venv` or `uv`, installs the hash-pinned dependency, and uses it for that run. It leaves the system Python unchanged and removes the temporary environment on exit. It requires Python and either `venv` support or `uv` (including Craft Agents' bundled executable), plus network access when the dependency must be downloaded. Lower-level commands such as `bin/sync-workspace-hooks.sh` and `bin/build.py --deploy` continue to fail closed unless the selected `python3` already imports the pinned version. You can check that environment with:
 
 ```bash
 python3 bin/frontmatter_validation.py --check-dependency
