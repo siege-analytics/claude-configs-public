@@ -6567,10 +6567,10 @@
     },
     {
       "canonical_source": "skills/_strategic-agency-rules.md",
-      "characters": 5953,
-      "content_sha256": "da751ff58a16e9fd02cffa174a478c4d2bdf4f7151ea466c2d43d3c706802c87",
+      "characters": 6534,
+      "content_sha256": "16b2ab65c717f2d919236586501a623eb667e7397dafe324de652448ad901eb2",
       "description": "Always-on mission focus, bounded initiative and outcome-owner follow-through across sessions.",
-      "estimated_tokens": 1489,
+      "estimated_tokens": 1634,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_strategic-agency-rules.md",
@@ -13124,9 +13124,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2453143,
+    "characters": 2453724,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 613362,
+    "estimated_tokens": 613507,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13147,7 +13147,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1056749
+      "unclassified": 1057330
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13159,7 +13159,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 264228
+      "unclassified": 264373
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,

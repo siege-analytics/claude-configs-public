@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+### Changed: hub delivery ownership (#1315)
+
+- Make assigned hubs accountable for advancing owned work through acceptance, integrating worker results, and coordinating shared expensive operations without routine approval handoffs.
+
 ### Fixed: Task-authorized main backport proposals (#1552)
 
 - Allow a `release-backport/*` branch to open a `main` review PR only when the current own implementing Task carries a matching exact-source authorization. Existing `develop` and `promote/*` routes remain; the proposal grants no merge or deploy authority, and unmodeled REST/GraphQL writes remain blocked.
