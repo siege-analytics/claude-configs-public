@@ -405,11 +405,11 @@ originating_arc = { session-id = "260905-clever-quasar", incident-name = "stale-
 
 [[failure_mode]]
 name = "strategic-goal-lost-to-tactical-passivity"
-description = "Agent treats the latest instruction as the whole job, pauses for praise or more direction, or leaves safe in-scope tactical work idle even though the strategic objective and next useful step are clear."
+description = "Agent treats the latest instruction as the whole job, pauses for praise or more direction, or lets a hub become a relay or approval queue while safe outcome-linked work remains."
 rule_id = ["strategic-agency:1", "strategic-agency:2", "strategic-agency:3"]
 enforcement = "code-review"
 tooling_status = "judgment"
-prevention_path = "judgment-only: whether a next step is safe, in scope, and strategy-aligned depends on operator intent, repo state, and current risk. Mechanical checks can help with stale sessions but cannot decide mission fit."
+prevention_path = "The hub-concurrency-gate prevents unscoped fan-out by requiring a resolvable task and applying the existing spoke cap per task, but it cannot decide mission fit, useful progress, or whether results were integrated. Those remain review judgments grounded in acceptance evidence."
 originating_arc = { session-id = "260905-clever-quasar", incident-name = "strategic-agency-doctrine" }
 
 [[failure_mode]]
