@@ -922,13 +922,25 @@ def _admits(result: dict) -> bool:
 
 
 def resolve_action(workspace: str, payload: dict) -> dict:
-    """An admin merge is refused in every gh spelling before any route, task or
-    queue proof can admit it (#1207 AC3, #1371, #1372)."""
+    """Only the exact pinned admin merge can reach the ordinary task gate.
+
+    It receives no queue exemption. Unsupported spellings fail closed before
+    task resolution; the caller still needs an active task scoped to the repo.
+    """
     command = (payload.get("tool_input") or {}).get("command", "")
     refusal = ''
     if isinstance(command, str) and command:
         try:
-            refusal = gh_merge_refusal(command) or ''
+            if '--admin' in command:
+                import importlib.util
+                queue_path = os.path.join(os.path.dirname(__file__), 'github-merge-queue.py')
+                spec = importlib.util.spec_from_file_location('merge_queue_admin_probe', queue_path)
+                queue = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(queue)
+                if queue.parse_admin_override(command) is None:
+                    refusal = gh_merge_refusal(command) or ''
+            else:
+                refusal = gh_merge_refusal(command) or ''
         except Exception:  # A predicate fault fails closed for merge/admin text only.
             refusal = unparseable_merge_refusal(command) or ''
     denied = {'read_only': False, 'paths': [], 'gate': None, 'error': 'Pinned merge denied: pinned merge queue: ' + refusal}
@@ -951,13 +963,20 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
             queue = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(queue)
             target = queue.parse(command)
-            if target is not None:
+            if target is not None and target.get('form') == 'admin':
+                if not queue.verify_admin_checkout(target, cwd):
+                    return {'read_only': False, 'paths': [], 'gate': None,
+                            'error': 'Pinned admin merge denied: resolved GitHub repository must match this task checkout origin; GH_REPO/GH_HOST overrides are unsupported.'}
+                # A proved admin target keeps flowing through ordinary task
+                # authorization below; it never enters the queue exemption.
+            elif target is not None:
                 verified = queue.verify(target, cwd)
                 if verified is not None:
                     queue.audit(verified, session_id_from_env(), own_session_directory(workspace))
                     return {'read_only': False, 'paths': [], 'remote_only_authorized': True,
                             'queue_enqueue': verified, 'error': ''}
-        except (OSError, ValueError, TypeError, KeyError, ImportError, SyntaxError) as exc:
+        except (OSError, ValueError, TypeError, KeyError, ImportError, SyntaxError,
+                subprocess.SubprocessError) as exc:
             label = 'Queue enqueue denied: ' if re.match(r'^\s*gh\s+api\s', command) else 'Pinned merge denied: '
             return {'read_only': False, 'paths': [], 'gate': None, 'error': label + str(exc)}
     shape = action(command, cwd) if command else {"read_only": False, "paths": [canonical(ti.get("file_path") or ti.get("notebook_path") or ti.get("path") or cwd, cwd)]}

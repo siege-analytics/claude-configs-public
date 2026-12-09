@@ -25,6 +25,10 @@ class Queue(unittest.TestCase):
         self.f = fixture.Gates(); self.f.setUp(); self.addCleanup(self.f.tearDown)
         self.install = self.f.ws / 'installed'
         shutil.copytree(ROOT/'hooks', self.install/'hooks')
+        (self.install/'bin').mkdir()
+        shutil.copy2(ROOT/'bin/review-risk.py', self.install/'bin/review-risk.py')
+        (self.install/'catalog').mkdir()
+        shutil.copy2(ROOT/'catalog/review-risk-policy.json', self.install/'catalog/review-risk-policy.json')
         self.bin = self.f.ws/'bin'; self.bin.mkdir()
         self.calls = self.f.ws/'calls.jsonl'
         self.mode = self.f.ws/'mode'; self.mode.write_text('queue')
@@ -39,6 +43,9 @@ if mode=='fail': sys.exit(1)
 if mode=='bad': print('{'); sys.exit(0)
 if mode=='huge': print('x'*1100000); sys.exit(0)
 if mode=='envrepo' and (os.environ.get('GH_REPO')!='siege-analytics/siege_utilities' or '--repo' in args): sys.exit(98)
+if args[:2]==['repo','view'] and args[2:]==['--json','nameWithOwner','--jq','.nameWithOwner']:
+ print(os.environ.get('QUEUE_REPO','siege-analytics/siege_utilities'))
+ sys.exit(0)
 head='0'*40 if mode=='stale' else '8801a13290e9a8cb72e7a2a92fc4c4e7522f954e'
 base='main' if mode in ('mainbase','forkmain','main-noqueue') else 'develop'
 repo='siege-analytics/claude-configs-public' if mode=='otherrepo' else 'siege-analytics/siege_utilities'
@@ -261,7 +268,7 @@ else: sys.exit(99)
 
     def test_bad_merge_flags_and_composition_never_borrow_local_gate(self):
         self.f.task('local-review',self.f.repo)
-        bad=[CLI+' --admin',CLI.replace(SHA,'8801'),CLI.replace(SHA,'z'*40),'timeout 5 '+CLI,'bash -c '+repr(CLI),'env '+CLI,'gh api -X PUT repos/siege-analytics/siege_utilities/pulls/1794/merge']
+        bad=[CLI+' --admin --admin',CLI+' --admin --auto',CLI.replace(SHA,'8801'),CLI.replace(SHA,'z'*40),'timeout 5 '+CLI,'bash -c '+repr(CLI),'env '+CLI,'gh api -X PUT repos/siege-analytics/siege_utilities/pulls/1794/merge']
         for command in bad:
             with self.subTest(command=command): self.hook(command,2)
         self.assertFalse(self.audit.exists())
@@ -278,6 +285,49 @@ else: sys.exit(99)
         self.assertFalse(self.audit.exists())
         self.hook(CLI.replace('--match-head-commit ', '--match-head-commit='))
         self.assertFalse(self.audit.exists())
+
+    def test_pinned_admin_override_uses_task_scope_without_queue_exemption(self):
+        command = CLI + ' --admin'
+        subprocess.run(['git', '-C', str(self.f.repo), 'remote', 'add', 'origin',
+                        'https://github.com/siege-analytics/siege_utilities.git'], check=True, timeout=5)
+        self.hook(command, 2)  # The pin alone never replaces an owned task.
+        self.assertEqual(self.merge_refusal(command).returncode, 0)
+        classified = subprocess.run([sys.executable, str(self.install/'hooks/lib/github-merge-queue.py'),
+                                     '--classify', command], env=self.env, capture_output=True, timeout=5)
+        self.assertEqual(classified.returncode, 0)
+        pinned_head = subprocess.run([sys.executable, str(self.install/'hooks/lib/github-merge-queue.py'),
+                                      '--pinned-head', command], env=self.env, capture_output=True, text=True, timeout=5)
+        self.assertEqual(pinned_head.stdout.strip(), SHA)
+        queue = subprocess.run([sys.executable, str(self.install/'hooks/lib/github-merge-queue.py'),
+                                '--queue-required', command, str(self.f.repo)], env=self.env,
+                               capture_output=True, timeout=5)
+        self.assertNotEqual(queue.returncode, 0)  # --admin is not a queue exemption.
+        self.f.task('own-local', self.f.repo)
+        self.hook(command)
+        self.assertFalse(self.audit.exists())  # Ordinary task gate; no queue admission record.
+        self.env['QUEUE_REPO'] = 'someone-else/another-repo'
+        self.hook(command, 2)  # GitHub CLI's default must resolve to checkout origin.
+        self.env.pop('QUEUE_REPO')
+        self.env['GH_REPO'] = 'someone-else/another-repo'
+        self.hook(command, 2)
+        self.env.pop('GH_REPO')
+        self.env['GH_HOST'] = 'github.example'
+        self.hook(command, 2)
+        self.env.pop('GH_HOST')
+        self.mode.write_text('fail')
+        self.hook(command, 2)  # Unavailable GitHub repo resolution fails closed.
+        self.mode.write_text('queue')
+
+    def test_admin_repository_resolution_subprocess_failure_is_explicit(self):
+        helper = self.install/'hooks/lib/github-merge-queue.py'
+        spec = importlib.util.spec_from_file_location('admin_repo_resolution_test', helper)
+        queue = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(queue)
+        remote = mock.Mock(stdout='https://github.com/siege-analytics/siege_utilities.git\n')
+        failure = subprocess.CalledProcessError(1, ['gh', 'repo', 'view'])
+        with mock.patch('subprocess.run', side_effect=[remote, failure]):
+            with self.assertRaises(subprocess.SubprocessError):
+                queue.verify_admin_checkout({'form': 'admin'}, self.f.repo)
 
     def test_attached_equals_repository_selector_is_normalized(self):
         helper = self.install/'hooks/lib/github-merge-queue.py'
@@ -331,6 +381,16 @@ else: sys.exit(99)
                     self.assertEqual(run.returncode,expected,(guard,command,run.stdout,run.stderr))
                     if guard == 'git/self-review.sh' and command == CLI:
                         self.assertIn('against its pinned PR head',run.stderr)
+        head = subprocess.run(['git', '-C', str(self.f.repo), 'rev-parse', 'HEAD'],
+                              check=True, capture_output=True, text=True, timeout=5).stdout.strip()
+        admin_command = f'gh pr merge 1794 --merge --match-head-commit {head} --admin'
+        self.hook(admin_command)
+        payload = fixture.craft_payload(tool_name='Bash', cwd=str(self.f.repo),
+                                        tool_input={'command': admin_command})
+        review_guard = subprocess.run(['bash', str(self.install/'hooks/git/self-review.sh')],
+                                       input=json.dumps(payload), env=self.env, cwd=self.f.repo,
+                                       text=True, capture_output=True, timeout=12)
+        self.assertEqual(review_guard.returncode, 0, (review_guard.stdout, review_guard.stderr))
         self.hook(global_repo_cli)
         payload = fixture.craft_payload(tool_name='Bash',cwd=str(self.f.repo),tool_input={'command':global_repo_cli})
         run = subprocess.run(['bash',str(self.install/'hooks/git/self-review.sh')],input=json.dumps(payload),
@@ -339,7 +399,7 @@ else: sys.exit(99)
         self.assertIn('against its pinned PR head',run.stderr)
         self.hook(CLI+' && touch '+str(self.f.ws/'outside-owned-task.txt'),2)
         self.hook(CLI.replace(SHA,'bad'),2)
-        self.hook(CLI+' --admin',2)
+        self.hook(CLI+' --admin')  # Exact pinned admin form uses task scope, not queue exemption.
         self.assertFalse(self.audit.exists())
 
     def test_composed_admin_merge_cannot_borrow_task_scope(self):
@@ -374,6 +434,8 @@ else: sys.exit(99)
     # the fixture gh never merges and these rows never reach it.
     ADMIN_SPELLINGS = [
         'gh pr merge 5 --admin', 'gh pr merge 5 --admin -R o/r',
+        'gh --repo=o/r pr merge 1794 --merge --match-head-commit ' + SHA + ' --admin',
+        'gh pr merge 1794 --merge --match-head-commit ' + SHA + ' --admin --repo=o/r',
         '(gh pr merge 5 --admin)', '{ gh pr merge 5 --admin; }',
         'gh -R o/r pr merge 5 --admin', 'gh --repo=o/r pr merge 5 --admin',
         'gh pr -R o/r merge 5 --admin', 'gh pr -Ro/r merge 5 --admin',
@@ -392,7 +454,7 @@ else: sys.exit(99)
         'gh pr merge 5 $(printf -- --admin)', 'gh pr merge 5 --{admin,squash}',
         "bash -c 'gh pr merge 5 --admin'", "sh -lc 'gh -R o/r pr merge 5 --admin'",
         'eval gh pr merge 5 --admin', 'echo 5 | xargs gh pr merge',
-        "echo 'pr merge 5 --admin' | xargs gh", CLI + ' --admin',
+        "echo 'pr merge 5 --admin' | xargs gh",
     ]
     # gh reads these --admin words as option data, or the command is no admin merge.
     ADMIN_DATA = [CLI + ' --body "--admin"', CLI + ' -b --admin', CLI + ' -sb --admin', CLI + ' --subject=--admin',

@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+### Fixed: scoped administrator merge override
+
+- Permit the administrator's exact, standalone `gh pr merge` with an explicit strategy and full head pin to use its existing task-scoped authorization. It remains ineligible for the queue exemption; unpinned, wrapped, chained and REST merge forms remain denied.
+- Align PR workflow guidance with the standing admin override and retain ordinary review, CI, owner-hold and repository-scope requirements unless standing operator authorization or the task grant covers the override.
+
 ### Changed: wiki-first project continuity
 
 - Keep reusable project knowledge in its wiki and changing mission state in one concise task/board record. Update only at verified milestones and handoffs; give successors relevant page links instead of inherited transcript history.
