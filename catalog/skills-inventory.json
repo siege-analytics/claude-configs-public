@@ -9417,6 +9417,7 @@
         "hooks/_test/coordinator_mechanical_completion.py",
         "hooks/_test/destructive_bash_guard.test.sh",
         "hooks/_test/detect_ai_fingerprints.test.sh",
+        "hooks/_test/diff_files_reader.py",
         "hooks/_test/execution_risk.py",
         "hooks/_test/explicit_target_operands.py",
         "hooks/_test/fix_shape_guard.test.sh",
