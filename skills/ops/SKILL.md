@@ -7,11 +7,11 @@ paths: "**/*.sh,**/*.yaml,**/*.yml"
 
 # Infrastructure Operations Skill
 
-This skill governs ALL interactions with shared infrastructure -- servers, clusters, batch systems. It exists because a prior incident (2026-03-13) overloaded cyberpower to load avg 69 and filled disk to 100% due to unconstrained parallel execution.
+This skill governs interactions with shared infrastructure -- servers, clusters, and batch systems. It exists because a prior incident (2026-03-13) overloaded cyberpower to load avg 69 and filled disk to 100% due to unconstrained parallel execution. Keep safeguards proportional to the action: a bounded read-only probe is not a batch workload.
 
 ## Core Principle
 
-**Measure twice, cut once.** Research before executing. One thing at a time. Use established tools. Rules are constraints, not guidelines. The Junior optimizes for speed of one task; the Lead optimizes for speed of the project. In infrastructure, the cost asymmetry is extreme: a 2-second verification prevents hours of incident response. The agent's seconds are cheap; the human's hours are not.
+**Keep work safe and moving.** Prefer established tools and bounded commands. Check resource health before starting resource-intensive work; read-only diagnostics do not require a health preflight. If one action is blocked, continue independent safe work and identify the narrowest repair for that action. Do not turn routine status narration into a prerequisite.
 
 ---
 
@@ -24,10 +24,10 @@ This skill governs ALL interactions with shared infrastructure -- servers, clust
 - Monitoring loops (`while true; ssh server 'ps aux'; sleep 5; done`)
 
 ### ALWAYS do:
-- **One SSH command at a time** -- run it, read the full result, then decide the next action
-- **State your purpose before each SSH** -- "I'm checking load average because X"
+- Keep SSH commands focused and bounded; read each result before choosing dependent follow-up work
 - **Use Rundeck for batch work** -- download, parse, load, register jobs all go through Rundeck
-- **Check server health first** -- `uptime && df -h /` before launching any work
+- Check server health (`uptime` and relevant disk space) before resource-intensive work, not before a read-only connectivity or diagnostic probe
+- Use only hosts in `hooks/lib/ssh-host-allowlist.json`. When the operator explicitly names and authorizes a host for the current task, add that exact hostname to the active workspace's operator-owned allowlist and proceed; do not ask the operator to repeat or perform the edit. Keep the grant local to that workspace and task context, and keep unknown hosts and lookalike hostnames denied. This authorizes contact with that host, not unrelated changes on it. Never add a user's host to the library's shared default allowlist just because one task was authorized.
 
 ### SSH command template:
 ```
@@ -56,10 +56,10 @@ Wait for the result. Read it. Then decide whether to run another.
 
 ## Process Management
 
-### Before launching ANY process on a shared server:
+### Before launching resource-intensive work on a shared server:
 1. Check current load: `uptime`
 2. Check disk: `df -h /`
-3. If load > 2x core count OR disk > 90%, **STOP** -- do not add more work
+3. If load > 2x core count OR disk > 90%, defer resource-intensive work. Continue bounded read-only diagnostics and other independent tasks.
 
 ### If something goes wrong:
 1. Run ONE diagnostic command
@@ -100,12 +100,12 @@ In Craft Agent, every Bash tool call runs in background and produces a task noti
 
 ---
 
-## Pre-flight Checklist (before any server interaction)
+## Pre-flight (before resource-intensive server work)
 
 - [ ] Do I have a clear, single purpose for this command?
 - [ ] Am I using the established tool (Rundeck, fec CLI, enterprise paths)?
-- [ ] Have I checked server health (load, disk)?
+- [ ] Have I checked server health (load, disk) before resource-intensive work?
 - [ ] Am I running only ONE command, not a batch?
 - [ ] Will I wait for the result before taking the next action?
 
-If any answer is "no", stop and reconsider.
+If a check fails, narrow or defer only the action it protects; continue independent safe work and state the concrete recovery step.

@@ -231,6 +231,9 @@ variant() {  # variant <name> <allowlist contents | __absent__>
 }
 variant widened '{"hosts": ["cyberpower", "build-box"]}'
 allow "a host the operator added passes" "ssh build-box uptime" "" "$T/widened"
+variant operator_authorized_host '{"hosts": ["cyberpower", "dheerajchand.com"]}'
+allow "the exact host the operator authorized passes" "ssh dheerajchand.com pwd" "" "$T/operator_authorized_host"
+deny "a lookalike subdomain of the authorized host remains denied" "ssh evil.dheerajchand.com pwd" "$NOT_LISTED" "" "$T/operator_authorized_host"
 variant absent __absent__
 deny "allowlist absent: cyberpower denied" "ssh cyberpower uptime" "$NOT_LISTED.*unusable" "" "$T/absent"
 variant zerobyte ''
