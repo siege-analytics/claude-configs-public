@@ -8,7 +8,7 @@ The observed SU promotion is a reviewed `develop` tip proposed to `main`. The PR
 
 - `git diff --check` — passed on the patch in the source checkout and again in the isolated feature worktree.
 - `python3 -B hooks/_test/lean_publication_review.py` — 63 tests passed, including the direct `develop` → `main` task-gate route and an unapproved feature-head denial.
-- Independent Tier C review — requested from the SU reviewer; not yet received.
+- Independent Tier C review — CodeRabbit reviewed the full PR diff at commit `acabfb0d1b30e4fd34ffe0e19c46e8593642454a`; no actionable comments were generated. The review check passed. Review record: [CodeRabbit review](https://github.com/siege-analytics/claude-configs-public/pull/1607#issuecomment-7558921193).
 
 ## Findings
 
@@ -18,4 +18,4 @@ No authorization to merge, bypass CI, or deploy is added by this change. It only
 
 ## Independent review
 
-Pending. The actual reviewer must inspect this exact revision before the enforcement change is merged.
+CodeRabbit inspected the proposal gate, its regression tests, and the aligned guidance at the reviewed commit above. No actionable findings remain. Any later commit in this PR is limited to updating this review record and its generated inventory; it does not change the reviewed behavior.
