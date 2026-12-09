@@ -944,36 +944,33 @@ def _latest_user_ssh_hosts_command(workspace: str, request: dict) -> bool:
     path = os.path.join(directory, "session.jsonl")
     if os.path.realpath(path) != path:
         return False
+    last_user = None
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
-        try:
-            info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 512 * 1024 * 1024:
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 128 * 1024 * 1024:
                 return False
-            header = os.read(fd, 32769)
-            if len(header) > 32768 or b"\n" not in header:
+            header = stream.readline(32769)
+            if len(header) > 32768 or not header.endswith(b"\n"):
                 return False
             try:
-                identity = json.loads(header.split(b"\n", 1)[0].decode("utf-8"), object_pairs_hook=unique_pairs)
+                identity = json.loads(header.decode("utf-8"), object_pairs_hook=unique_pairs)
             except (UnicodeDecodeError, ValueError):
                 return False
             if not isinstance(identity, dict) or identity.get("id") != sid:
                 return False
-            os.lseek(fd, max(0, info.st_size - 1024 * 1024), os.SEEK_SET)
-            tail = os.read(fd, min(info.st_size, 1024 * 1024))
-        finally:
-            os.close(fd)
+            for raw in stream:
+                if len(raw) > 16 * 1024 * 1024 or not raw.endswith(b"\n"):
+                    return False
+                try:
+                    event = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs)
+                except (UnicodeDecodeError, ValueError):
+                    return False
+                if isinstance(event, dict) and event.get("type") == "user":
+                    last_user = event.get("content")
     except OSError:
         return False
-    last_user = None
-    for raw in reversed(tail.splitlines()):
-        try:
-            event = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs)
-        except (UnicodeDecodeError, ValueError):
-            continue  # the first tail line may begin mid-record
-        if isinstance(event, dict) and event.get("type") == "user":
-            last_user = event.get("content")
-            break
     if not isinstance(last_user, str) or not last_user.startswith("/ssh-hosts "):
         return False
     try:
