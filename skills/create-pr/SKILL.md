@@ -46,7 +46,7 @@ its review and hosted checks. After the exact PR head receives required
 independent review and checks pass, carry it through the verified merge queue
 under the standing steward/hub role grant or task-specific operator grant. Do
 not hand PR creation or queue admission back to the operator as routine work.
-Preserve explicit owner holds and never use an admin or direct REST bypass.
+Keep owner holds and required review/CI in force unless standing operator authorization or the task grant covers an override. An authenticated repository administrator may use the standalone, full-head-pinned `gh pr merge ... --admin` route documented in `docs/pinned-merge-queue.md`; it receives no queue exemption and still requires the ordinary per-task repository scope and local review evidence. Never use direct REST merge.
 6. **Move each referenced ticket to In Review** per `[rule:ticket-lifecycle]` (or add `Status: In Review` comment when no mutable status field is available)
 7. **Update each referenced ticket with a comment linking back to the PR** (bidirectional linking)
 8. Add reviewers, labels, and project board assignment as appropriate

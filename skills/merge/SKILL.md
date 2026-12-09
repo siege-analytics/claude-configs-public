@@ -33,9 +33,13 @@ Do not make a same-commit `promote/*` branch just to satisfy a local gate. Once
 the exact head has required independent review and checks, use the pinned merge
 queue when the destination requires one. A standing steward/hub role grant or
 task-specific operator grant covers routine queue admission; do not ask the
-operator to open or enqueue the PR again. Without a queue, use the ordinary task-scoped merge path and
-complete its full publication checks. Preserve explicit owner holds and never
-use `--admin`, REST merge, or an unpinned target.
+operator to open or enqueue the PR again. Without a queue, use the ordinary
+task-scoped merge path and complete its full publication checks. If configured
+protection blocks delivery after the reviewed head and acceptance evidence are
+verified, a repository administrator with authority may use the pinned
+`--admin` route in `docs/pinned-merge-queue.md`. That route keeps the ordinary
+task grant and local review checks; it does not waive an owner hold or unmet
+acceptance criteria. REST merge and unpinned targets remain prohibited.
 
 For promotion into `main`, verify the live server-side branch protection or
 ruleset for that exact repository. It must require at least one authorized
@@ -50,7 +54,7 @@ administrator, and continue independent work.
 
 ## Perform the approved merge
 
-Use the project's normal pull request, merge queue or approved Git procedure and configured merge method. Bind the operation to the reviewed head where the host supports it. Do not substitute local protected-branch pushes for the declared workflow or invent an admin/billing exception when a check rejects the operation.
+Use the project's normal pull request, merge queue or approved Git procedure and configured merge method. Bind the operation to the reviewed head where the host supports it. Do not substitute local protected-branch pushes or invent an exception; use a documented override route only when the operator has authority.
 
 Resolve routine conflicts within an implementation-authorized role by inspecting both intended changes and validating the result. Changed source receives the review and checks it requires. Escalate incompatible requirements or an unresolved product/authority choice; hold that merge. Review-only work does not authorize edits.
 

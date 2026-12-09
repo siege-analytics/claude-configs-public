@@ -9322,10 +9322,10 @@
     },
     {
       "canonical_source": "skills/commit/SKILL.md",
-      "characters": 23681,
-      "content_sha256": "4872013d2db889fe34545a63121cb42b02a70d890af2006fc75313d84f4f3bc0",
+      "characters": 24372,
+      "content_sha256": "cf88c744fb4481cc2fc89547e4624255fb020ab98ab0b93677b9f4cc14742f8b",
       "description": "Create coherent reviewed commits that explain the change and reference the motivating task.",
-      "estimated_tokens": 5921,
+      "estimated_tokens": 6093,
       "frontmatter_name": "commit",
       "generated_outputs": [
         "dist/nested/skills/commit",
@@ -9363,7 +9363,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 380,
+      "lines": 381,
       "owner": [
         "unknown"
       ],
@@ -9578,10 +9578,10 @@
     },
     {
       "canonical_source": "skills/create-pr/SKILL.md",
-      "characters": 17087,
-      "content_sha256": "370395a73801ddfa2a8aeb793add031b962a5246a3304d44edac29e386fae285",
+      "characters": 17441,
+      "content_sha256": "bd7952ec7d6c9223bb3f9fa6b18286ce242420df9308f7ec9e9b404cb5df3261",
       "description": "Create a pull request with structured description, linked tickets, and commit narrative. Enforces bidirectional linking.",
-      "estimated_tokens": 4272,
+      "estimated_tokens": 4361,
       "frontmatter_name": "create-pr",
       "generated_outputs": [
         "dist/nested/skills/create-pr",
@@ -9600,6 +9600,7 @@
         "plans/independent-review-goal-continuity-1328.md",
         "plans/investigate-248-345-612-lifecycle-spawn-autonomy.md",
         "plans/self-review-466.md",
+        "plans/self-review-admin-merge-override.md",
         "skills/KERNEL.md",
         "skills/RESOLVER.md",
         "skills/_ticket-lifecycle-rules.md",
@@ -10678,10 +10679,10 @@
     },
     {
       "canonical_source": "skills/merge/SKILL.md",
-      "characters": 5729,
-      "content_sha256": "dba82cbfcb9e5e4259f86a2b4345b67bcd4ac7ae29cb657754d2606cba21642e",
+      "characters": 6026,
+      "content_sha256": "41837518503abf3578e0e8f94481d12e3f59b2be9461f77c651ab6e14b503796",
       "description": "Merge a reviewed branch or pull request using the target project's approved topology, method and readiness conditions. Use for integration, release or hotfix merges; project policy supplies the applicable route and authority.",
-      "estimated_tokens": 1433,
+      "estimated_tokens": 1507,
       "frontmatter_name": "merge",
       "generated_outputs": [
         "dist/nested/skills/merge",
@@ -10701,6 +10702,7 @@
         "plans/instruction-architecture-1157.md",
         "plans/review-self-review-merge-head.md",
         "plans/self-review-422.md",
+        "plans/self-review-admin-merge-override.md",
         "plans/self-review-epic-962-remediation.md",
         "skills/KERNEL.md",
         "skills/RESOLVER.md",
@@ -10710,7 +10712,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 65,
+      "lines": 69,
       "owner": [
         "unknown"
       ],
@@ -11948,10 +11950,10 @@
     },
     {
       "canonical_source": "skills/self-review/SKILL.md",
-      "characters": 5908,
-      "content_sha256": "d6b7fe938778fe9ce686fe0e0c25789dba6471cc0edea3449dfbc4f05dce6e24",
+      "characters": 6018,
+      "content_sha256": "4ce9f0ce34b4c572050bc3a98cd110b8cbce05b9064ddc2ade6436c7100d8b12",
       "description": "Review the actual change against its goal before publication. Record proportionate validation and findings; obtain real independent review for high-risk changes without fictional rank stages or mandatory pre-mortem paperwork.",
-      "estimated_tokens": 1477,
+      "estimated_tokens": 1505,
       "frontmatter_name": "self-review",
       "generated_outputs": [
         "dist/nested/skills/self-review",
@@ -12025,7 +12027,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 65,
+      "lines": 66,
       "owner": [
         "unknown"
       ],
@@ -13127,9 +13129,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2455996,
+    "characters": 2457448,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 614073,
+    "estimated_tokens": 614436,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13150,7 +13152,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1059602
+      "unclassified": 1061054
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13162,7 +13164,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 264939
+      "unclassified": 265302
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,

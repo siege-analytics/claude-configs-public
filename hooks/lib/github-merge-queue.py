@@ -9,6 +9,7 @@ import shlex
 import stat
 import subprocess
 import time
+from urllib.parse import urlsplit
 from urllib.parse import quote
 from task_actions import shell_tokens, github_graphql, gh_merge_refusal
 
@@ -26,6 +27,48 @@ class ProofUnavailable(ValueError):
     """The bounded read could not run or answer; this is not a mismatch."""
 
 
+def parse_admin_override(command):
+    """Recognize the narrow admin form; recognition does not grant authority."""
+    if not isinstance(command, str) or not re.fullmatch(r'[A-Za-z0-9 _=-]+', command.strip()):
+        return None
+    tokens = shell_tokens(command)
+    if not tokens or any(operator or globs for _word, operator, globs in tokens):
+        return None
+    args = [word for word, _operator, _globs in tokens]
+    if len(args) < 4 or args[:3] != ['gh', 'pr', 'merge']:
+        return None
+    if not re.fullmatch(r'[1-9][0-9]*', args[3]):
+        return None
+    values, booleans, index = {}, set(), 4
+    value_flags = {'--match-head-commit'}
+    boolean_flags = {'--admin', '--merge', '--squash', '--rebase'}
+    while index < len(args):
+        flag = args[index]
+        if flag in value_flags:
+            if flag in values or index + 1 >= len(args):
+                return None
+            values[flag] = args[index + 1]
+            index += 2
+        elif flag.startswith('--match-head-commit='):
+            if '--match-head-commit' in values:
+                return None
+            values['--match-head-commit'] = flag.split('=', 1)[1]
+            index += 1
+        elif flag in boolean_flags:
+            if flag in booleans:
+                return None
+            booleans.add(flag)
+            index += 1
+        else:
+            return None
+    head = values.get('--match-head-commit', '')
+    strategies = booleans.intersection({'--merge', '--squash', '--rebase'})
+    if ('--admin' not in booleans or len(strategies) != 1
+            or not re.fullmatch(SHA, head)):
+        return None
+    return {'form': 'admin', 'number': int(args[3]), 'head': head.lower()}
+
+
 def require(value, message, error=ValueError):
     if not value:
         raise error('pinned merge queue: ' + message)
@@ -34,10 +77,9 @@ def require(value, message, error=ValueError):
 def merge_flags(args, check_pins):
     """Collect literal merge flags and head pins for the canonical form.
 
-    The admin refusal is not here: gh_merge_refusal (task_actions) applies it
-    to every spelling with gh's own flag arity before parse() reaches this
-    (#1371, #1372). This model only selects the canonical queue form, which
-    parse() then checks token by token.
+    parse_admin_override validates the one supported admin shape. This parser
+    labels it for local publication checks, but it never grants a
+    queue exemption; the queue-required predicate rejects the admin form.
     """
     flags, pins, index = [], [], 3
     value_flags = {'--match-head-commit', '--repo', '-R', '--subject', '-t',
@@ -79,6 +121,9 @@ def command_segments(tokens):
 
 def parse(command):
     """One complete literal command. No shell or GraphQL program extension."""
+    admin_target = parse_admin_override(command)
+    if admin_target is not None:
+        return admin_target  # No queue proof or exemption is attached.
     refusal = gh_merge_refusal(command)
     if refusal:  # Any spelling, any segment (#1207 AC3).
         raise ValueError('pinned merge queue: ' + refusal)
@@ -219,11 +264,49 @@ def verify(target, cwd):
     ordinary path, so its unreadable proof denies.
     """
     try:
+        if target.get('form') == 'admin':
+            return None  # Admin path is task-scoped, never queue-exempt.
         return _verify(target, cwd)
     except ProofUnavailable:
         if target['form'] == 'cli':
             return None  # Canonical pinned merge keeps its task scope; never an exemption.
         raise
+
+
+def verify_admin_checkout(target, cwd):
+    """Prove the admin CLI's resolved repo is this task checkout's origin."""
+    if target.get('form') != 'admin' or os.environ.get('GH_REPO'):
+        return False
+    host = os.environ.get('GH_HOST', '')
+    if host and host.casefold() != 'github.com':
+        return False
+    remote = subprocess.run(['git', '-C', cwd, 'remote', 'get-url', 'origin'],
+                            check=True, capture_output=True, text=True, timeout=2)
+    remote_url = remote.stdout.strip()
+    if '://' in remote_url:
+        parsed = urlsplit(remote_url)
+        remote_host, path = parsed.hostname or '', parsed.path
+    else:
+        match = re.fullmatch(r'(?:[^@/:]+@)?([^:/]+):([^\s]+)', remote_url)
+        if not match:
+            return False
+        remote_host, path = match.groups()
+    if remote_host.casefold() != 'github.com':
+        return False
+    repo = path.strip('/')
+    if repo.endswith('.git'):
+        repo = repo[:-4]
+    if not re.fullmatch(REPO, repo):
+        return False
+    env = dict(os.environ)
+    env.pop('GH_REPO', None)
+    env['GH_HOST'] = 'github.com'
+    env['GH_PROMPT_DISABLED'] = '1'
+    resolved = subprocess.run(['gh', 'repo', 'view', '--json', 'nameWithOwner',
+                               '--jq', '.nameWithOwner'], cwd=cwd, env=env,
+                              check=True, capture_output=True, text=True, timeout=3)
+    selected = resolved.stdout.strip()
+    return bool(re.fullmatch(REPO, selected) and selected.casefold() == repo.casefold())
 
 
 def _verify(target, cwd):
@@ -325,7 +408,8 @@ if __name__ == '__main__':
         # (an import failure before this line exits 1; a predicate fault
         # exits 4) is neither: the guard then applies its text fallback.
         try:
-            reason = gh_merge_refusal(sys.argv[2])
+            reason = (None if parse_admin_override(sys.argv[2]) is not None
+                      else gh_merge_refusal(sys.argv[2]))
         except BaseException:  # noqa: B036 - a fault is never "clear"
             sys.exit(4)
         if reason:
@@ -334,7 +418,7 @@ if __name__ == '__main__':
         sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[1] == '--pinned-head':
         target = parse(sys.argv[2])
-        if target and target.get('form') == 'cli':
+        if target and target.get('form') in {'cli', 'admin'}:
             print(target['head'])
             sys.exit(0)
         sys.exit(1)

@@ -51,8 +51,9 @@ approval/release restriction and required checks for `main`; queue eligibility
 does not replace them. Once the exact head has required review and checks, an
 authorized agent can enqueue it through the verified merge queue. The queue
 request must be pinned to the full head SHA and must not use an admin or REST
-bypass. A non-queue merge keeps the ordinary task scope and full publication
-checks.
+bypass. A non-queue merge, including the documented administrator override,
+keeps ordinary task scope and local publication evidence; the exact override
+shape is in `docs/pinned-merge-queue.md`.
 
 ## Promotion and delivery
 
