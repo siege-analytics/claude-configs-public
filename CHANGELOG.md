@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+### Changed: wiki-first project continuity
+
+- Keep reusable project knowledge in its wiki and changing mission state in one concise task/board record. Update only at verified milestones and handoffs; give successors relevant page links instead of inherited transcript history.
+
 ### Changed: hub delivery ownership (#1315)
 
 - Make assigned hubs accountable for advancing owned work through acceptance, integrating worker results, and coordinating shared expensive operations without routine approval handoffs.

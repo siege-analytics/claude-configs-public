@@ -6225,10 +6225,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 10485,
-      "content_sha256": "374459d33ca2371aa9d4978593845518552eeca88772652309aab46f5c12f31f",
+      "characters": 12300,
+      "content_sha256": "f7583d9378479197ddaa407c129dbd3bc8cfc9236c10de71034b056da7531690",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 2622,
+      "estimated_tokens": 3075,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6262,7 +6262,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 59,
+      "lines": 88,
       "owner": [
         "unknown"
       ],
@@ -12388,10 +12388,10 @@
     },
     {
       "canonical_source": "skills/stalled-session-recovery/SKILL.md",
-      "characters": 39356,
-      "content_sha256": "f29273ee17a27482d3d1dafb315ff9b98f4d868d3c26d7c21bced558ec7ca4ed",
+      "characters": 39656,
+      "content_sha256": "be4cc073a6a8afb1ce4ce130fdaea4818bdef41a83a2a13b165882252de03f19",
       "description": "How to diagnose and recover a session that has stopped producing useful turns -- stuck on a repeating error, silent for an abnormal stretch, or looping on the same tool call. Invoke when checking on a session that \"seems stuck,\" when a session's own error looks like it should have cleared but hasn't, when a hub is deciding whether to nudge or respawn a worker, or when auditing a fleet of sessions for health. Covers four failure shapes (transient request error, shared provider throttling, persistent misconfiguration, wedged tool call) with distinct diagnostics and distinct fixes, the discipline of reading the last coherent content instead of trusting the error label, and how to respawn without duplicating work or losing in-flight state.",
-      "estimated_tokens": 9839,
+      "estimated_tokens": 9914,
       "frontmatter_name": "stalled-session-recovery",
       "generated_outputs": [
         "dist/nested/skills/stalled-session-recovery",
@@ -12411,7 +12411,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 466,
+      "lines": 470,
       "owner": [
         "unknown"
       ],
@@ -13124,9 +13124,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2457537,
+    "characters": 2459652,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 614461,
+    "estimated_tokens": 614989,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13147,7 +13147,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1061143
+      "unclassified": 1063258
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13159,7 +13159,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 265327
+      "unclassified": 265855
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,

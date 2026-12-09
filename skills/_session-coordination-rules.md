@@ -15,6 +15,35 @@ Use this rule when two or more sessions need to coordinate. One capable owner pe
 
 There is no required root roster or fixed parent-child shape. A session's parent follows its active task owner and return route; do not create role sessions to fill hierarchy slots. A message or assignment does not change ownership. A repair must preserve the existing owner, active children, durable state, and return route; a successor takes ownership only after accepting the baton and producing useful work.
 
+## Durable project memory
+
+Keep project knowledge in its canonical, durable project record rather than
+making a successor reconstruct it from a predecessor's transcript. The
+accountable outcome owner maintains the record; an assigned steward may do so
+for that owner. Use the project's wiki for reusable decisions, verified facts,
+and operating guidance. Keep changing mission state in the project task page,
+board, or a concise status page, with links to evidence and implementation
+artifacts. Do not put ElectInfo or another project's operational state in this
+configuration repository's shared wiki.
+
+Update the record at meaningful boundaries: a verified result, a decision that
+changes the plan, a material blocker or resolution, a handoff, or completion.
+Coalesce related changes. Do not journal each turn, create a new page for every
+update, or reread the whole wiki. Keep one compact current-state section with:
+objective and acceptance criteria; latest verified state and evidence date or
+revision; next executable action and owner; active hold or live operation and
+its return condition; links to detailed evidence. Move superseded state out of
+the current section while retaining useful history by link.
+
+At handoff, update or verify this record once, then give the successor the
+relevant page/section and artifact links. The successor reads only the
+necessary current section and follows its evidence links as needed; it does not
+inherit or bulk-read transcripts. If the project has no wiki or durable task
+record, use its existing board or repository docs. If none is available, create
+one concise handoff artifact in the project's normal docs location. Record the
+canonical link in the task and continue working if publication is unavailable;
+do not make wiki publication a gate on independent work.
+
 ## Keep the mission moving
 
 **session-coordination:1. Declare a scoped at-rest state when a reply will be delayed.** Name the thread or queue, what condition will let you resume, and the next signal. Pause only that dependency; keep other assigned work moving.
