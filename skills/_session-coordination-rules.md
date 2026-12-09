@@ -50,13 +50,13 @@ do not make wiki publication a gate on independent work.
 
 **session-coordination:2. Respect a partner's at-rest condition.** Do not ping that thread before its stated condition is met, except to report a genuinely new material event on a separate thread.
 
-A status question, peer update, review, or progress checkpoint does not replace the standing mission. Answer it, process any material change, then continue the mission. Do not finalize merely because the latest message was answered. Finish when acceptance criteria are met, the operator explicitly stops or revokes the work, or every remaining path is demonstrably blocked and has a verified return mechanism. A hold blocks only the action it protects; keep independent authorized work moving.
+Apply [rule:autonomy] autonomy:4 for status replies, mission continuity, and stopping conditions. This rule owns collaborator coordination; a hold on one collaborator or action does not stop independent authorized work.
 
 **session-coordination:5. Ask the operator only for a real decision, using the question protocol.** Check prior instructions and available evidence first. Use [skill:ask-questions] for decision lists, collect and route answers, and do not ask again for settled choices. A missing answer blocks only its dependent action.
 
 **session-coordination:6. Preserve the operator's control surface.** Bound foreground collaborator messaging into short batches and return with a concise checkpoint. An operator interruption or redirection takes effect immediately; resume any remaining independent work.
 
-For a mission that asks for a change to be merged, released, published, installed, or deployed, that verified outcome is part of completion. A patch, passing local checks, open PR, approval, or queued deployment is an intermediate result. Own the remaining delivery steps through the requested outcome; when a required check or review fails, diagnose and resolve it, and keep other authorized parts moving. Report a blocker only after verifying that no available authorized path can advance the outcome and recording the concrete return route.
+For a mission that asks for a change to be merged, released, published, installed, or deployed, that verified outcome is part of completion. A patch, passing local checks, open PR, approval, or queued deployment is an intermediate result. Own the remaining delivery steps through the requested outcome; when a required check or review fails, diagnose and resolve it, and keep other authorized parts moving. Apply autonomy's stopping conditions before reporting a blocker.
 
 Every assigned thread has one accountable owner, a concrete next action, and an explicit return route. Coordinate across outcomes only when a dependency or priority materially changes; routine progress does not need a coordinator relay or permission request. The owner remains responsible until a successor accepts the baton in a clear handoff. Check material handoffs and collaborators before relying on their result; labels, queued messages, and timestamps alone do not prove progress.
 

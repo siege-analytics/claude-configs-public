@@ -4100,9 +4100,11 @@
         "catalog/skill-lifecycle-bootstrap.json",
         "catalog/skill-lifecycle-legacy.json",
         "docs/instruction-architecture.md",
+        "docs/reviews/mission-continuity-rule-ownership.md",
         "plans/coordination-dispatch-1187.md",
         "skills/KERNEL.md",
         "skills/RESOLVER.md",
+        "skills/_session-coordination-rules.md",
         "skills/_standing-approval-rules.md",
         "skills/_strategic-agency-rules.md",
         "skills/ask-questions/SKILL.md",
@@ -6225,10 +6227,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 12390,
-      "content_sha256": "e6db6ccb08d902713c8b6d0eae40c4d20c7391bea0c86a9f2a7f105008da307a",
+      "characters": 12044,
+      "content_sha256": "839e14674b9f28d0631850f819172bef1597dc070791b5b0599e6602d4edffc6",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 3098,
+      "estimated_tokens": 3011,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6454,10 +6456,10 @@
     },
     {
       "canonical_source": "skills/_standing-approval-rules.md",
-      "characters": 14573,
-      "content_sha256": "d5df690f0e2c888bfd6c201657244bbf8cdb86055474cde252e8698bd0ab8ba8",
+      "characters": 13832,
+      "content_sha256": "321c130060181919974f10204faa7d4652fe6e46b4c7c266c411915240cb2e81",
       "description": "Act on standing authorization when the applicable conditions are met; preserve real owner holds without inventing new approval ceremonies.",
-      "estimated_tokens": 3644,
+      "estimated_tokens": 3458,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_standing-approval-rules.md",
@@ -6582,6 +6584,7 @@
         "catalog/skill-lifecycle-bootstrap.json",
         "catalog/skill-lifecycle-legacy.json",
         "docs/instruction-architecture.md",
+        "docs/reviews/mission-continuity-rule-ownership.md",
         "plans/independent-review-goal-continuity-1328.md",
         "skills/KERNEL.md",
         "skills/_autonomy-rules.md",
@@ -13124,9 +13127,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2457083,
+    "characters": 2455996,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 614346,
+    "estimated_tokens": 614073,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13147,7 +13150,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1060689
+      "unclassified": 1059602
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13159,7 +13162,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 265212
+      "unclassified": 264939
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,
