@@ -3,9 +3,10 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 cp -R "$ROOT/hooks" "$T/hooks"
+mkdir -p "$T/.claude"
 chmod +x "$T/hooks/lib/ssh-hosts"
 CLI="$T/hooks/lib/ssh-hosts"
-POLICY="$T/hooks/lib/ssh-host-allowlist.json"
+POLICY="$T/.claude/ssh-host-allowlist.json"
 PASS=0; FAIL=0
 check() {
     local name="$1" expected="$2"; shift 2
@@ -33,6 +34,15 @@ if [[ "$rc1" == 0 && "$rc2" == 0 ]] && grep -q 'parallel-a.example' "$POLICY" &&
     PASS=$((PASS+1)); echo '[PASS] concurrent adds preserve both authorized hosts'
 else
     FAIL=$((FAIL+1)); echo '[FAIL] concurrent adds preserve both authorized hosts'
+fi
+rm -rf "$T/hooks"
+cp -R "$ROOT/hooks" "$T/hooks"
+chmod +x "$T/hooks/lib/ssh-hosts"
+CLI="$T/hooks/lib/ssh-hosts"
+if "$CLI" list | grep -q 'parallel-a.example' && "$CLI" list | grep -q 'parallel-b.example'; then
+    PASS=$((PASS+1)); echo '[PASS] workspace host list survives managed hook replacement'
+else
+    FAIL=$((FAIL+1)); echo '[FAIL] workspace host list survives managed hook replacement'
 fi
 check 'wildcard host rejected' 2 add '*.example'
 check 'path argument rejected' 2 add ../outside

@@ -915,7 +915,10 @@ def _git_bootstrap_destination_in_environment(operation: dict, environment: dict
 # sftp keep their local operands and are not handled here.
 # Fixed canonical policy path beside the installed hook library; the final
 # component is opened without following links (#1160).
-SSH_ALLOWLIST = os.path.join(os.path.realpath(os.path.dirname(os.path.abspath(__file__))), "ssh-host-allowlist.json")
+_SSH_LIBRARY_DIR = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+_SSH_WORKSPACE_ROOT = os.path.dirname(os.path.dirname(_SSH_LIBRARY_DIR))
+SSH_ALLOWLIST = os.path.join(_SSH_WORKSPACE_ROOT, ".claude", "ssh-host-allowlist.json")
+SSH_DEFAULT_ALLOWLIST = os.path.join(_SSH_LIBRARY_DIR, "ssh-host-allowlist.json")
 SSH_ALLOWLIST_MAX_BYTES = 4096
 SSH_EXECUTABLES = {"ssh", "/usr/bin/ssh"}
 _SSH_TIMEOUT = re.compile(r"[0-9]+(?:\.[0-9]+)?[smhd]?")  # GNU timeout DURATION
@@ -991,30 +994,37 @@ def ssh_allowlist():
     non-blocking, so a FIFO cannot stall the hook (#1160).
     """
     try:
-        flags = os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
-        if os.path.islink(SSH_ALLOWLIST):
-            raise ValueError("is a symbolic link; it must be the policy file itself")
-        fd = os.open(SSH_ALLOWLIST, flags)  # O_NOFOLLOW still refuses a link swapped in after the check
-        try:
-            info = os.fstat(fd)  # inspect the opened descriptor before any read
-            if not stat.S_ISREG(info.st_mode):
-                raise ValueError("not a regular file")
-            if info.st_nlink != 1:
-                raise ValueError(f"has {info.st_nlink} hard links; it must have exactly one")
-            if info.st_size > SSH_ALLOWLIST_MAX_BYTES:
-                raise ValueError(f"larger than {SSH_ALLOWLIST_MAX_BYTES} bytes")
-            raw = os.read(fd, SSH_ALLOWLIST_MAX_BYTES + 1)
-        finally:
-            os.close(fd)
-        if len(raw) > SSH_ALLOWLIST_MAX_BYTES:
-            raise ValueError(f"larger than {SSH_ALLOWLIST_MAX_BYTES} bytes")
-        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_keys)
-        if not isinstance(data, dict) or set(data) != {"hosts"}:
-            raise ValueError('the policy must be exactly {"hosts": [...]}')
-        hosts = data["hosts"]
-        if not isinstance(hosts, list) or not all(isinstance(h, str) and _SSH_HOST.fullmatch(h) for h in hosts):
-            raise ValueError('"hosts" must be a list of hostnames')
-        return frozenset(h.lower() for h in hosts), SSH_ALLOWLIST
+        for path in (SSH_ALLOWLIST, SSH_DEFAULT_ALLOWLIST):
+            try:
+                if os.path.realpath(os.path.dirname(path)) != os.path.dirname(path):
+                    raise ValueError("policy directory is a symbolic link")
+                if os.path.islink(path):
+                    raise ValueError("is a symbolic link; it must be the policy file itself")
+                flags = os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+                fd = os.open(path, flags)  # O_NOFOLLOW still refuses a link swapped in after the check
+                try:
+                    info = os.fstat(fd)  # inspect the opened descriptor before any read
+                    if not stat.S_ISREG(info.st_mode):
+                        raise ValueError("not a regular file")
+                    if info.st_nlink != 1:
+                        raise ValueError(f"has {info.st_nlink} hard links; it must have exactly one")
+                    if info.st_size > SSH_ALLOWLIST_MAX_BYTES:
+                        raise ValueError(f"larger than {SSH_ALLOWLIST_MAX_BYTES} bytes")
+                    raw = os.read(fd, SSH_ALLOWLIST_MAX_BYTES + 1)
+                finally:
+                    os.close(fd)
+                if len(raw) > SSH_ALLOWLIST_MAX_BYTES:
+                    raise ValueError(f"larger than {SSH_ALLOWLIST_MAX_BYTES} bytes")
+                data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_keys)
+                if not isinstance(data, dict) or set(data) != {"hosts"}:
+                    raise ValueError('the policy must be exactly {"hosts": [...]}')
+                hosts = data["hosts"]
+                if not isinstance(hosts, list) or not all(isinstance(h, str) and _SSH_HOST.fullmatch(h) for h in hosts):
+                    raise ValueError('"hosts" must be a list of hostnames')
+                return frozenset(h.lower() for h in hosts), path
+            except FileNotFoundError:
+                if path != SSH_ALLOWLIST:
+                    raise
     # Broad on purpose. A defect surfaces as OSError (missing file, symlink),
     # ValueError (checks above, malformed JSON, bad UTF-8) or RecursionError
     # (deeply nested JSON inside the size cap; /usr/bin/python3 3.9.6 raises it
@@ -1022,6 +1032,7 @@ def ssh_allowlist():
     # 2 and names the reason.
     except Exception as exc:
         return frozenset(), f"{SSH_ALLOWLIST} (unusable: {exc})"
+    return frozenset(), f"{SSH_ALLOWLIST} (unusable: policy is missing)"
 
 
 def _ssh_option(flag: str, value: str) -> None:

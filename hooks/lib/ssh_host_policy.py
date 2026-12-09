@@ -9,7 +9,10 @@ import secrets
 import stat
 from contextlib import contextmanager
 
-ALLOWLIST = os.path.join(os.path.dirname(os.path.realpath(__file__)), "ssh-host-allowlist.json")
+_LIBRARY_DIR = os.path.dirname(os.path.realpath(__file__))
+_WORKSPACE_ROOT = os.path.dirname(os.path.dirname(_LIBRARY_DIR))
+ALLOWLIST = os.path.join(_WORKSPACE_ROOT, ".claude", "ssh-host-allowlist.json")
+DEFAULT_ALLOWLIST = os.path.join(_LIBRARY_DIR, "ssh-host-allowlist.json")
 HOST_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
 HOST_RE = re.compile(HOST_LABEL + r"(?:\." + HOST_LABEL + r")*")
 MAX_BYTES = 4096
@@ -34,11 +37,16 @@ def parse_cli(args: list[str]) -> tuple[str, list[str]]:
 
 
 def read_hosts(path: str = ALLOWLIST, *, missing_ok: bool = False) -> list[str]:
+    directory = os.path.dirname(path)
+    if os.path.realpath(directory) != directory:
+        raise ValueError("SSH host policy directory is a symlink; refusing to read or change it")
     if os.path.islink(path):
         raise ValueError("SSH host policy is a symlink; refusing to read or change it")
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
     except FileNotFoundError:
+        if path == ALLOWLIST:
+            return read_hosts(DEFAULT_ALLOWLIST, missing_ok=missing_ok)
         if missing_ok:
             return []
         raise ValueError("SSH host policy is missing")
@@ -78,6 +86,15 @@ def _unique_pairs(pairs):
 @contextmanager
 def _policy_lock(path: str):
     lock_path = path + ".lock"
+    directory = os.path.dirname(lock_path)
+    if os.path.realpath(directory) != directory:
+        raise ValueError("SSH host policy directory is a symlink")
+    try:
+        os.mkdir(directory, 0o700)
+    except FileExistsError:
+        pass
+    if not os.path.isdir(directory) or os.path.realpath(directory) != directory:
+        raise ValueError("SSH host policy directory is not a physical directory")
     if os.path.islink(lock_path):
         raise ValueError("SSH host policy lock is a symlink")
     fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NONBLOCK
