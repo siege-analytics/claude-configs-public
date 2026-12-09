@@ -37,14 +37,16 @@ base, not authority to rewrite an existing branch.
 
 For a develop → main promotion, once the installed promotion route has been
 verified and the current decision authorizes it, the agent owns opening the
-reviewable PR from the pinned, reviewed source. Do not route PR creation to the
-operator just because `main` is the destination. Use a `promote/*` branch and
-name the production base explicitly (`--base main` for GitHub). Opening the PR
-starts its review and hosted checks. After the exact PR head receives required
+reviewable PR from the pinned, reviewed `develop` tip. Use `develop` directly
+as the head and name the production base explicitly (`--base main` for GitHub).
+Do not create a same-commit `promote/*` copy: it adds a push and another
+self-review check without changing the reviewed source. Do not route PR creation
+to the operator just because `main` is the destination. Opening the PR starts
+its review and hosted checks. After the exact PR head receives required
 independent review and checks pass, carry it through the verified merge queue
-under the standing steward/hub role grant or task-specific operator grant. Do not hand PR
-creation or queue admission back to the operator as routine work. Preserve
-explicit owner holds and never use an admin or direct REST bypass.
+under the standing steward/hub role grant or task-specific operator grant. Do
+not hand PR creation or queue admission back to the operator as routine work.
+Preserve explicit owner holds and never use an admin or direct REST bypass.
 6. **Move each referenced ticket to In Review** per `[rule:ticket-lifecycle]` (or add `Status: In Review` comment when no mutable status field is available)
 7. **Update each referenced ticket with a comment linking back to the PR** (bidirectional linking)
 8. Add reviewers, labels, and project board assignment as appropriate

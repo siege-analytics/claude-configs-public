@@ -5,11 +5,14 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'hooks/lib'))
+import task_actions
 COMPACT = '''## Assumptions
 Goal source: assigned fixture behavior
 Read hooks/git/self-review.sh and the affected guard; scope is the isolated fixture.
@@ -196,6 +199,23 @@ class PublicationReview(unittest.TestCase):
         self.git('commit', '-q', '-m', 'fix: production promotion candidate')
         result = self.hook_command('gh pr create --base main --head promote/reviewable --title promotion')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_task_gate_accepts_canonical_develop_to_main_promotion_only(self):
+        body = self.repo / 'promotion.md'
+        body.write_text('Promotion review request.\n')
+
+        def proposal(head):
+            return task_actions.github_pr_proposal([
+                'gh', 'pr', 'create', '--repo', 'siege-analytics/fixture',
+                '--base', 'main', '--head', head, '--title', 'promotion',
+                '--body-file', str(body),
+            ], str(self.repo))
+
+        direct = proposal('develop')
+        self.assertEqual((direct['head'], direct['base']), ('develop', 'main'))
+        self.assertEqual(proposal('promote/reviewable')['base'], 'main')
+        with self.assertRaises(task_actions.UnknownShape):
+            proposal('feature/unreviewed')
 
     def test_quoted_operator_word_in_promotion_metadata_is_not_a_shell_operator(self):
         self.git('checkout', '-q', '-b', 'promote/reviewable')

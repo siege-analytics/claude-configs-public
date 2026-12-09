@@ -1996,15 +1996,19 @@ def github_pr_proposal(args, cwd: str):
     if set(fields) != {'--repo', '--base', '--head', '--title', '--body-file'}:
         raise UnknownShape('source PR proposal requires repository, base, head, title and body file')
     base, head = fields['--base'], fields['--head']
-    # Normal work stays develop-first. A production promotion is a separate,
-    # reviewable proposal from an explicitly named promote/* branch. This
-    # admits opening the review venue only; it grants no merge or deploy action.
+    # Normal work stays develop-first. The canonical production promotion is
+    # the reviewed develop tip proposed directly to main. A promote/* branch
+    # remains accepted for repositories whose installed workflow requires one,
+    # but must not be required: copying develop to a new branch creates a push
+    # and self-review gate with no change in source or review value. This admits
+    # opening the review venue only; it grants no merge or deploy action.
     valid_develop = base == 'develop' and head not in {'main', 'master', 'develop', 'staging'}
-    valid_promotion = (base == 'main' and head.startswith('promote/')
-                       and re.fullmatch(r'[A-Za-z0-9_./-]+', head[len('promote/'):]) is not None
-                       and not head.endswith('/')
-                       and subprocess.run(['git', 'check-ref-format', '--branch', head],
-                                           capture_output=True, check=False).returncode == 0)
+    valid_promotion = base == 'main' and head == 'develop'
+    valid_named_promotion = (base == 'main' and head.startswith('promote/')
+                             and re.fullmatch(r'[A-Za-z0-9_./-]+', head[len('promote/'):]) is not None
+                             and not head.endswith('/')
+                             and subprocess.run(['git', 'check-ref-format', '--branch', head],
+                                                 capture_output=True, check=False).returncode == 0)
     # A separately authorized release/backport can open a review venue on
     # main. This admits only the proposal shape; select_metadata_post_task
     # requires an exact source grant on the current own implementing Task.
@@ -2015,7 +2019,7 @@ def github_pr_proposal(args, cwd: str):
                                           capture_output=True, check=False).returncode == 0)
     if (not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', fields['--repo'])
             or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_./-]*', head)
-            or not (valid_develop or valid_promotion or valid_backport)
+            or not (valid_develop or valid_promotion or valid_named_promotion or valid_backport)
             or '..' in head or '@{' in head):
         raise UnknownShape('source PR proposal has unproven repository/head/base')
     # Preserve traversal until the resolver compares lexical and physical paths.
