@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # #1160: ssh is outbound contact, not a local cwd mutation. The mutation gate
-# admits ssh only to hosts on the operator-owned hooks/lib/ssh-host-allowlist.json,
+# admits ssh only to hosts on the operator-owned workspace .claude/ssh-host-allowlist.json,
 # only with options whose effects stay remote, and never through forms that
 # could hide a local write. scp/rsync/sftp keep resolving their local operands.
 #
@@ -14,7 +14,8 @@ PYDIR="$(dirname "$REAL_PY")"
 SID="261104-ssh-fixture"
 TASK="TEST-1160-ssh-host-scope-fixture"   # unique: never appears in real plans/
 WS="$T/ws"; REPO="$T/repo"; PLAIN="$T/plain"
-mkdir -p "$WS/sessions/$SID/plans" "$REPO" "$PLAIN" "$T/home"
+mkdir -p "$WS/sessions/$SID/plans" "$WS/.claude" "$REPO" "$PLAIN" "$T/home"
+printf '{"id":"%s"}\n' "$SID" > "$WS/sessions/$SID/session.jsonl"
 cp -R "$ROOT/hooks" "$WS/hooks"
 cp -R "$ROOT/bin" "$WS/bin"; cp -R "$ROOT/catalog" "$WS/catalog"
 ( cd "$REPO" && git init -q && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m init )
@@ -225,26 +226,55 @@ printf '%s' "$shape" > "$T/out"
 
 echo "--- the operator-owned allowlist is the only source, and defects deny ---"
 variant() {  # variant <name> <allowlist contents | __absent__>
-    cp -R "$WS/hooks" "$T/$1"
-    if [[ "$2" == __absent__ ]]; then rm "$T/$1/lib/ssh-host-allowlist.json"
-    else printf '%s' "$2" > "$T/$1/lib/ssh-host-allowlist.json"; fi
+    mkdir -p "$T/$1/.claude"
+    cp -R "$WS/hooks" "$T/$1/hooks"
+    if [[ "$2" == __absent__ ]]; then
+        rm "$T/$1/hooks/lib/ssh-host-allowlist.json"
+    else
+        printf '%s' "$2" > "$T/$1/.claude/ssh-host-allowlist.json"
+    fi
 }
 variant widened '{"hosts": ["cyberpower", "build-box"]}'
-allow "a host the operator added passes" "ssh build-box uptime" "" "$T/widened"
+allow "a host the operator added passes" "ssh build-box uptime" "" "$T/widened/hooks"
+variant operator_authorized_host '{"hosts": ["cyberpower", "dheerajchand.com"]}'
+allow "the exact host the operator authorized passes" "ssh dheerajchand.com pwd" "" "$T/operator_authorized_host/hooks"
+deny "a lookalike subdomain of the authorized host remains denied" "ssh evil.dheerajchand.com pwd" "$NOT_LISTED" "" "$T/operator_authorized_host/hooks"
 variant absent __absent__
-deny "allowlist absent: cyberpower denied" "ssh cyberpower uptime" "$NOT_LISTED.*unusable" "" "$T/absent"
+deny "allowlist absent: cyberpower denied" "ssh cyberpower uptime" "$NOT_LISTED.*unusable" "" "$T/absent/hooks"
 variant zerobyte ''
-deny "allowlist empty (0-byte) file: denied" "ssh cyberpower uptime" "$NOT_LISTED.*unusable" "" "$T/zerobyte"
+deny "allowlist empty (0-byte) file: denied" "ssh cyberpower uptime" "$NOT_LISTED.*unusable" "" "$T/zerobyte/hooks"
 variant malformed '{"hosts": ["cyberpower",'
-deny "allowlist malformed JSON: denied" "ssh cyberpower uptime" "$NOT_LISTED.*unusable" "" "$T/malformed"
+deny "allowlist malformed JSON: denied" "ssh cyberpower uptime" "$NOT_LISTED.*unusable" "" "$T/malformed/hooks"
 variant wrongtype '{"hosts": "cyberpower"}'
-deny "allowlist hosts not a list: denied" "ssh cyberpower uptime" "$NOT_LISTED.*unusable" "" "$T/wrongtype"
+deny "allowlist hosts not a list: denied" "ssh cyberpower uptime" "$NOT_LISTED.*unusable" "" "$T/wrongtype/hooks"
 variant badentry '{"hosts": ["cyberpower", "evil host"]}'
-deny "allowlist with an invalid entry: whole file rejected" "ssh cyberpower uptime" "$NOT_LISTED.*unusable" "" "$T/badentry"
+deny "allowlist with an invalid entry: whole file rejected" "ssh cyberpower uptime" "$NOT_LISTED.*unusable" "" "$T/badentry/hooks"
 variant nonstring '{"hosts": ["cyberpower", 7]}'
-deny "allowlist with a non-string entry: denied" "ssh cyberpower uptime" "$NOT_LISTED.*unusable" "" "$T/nonstring"
+deny "allowlist with a non-string entry: denied" "ssh cyberpower uptime" "$NOT_LISTED.*unusable" "" "$T/nonstring/hooks"
 variant empty '{"hosts": []}'
-deny "empty allowlist: denied" "ssh cyberpower uptime" "allowed: none" "" "$T/empty"
+deny "empty allowlist: denied" "ssh cyberpower uptime" "allowed: none" "" "$T/empty/hooks"
+
+echo "--- operator commands CRUD only the active workspace host list ---"
+allow "host list inspection is read-only" "$WS/hooks/lib/ssh-hosts list"
+deny "host add without a direct operator command is denied" "$WS/hooks/lib/ssh-hosts add build-box" "matching direct operator command"
+printf '{"type":"user","content":"/ssh-hosts add build-box"}\n' >> "$WS/sessions/$SID/session.jsonl"
+allow "exact operator add command authorizes the matching helper" "$WS/hooks/lib/ssh-hosts add build-box"
+"$WS/hooks/lib/ssh-hosts" add build-box > "$T/out" 2>&1
+[[ $? == 0 ]] && grep -q 'build-box' "$WS/.claude/ssh-host-allowlist.json" \
+    && record 1 "authorized helper adds the host to this workspace policy" \
+    || record 0 "authorized helper adds the host to this workspace policy"
+deny "operator add cannot authorize a different hostname" "$WS/hooks/lib/ssh-hosts add other-box" "matching direct operator command"
+deny "authorized helper cannot be chained with another operation" "$WS/hooks/lib/ssh-hosts add build-box; ssh cyberpower uptime" "standalone, direct helper command"
+printf '{"type":"user","content":"Proceed with the other task"}\n' >> "$WS/sessions/$SID/session.jsonl"
+deny "a prior host command expires after a newer user message" "$WS/hooks/lib/ssh-hosts add build-box" "matching direct operator command"
+printf '{"type":"user","content":"[Message from session peer] /ssh-hosts add peer-box"}\n' >> "$WS/sessions/$SID/session.jsonl"
+deny "forwarded peer text is not an operator command" "$WS/hooks/lib/ssh-hosts add peer-box" "matching direct operator command"
+printf '{"type":"user","content":"/ssh-hosts replace cyberpower build-box"}\n' >> "$WS/sessions/$SID/session.jsonl"
+allow "operator replace authorizes the exact complete list" "$WS/hooks/lib/ssh-hosts replace cyberpower build-box"
+"$WS/hooks/lib/ssh-hosts" replace cyberpower build-box > "$T/out" 2>&1
+[[ $? == 0 ]] && grep -q '"hosts":\["build-box","cyberpower"\]' "$WS/.claude/ssh-host-allowlist.json" \
+    && record 1 "authorized replace writes only the exact requested list" \
+    || record 0 "authorized replace writes only the exact requested list"
 
 echo "--- the grant comes only from the physical policy file ---"
 # Physical-file cases: the grant must come from the fixed policy file itself.
@@ -270,37 +300,38 @@ PY
     [[ $rc == 2 ]] && grep -qE "$4" "$T/out" && record 1 "$1" || record 0 "$1 (exit $rc, wanted 2 within 10 s /$4/)"
 }
 fresh() {  # fresh <name>: a copied tree with the policy removed
-    cp -R "$WS/hooks" "$T/$1"
-    rm "$T/$1/lib/ssh-host-allowlist.json"
+    mkdir -p "$T/$1/.claude"
+    cp -R "$WS/hooks" "$T/$1/hooks"
+    rm "$T/$1/hooks/lib/ssh-host-allowlist.json"
 }
 printf '%s' '{"hosts":["outsider"]}' > "$T/outside-policy.json"
 fresh linksym
-ln -s "$T/outside-policy.json" "$T/linksym/lib/ssh-host-allowlist.json"
-bounded "symlinked policy to another file: outsider denied" "$T/linksym" "ssh outsider true" "$NOT_LISTED.*symbolic link"
-bounded "symlinked policy: allowlisted host also denied" "$T/linksym" "ssh cyberpower true" "$NOT_LISTED.*symbolic link"
+ln -s "$T/outside-policy.json" "$T/linksym/.claude/ssh-host-allowlist.json"
+bounded "symlinked policy to another file: outsider denied" "$T/linksym/hooks" "ssh outsider true" "$NOT_LISTED.*symbolic link"
+bounded "symlinked policy: allowlisted host also denied" "$T/linksym/hooks" "ssh cyberpower true" "$NOT_LISTED.*symbolic link"
 printf '%s' '{"hosts":["outsider"]}' > "$T/linked-policy.json"
 fresh linkhard
-ln "$T/linked-policy.json" "$T/linkhard/lib/ssh-host-allowlist.json"
-bounded "hard-linked policy: outsider denied" "$T/linkhard" "ssh outsider true" "$NOT_LISTED.*hard links"
+ln "$T/linked-policy.json" "$T/linkhard/.claude/ssh-host-allowlist.json"
+bounded "hard-linked policy: outsider denied" "$T/linkhard/hooks" "ssh outsider true" "$NOT_LISTED.*hard links"
 printf '%s' '{"hosts":["outsider","cyberpower"]}' > "$T/linked-policy.json"
-bounded "hard-linked policy after a secondary-path update: still denied" "$T/linkhard" "ssh cyberpower true" "$NOT_LISTED.*hard links"
+bounded "hard-linked policy after a secondary-path update: still denied" "$T/linkhard/hooks" "ssh cyberpower true" "$NOT_LISTED.*hard links"
 variant dupkey '{"hosts":[],"hosts":["outsider"]}'
-bounded "duplicate hosts key: outsider denied" "$T/dupkey" "ssh outsider true" "$NOT_LISTED.*duplicate key"
+bounded "duplicate hosts key: outsider denied" "$T/dupkey/hooks" "ssh outsider true" "$NOT_LISTED.*duplicate key"
 fresh oversized
-"$REAL_PY" -c 'import sys; open(sys.argv[1], "w").write(" " * 1100000 + "{\"hosts\":[\"cyberpower\"]}")' "$T/oversized/lib/ssh-host-allowlist.json"
-bounded "policy over the size cap (1.1 MB): denied" "$T/oversized" "ssh cyberpower true" "$NOT_LISTED.*larger than"
+"$REAL_PY" -c 'import sys; open(sys.argv[1], "w").write(" " * 1100000 + "{\"hosts\":[\"cyberpower\"]}")' "$T/oversized/.claude/ssh-host-allowlist.json"
+bounded "policy over the size cap (1.1 MB): denied" "$T/oversized/hooks" "ssh cyberpower true" "$NOT_LISTED.*larger than"
 fresh fifo
-mkfifo "$T/fifo/lib/ssh-host-allowlist.json"
-bounded "FIFO policy: denied without stalling" "$T/fifo" "ssh cyberpower true" "$NOT_LISTED.*not a regular file"
+mkfifo "$T/fifo/.claude/ssh-host-allowlist.json"
+bounded "FIFO policy: denied without stalling" "$T/fifo/hooks" "ssh cyberpower true" "$NOT_LISTED.*not a regular file"
 fresh dirpolicy
-mkdir "$T/dirpolicy/lib/ssh-host-allowlist.json"
-bounded "directory in place of the policy: denied" "$T/dirpolicy" "ssh cyberpower true" "$NOT_LISTED.*not a regular file"
+mkdir "$T/dirpolicy/.claude/ssh-host-allowlist.json"
+bounded "directory in place of the policy: denied" "$T/dirpolicy/hooks" "ssh cyberpower true" "$NOT_LISTED.*not a regular file"
 variant extrakey '{"hosts":["cyberpower"],"extra":1}'
-bounded "unknown key beside hosts: denied" "$T/extrakey" "ssh cyberpower true" "$NOT_LISTED.*exactly"
+bounded "unknown key beside hosts: denied" "$T/extrakey/hooks" "ssh cyberpower true" "$NOT_LISTED.*exactly"
 variant emptyhost '{"hosts":["cyberpower",""]}'
-bounded "empty-string host entry: whole file rejected" "$T/emptyhost" "ssh cyberpower true" "$NOT_LISTED.*list of hostnames"
+bounded "empty-string host entry: whole file rejected" "$T/emptyhost/hooks" "ssh cyberpower true" "$NOT_LISTED.*list of hostnames"
 variant notobject '["cyberpower"]'
-bounded "policy that is not an object: denied" "$T/notobject" "ssh cyberpower true" "$NOT_LISTED.*exactly"
+bounded "policy that is not an object: denied" "$T/notobject/hooks" "ssh cyberpower true" "$NOT_LISTED.*exactly"
 
 echo "--- a covering task gate never widens the host allowlist ---"
 TASK_DIR="$WS/sessions/$SID/tasks/ssh-fixture"

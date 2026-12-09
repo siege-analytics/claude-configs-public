@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+### Fixed: operator-managed SSH host policy (#1160)
+
+- Add session-bound `/ssh-hosts` commands to list, add, remove or replace exact hosts in the active workspace allowlist. The gate requires the helper call to match the latest direct operator command; the package default remains Cyberpower-only.
+- Use OpenSSH's normal agent and configured identity discovery, including RSA keys when available and accepted, without exposing private key material or enabling legacy SHA-1 signatures.
+
 ### Fixed: scoped administrator merge override
 
 - Permit the administrator's exact, standalone `gh pr merge` with an explicit strategy and full head pin to use its existing task-scoped authorization. It remains ineligible for the queue exemption; unpinned, wrapped, chained and REST merge forms remain denied.

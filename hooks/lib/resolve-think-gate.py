@@ -918,7 +918,70 @@ def _admits(result: dict) -> bool:
     early = ((result.get('metadata_only') or result.get('remote_contact_only') or result.get('investigation'))
              and not result.get('metadata_posts'))
     return bool(result.get('read_only') or early or result.get('self_management') or result.get('remote_only_authorized')
+                or result.get('operator_host_policy_authorized')
                 or result.get('scanner_execution_authorized') or result.get('gate'))
+
+
+def _latest_user_ssh_hosts_command(workspace: str, request: dict) -> bool:
+    """Bind host-list CRUD to the exact most-recent direct user command."""
+    def unique_pairs(pairs):
+        values = {}
+        for key, value in pairs:
+            if key in values:
+                raise ValueError("duplicate transcript field")
+            values[key] = value
+        return values
+
+    sid = session_id_from_env()
+    root = canonical(workspace)
+    if not sid or not _safe_session_id(sid):
+        return False
+    directory = own_session_directory(root, sid)
+    expected = os.path.join(root, "sessions", sid)
+    if directory != expected or os.path.realpath(directory) != expected:
+        return False
+    path = os.path.join(directory, "session.jsonl")
+    if os.path.realpath(path) != path:
+        return False
+    last_user = None
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 128 * 1024 * 1024:
+                return False
+            header = stream.readline(32769)
+            if len(header) > 32768 or not header.endswith(b"\n"):
+                return False
+            try:
+                identity = json.loads(header.decode("utf-8"), object_pairs_hook=unique_pairs)
+            except (UnicodeDecodeError, ValueError):
+                return False
+            if not isinstance(identity, dict) or identity.get("id") != sid:
+                return False
+            for raw in stream:
+                if len(raw) > 16 * 1024 * 1024 or not raw.endswith(b"\n"):
+                    return False
+                try:
+                    event = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs)
+                except (UnicodeDecodeError, ValueError):
+                    return False
+                if isinstance(event, dict) and event.get("type") == "user":
+                    last_user = event.get("content")
+    except OSError:
+        return False
+    if not isinstance(last_user, str) or not last_user.startswith("/ssh-hosts "):
+        return False
+    try:
+        words = last_user.strip().split()
+        if words[0] != "/ssh-hosts":
+            return False
+        from ssh_host_policy import parse_cli
+        operation, hosts = parse_cli(words[1:])
+    except ValueError:
+        return False
+    return (operation == request.get("operation") and hosts == request.get("hosts")
+            and operation in {"add", "remove", "replace"})
 
 
 def resolve_action(workspace: str, payload: dict) -> dict:
@@ -980,6 +1043,11 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
             label = 'Queue enqueue denied: ' if re.match(r'^\s*gh\s+api\s', command) else 'Pinned merge denied: '
             return {'read_only': False, 'paths': [], 'gate': None, 'error': label + str(exc)}
     shape = action(command, cwd) if command else {"read_only": False, "paths": [canonical(ti.get("file_path") or ti.get("notebook_path") or ti.get("path") or cwd, cwd)]}
+    host_policy_request = shape.get("ssh_host_policy_command")
+    if host_policy_request and host_policy_request.get("operation") != "list":
+        if not _latest_user_ssh_hosts_command(workspace, host_policy_request):
+            return {**shape, "gate": None, "error": "Host-list changes need a matching direct operator command as the latest user message: /ssh-hosts add HOST, /ssh-hosts remove HOST, or /ssh-hosts replace [HOST ...]."}
+        return {**shape, "gate": None, "error": "", "operator_host_policy_authorized": True}
     if not shape.get("metadata_posts") and (shape["read_only"] or shape.get('investigation') or shape.get("metadata_only") or shape.get("remote_contact_only")):
         return shape  # No gate lookup for recognized reads/approved diagnostics/allowlisted ssh (#1160).
     if shape.get("error"):
