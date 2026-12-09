@@ -737,29 +737,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "52c81374a06535b78d4290d64fe48c9baf384c6b32447fb58cb8a164c73b6390"
+          "tree_sha256": "71d4767edad582e00ea1eb2b02d72c1cf896f681270f3e01b9dff6c34cd006d9"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "52c81374a06535b78d4290d64fe48c9baf384c6b32447fb58cb8a164c73b6390"
+          "tree_sha256": "71d4767edad582e00ea1eb2b02d72c1cf896f681270f3e01b9dff6c34cd006d9"
         },
         "flat": {
           "destination": "dist/flat/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "52c81374a06535b78d4290d64fe48c9baf384c6b32447fb58cb8a164c73b6390"
+          "tree_sha256": "71d4767edad582e00ea1eb2b02d72c1cf896f681270f3e01b9dff6c34cd006d9"
         },
         "nested": {
           "destination": "dist/nested/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "52c81374a06535b78d4290d64fe48c9baf384c6b32447fb58cb8a164c73b6390"
+          "tree_sha256": "71d4767edad582e00ea1eb2b02d72c1cf896f681270f3e01b9dff6c34cd006d9"
         }
       },
       "canonical_source": "skills/_session-coordination-rules.md",
       "kind": "rule",
       "slug": "session-coordination",
       "source_file_count": 1,
-      "source_tree_sha256": "f0b7bbdfe527afdc83156af3a865bb37bde9fb8466717431a0eac7e1fd264133"
+      "source_tree_sha256": "094677850ec02255df0a51d885a25e3d773da22084e156888c11319ea50c4a80"
     },
     {
       "artifacts": {
@@ -795,29 +795,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_standing-approval-rules.md",
           "file_count": 1,
-          "tree_sha256": "7fc9588f715521d620dd08740f372013603457bbe20a8afd2c2f2d42179be10b"
+          "tree_sha256": "963a4dfab8728607c1d29b7d713a588c6e52345ae4b5019683bdf3b5d34194b7"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_standing-approval-rules.md",
           "file_count": 1,
-          "tree_sha256": "7fc9588f715521d620dd08740f372013603457bbe20a8afd2c2f2d42179be10b"
+          "tree_sha256": "963a4dfab8728607c1d29b7d713a588c6e52345ae4b5019683bdf3b5d34194b7"
         },
         "flat": {
           "destination": "dist/flat/skills/_standing-approval-rules.md",
           "file_count": 1,
-          "tree_sha256": "7fc9588f715521d620dd08740f372013603457bbe20a8afd2c2f2d42179be10b"
+          "tree_sha256": "963a4dfab8728607c1d29b7d713a588c6e52345ae4b5019683bdf3b5d34194b7"
         },
         "nested": {
           "destination": "dist/nested/skills/_standing-approval-rules.md",
           "file_count": 1,
-          "tree_sha256": "7fc9588f715521d620dd08740f372013603457bbe20a8afd2c2f2d42179be10b"
+          "tree_sha256": "963a4dfab8728607c1d29b7d713a588c6e52345ae4b5019683bdf3b5d34194b7"
         }
       },
       "canonical_source": "skills/_standing-approval-rules.md",
       "kind": "rule",
       "slug": "standing-approval",
       "source_file_count": 1,
-      "source_tree_sha256": "d790280940753577724b1d1b89f5d7817e37241872fee5ddb6a5cb2a109d196e"
+      "source_tree_sha256": "85efc0f4365a2539dc59b8ef4414f4ceaf502362ae3793ccfbbb4139abbab6c0"
     },
     {
       "artifacts": {
