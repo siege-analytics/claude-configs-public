@@ -44,6 +44,10 @@ original. Mark completed, duplicate, or already-retiring children for their
 own verified cleanup rather than inheriting them as active work. Retire the
 predecessor after successor acceptance, useful work, and verified thread/return
 transfer. If that fails, the predecessor remains owner and continues the task.
+Before transfer, update or verify the canonical project task record once with
+the latest verified state, next action, owner, return condition, and evidence
+links. Apply [rule:session-coordination]'s wiki-first memory guidance; do not
+turn the handoff into a transcript summary or a per-turn journal.
 
 Do not use an LLM sweep to scan transcripts or respawn the whole fleet. Outside
 this explicit hub policy, elapsed time, transcript bytes, a Working label, or a
