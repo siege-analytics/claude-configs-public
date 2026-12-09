@@ -19,16 +19,36 @@ Before choosing a repair, read [host controls and deployment navigation](host-co
 
 ## Duration checkpoints and session renewal
 
-Do not assign every session a timer **D** or routinely respawn healthy sessions.
-An explicitly designated long-running role may have a rotation threshold **D**
-when transcript growth or server memory makes a planned handoff cheaper and more
-reliable than continued accumulation. Its host event or metadata-only watcher
-may initiate one checkpoint and successor at **D**; deduplicate the trigger,
-transfer the mission and children once, and retire the predecessor after the
-successor accepts. Do not use an LLM sweep to scan transcripts or respawn the
-whole fleet. Outside an explicit rotation policy, elapsed time, transcript
-bytes, a Working label, or a context percentage alone does not mean a session
-needs replacement. Long sessions are expected to finish their objective.
+Do not assign every session a timer **D** or routinely respawn healthy workers.
+Long-running outcome-owner hubs are different: their context is repeatedly
+reloaded to make each coordination decision, so accumulation itself can make
+every turn more expensive. By default, use the host's native context-window
+meter as a rotation signal for an active hub: at 50%, write a compact checkpoint
+and stop pulling in unrelated history; at 60%, prepare one successor and begin
+the handoff; aim to transfer ownership before 70%. Keep the predecessor working
+until the successor accepts and completes one useful, non-overlapping turn.
+If the host exposes no native context meter, do not substitute transcript bytes
+or an LLM sweep; rotate at the next natural bounded-work boundary or after a
+concrete host warning. Deduplicate the trigger and never spawn a fleet of
+successors.
+
+Make the handoff lean. Transfer the objective and acceptance criteria, current
+state, next executable step, decisions and action-specific holds, active
+operation/return route, and links to the durable artifacts. Transfer only
+unfinished child sessions that still own work or a pending return, and only
+reparent them after verifying the host supports it. Do not copy whole session
+directories, transcripts, caches, tool-output archives, or every historical
+artifact into the successor. Keep predecessor artifacts available by reference;
+copy only a small, necessary evidence file when the host cannot expose the
+original. Mark completed, duplicate, or already-retiring children for their
+own verified cleanup rather than inheriting them as active work. Retire the
+predecessor after successor acceptance, useful work, and verified thread/return
+transfer. If that fails, the predecessor remains owner and continues the task.
+
+Do not use an LLM sweep to scan transcripts or respawn the whole fleet. Outside
+this explicit hub policy, elapsed time, transcript bytes, a Working label, or a
+context percentage alone does not require a worker replacement. Long sessions
+are expected to finish their bounded objective.
 
 The session owner checks progress at natural work boundaries and after a real
 signal: an operation error, a host context/transport warning, a missed required
@@ -37,17 +57,13 @@ objective with actual recent tools/results, pending work and the current
 instructions. A status report alone is not progress. Continue eligible work
 without waiting for a scheduled sweep or operator prompt.
 
-When context pressure appears, first use supported in-session compaction or
-summarize durable task state and continue in the same session. A context warning
-or 75% usage is a cue to prepare a compact checkpoint and avoid loading
-unnecessary history; it is an automatic spawn threshold only for a role whose
-explicit rotation policy says so. Otherwise, start a successor only when the
-current session cannot reliably continue, context/transport failure is
-demonstrated, or the operator directs a role transition. The current owner
-keeps working while a successor is prepared; transfer ownership exactly once
-after the successor accepts the objective and performs a useful,
-non-overlapping action. Reconcile live operations, return routes and hierarchy
-before retiring the predecessor.
+For workers and other sessions without the hub rotation policy, use supported
+in-session compaction first. A context warning or 75% usage is a cue to prepare
+a compact checkpoint and avoid loading unnecessary history; start a successor
+only when continuation is unreliable, context/transport failure is demonstrated,
+or the operator directs a role transition. The current owner keeps working while
+a necessary successor is prepared; transfer ownership once. Reconcile live
+operations, return routes and hierarchy before retiring the predecessor.
 
 Avoid recurring LLM automations that inventory every session, reread transcript
 tails, nudge idle sessions or create successors on a timer. They can multiply
