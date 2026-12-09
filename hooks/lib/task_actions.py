@@ -21,7 +21,6 @@ import stat
 import subprocess
 import sys
 import time
-from ssh_host_policy import ALLOWLIST as SSH_ALLOWLIST_PATH, parse_cli as _parse_ssh_hosts_cli
 
 
 class UnknownShape(ValueError):
@@ -916,7 +915,7 @@ def _git_bootstrap_destination_in_environment(operation: dict, environment: dict
 # sftp keep their local operands and are not handled here.
 # Fixed canonical policy path beside the installed hook library; the final
 # component is opened without following links (#1160).
-SSH_ALLOWLIST = SSH_ALLOWLIST_PATH
+SSH_ALLOWLIST = os.path.join(os.path.realpath(os.path.dirname(os.path.abspath(__file__))), "ssh-host-allowlist.json")
 SSH_ALLOWLIST_MAX_BYTES = 4096
 SSH_EXECUTABLES = {"ssh", "/usr/bin/ssh"}
 _SSH_TIMEOUT = re.compile(r"[0-9]+(?:\.[0-9]+)?[smhd]?")  # GNU timeout DURATION
@@ -3441,13 +3440,17 @@ def _ssh_hosts_command(tokens, cwd: str):
     if any(globs for _, _, globs in tokens):
         raise UnknownShape("SSH host CRUD accepts only literal host arguments")
     try:
-        operation, hosts = _parse_ssh_hosts_cli(words[1:])
+        # Keep ordinary hook classifiers usable as standalone modules in
+        # isolated policy fixtures; the SSH policy helper is needed only for
+        # this explicit host-list command.
+        from ssh_host_policy import parse_cli
+        operation, hosts = parse_cli(words[1:])
     except ValueError as error:
         raise UnknownShape(str(error)) from error
     if operation == "list":
         return {"read_only": True, "paths": [], "binding": "",
                 "ssh_host_policy_command": {"operation": operation, "hosts": hosts}}
-    return {"read_only": False, "paths": [SSH_ALLOWLIST_PATH], "fallback_paths": [],
+    return {"read_only": False, "paths": [SSH_ALLOWLIST], "fallback_paths": [],
             "binding": "", "ssh_host_policy_command": {"operation": operation, "hosts": hosts}}
 
 

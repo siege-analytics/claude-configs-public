@@ -42,7 +42,6 @@ import stat
 import subprocess
 from task_actions import (action, canonical, github_ticket_reference, gh_merge_refusal, unparseable_merge_refusal,
                           UNPARSEABLE_MERGE_REFUSAL)
-from ssh_host_policy import parse_cli as _parse_ssh_host_policy_cli
 from session_anchor import correct_environ as _correct_session_environ
 
 # A mis-tagged CRAFT_SESSION_DIR must not decide whose gates apply (#1099). Fix
@@ -977,7 +976,8 @@ def _latest_user_ssh_hosts_command(workspace: str, request: dict) -> bool:
         words = last_user.strip().split()
         if words[0] != "/ssh-hosts":
             return False
-        operation, hosts = _parse_ssh_host_policy_cli(words[1:])
+        from ssh_host_policy import parse_cli
+        operation, hosts = parse_cli(words[1:])
     except ValueError:
         return False
     return (operation == request.get("operation") and hosts == request.get("hosts")
