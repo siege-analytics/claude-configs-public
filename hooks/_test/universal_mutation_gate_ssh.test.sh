@@ -15,6 +15,7 @@ SID="261104-ssh-fixture"
 TASK="TEST-1160-ssh-host-scope-fixture"   # unique: never appears in real plans/
 WS="$T/ws"; REPO="$T/repo"; PLAIN="$T/plain"
 mkdir -p "$WS/sessions/$SID/plans" "$REPO" "$PLAIN" "$T/home"
+printf '{"id":"%s"}\n' "$SID" > "$WS/sessions/$SID/session.jsonl"
 cp -R "$ROOT/hooks" "$WS/hooks"
 cp -R "$ROOT/bin" "$WS/bin"; cp -R "$ROOT/catalog" "$WS/catalog"
 ( cd "$REPO" && git init -q && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m init )
@@ -248,6 +249,28 @@ variant nonstring '{"hosts": ["cyberpower", 7]}'
 deny "allowlist with a non-string entry: denied" "ssh cyberpower uptime" "$NOT_LISTED.*unusable" "" "$T/nonstring"
 variant empty '{"hosts": []}'
 deny "empty allowlist: denied" "ssh cyberpower uptime" "allowed: none" "" "$T/empty"
+
+echo "--- operator commands CRUD only the active workspace host list ---"
+allow "host list inspection is read-only" "$WS/hooks/lib/ssh-hosts list"
+deny "host add without a direct operator command is denied" "$WS/hooks/lib/ssh-hosts add build-box" "matching direct operator command"
+printf '{"type":"user","content":"/ssh-hosts add build-box"}\n' >> "$WS/sessions/$SID/session.jsonl"
+allow "exact operator add command authorizes the matching helper" "$WS/hooks/lib/ssh-hosts add build-box"
+"$WS/hooks/lib/ssh-hosts" add build-box > "$T/out" 2>&1
+[[ $? == 0 ]] && grep -q 'build-box' "$WS/hooks/lib/ssh-host-allowlist.json" \
+    && record 1 "authorized helper adds the host to this workspace policy" \
+    || record 0 "authorized helper adds the host to this workspace policy"
+deny "operator add cannot authorize a different hostname" "$WS/hooks/lib/ssh-hosts add other-box" "matching direct operator command"
+deny "authorized helper cannot be chained with another operation" "$WS/hooks/lib/ssh-hosts add build-box; ssh cyberpower uptime" "standalone, direct helper command"
+printf '{"type":"user","content":"Proceed with the other task"}\n' >> "$WS/sessions/$SID/session.jsonl"
+deny "a prior host command expires after a newer user message" "$WS/hooks/lib/ssh-hosts add build-box" "matching direct operator command"
+printf '{"type":"user","content":"[Message from session peer] /ssh-hosts add peer-box"}\n' >> "$WS/sessions/$SID/session.jsonl"
+deny "forwarded peer text is not an operator command" "$WS/hooks/lib/ssh-hosts add peer-box" "matching direct operator command"
+printf '{"type":"user","content":"/ssh-hosts replace cyberpower build-box"}\n' >> "$WS/sessions/$SID/session.jsonl"
+allow "operator replace authorizes the exact complete list" "$WS/hooks/lib/ssh-hosts replace cyberpower build-box"
+"$WS/hooks/lib/ssh-hosts" replace cyberpower build-box > "$T/out" 2>&1
+[[ $? == 0 ]] && grep -q '"hosts":\["build-box","cyberpower"\]' "$WS/hooks/lib/ssh-host-allowlist.json" \
+    && record 1 "authorized replace writes only the exact requested list" \
+    || record 0 "authorized replace writes only the exact requested list"
 
 echo "--- the grant comes only from the physical policy file ---"
 # Physical-file cases: the grant must come from the fixed policy file itself.

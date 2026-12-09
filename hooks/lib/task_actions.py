@@ -21,6 +21,7 @@ import stat
 import subprocess
 import sys
 import time
+from ssh_host_policy import ALLOWLIST as SSH_ALLOWLIST_PATH, parse_cli as _parse_ssh_hosts_cli
 
 
 class UnknownShape(ValueError):
@@ -915,7 +916,7 @@ def _git_bootstrap_destination_in_environment(operation: dict, environment: dict
 # sftp keep their local operands and are not handled here.
 # Fixed canonical policy path beside the installed hook library; the final
 # component is opened without following links (#1160).
-SSH_ALLOWLIST = os.path.join(os.path.realpath(os.path.dirname(os.path.abspath(__file__))), "ssh-host-allowlist.json")
+SSH_ALLOWLIST = SSH_ALLOWLIST_PATH
 SSH_ALLOWLIST_MAX_BYTES = 4096
 SSH_EXECUTABLES = {"ssh", "/usr/bin/ssh"}
 _SSH_TIMEOUT = re.compile(r"[0-9]+(?:\.[0-9]+)?[smhd]?")  # GNU timeout DURATION
@@ -2977,6 +2978,9 @@ def _project_execution_wrapper(args: list[str]):
 def _action(command: str, cwd: str) -> dict:
     try:
         tokens = shell_tokens(command)
+        host_policy = _ssh_hosts_command(tokens, cwd)
+        if host_policy is not None:
+            return host_policy
         scanner = _scanner_execution(tokens, cwd)
         if scanner is not None:
             return scanner
@@ -2985,6 +2989,7 @@ def _action(command: str, cwd: str) -> dict:
             return receipt
     except UnknownShape as e:
         return {"read_only": False, "paths": [canonical(cwd)], "error": str(e)}
+
     paths = []
     reads = True
     diagnostic = False
@@ -3415,6 +3420,35 @@ def _action(command: str, cwd: str) -> dict:
             "remote_hosts": list(dict.fromkeys(remote_hosts)),
             "metadata_only": bool(remote_repos) and not remote_actions and not review_actions and not metadata_posts and not remote_hosts and remote_only,
             "remote_contact_only": bool(remote_hosts) and not remote_actions and not review_actions and not metadata_posts and remote_only, "binding": binding}
+
+
+def _ssh_hosts_command(tokens, cwd: str):
+    """Model only the installed host-list command with a literal argv."""
+    if not tokens:
+        return None
+    words = [word for word, _, _ in tokens]
+    starts = [0] + [index + 1 for index, (_, operator, _) in enumerate(tokens) if operator]
+    starts = [index for index in starts if index < len(words)]
+    helper_positions = [index for index, word in enumerate(words) if os.path.basename(word) == "ssh-hosts"]
+    direct = [index for index in starts if os.path.basename(words[index]) == "ssh-hosts"]
+    if not helper_positions:
+        return None
+    if direct != [0] or helper_positions != [0] or any(operator for _, operator, _ in tokens):
+        raise UnknownShape("SSH host CRUD must run as one standalone, direct helper command")
+    expected = os.path.realpath(os.path.join(os.path.dirname(__file__), "ssh-hosts"))
+    if canonical(words[0], cwd) != expected or not os.path.isfile(expected) or os.path.islink(expected):
+        raise UnknownShape("SSH host CRUD must use this workspace's installed hooks/lib/ssh-hosts command")
+    if any(globs for _, _, globs in tokens):
+        raise UnknownShape("SSH host CRUD accepts only literal host arguments")
+    try:
+        operation, hosts = _parse_ssh_hosts_cli(words[1:])
+    except ValueError as error:
+        raise UnknownShape(str(error)) from error
+    if operation == "list":
+        return {"read_only": True, "paths": [], "binding": "",
+                "ssh_host_policy_command": {"operation": operation, "hosts": hosts}}
+    return {"read_only": False, "paths": [SSH_ALLOWLIST_PATH], "fallback_paths": [],
+            "binding": "", "ssh_host_policy_command": {"operation": operation, "hosts": hosts}}
 
 
 if __name__ == '__main__' and len(sys.argv) == 3 and sys.argv[1] == '--merge-fallback':
