@@ -6225,10 +6225,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 12300,
-      "content_sha256": "f7583d9378479197ddaa407c129dbd3bc8cfc9236c10de71034b056da7531690",
+      "characters": 12390,
+      "content_sha256": "e6db6ccb08d902713c8b6d0eae40c4d20c7391bea0c86a9f2a7f105008da307a",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 3075,
+      "estimated_tokens": 3098,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6567,10 +6567,10 @@
     },
     {
       "canonical_source": "skills/_strategic-agency-rules.md",
-      "characters": 6534,
-      "content_sha256": "16b2ab65c717f2d919236586501a623eb667e7397dafe324de652448ad901eb2",
+      "characters": 6589,
+      "content_sha256": "113c5f398d370f77fc879ba715026040c20fad492cd1045ec0b926bf0bf17728",
       "description": "Always-on mission focus, bounded initiative and outcome-owner follow-through across sessions.",
-      "estimated_tokens": 1634,
+      "estimated_tokens": 1648,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_strategic-agency-rules.md",
@@ -6673,10 +6673,10 @@
     },
     {
       "canonical_source": "skills/_tandem-agent-rules.md",
-      "characters": 7638,
-      "content_sha256": "61a500574251b44ec4c78bc0f14e485ddda2af7fb2e0fb573ab582fd2052a920",
+      "characters": 7644,
+      "content_sha256": "e8a520fbf623b9b5de799759142768415f6e48846b9e31c45d38e7ddddfac430",
       "description": "Always-on. Rules for coordinator, reviewer, and implementer agents working in tandem. Requires explicit role contracts, active collaborator supervision, review-only boundaries, authorization gates before role changes, durable handoffs, and re-review after implementation. No override flag except explicit operator authorization recorded in the work item or coordinator message.",
-      "estimated_tokens": 1910,
+      "estimated_tokens": 1911,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_tandem-agent-rules.md",
@@ -6694,7 +6694,6 @@
         "plans/design-note-tandem-agent-operating-model.md",
         "skills/KERNEL.md",
         "skills/_session-coordination-rules.md",
-        "skills/_work-item-ownership-rules.md",
         "skills/code-review/SKILL.md",
         "skills/cross-review/SKILL.md",
         "skills/hostile-review/SKILL.md",
@@ -7208,10 +7207,10 @@
     },
     {
       "canonical_source": "skills/_work-item-ownership-rules.md",
-      "characters": 4962,
-      "content_sha256": "1b4d991269997a73aefb535cf2c0e65375729acbe263591aa0f4480ffe7acb47",
-      "description": "Always-on. Two rules for multi-session work organized around a work tracker (issues / tickets / cards) and a coordinator (a hub or governance session that assigns and follows work). Rule 1 -- stamp the item you own with a machine-readable owner marker so an out-of-band reader can route back to you deterministically. Rule 2 -- report material state changes to your coordinator as you act. Complements _session-coordination-rules (agent-to-agent message cadence); this is the work-session <-> coordinator loop. No override flag.",
-      "estimated_tokens": 1241,
+      "characters": 2658,
+      "content_sha256": "df4fb89c646f1d8d8abd231022501a4b5092d58003e128a67644da1fdff90c34",
+      "description": "Keep task ownership and updates discoverable without requiring a coordinator hierarchy or redundant status traffic.",
+      "estimated_tokens": 665,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_work-item-ownership-rules.md",
@@ -7229,7 +7228,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 36,
+      "lines": 52,
       "owner": [
         "unknown"
       ],
@@ -9576,10 +9575,10 @@
     },
     {
       "canonical_source": "skills/create-pr/SKILL.md",
-      "characters": 16941,
-      "content_sha256": "b5497c90a9351bf2be18ee527a02b1d36874bc21d73f1fff4e009b831e09d338",
+      "characters": 17087,
+      "content_sha256": "370395a73801ddfa2a8aeb793add031b962a5246a3304d44edac29e386fae285",
       "description": "Create a pull request with structured description, linked tickets, and commit narrative. Enforces bidirectional linking.",
-      "estimated_tokens": 4236,
+      "estimated_tokens": 4272,
       "frontmatter_name": "create-pr",
       "generated_outputs": [
         "dist/nested/skills/create-pr",
@@ -9607,7 +9606,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 398,
+      "lines": 400,
       "owner": [
         "unknown"
       ],
@@ -10122,10 +10121,10 @@
     },
     {
       "canonical_source": "skills/drive-while-away/SKILL.md",
-      "characters": 30517,
-      "content_sha256": "cc30f6195170778020c587589f6a540bece4e92d6d57f50245d5525ffc293674",
+      "characters": 30535,
+      "content_sha256": "7232193ff03e878dcd56d184fe91b28b6c2027c987e6814438d9fc1c1694b465",
       "description": "When the operator hands off continuous work for an extended period, keep advancing the assigned outcomes and choose the least costly reliable continuation mechanism. Prefer foreground work, actual operation handles, event triggers, and bounded scripts. Schedule an LLM re-entry only when a future model action is necessary and each fire can advance a named acceptance outcome; never create recurring model runs merely to poll, report, or signal activity. Respect explicit run budgets and stop retries on provider limits. Do not claim operator-visible cadence unless this runtime proves it.",
-      "estimated_tokens": 7630,
+      "estimated_tokens": 7634,
       "frontmatter_name": "drive-while-away",
       "generated_outputs": [
         "dist/nested/skills/drive-while-away",
@@ -10676,10 +10675,10 @@
     },
     {
       "canonical_source": "skills/merge/SKILL.md",
-      "characters": 5646,
-      "content_sha256": "5e5585b452d253f36111e166219d9477fbcd81cf345288f064d6ff0f060a4795",
+      "characters": 5729,
+      "content_sha256": "dba82cbfcb9e5e4259f86a2b4345b67bcd4ac7ae29cb657754d2606cba21642e",
       "description": "Merge a reviewed branch or pull request using the target project's approved topology, method and readiness conditions. Use for integration, release or hotfix merges; project policy supplies the applicable route and authority.",
-      "estimated_tokens": 1412,
+      "estimated_tokens": 1433,
       "frontmatter_name": "merge",
       "generated_outputs": [
         "dist/nested/skills/merge",
@@ -10708,7 +10707,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 64,
+      "lines": 65,
       "owner": [
         "unknown"
       ],
@@ -11946,10 +11945,10 @@
     },
     {
       "canonical_source": "skills/self-review/SKILL.md",
-      "characters": 5790,
-      "content_sha256": "e8450ed4d14266e76a5e764e7d7c5d402986c5489e2937556fd829f3e1348916",
+      "characters": 5908,
+      "content_sha256": "d6b7fe938778fe9ce686fe0e0c25789dba6471cc0edea3449dfbc4f05dce6e24",
       "description": "Review the actual change against its goal before publication. Record proportionate validation and findings; obtain real independent review for high-risk changes without fictional rank stages or mandatory pre-mortem paperwork.",
-      "estimated_tokens": 1448,
+      "estimated_tokens": 1477,
       "frontmatter_name": "self-review",
       "generated_outputs": [
         "dist/nested/skills/self-review",
@@ -12023,7 +12022,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 63,
+      "lines": 65,
       "owner": [
         "unknown"
       ],
@@ -12388,10 +12387,10 @@
     },
     {
       "canonical_source": "skills/stalled-session-recovery/SKILL.md",
-      "characters": 39656,
-      "content_sha256": "be4cc073a6a8afb1ce4ce130fdaea4818bdef41a83a2a13b165882252de03f19",
-      "description": "How to diagnose and recover a session that has stopped producing useful turns -- stuck on a repeating error, silent for an abnormal stretch, or looping on the same tool call. Invoke when checking on a session that \"seems stuck,\" when a session's own error looks like it should have cleared but hasn't, when a hub is deciding whether to nudge or respawn a worker, or when auditing a fleet of sessions for health. Covers four failure shapes (transient request error, shared provider throttling, persistent misconfiguration, wedged tool call) with distinct diagnostics and distinct fixes, the discipline of reading the last coherent content instead of trusting the error label, and how to respawn without duplicating work or losing in-flight state.",
-      "estimated_tokens": 9914,
+      "characters": 38875,
+      "content_sha256": "eac35cd4ab5fd8403c7c403a8dbd2d6cdb5c61506052da146941eaf336b471e6",
+      "description": "Diagnose and recover a session that stopped producing useful turns: repeating errors, provider limits, misconfiguration, or a wedged operation. Use for a specific recovery signal, not recurring fleet sweeps. Read the last coherent work, choose the smallest effective repair, and preserve task ownership, useful work, and return paths through any necessary successor.",
+      "estimated_tokens": 9719,
       "frontmatter_name": "stalled-session-recovery",
       "generated_outputs": [
         "dist/nested/skills/stalled-session-recovery",
@@ -12405,13 +12404,14 @@
         "catalog/skill-lifecycle-legacy.json",
         "docs/instruction-architecture.md",
         "skills/_session-coordination-rules.md",
+        "skills/_work-item-ownership-rules.md",
         "skills/drive-while-away/references/bounded-work.md",
         "skills/hostile-review/SKILL.md"
       ],
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 470,
+      "lines": 469,
       "owner": [
         "unknown"
       ],
@@ -13124,9 +13124,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2459652,
+    "characters": 2457083,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 614989,
+    "estimated_tokens": 614346,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13147,7 +13147,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1063258
+      "unclassified": 1060689
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13159,7 +13159,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 265855
+      "unclassified": 265212
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,

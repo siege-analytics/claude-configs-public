@@ -30,6 +30,6 @@ For apparent holds, inherited duties and prerequisite repair, follow autonomy's 
 
 - `_session-coordination-rules.md` owns cadence, batons, ownership transitions and collaborator follow-through.
 - `_tandem-agent-rules.md` owns role contracts, review scope and re-review.
-- `_work-item-ownership-rules.md` owns owner stamping and material state reporting.
+- `_work-item-ownership-rules.md` keeps task ownership and material handoffs discoverable without requiring redundant coordinator traffic.
 - `_standing-approval-rules.md` owns standing grants and readiness conditions.
 - `_output-rules.md` owns attribution; do not add AI/agent attribution to coordination, rules, PRs or commits.
