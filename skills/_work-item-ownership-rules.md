@@ -1,36 +1,52 @@
 ---
-description: Always-on. Two rules for multi-session work organized around a work tracker (issues / tickets / cards) and a coordinator (a hub or governance session that assigns and follows work). Rule 1 -- stamp the item you own with a machine-readable owner marker so an out-of-band reader can route back to you deterministically. Rule 2 -- report material state changes to your coordinator as you act. Complements _session-coordination-rules (agent-to-agent message cadence); this is the work-session <-> coordinator loop. No override flag.
+description: Keep task ownership and updates discoverable without requiring a coordinator hierarchy or redundant status traffic.
 ---
 
-# Work-item ownership & coordinator reporting
+# Work-item ownership
 
-These two rules make the loop between a work session and its **coordinator** -- a hub or governance session that assigns and follows work across a **work tracker** (issues, tickets, or cards) -- observable and deterministic. They are the sibling of `_session-coordination-rules` (which covers agent-to-agent message *cadence*); these cover a session's relationship to its coordinator and to the item it owns. Read them with `_strategic-agency-rules.md`: the reporting loop exists so hubs and workers can keep tactical progress moving toward the strategic goal without asking the operator to micromanage every step.
+Use these rules when a task has a durable issue, ticket, board card, or project
+record. The task's acceptance criteria and one accountable outcome owner are
+the source of truth. A hub, steward, or coordinator is optional; coordination
+must help deliver the outcome, not become a prerequisite or another reporting
+loop.
 
-## The two rules
+## Rules
 
-**work-item-ownership:1. Stamp the work item you own with a machine-readable owner marker.** Early in your run -- as one of your first writes on the item -- record which session owns it: e.g. a comment or custom field containing `maintained-by: <your-session-id>`. A coordinator or periodic status tracker that later needs to route a change back to the owning session then reads the marker instead of inferring from session name or labels, which is ambiguous the moment more than one session has touched the same item. Without a marker, an out-of-band reader can only guess (fragile) or route every ambiguous case through the coordinator for a manual call. The stamp is one cheap write and is the only deterministic owner signal an out-of-band reader has.
+**work-item-ownership:1. Make ownership discoverable when the workflow needs it.**
+Use the task system's existing owner or assignment field when it can identify
+the accountable session. Add a `maintained-by: <session-id>` marker only when a
+real out-of-band workflow needs deterministic routing and no existing field
+provides it. Do not add comments, custom fields, or tracking tickets solely to
+satisfy this rule. Keep the owner current through handoff; a marker does not
+transfer ownership by itself.
 
-No override flag: the marker is always cheap and always the correct signal.
+**work-item-ownership:2. Deliver material changes to the people who need them.**
+When a result, changed plan, blocker, or handoff affects another active owner,
+send that owner the concise evidence and next action through the established
+return route. Update the task's durable record at meaningful boundaries when
+it is the canonical source of current state. If the operator is directly
+driving the work, report to the operator instead of relaying the same update
+through a coordinator. Do not send routine heartbeats or duplicate updates
+already visible in the shared task record.
 
-**work-item-ownership:2. Report material state changes to your coordinator as you act.** When you are a work session under a coordinator, send the coordinator one concise message on each MATERIAL change of state -- work started, review opened, blocked or unblocked, handed off for verification, completed -- so the coordinator (and any periodic tracker) has a live picture without polling. Report material changes only, never every tool call: over-reporting is noise that trains the coordinator to ignore you. This is the reciprocal of the coordinator/tracker notifying the owning session (via the rule-1 marker) when the item changes from the other side.
+## Ownership and continuation
 
-**Carve-out (operator override):** if the operator is driving the session directly and interactively, coordinator reporting is redundant -- report to the operator, not to a hub. These rules apply to spawned / background work sessions coordinated by a hub.
+Every active outcome has one accountable owner, acceptance criteria, a next
+executable action, and a return route. A coordinator may sequence dependent
+outcomes or dispatch independent work when that reduces total delivery time;
+it does not own every worker's reporting loop. After a status question or peer
+update, process any material change and resume the standing mission.
+
+At handoff, identify the successor, transfer the durable task state and return
+route, and keep the current owner accountable until the successor accepts and
+makes useful progress. For session threading and retirement, follow
+`_session-coordination-rules.md` and `[skill:stalled-session-recovery]`.
 
 ## Cross-references
 
-- `_strategic-agency-rules.md` -- mission-first doctrine for deriving and advancing tactical goals without unnecessary pauses, while still asking for guidance when strategy, authorization, risk, or operator control is at stake.
-- `_session-coordination-rules` -- agent-to-agent message *cadence* (declare at-rest, stop pinging past at-rest, distinguish slow-from-stuck, hand off the baton, spawn discipline). The work-item rules here are the *content* side: what a work session owes its coordinator, keyed on the item it owns.
-- `[rule:tandem-agent]` -- role contracts, review-only boundaries, explicit authorization, active collaborator supervision, durable findings, and re-review gates for tandem work.
-- The rule-1 marker is what makes a tracker's "notify the owning session on change" routing deterministic; rule-2 is the session-side half of the same loop.
-
-## Originating evidence
-
-A periodic board-derived status tracker needed to notify the session working a ticket when that ticket changed (e.g. a reviewer answered a question). It had to infer the owning session from session name/label, which failed when several stale sessions all referenced the same ticket -- so it fell back to routing every ambiguous case through the coordinator hub for a manual call. Stamping each work session's id onto its item at spawn made the routing deterministic; pairing it with session-side reporting of material changes closed the loop, so the coordinator no longer had to poll and no owning session went unnotified.
-
-## Tooling status
-
-Judgment-enforced. Mechanical-detection candidates: a spawn-time guard that a work session's spawn prompt includes the stamp instruction; an outbound-message parser that flags a completed material action (PR opened/merged, status transition) with no corresponding coordinator report.
-
-## Attribution
-
-Defers to `_output-rules`. No AI / agent attribution in owner markers, coordinator messages, rule files, or commit / PR bodies.
+- `_strategic-agency-rules.md` defines mission focus and tactical follow-through.
+- `_session-coordination-rules.md` defines session ownership, dispatch, handoff,
+  and lifecycle.
+- `_tandem-agent-rules.md` defines role boundaries and review independence.
+- `_output-rules.md` prohibits AI or agent attribution in messages, rules, PRs,
+  and commits.

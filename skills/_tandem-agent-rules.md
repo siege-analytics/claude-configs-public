@@ -46,7 +46,7 @@ When guidance, configs, or source-of-truth files are under revision, stop the af
 
 - `_strategic-agency-rules.md` covers why hubs and workers exist: turn strategic goals into tactical progress with bounded initiative and appropriate guidance-seeking.
 - `[rule:session-coordination]` covers cadence, at-rest, baton, source selection, and retirement.
-- `[rule:work-item-ownership]` covers owner stamping and material state reporting.
+- `[rule:work-item-ownership]` covers discoverable task ownership and material handoffs.
 - `[rule:standing-approval]` covers readiness gates; standing approval does not grant role expansion.
 - `[skill:cross-review]`, `[skill:code-review]`, and `[skill:hostile-review]` are primary consumers.
 

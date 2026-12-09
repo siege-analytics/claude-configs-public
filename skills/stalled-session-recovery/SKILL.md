@@ -1,6 +1,6 @@
 ---
 name: stalled-session-recovery
-description: How to diagnose and recover a session that has stopped producing useful turns -- stuck on a repeating error, silent for an abnormal stretch, or looping on the same tool call. Invoke when checking on a session that "seems stuck," when a session's own error looks like it should have cleared but hasn't, when a hub is deciding whether to nudge or respawn a worker, or when auditing a fleet of sessions for health. Covers four failure shapes (transient request error, shared provider throttling, persistent misconfiguration, wedged tool call) with distinct diagnostics and distinct fixes, the discipline of reading the last coherent content instead of trusting the error label, and how to respawn without duplicating work or losing in-flight state.
+description: "Diagnose and recover a session that stopped producing useful turns: repeating errors, provider limits, misconfiguration, or a wedged operation. Use for a specific recovery signal, not recurring fleet sweeps. Read the last coherent work, choose the smallest effective repair, and preserve task ownership, useful work, and return paths through any necessary successor."
 allowed-tools: Read Grep Glob Bash mcp__session__get_session_info mcp__session__list_sessions mcp__session__send_agent_message mcp__session__spawn_session mcp__session__archive_session mcp__session__list_background_tasks
 ---
 
@@ -14,23 +14,23 @@ Before choosing a repair, read [host controls and deployment navigation](host-co
 
 - Checking a session at its duration/context checkpoint, or one that "seems stuck" or has not produced useful progress.
 - A session's own error (rate limit, timeout, generic failure) looks like it should have cleared on retry, but hasn't after several attempts.
-- You are a hub (see `hub/SKILL.md`) deciding whether to nudge a worker once more or replace it.
+- You own an outcome with collaborators and must decide whether to resume, repair, or replace an owner.
 - Auditing a fleet of sessions for health, e.g. before a large coordinated action.
 
 ## Duration checkpoints and session renewal
 
 Do not assign every session a timer **D** or routinely respawn healthy workers.
-Long-running outcome-owner hubs are different: their context is repeatedly
-reloaded to make each coordination decision, so accumulation itself can make
-every turn more expensive. By default, use the host's native context-window
-meter as a rotation signal for an active hub: at 50%, write a compact checkpoint
-and stop pulling in unrelated history; at 60%, prepare one successor and begin
-the handoff; aim to transfer ownership before 70%. Keep the predecessor working
-until the successor accepts and completes one useful, non-overlapping turn.
-If the host exposes no native context meter, do not substitute transcript bytes
-or an LLM sweep; rotate at the next natural bounded-work boundary or after a
-concrete host warning. Deduplicate the trigger and never spawn a fleet of
-successors.
+For an outcome owner that repeatedly reloads substantial coordination context,
+accumulation can make each turn more expensive. Use the host's native
+context-window meter as a rotation signal when the outcome will continue long
+enough to recover the handoff cost: at 50%, write a compact checkpoint and stop
+pulling in unrelated history; at 60%, prepare one successor and begin the
+handoff; aim to transfer ownership before 70%. Do not rotate a bounded task
+near completion solely for a percentage. Keep the predecessor working until
+the successor accepts and completes one useful, non-overlapping turn. If the
+host exposes no native context meter, do not substitute transcript bytes or an
+LLM sweep; rotate at the next natural bounded-work boundary or after a concrete
+host warning. Deduplicate the trigger and never spawn a fleet of successors.
 
 Make the handoff lean. Transfer the objective and acceptance criteria, current
 state, next executable step, decisions and action-specific holds, active
@@ -50,7 +50,7 @@ links. Apply [rule:session-coordination]'s wiki-first memory guidance; do not
 turn the handoff into a transcript summary or a per-turn journal.
 
 Do not use an LLM sweep to scan transcripts or respawn the whole fleet. Outside
-this explicit hub policy, elapsed time, transcript bytes, a Working label, or a
+this outcome-owner rotation policy, elapsed time, transcript bytes, a Working label, or a
 context percentage alone does not require a worker replacement. Long sessions
 are expected to finish their bounded objective.
 
@@ -321,7 +321,7 @@ An archive refusal such as "currently processing a turn" reports a current host 
 
 ## Before respawning: check for a superseding session
 
-Do not respawn a stuck session's exact original task without checking whether it has already been picked up elsewhere. Search for other active sessions on the same ticket/scope (`list_sessions`, search by ticket number or topic). If one exists and is active, either skip the respawn (archive the stuck one only) or fold "your original task may be superseded, check with X first" into the respawn prompt instead of repeating stale instructions. This is the stalled-session-recovery instance of the hub federation query protocol (`hub/SKILL.md` Part 4) -- the same duplicate-work risk applies whether the collision is between two live hubs or between a stuck session's stale task and a newer session already covering it.
+Do not respawn a stuck session's exact original task without checking whether it has already been picked up elsewhere. Search for other active sessions on the same ticket/scope (`list_sessions`, search by ticket number or topic). If one exists and is active, either skip the respawn or transfer the unfinished outcome to its current owner instead of repeating stale instructions. This check prevents duplicate ownership; it does not require a hub hierarchy or block independent work.
 
 If the failure involved provider authentication or model availability, check the candidate successor's connection and model through the host's supported status controls before sending its handoff. Do not start another session with the same failed configuration. If no working connection exists, keep the handoff and task visible, pursue independent work, and route the specific re-authentication action to the credential owner.
 
@@ -458,9 +458,8 @@ host refusal or make the completed task wait on archival.
 
 ## Cross-references
 
-- `hub/SKILL.md` -- federation query protocol (checking for superseding work before dispatching); this skill's "check for a superseding session" step is that protocol applied to respawn decisions specifically.
-- `_session-coordination-rules.md` -- distinguishing slow from stuck (rule 3), at-rest declarations, baton hand-off; this skill's diagnostic procedure is the deeper mechanical version of "verify liveness before escalating."
-- `_work-item-ownership-rules.md` -- `maintained-by` stamps, used by the superseding-session check.
+- `_session-coordination-rules.md` -- distinguishing slow from stuck, baton hand-off, and session lifecycle; this skill supplies the detailed recovery procedure.
+- `_work-item-ownership-rules.md` -- discoverable task ownership and material handoffs, used by the superseding-session check.
 - `drive-while-away/SKILL.md` -- the complementary skill for the operator-handoff side (scheduling re-entry); this skill covers what to do when a session you're depending on has already gone dark.
 
 ## What this skill is NOT
