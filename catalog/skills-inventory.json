@@ -5080,6 +5080,7 @@
         "hooks/_test/session_signal_resolution.test.sh",
         "hooks/_test/source_pr_proposal_test.py",
         "hooks/_test/spawn_worktree_isolation.py",
+        "hooks/_test/ssh_host_policy.test.sh",
         "hooks/_test/survey_context.test.sh",
         "hooks/_test/task_keyed_gates.py",
         "hooks/_test/test_evidence.py",
@@ -10785,10 +10786,10 @@
     },
     {
       "canonical_source": "skills/ops/SKILL.md",
-      "characters": 4230,
-      "content_sha256": "027fa5ea7fee0461f3391b0a813158f9a3f6a570c81a1351cdb5589e59de83c1",
+      "characters": 5588,
+      "content_sha256": "5ae59f191ab94a0f904eb46aba7b8cc3ae82b400ec4bdd61c9194a34080724d2",
       "description": "Rules for safe interaction with shared infrastructure (cyberpower, K8s, Rundeck). Prevents process accumulation, server overload, and cascading failures.",
-      "estimated_tokens": 1058,
+      "estimated_tokens": 1397,
       "frontmatter_name": "infrastructure-ops",
       "generated_outputs": [
         "dist/nested/skills/ops",
@@ -10804,7 +10805,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 111,
+      "lines": 112,
       "owner": [
         "unknown"
       ],
@@ -13129,9 +13130,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2457448,
+    "characters": 2458806,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 614436,
+    "estimated_tokens": 614775,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13152,7 +13153,7 @@
       "on-demand": 43064,
       "project": 55846,
       "reference": 1297484,
-      "unclassified": 1061054
+      "unclassified": 1062412
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13164,7 +13165,7 @@
       "on-demand": 10771,
       "project": 13964,
       "reference": 324399,
-      "unclassified": 265302
+      "unclassified": 265641
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,
