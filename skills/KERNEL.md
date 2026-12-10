@@ -33,7 +33,7 @@ Never expose credentials or sensitive personal data in prompts, logs, source con
 
 ## K5: Preserve canonical branch and deployment topology
 
-Use verified `develop` for normal work; create it from verified main/default if absent. Preserve the approved source for authorized backports. In `siege-analytics/claude-configs-public`, only promote `develop` to `main`; develop validates but never publishes, releases, or installs. Preserve branch topology and verify exact-main deployment before and after release. Preserve protected checks and ancestry. See [skill:develop-guard], [skill:create-pr], [skill:merge], and [rule:writing-releases].
+Normal development starts from verified `develop`; create it from verified main/default if absent. Preserve the approved source for authorized backports. For the Siege scaffold repository (`github.com/siege-analytics/claude-configs-public`), promote only `develop` to `main`; develop validates but never publishes, releases, or installs. Preserve branch topology and verify exact-main deployment before and after release. Other consumers retain their independently approved release and deployment mechanics. Preserve protected checks and ancestry. See [skill:develop-guard], [skill:create-pr], [skill:merge], and [rule:writing-releases].
 
 ## K6: Test in proportion to behavioral risk
 
