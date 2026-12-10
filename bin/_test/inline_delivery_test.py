@@ -22,8 +22,12 @@ class InlineDelivery(unittest.TestCase):
     def setUpClass(cls):
         cls.fixture = tempfile.TemporaryDirectory(prefix='inline-delivery-')
         cls.addClassCleanup(cls.fixture.cleanup)
-        cls.root = Path(cls.fixture.name) / ('installed-' + 'x' * 80)
-        cls.root.mkdir()
+        # Keep a long but valid install path so actual resolver output can
+        # exercise the inline overflow case even as the kernel gets smaller.
+        cls.root = Path(cls.fixture.name) / Path(*(
+            'installed-' + 'x' * 160 for _ in range(4)
+        ))
+        cls.root.mkdir(parents=True)
         for part in ('bin', 'catalog', 'hooks', 'skills'):
             subprocess.run(['cp', '-R', str(ROOT / part), str(cls.root / part)],
                            check=True, capture_output=True, timeout=30)
@@ -225,16 +229,20 @@ class InlineDelivery(unittest.TestCase):
 
     def test_owned_selector_composed_envelope_keeps_complete_context(self):
         # Receipt validation is exercised separately by the resident adapter suite.
-        selected = (b'<project-resident>\n' + b'R' * 5000
-                    + b'\n</project-resident>\n<progressive-load-set>\nstate: matched\n</progressive-load-set>')
+        prefix = b'<project-resident>\n'
+        suffix = b'\n</project-resident>\n<progressive-load-set>\nstate: matched\n</progressive-load-set>'
+        padding = 10001 - len(self.original_envelope(prefix + suffix))
+        selected = prefix + b'R' * padding + suffix
         expected = self.original_envelope(selected)
         self.assertGreater(len(expected), 10000)
         self.stub_selector(selected)
         self.assertEqual(self.deliver(), expected)
 
     def test_required_composed_envelope_overflow_blocks(self):
-        selected = (b'<project-resident>\n' + b'R' * 79900
-                    + b'\n</project-resident>\n<progressive-load-set>\n' + b'L' * 3000)
+        prefix = b'<project-resident>\n'
+        suffix = b'\n</project-resident>\n<progressive-load-set>\n'
+        padding = 90001 - len(self.original_envelope(prefix + suffix))
+        selected = prefix + b'R' * padding + suffix + b'L' * 3000
         self.assertGreaterEqual(len(self.original_envelope(selected)), 90000)
         self.stub_selector(selected)
         output = self.deliver()
