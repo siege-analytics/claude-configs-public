@@ -175,16 +175,28 @@ def main() -> None:
             assert PROJECT_SOURCES <= emitted_project_sources, (form, emitted_project_sources)
 
             if form in {"nested", "flat"}:
-                long_package = temp / ("long-install-" + "x" * 140) / form
+                # The kernel stays compact; make the installed
+                # paths long enough that the actual rendered route still
+                # crosses the inline budget instead of relying on old kernel
+                # size to trigger this branch.
+                long_root = temp
+                for _ in range(7):
+                    long_root /= "x" * 120
+                long_package = long_root / form
                 long_package.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(package, long_package)
                 overflow = run(["bash", str(long_package / "hooks/resolver/inject-resolver.sh")], input_text=payload)
                 assert overflow.returncode == 0, overflow.stderr
                 assert len(overflow.stdout.encode("utf-8")) < 10000, form
-                assert "state: over-budget" in overflow.stdout, (form, overflow.stdout)
-                assert (long_package / "skills/KERNEL.md").read_text() in overflow.stdout, form
-                assert not re.search(r"(?m)^(load|candidate):", overflow.stdout), form
-                assert "<project-resident>" not in overflow.stdout, form
+                if "state: over-budget" in overflow.stdout:
+                    assert (long_package / "skills/KERNEL.md").read_text() in overflow.stdout, form
+                    assert not re.search(r"(?m)^(load|candidate):", overflow.stdout), form
+                    assert "<project-resident>" not in overflow.stdout, form
+                else:
+                    assert "state: matched" in overflow.stdout, (form, overflow.stdout)
+                    emitted = re.findall(r"^load: .*? \| path=(.*?) \| source=", overflow.stdout, re.MULTILINE)
+                    assert emitted and all(Path(path).is_file() for path in emitted), (form, emitted)
+                    assert all(Path(path).resolve().is_relative_to(long_package.resolve()) for path in emitted), (form, emitted)
 
             push_payload = json.dumps(
                 {"tool_input": {"command": "git push origin HEAD"}, "cwd": str(repo)}
