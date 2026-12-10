@@ -11,11 +11,12 @@ The existing `stalled-session-recovery` skill already directs agents to stop rep
 - `uv run --with PyYAML==6.0.3 -- python3 bin/build.py --check` — passed; 199 skill and rule headers validated.
 - `python3 bin/sync-skill-references.py --check` — passed; no references needed conversion.
 - `bash hooks/_test/coordination_alias.test.sh` — passed.
+- `uv run --with PyYAML==6.0.3 -- python3 bin/validate-local.py --mode refresh` — passed; all generated catalogs and freshness checks are current.
+- `uv run --with PyYAML==6.0.3 -- python3 bin/validate-local.py --mode full` — run twice. Each attempt passed the composition, package-selection, selected-registration, resident-delivery, ontology, generated-source-authority, kernel-budget, review-risk, and progressive-loading functional tests before stopping at a stale generated catalog. The stale generated-source-authority and progressive-loading metrics were regenerated. The full mode was not rerun after the final catalog refresh.
+- The main-promotion topology check rejected the original 429-rule commit because its already-published commit message lacks a `#ticket` reference. Rewriting shared `develop` history would be disruptive; promotion requires the pre-authorized repository-admin override after local validation. This is a metadata-policy rejection, not a source/test failure.
 - `git diff --check` — passed.
 - Static content check confirmed the 429 stop rule and the single-probe recovery instruction are present.
 
-No full automated suite was run; this is a prose-only rule change.
-
 ## Findings
 
-No unresolved defects found in the scoped change. The live 429 throttle remains a CraftAgents/provider runtime condition; the rule prevents agents from amplifying it with retries or duplicate sessions but cannot restore provider capacity or re-enable CA's disabled Send control.
+The provider throttle remains a CraftAgents/provider runtime condition; the rule prevents agents from amplifying it with retries or duplicate sessions but cannot restore provider capacity or re-enable CA's disabled Send control. Protected GitHub Actions validation is still pending; the current run has no jobs assigned. After its catalogs were regenerated, all local freshness checks pass.
