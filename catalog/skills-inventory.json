@@ -8993,6 +8993,7 @@
       "slug": "branch",
       "source_path": "skills/branch/SKILL.md",
       "test_evidence": [
+        "bin/_test/consumer_runtime_test.py",
         "bin/_test/craft_workspace_trust_test.py",
         "bin/_test/deploy_source_policy_test.py",
         "bin/_test/effective_policy_test.py",
