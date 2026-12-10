@@ -25,7 +25,7 @@ Check current state before relying on it. Verify completion and deployment in th
 
 ## K3: Preserve work and bound destructive actions
 
-Prefer reversible changes and preserve unrelated work. Routine scoped CRUD and cleanup are within standing grants; do not re-ask per command. Require specific authority for permanent production-data/credential loss or broad irreversible impact. Leave a recovery point when interrupted.
+Prefer reversible changes and preserve unrelated work. Routine scoped CRUD and cleanup are within standing grants; do not re-ask per command. Require specific authority for permanent production-data or credential/access loss, history destruction, or broad irreversible impact. Leave a recovery point when interrupted.
 
 ## K4: Protect credentials and sensitive data
 
@@ -33,7 +33,7 @@ Never expose credentials or sensitive personal data in prompts, logs, source con
 
 ## K5: Preserve canonical branch and deployment topology
 
-Normal development starts from verified `develop`; create it from verified main/default if absent. Preserve the approved source for authorized backports. For the Siege scaffold repository (`github.com/siege-analytics/claude-configs-public`), promote only `develop` to `main`; develop validates but never publishes, releases, or installs. Preserve branch topology and verify exact-main deployment before and after release. Other consumers retain their independently approved release and deployment mechanics. Preserve protected checks and ancestry. See [skill:develop-guard], [skill:create-pr], [skill:merge], and [rule:writing-releases].
+Normal development starts from verified `develop`; create it from verified main/default if absent. Preserve the approved source for authorized backports. For the Siege scaffold repository (`github.com/siege-analytics/claude-configs-public`), promote only `develop` to `main`; develop validates but never publishes, releases, or installs. Preserve branch topology and exact-main deployment: verify the exact current remote `main` before and after scaffold deployment, release, or workspace installation. Other consumers retain their independently approved release and deployment mechanics. Preserve protected checks and ancestry. See [skill:develop-guard], [skill:create-pr], [skill:merge], and [rule:writing-releases].
 
 ## K6: Test in proportion to behavioral risk
 
