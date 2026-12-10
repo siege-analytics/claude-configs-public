@@ -83,9 +83,9 @@ mark it `Delete Me`, and archive it through supported controls once its result
 and any return are recorded. The cleanup script must be idempotent and
 metadata-only; it may consume explicit retirement markers, but must not infer
 that a session is disposable from its title, age, label, or status alone. Keep
-only the compact outcome-owner and return-path data needed to preserve active
-work; do not maintain a permanent role roster or recreate a hierarchy for
-cleanup's sake.
+the commissioned WC, DT, TC, steward, and hub-lead roles at the workspace root,
+with compact outcome-owner and return-path data. Do not create duplicate roles
+or invent extra hierarchy for cleanup's sake.
 
 Then keep the mission moving while applying these lifecycle rules:
 
@@ -104,7 +104,9 @@ Then keep the mission moving while applying these lifecycle rules:
 
 Use a host-native event or an explicit task boundary for recovery. A configured
 rotation threshold may use a recurring metadata-only timer, but it must not
-launch an LLM fleet sweep or assume permanent roles. Otherwise, if the host
+launch an LLM fleet sweep or spawn role replacements repeatedly. Preserve
+commissioned peer roles while rotating only an owner whose continuation cost
+or reliability warrants it. Otherwise, if the host
 offers no event, the current outcome owner continues in-session and the
 assigned workspace-maintenance owner responds to a concrete report or
 observable failure; absence of a scheduled check is not a reason to stop work.
@@ -205,8 +207,9 @@ For each recovered target, verify the following through supported host controls:
    next action, pending returns, and genuine holds. Confirm these from the
    conversation or accepted handoff, not from a spawn receipt.
 5. Each active outcome has one accountable owner and a working return route.
-   Parent links are correct where they affect delivery; no fixed hub/steward
-   hierarchy is required.
+   Preserve commissioned WC, DT, TC, steward, and hub-lead roles as workspace-
+   root peers; place each worker under its accountable hub or WC maintenance
+   owner, as defined by [rule:session-coordination].
 
 Report recovery per session against these checks. If loading or a test turn
 fails, name the observed host/backend failure and keep the task's checkpoint
@@ -321,7 +324,7 @@ An archive refusal such as "currently processing a turn" reports a current host 
 
 ## Before respawning: check for a superseding session
 
-Do not respawn a stuck session's exact original task without checking whether it has already been picked up elsewhere. Search for other active sessions on the same ticket/scope (`list_sessions`, search by ticket number or topic). If one exists and is active, either skip the respawn or transfer the unfinished outcome to its current owner instead of repeating stale instructions. This check prevents duplicate ownership; it does not require a hub hierarchy or block independent work.
+Do not respawn a stuck session's exact original task without checking whether it has already been picked up elsewhere. Search for other active sessions on the same ticket/scope (`list_sessions`, search by ticket number or topic). If one exists and is active, either skip the respawn or transfer the unfinished outcome to its current owner instead of repeating stale instructions. The designated hub remains accountable for its outcome; this duplicate check must not block independent work.
 
 If the failure involved provider authentication or model availability, check the candidate successor's connection and model through the host's supported status controls before sending its handoff. Do not start another session with the same failed configuration. If no working connection exists, keep the handoff and task visible, pursue independent work, and route the specific re-authentication action to the credential owner.
 
@@ -337,15 +340,16 @@ do not automatically respawn or silently discard the unfinished objective.
 
 ### Preserve the outcome and its ownership
 
-Recovery continues an outcome; it does not recreate a permanent role seat.
-Before spawning, verify the predecessor's actual task, acceptance criteria,
+Recovery preserves a commissioned role and its outcomes without creating a
+duplicate seat. Before spawning, verify the predecessor's actual task, acceptance criteria,
 last coherent work, decisions, durable artifacts, unfinished descendants,
 pending returns, and any live mutation. Search its transcript, saved handoff,
 and relevant task or board state; reconcile each claim against current
 evidence. Do not assume Craft copied useful context. Spawn only when the
 existing owner cannot continue and no accepted successor already owns that
-outcome. A session's former title (WC, TC, DT, hub, or steward) does not itself
-justify a replacement.
+outcome. A former title alone does not justify a duplicate replacement; when a
+commissioned role owner cannot continue, its successor keeps the same
+workspace-root placement and accepts the role's active outcomes.
 
 A runtime-only smoke test may deliberately exclude predecessor work, but that
 session is a test candidate, not the operational replacement: keep it separate
@@ -356,13 +360,13 @@ full succession. Treat test-specific limits such as "no transfer" as scoped to
 the test; they do not override a later operator instruction to recover the
 predecessor's work.
 
-Before spawning, identify the current owner of the outcome and any accepted
-successor. Keep responsibility with the current owner until the successor
-accepts the handoff and takes a useful, non-overlapping action. Transfer the
-acceptance criteria, decisions, durable artifacts, unfinished work, and return
-route. Choose parentage from the task's actual ownership and host capabilities;
-there is no required root roster or permanent WC, TC, DT, hub, or steward
-hierarchy. Reparent only unfinished work that the successor accepts and only
+Before spawning, identify the current outcome owner and any accepted successor.
+Keep responsibility with the current owner until the successor accepts the
+handoff and takes a useful, non-overlapping action. Transfer acceptance
+criteria, decisions, durable artifacts, unfinished work, and return route.
+Follow [rule:session-coordination] for parentage: commissioned workspace roles
+are root peers; workers belong under their accountable hub or WC maintenance
+owner. Reparent only unfinished work that the successor accepts and only
 through supported controls. A missing reply does not justify a duplicate role
 session: keep the handoff visible and continue independent authorized work.
 
@@ -375,9 +379,10 @@ the spawn/respawn operation rather than later cleanup:
 1. Inventory the predecessor's assigned outcome, active descendants, pending
    returns, artifacts, and peer links. Prefer continuing an existing owner or
    attaching an existing useful worker over spawning duplicates.
-2. Use native spawn options for useful placement. Correct an accidental
-   default parent when it would break a real task return route; do not impose a
-   workspace-wide hierarchy.
+2. Use native spawn options for the commissioned placement: role peers stay at
+   workspace root and workers stay under their accountable hub or WC
+   maintenance owner. Correct an accidental default parent through supported
+   controls; do not flatten ownership links just to reduce nesting.
 3. Transfer only unfinished work that advances the same outcome, preserving
    its state and return route. Confirm one accountable owner for each active
    outcome and a working way to deliver its result.
@@ -420,10 +425,10 @@ specific pending host action without treating it as a blocker for unrelated
 work.
 
 Craft may initially parent a spawned session to its creator. Correct that link
-through native controls only when it would break a real ownership or return
-path. The session may continue authorized work while metadata is corrected.
-Record any unresolved placement discrepancy and its practical effect; do not
-leave the session idle over cosmetic hierarchy.
+through native controls when it conflicts with the commissioned root-peer
+roles or the worker's accountable owner. The session may continue authorized
+work while metadata is corrected. Record any unresolved placement discrepancy
+and its practical effect; do not leave the session idle over metadata repair.
 
 When the work uses [skill:drive-while-away]'s bounded checkpoint journal, read it
 alongside the last coherent transcript. Have the coordinator record supersession
@@ -438,7 +443,7 @@ A minimal respawn prompt is a liability. Include, at minimum:
 - **The real diagnosis**, not the surface error -- state plainly what actually killed the predecessor and why the visible error was misleading, so the successor doesn't waste its own time re-diagnosing or repeat the same mistake.
 - **The last coherent task state** -- what was confirmed done, what was in flight, what open question was blocking forward progress.
 - **Any incomplete live mutation**, with instructions to verify actual state before continuing (see diagnostic step 4).
-- **Thread and return routes** -- inventory unfinished work, pending returns, and useful unparented sessions. Transfer ownership and return targets only for work the successor accepts; preserve session IDs and task state. Reparent through supported controls only when it repairs a real delivery path. Do not recreate the legacy hub/steward tree. Message sessions with unfinished work or pending returns with the new return target; do not wake completed children for acknowledgment. Verify one accountable owner and a working result-delivery path per active outcome. If native reparenting is unavailable, record the exact discrepancy and keep the owner moving on eligible work; do not edit private session storage or respawn healthy workers to disguise it.
+- **Thread and return routes** -- inventory unfinished work, pending returns, and useful unparented sessions. Transfer ownership and return targets only for work the successor accepts; preserve session IDs and task state. Keep commissioned role peers at the workspace root and place workers under their accountable hub or WC maintenance owner using supported controls. Do not create duplicate role seats. Message sessions with unfinished work or pending returns with the new return target; do not wake completed children for acknowledgment. Verify one accountable owner and a working result-delivery path per active outcome. If native reparenting is unavailable, record the exact discrepancy and keep the owner moving on eligible work; do not edit private session storage or respawn healthy workers to disguise it.
 - **An explicit instruction not to reproduce the failure mode** that killed the predecessor (chunk large pushes; verify live state before big mutations; don't build ad hoc polling loops; manage context deliberately if the predecessor was already a quota/context-exhaustion successor itself).
 
 ## Archiving

@@ -5,6 +5,10 @@
       "bin/_test/package_generation_test.py",
       "bin/_test/project_composition_test.py"
     ],
+    "bin/kernel-budget.py": [
+      "bin/_test/kernel_budget_test.py",
+      "bin/_test/kernel_budget_handlers_test.py"
+    ],
     "bin/validate-hooks.py": [
       "bin/_test/gate_contract_test.py"
     ],

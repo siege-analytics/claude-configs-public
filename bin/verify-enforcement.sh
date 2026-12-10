@@ -41,7 +41,7 @@ NATIVE_GIT_REPO=""
 SETTINGS_OVERRIDE=""
 # Code-owned trust anchor for the canonical compact kernel. This verifier is a
 # Tier C surface; never derive the expected digest from the mutable target.
-EXPECTED_KERNEL_SHA256="61bfe46b1c99ae1b6018486f930f56ce092b1fb6723c5c03e3fee14e9fe8ebd1"
+EXPECTED_KERNEL_SHA256="c1b2c9c4cd7f3442207c23bf198a19812dc8bc8513dba763b37973038c505f62"
 KERNEL_VERIFIED=0
 
 usage() {
