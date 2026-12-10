@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SOURCE = Path("skills/KERNEL.md")
 DEFAULT_CATALOG = Path("catalog/kernel-budget.json")
 DEFAULT_AUTHORITY = Path("catalog/generated-source-authority.json")
-CHAR_LIMIT = 80_000
-TOKEN_LIMIT = 20_000
+CHAR_LIMIT = 6_000
+TOKEN_LIMIT = 1_500
 FORMS = ("nested", "flat", "claude-code", "craft-agent")
 REQUIRED_IDS = [f"K{i}" for i in range(1, 11)]
 REQUIRED_BOUNDARY_TERMS = (
@@ -179,8 +179,6 @@ def main() -> int:
         OSError,
         UnicodeError,
         ValueError,
-        KeyError,
-        json.JSONDecodeError,
         subprocess.SubprocessError,
     ) as exc:
         print(f"KERNEL BUDGET ERROR: {exc}", file=sys.stderr)
