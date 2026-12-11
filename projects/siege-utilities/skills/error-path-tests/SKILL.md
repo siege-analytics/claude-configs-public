@@ -13,7 +13,7 @@ Generate focused tests for changed failure behavior in the `siege_utilities` pac
 - After a hostile review flags missing error-path tests (SU-4b violation)
 - When adding or changing an `except` handler or public failure behavior
 - When backfilling error-path coverage for an existing module
-- When the CI coverage check (`scripts/check_error_path_coverage.py`) reports gaps
+- When focused tests or relevant branch coverage show changed failure behavior is not exercised
 
 ## Background
 

@@ -41,29 +41,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/siege-utilities--error-path-tests",
           "file_count": 1,
-          "tree_sha256": "f90472406a3f770e65a33a59a4603f782ad0358371a43ee71b5a7ab53a5fe4b3"
+          "tree_sha256": "8a9e1d6f245357fa95bafb3c10b4a7777de79ecfdeec668c5a23f2f0034ca55e"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/siege-utilities--error-path-tests",
           "file_count": 1,
-          "tree_sha256": "f90472406a3f770e65a33a59a4603f782ad0358371a43ee71b5a7ab53a5fe4b3"
+          "tree_sha256": "8a9e1d6f245357fa95bafb3c10b4a7777de79ecfdeec668c5a23f2f0034ca55e"
         },
         "flat": {
           "destination": "dist/flat/skills/siege-utilities--error-path-tests",
           "file_count": 1,
-          "tree_sha256": "f90472406a3f770e65a33a59a4603f782ad0358371a43ee71b5a7ab53a5fe4b3"
+          "tree_sha256": "8a9e1d6f245357fa95bafb3c10b4a7777de79ecfdeec668c5a23f2f0034ca55e"
         },
         "nested": {
           "destination": "dist/nested/skills/siege-utilities--error-path-tests",
           "file_count": 1,
-          "tree_sha256": "f90472406a3f770e65a33a59a4603f782ad0358371a43ee71b5a7ab53a5fe4b3"
+          "tree_sha256": "8a9e1d6f245357fa95bafb3c10b4a7777de79ecfdeec668c5a23f2f0034ca55e"
         }
       },
       "canonical_source": "projects/siege-utilities/skills/error-path-tests/SKILL.md",
       "kind": "project-skill",
       "slug": "siege-utilities--error-path-tests",
       "source_file_count": 1,
-      "source_tree_sha256": "5b65fddea262038c69de79db827ab0127d90dae56071925b14a5ce21bfaa4bba"
+      "source_tree_sha256": "1f183aa9f061800a18d304ad99e16a930012c46e3a877662ed1bcd0dba059265"
     },
     {
       "artifacts": {

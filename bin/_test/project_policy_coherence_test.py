@@ -44,6 +44,8 @@ require("Run this skill on every PR that changes:" not in NOTEBOOK,
         "notebook skill must not restore an unqualified universal trigger")
 require("keyword patterns in test names" in ERROR_TESTS,
         "error-path skill must explicitly reject test-name heuristics")
+require("scripts/check_error_path_coverage.py" not in ERROR_TESTS,
+        "error-path skill must not reference a nonexistent CI coverage check")
 require("Do not compare exception-site totals with test" in HOSTILE_REFERENCE,
         "hostile-review reference must not use site-count heuristics")
 require("every `except` block in production code" in GENERAL_TESTS.lower(),

@@ -18,3 +18,14 @@ The prior expected count was stale: the test reported 5 exact matches while expe
 ## Independent review
 
 An independent reviewer inspected the exact one-line diff, the `ci_site_problems()` exact-match logic, the workflow, and the separate release handoff assertion. They confirmed that 5 is correct and found no weakening or other issue.
+
+## Follow-up: error-path skill coherence
+
+The independent PR review found the skill still named nonexistent `scripts/check_error_path_coverage.py`. Removed that trigger, replaced it with focused-test or relevant-branch-coverage evidence, and added a coherence assertion so the dead path cannot return. The same reviewer checked this exact follow-up and confirmed the finding is resolved with no new issue.
+
+Validation after the follow-up:
+
+- `python3 bin/_test/project_policy_coherence_test.py` — PASS.
+- `python3 bin/_test/release_handoff_test.py` — PASS (15 tests).
+- `python3 bin/_test/deploy_source_policy_test.py` — PASS.
+- Skill inventory, language scope, data scope, progressive-loading metrics, and generated-source-authority checks — all current.
