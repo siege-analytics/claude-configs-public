@@ -186,29 +186,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "17a58de089e6c55b0b973a0a66d0b7ce311b1fb5bf6997200388a959cf9470b2"
+          "tree_sha256": "b7b604e6a2198a932275ae3c8bb4217c2186c1bd32ed8fffc29f36617c6731eb"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "17a58de089e6c55b0b973a0a66d0b7ce311b1fb5bf6997200388a959cf9470b2"
+          "tree_sha256": "b7b604e6a2198a932275ae3c8bb4217c2186c1bd32ed8fffc29f36617c6731eb"
         },
         "flat": {
           "destination": "dist/flat/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "17a58de089e6c55b0b973a0a66d0b7ce311b1fb5bf6997200388a959cf9470b2"
+          "tree_sha256": "b7b604e6a2198a932275ae3c8bb4217c2186c1bd32ed8fffc29f36617c6731eb"
         },
         "nested": {
           "destination": "dist/nested/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "17a58de089e6c55b0b973a0a66d0b7ce311b1fb5bf6997200388a959cf9470b2"
+          "tree_sha256": "b7b604e6a2198a932275ae3c8bb4217c2186c1bd32ed8fffc29f36617c6731eb"
         }
       },
       "canonical_source": "skills/_autonomy-rules.md",
       "kind": "rule",
       "slug": "autonomy",
       "source_file_count": 1,
-      "source_tree_sha256": "d3f64e5d32b06205a6a4b0ffb1195af4a7c2ef0e8a248068745afce3b9df33be"
+      "source_tree_sha256": "430b867a08a752b9bc9eaa7583a6d67e05d4962610c0f20293cd4a8d42629fe5"
     },
     {
       "artifacts": {
@@ -2419,29 +2419,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/pre-work-check",
           "file_count": 1,
-          "tree_sha256": "e4228da1d047de4a5e380717508e8c590e08a0227403957ed60e786383c01d77"
+          "tree_sha256": "7e7d309a56fd8ee28868daca52480f9d41b10ad985174be6512d56bf8b94577a"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/pre-work-check",
           "file_count": 1,
-          "tree_sha256": "e4228da1d047de4a5e380717508e8c590e08a0227403957ed60e786383c01d77"
+          "tree_sha256": "7e7d309a56fd8ee28868daca52480f9d41b10ad985174be6512d56bf8b94577a"
         },
         "flat": {
           "destination": "dist/flat/skills/pre-work-check",
           "file_count": 1,
-          "tree_sha256": "e4228da1d047de4a5e380717508e8c590e08a0227403957ed60e786383c01d77"
+          "tree_sha256": "7e7d309a56fd8ee28868daca52480f9d41b10ad985174be6512d56bf8b94577a"
         },
         "nested": {
           "destination": "dist/nested/skills/pre-work-check",
           "file_count": 1,
-          "tree_sha256": "e4228da1d047de4a5e380717508e8c590e08a0227403957ed60e786383c01d77"
+          "tree_sha256": "7e7d309a56fd8ee28868daca52480f9d41b10ad985174be6512d56bf8b94577a"
         }
       },
       "canonical_source": "skills/pre-work-check/SKILL.md",
       "kind": "skill",
       "slug": "pre-work-check",
       "source_file_count": 1,
-      "source_tree_sha256": "a6cb3ab5cd9739f173a9450a0251e6390e1eb79288c676dbfc11162aa13edb07"
+      "source_tree_sha256": "dae727b48071ee50207a8225e8f91ab158d11d85e771bc9eabe78c36a52fdd55"
     },
     {
       "artifacts": {
