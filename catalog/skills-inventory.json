@@ -4096,10 +4096,10 @@
     },
     {
       "canonical_source": "skills/_autonomy-rules.md",
-      "characters": 10972,
-      "content_sha256": "aa7acf96340e1a766f1eb66b6c567585aabd7609e3c30e997b68f45cca85da58",
+      "characters": 10860,
+      "content_sha256": "01e5deaaead37de4c7aa3a88f2b8760af825e139e4e22bfe04685c954dd0c838",
       "description": "unknown",
-      "estimated_tokens": 2743,
+      "estimated_tokens": 2715,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_autonomy-rules.md",
@@ -4129,7 +4129,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 45,
+      "lines": 49,
       "owner": [
         "unknown"
       ],
@@ -11322,10 +11322,10 @@
     },
     {
       "canonical_source": "skills/pre-work-check/SKILL.md",
-      "characters": 1561,
-      "content_sha256": "8a2caa512eaedfbe1247fbc64f28b7c0a287d7b26f359f10c222653abd88763c",
+      "characters": 3346,
+      "content_sha256": "405c7ba2fcfe3e4dd04138fbf8a59354db08431098c3a1377e629bce068ec2a3",
       "description": "Check the requested outcome, existing authority, actual dependencies and target before beginning work. Use existing task context; do not create universal ticket or approval ceremonies.",
-      "estimated_tokens": 391,
+      "estimated_tokens": 837,
       "frontmatter_name": "pre-work-check",
       "generated_outputs": [
         "dist/nested/skills/pre-work-check",
@@ -11346,7 +11346,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 17,
+      "lines": 27,
       "owner": [
         "unknown"
       ],
@@ -11356,8 +11356,8 @@
         "cross_references": 100.0,
         "grade": "F",
         "provenance": 0,
-        "structure": 60.0,
-        "total": 40.0
+        "structure": 85.0,
+        "total": 46.25
       },
       "rule_definitions": [],
       "slug": "pre-work-check",
@@ -13265,9 +13265,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2464692,
+    "characters": 2466365,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 616246,
+    "estimated_tokens": 616664,
     "item_count": 199,
     "kind_counts": {
       "project-rule": 1,
@@ -13288,7 +13288,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1068102
+      "unclassified": 1069775
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13300,7 +13300,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 267064
+      "unclassified": 267482
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 195,
