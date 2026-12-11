@@ -57,3 +57,5 @@ Focused verification after these changes:
 - Full local build and generated catalog checks — PASS (as previously recorded; this follow-up still needs CI on its own commit).
 
 An independent reviewer checked these exact retry and environment-isolation fixes and their tests, confirmed both findings are resolved, and found no new concrete defect. CI for this follow-up has not yet run.
+
+CI then caught one generated-source omission: the new regression test is included in the skill-inventory input set. Regenerated `catalog/skills-inventory.json` and verified `review_risk_test.py`, `review-risk-metrics.py --check`, and `generated-source-authority.py --check` locally. The first CI run's review-risk, composition, and integration failures all reported this same stale inventory; a second CI run is needed after this generated catalog correction.
