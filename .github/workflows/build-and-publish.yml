@@ -305,7 +305,9 @@ jobs:
 
       - name: Build dist/nested and dist/flat
         if: steps.publication.outputs.status == 'current'
-        run: python3 bin/build.py
+        env:
+          RELEASE_VERSION: ${{ steps.resolve-version.outputs.version }}
+        run: python3 bin/build.py --resolved-release-version "$RELEASE_VERSION"
 
       - name: Stage exact nested output
         if: steps.publication.outputs.status == 'current'

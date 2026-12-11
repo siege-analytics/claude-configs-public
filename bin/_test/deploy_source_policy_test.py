@@ -60,6 +60,7 @@ def immutable_activation_checks(base: Path) -> None:
     manifest["artifacts"][0]["size_bytes"] = len(legacy_bytes)
     manifest_path.write_text(json.dumps(manifest))
     revision = commit(source, "candidate deployment fixture")
+    git(source, "tag", "v9.8.7", revision)
     remote = base / "complete-remote.git"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True, timeout=120)
     git(source, "remote", "set-url", "origin", str(remote))
@@ -99,6 +100,11 @@ def immutable_activation_checks(base: Path) -> None:
     assert stamp["commit"] == revision and stamp["repo_root"] == str(source.resolve())
     assert stamp["immutable_source"] is True and stamp["verification"]["stage"] == "artifact-bytes"
     assert stamp["verification"]["file_count"] > 0
+    manifest = json.loads((workspace / "enforcement-manifest.json").read_text())
+    assert manifest["version"] == "9.8.7", manifest["version"]
+    build_info = json.loads((source / "dist/flat/build-info.json").read_text())
+    assert build_info["release_version"] == "9.8.7", build_info
+    assert build_info["source_commit"] == revision, build_info
     assert not (workspace / "hooks/resolver/untracked-local.sh").exists()
     assert not (workspace / "local-output.txt").exists()
 
@@ -232,8 +238,12 @@ def main() -> None:
         rejects_dirty("Git replacement")
         git(repo, "replace", "-d", main_sha)
         git(repo, "reset", "--hard", "-q", main_sha)
+        # A caller's foreign Git directory must not supply this repository's
+        # release identity, even when `git -C` names the accepted source.
+        git(remote, "tag", "v7.7.7", main_sha)
         with patch.dict(os.environ, {"GIT_DIR": str(remote), "GIT_INDEX_FILE": str(base / "foreign-index")}):
             assert BUILD.validate_deploy_source(repo) == main_sha
+            assert BUILD._release_version_for_revision(repo, main_sha) is None
         for target in (repo, repo / "nested", base):
             target.mkdir(exist_ok=True)
             try:

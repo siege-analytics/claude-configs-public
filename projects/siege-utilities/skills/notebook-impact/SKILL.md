@@ -10,7 +10,7 @@ When a library function's contract changes, this skill checks whether any notebo
 
 ## When to run
 
-Run this skill on every PR that changes:
+Run this skill when a PR changes the public contract of a library function, including:
 - A function signature (new/removed/renamed parameters, changed defaults)
 - A return type or return shape
 - Exception behavior (new exceptions raised, old exceptions removed)

@@ -162,17 +162,10 @@ If a notebook calls it: does the notebook use the old or new signature?
 
 ### SU-4b: Error-path test coverage
 
-For each module in the diff:
-
-```bash
-# Count except/raise sites
-grep -c "except \|raise " siege_utilities/module.py
-
-# Count error-themed tests
-grep -c "def test.*\(error\|fail\|invalid\|missing\|raises\)" tests/test_module.py
-```
-
-If the second count is significantly less than the first: P2 finding.
+For each changed or newly introduced exception handler, check whether a test
+induces the relevant failure and asserts on the handler's behavior, as required
+by shared `writing-tests:5`. Do not compare exception-site totals with test
+counts or infer coverage from test names.
 
 ### Mock fidelity (writing-tests:4)
 
