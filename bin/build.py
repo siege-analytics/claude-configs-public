@@ -1270,9 +1270,14 @@ def write_build_info(
     except Exception:
         commit = "unknown"
 
+    release_version = VERSION_OVERRIDE
+    if release_version is None and commit != "unknown":
+        release_version = _release_version_for_revision(REPO_ROOT, commit)
+
     info = {
         "layout": layout,
         "source_commit": commit,
+        "release_version": release_version,
         "built_at": build_time().isoformat(),
         "skill_count": len(skills_src),
         "slugs": sorted(skills_src.keys()),

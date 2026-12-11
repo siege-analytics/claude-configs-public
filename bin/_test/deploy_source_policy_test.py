@@ -102,6 +102,9 @@ def immutable_activation_checks(base: Path) -> None:
     assert stamp["verification"]["file_count"] > 0
     manifest = json.loads((workspace / "enforcement-manifest.json").read_text())
     assert manifest["version"] == "9.8.7", manifest["version"]
+    build_info = json.loads((source / "dist/flat/build-info.json").read_text())
+    assert build_info["release_version"] == "9.8.7", build_info
+    assert build_info["source_commit"] == revision, build_info
     assert not (workspace / "hooks/resolver/untracked-local.sh").exists()
     assert not (workspace / "local-output.txt").exists()
 
