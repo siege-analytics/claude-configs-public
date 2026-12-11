@@ -906,25 +906,25 @@
       },
       "measurements": {
         "source": {
-          "characters": 42357,
-          "estimated_tokens": 10591,
+          "characters": 42428,
+          "estimated_tokens": 10609,
           "items": 5
         },
         "claude-code": {
-          "characters": 42837,
-          "estimated_tokens": 10711,
+          "characters": 42908,
+          "estimated_tokens": 10729,
           "items": 5
         },
         "craft-agent": {
-          "characters": 42837,
-          "estimated_tokens": 10711,
+          "characters": 42908,
+          "estimated_tokens": 10729,
           "items": 5
         }
       },
       "selected_bytes": {
-        "source": 42630,
-        "claude-code": 43110,
-        "craft-agent": 43110
+        "source": 42699,
+        "claude-code": 43179,
+        "craft-agent": 43179
       }
     },
     {

@@ -12,116 +12,116 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_siege-utilities--rules.md",
           "file_count": 1,
-          "tree_sha256": "6389efe9671b41accf715f4408b09d15057056b724d331cd061e194f5b0ec906"
+          "tree_sha256": "96266612c3a343551c21c0ef79f8dcaa78464779070679ed2048436a0468284b"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_siege-utilities--rules.md",
           "file_count": 1,
-          "tree_sha256": "6389efe9671b41accf715f4408b09d15057056b724d331cd061e194f5b0ec906"
+          "tree_sha256": "96266612c3a343551c21c0ef79f8dcaa78464779070679ed2048436a0468284b"
         },
         "flat": {
           "destination": "dist/flat/skills/_siege-utilities--rules.md",
           "file_count": 1,
-          "tree_sha256": "6389efe9671b41accf715f4408b09d15057056b724d331cd061e194f5b0ec906"
+          "tree_sha256": "96266612c3a343551c21c0ef79f8dcaa78464779070679ed2048436a0468284b"
         },
         "nested": {
           "destination": "dist/nested/skills/_siege-utilities--rules.md",
           "file_count": 1,
-          "tree_sha256": "6389efe9671b41accf715f4408b09d15057056b724d331cd061e194f5b0ec906"
+          "tree_sha256": "96266612c3a343551c21c0ef79f8dcaa78464779070679ed2048436a0468284b"
         }
       },
       "canonical_source": "projects/siege-utilities/_rules.md",
       "kind": "project-rule",
       "slug": "siege-utilities--rules",
       "source_file_count": 1,
-      "source_tree_sha256": "c448175ab88fa9753e1dc37f280de1d71e0b2bb966c66643458adb6435a73550"
+      "source_tree_sha256": "c6bfae12bf4a45270a090e49fda3b0b413227a69cddc87b71cc11bfaf9ffece3"
     },
     {
       "artifacts": {
         "claude-code": {
           "destination": "dist/claude-code/skills/siege-utilities--error-path-tests",
           "file_count": 1,
-          "tree_sha256": "d4898e82d67a15c916990027f5bf5beee10fba7dd41217a3113b98a345b912e7"
+          "tree_sha256": "f90472406a3f770e65a33a59a4603f782ad0358371a43ee71b5a7ab53a5fe4b3"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/siege-utilities--error-path-tests",
           "file_count": 1,
-          "tree_sha256": "d4898e82d67a15c916990027f5bf5beee10fba7dd41217a3113b98a345b912e7"
+          "tree_sha256": "f90472406a3f770e65a33a59a4603f782ad0358371a43ee71b5a7ab53a5fe4b3"
         },
         "flat": {
           "destination": "dist/flat/skills/siege-utilities--error-path-tests",
           "file_count": 1,
-          "tree_sha256": "d4898e82d67a15c916990027f5bf5beee10fba7dd41217a3113b98a345b912e7"
+          "tree_sha256": "f90472406a3f770e65a33a59a4603f782ad0358371a43ee71b5a7ab53a5fe4b3"
         },
         "nested": {
           "destination": "dist/nested/skills/siege-utilities--error-path-tests",
           "file_count": 1,
-          "tree_sha256": "d4898e82d67a15c916990027f5bf5beee10fba7dd41217a3113b98a345b912e7"
+          "tree_sha256": "f90472406a3f770e65a33a59a4603f782ad0358371a43ee71b5a7ab53a5fe4b3"
         }
       },
       "canonical_source": "projects/siege-utilities/skills/error-path-tests/SKILL.md",
       "kind": "project-skill",
       "slug": "siege-utilities--error-path-tests",
       "source_file_count": 1,
-      "source_tree_sha256": "870081a297b4392e48f5c7a67ca564bd98cd2f86374a3e1b4e0201b7b42f3188"
+      "source_tree_sha256": "5b65fddea262038c69de79db827ab0127d90dae56071925b14a5ce21bfaa4bba"
     },
     {
       "artifacts": {
         "claude-code": {
           "destination": "dist/claude-code/skills/siege-utilities--hostile-review",
           "file_count": 2,
-          "tree_sha256": "d799ac676aa725b0dc0140114bf431baa92804dc131a16e816f4d7f9fdd2cbbd"
+          "tree_sha256": "a572771061b970014a5eb1ce4bb0557c1d90f74ff9d031f6dead8e30574bc4db"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/siege-utilities--hostile-review",
           "file_count": 2,
-          "tree_sha256": "4f3a057dbebfc2020a7abb11ae00ef6bbb543cc0d3f25e351270dfce3db451c2"
+          "tree_sha256": "586c41bb3475f956dd01388b04ff0058bd72233cc47ba494305a311d2110c0a2"
         },
         "flat": {
           "destination": "dist/flat/skills/siege-utilities--hostile-review",
           "file_count": 2,
-          "tree_sha256": "d799ac676aa725b0dc0140114bf431baa92804dc131a16e816f4d7f9fdd2cbbd"
+          "tree_sha256": "a572771061b970014a5eb1ce4bb0557c1d90f74ff9d031f6dead8e30574bc4db"
         },
         "nested": {
           "destination": "dist/nested/skills/siege-utilities--hostile-review",
           "file_count": 2,
-          "tree_sha256": "d799ac676aa725b0dc0140114bf431baa92804dc131a16e816f4d7f9fdd2cbbd"
+          "tree_sha256": "a572771061b970014a5eb1ce4bb0557c1d90f74ff9d031f6dead8e30574bc4db"
         }
       },
       "canonical_source": "projects/siege-utilities/skills/hostile-review/SKILL.md",
       "kind": "project-skill",
       "slug": "siege-utilities--hostile-review",
       "source_file_count": 2,
-      "source_tree_sha256": "d799ac676aa725b0dc0140114bf431baa92804dc131a16e816f4d7f9fdd2cbbd"
+      "source_tree_sha256": "a572771061b970014a5eb1ce4bb0557c1d90f74ff9d031f6dead8e30574bc4db"
     },
     {
       "artifacts": {
         "claude-code": {
           "destination": "dist/claude-code/skills/siege-utilities--notebook-impact",
           "file_count": 1,
-          "tree_sha256": "f6223c4ffa5bf4ea1618adcffdb2f81eed11b7aa6e7b78bcb25e382f9470fe2f"
+          "tree_sha256": "3b1358b373e3eb2af834f9c825b97e15549ea0dc4c21541d33d5baceac7e08a7"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/siege-utilities--notebook-impact",
           "file_count": 1,
-          "tree_sha256": "f6223c4ffa5bf4ea1618adcffdb2f81eed11b7aa6e7b78bcb25e382f9470fe2f"
+          "tree_sha256": "3b1358b373e3eb2af834f9c825b97e15549ea0dc4c21541d33d5baceac7e08a7"
         },
         "flat": {
           "destination": "dist/flat/skills/siege-utilities--notebook-impact",
           "file_count": 1,
-          "tree_sha256": "f6223c4ffa5bf4ea1618adcffdb2f81eed11b7aa6e7b78bcb25e382f9470fe2f"
+          "tree_sha256": "3b1358b373e3eb2af834f9c825b97e15549ea0dc4c21541d33d5baceac7e08a7"
         },
         "nested": {
           "destination": "dist/nested/skills/siege-utilities--notebook-impact",
           "file_count": 1,
-          "tree_sha256": "f6223c4ffa5bf4ea1618adcffdb2f81eed11b7aa6e7b78bcb25e382f9470fe2f"
+          "tree_sha256": "3b1358b373e3eb2af834f9c825b97e15549ea0dc4c21541d33d5baceac7e08a7"
         }
       },
       "canonical_source": "projects/siege-utilities/skills/notebook-impact/SKILL.md",
       "kind": "project-skill",
       "slug": "siege-utilities--notebook-impact",
       "source_file_count": 1,
-      "source_tree_sha256": "fec9ab6f3c5ad6371a09a477db79de0c49ea19bb898f8eb9da243fde96581ab6"
+      "source_tree_sha256": "db66a0d119ec9f3fb20a13cf822ad4552a2a68171d077e318a6190af08b982d6"
     },
     {
       "artifacts": {

@@ -39,25 +39,25 @@
       },
       "current": {
         "authored": {
-          "characters": 11286,
-          "estimated_tokens": 2822
+          "characters": 11357,
+          "estimated_tokens": 2840
         },
         "packaged": {
           "nested": {
-            "characters": 11286,
-            "estimated_tokens": 2822
+            "characters": 11357,
+            "estimated_tokens": 2840
           },
           "flat": {
-            "characters": 11286,
-            "estimated_tokens": 2822
+            "characters": 11357,
+            "estimated_tokens": 2840
           },
           "claude-code": {
-            "characters": 11286,
-            "estimated_tokens": 2822
+            "characters": 11357,
+            "estimated_tokens": 2840
           },
           "craft-agent": {
-            "characters": 11286,
-            "estimated_tokens": 2822
+            "characters": 11357,
+            "estimated_tokens": 2840
           }
         }
       }
@@ -98,25 +98,25 @@
       },
       "current": {
         "authored": {
-          "characters": 11830,
-          "estimated_tokens": 2958
+          "characters": 11717,
+          "estimated_tokens": 2930
         },
         "packaged": {
           "nested": {
-            "characters": 11962,
-            "estimated_tokens": 2991
+            "characters": 11849,
+            "estimated_tokens": 2963
           },
           "flat": {
-            "characters": 11962,
-            "estimated_tokens": 2991
+            "characters": 11849,
+            "estimated_tokens": 2963
           },
           "claude-code": {
-            "characters": 11962,
-            "estimated_tokens": 2991
+            "characters": 11849,
+            "estimated_tokens": 2963
           },
           "craft-agent": {
-            "characters": 11962,
-            "estimated_tokens": 2991
+            "characters": 11849,
+            "estimated_tokens": 2963
           }
         }
       }
@@ -157,25 +157,25 @@
       },
       "current": {
         "authored": {
-          "characters": 25909,
-          "estimated_tokens": 6478
+          "characters": 26088,
+          "estimated_tokens": 6522
         },
         "packaged": {
           "nested": {
-            "characters": 38280,
-            "estimated_tokens": 9570
+            "characters": 38431,
+            "estimated_tokens": 9608
           },
           "flat": {
-            "characters": 38280,
-            "estimated_tokens": 9570
+            "characters": 38431,
+            "estimated_tokens": 9608
           },
           "claude-code": {
-            "characters": 38280,
-            "estimated_tokens": 9570
+            "characters": 38431,
+            "estimated_tokens": 9608
           },
           "craft-agent": {
-            "characters": 38249,
-            "estimated_tokens": 9563
+            "characters": 38400,
+            "estimated_tokens": 9600
           }
         }
       }
@@ -216,25 +216,25 @@
       },
       "current": {
         "authored": {
-          "characters": 6821,
-          "estimated_tokens": 1706
+          "characters": 6867,
+          "estimated_tokens": 1717
         },
         "packaged": {
           "nested": {
-            "characters": 6846,
-            "estimated_tokens": 1712
+            "characters": 6892,
+            "estimated_tokens": 1723
           },
           "flat": {
-            "characters": 6846,
-            "estimated_tokens": 1712
+            "characters": 6892,
+            "estimated_tokens": 1723
           },
           "claude-code": {
-            "characters": 6846,
-            "estimated_tokens": 1712
+            "characters": 6892,
+            "estimated_tokens": 1723
           },
           "craft-agent": {
-            "characters": 6846,
-            "estimated_tokens": 1712
+            "characters": 6892,
+            "estimated_tokens": 1723
           }
         }
       }
