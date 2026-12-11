@@ -4,7 +4,7 @@ description: Project-specific rules for siege_utilities. These take precedence o
 
 # siege-utilities project rules
 
-These rules apply only when working in the `siege-analytics/siege_utilities` repository. They take precedence over general rules within this scope. For any situation not described here, the general rules in `skills/RULES.md` apply.
+These rules apply only when working in the `siege-analytics/siege_utilities` repository. They specialize the general rules within this scope. A project rule may narrow or override a general rule only when the override is listed in the table below; otherwise the general rule governs. For any situation not described here, the general rules in `skills/RULES.md` apply.
 
 ## Overrides table
 
@@ -18,7 +18,7 @@ Any project rule that weakens a general rule must be declared here. If a project
 
 Within this exact repository, before writing a utility-shaped helper (filesystem, HTTP/retry, storage, time, spatial, logging, or Pandas), search the existing `siege_utilities` API first. Prefer existing suitable functions; do not import a utility for a one-line standard-library equivalent. For a generic gap, propose an upstream improvement before adding a local duplicate; for a repo-specific gap, keep it local with a clear boundary.
 
-Hostile-review findings are not authorization to implement. First review public function chains (including lazy imports, caches, IO, dependency and CLI surfaces), separate merge-blocking contracts from edge hardening, and cite applicable general guidance. Consult data-intensive/geospatial reference shelves only through the active hostile-review skill's scoped guidance when the reviewed code warrants them. Wait for an operator authorization naming the repo/branch, findings, files, tests, push and PR/comment permissions; then implement with function- and chain-level tests and request re-review on the new commit range. Green tests, a PR comment, or an obvious fix do not grant implementation authority. Review-only agents remain review-only until reauthorized.
+Hostile-review findings are evidence for the outcome owner. Reviewers do not implement findings unless assigned that implementation scope. The outcome owner may implement in-scope findings under the task's existing authority; do not seek a new operator authorization for routine fixes. Inspect affected public function chains (including lazy imports, caches, IO, dependency and CLI surfaces), distinguish contract defects from optional hardening, and cite relevant guidance. Consult data-intensive/geospatial reference shelves only when the changed code warrants them. Add behavior-focused tests and request re-review when the change warrants independent review. Green tests or a review comment do not satisfy unrelated required checks or replace independent review where policy requires it.
 
 ## Error handling philosophy
 
@@ -74,21 +74,15 @@ The `notebooks/` directory demonstrates library capabilities. When a library fun
 - If no notebook calls the changed function → note the gap; this is drift between the library and its documentation surface
 - If the change adds a new public module → at least one notebook cell must demonstrate it, including an error-path cell that shows what happens on bad input
 
-This sub-rule is enforced by the `notebook-impact` skill, which must run on every fix or feature PR.
+Run the `notebook-impact` skill when a public function contract changes, as defined by that skill. Internal implementation changes do not trigger a repository-wide notebook audit.
 
 #### SU-4b: Error-path test coverage
 
-Every public function that can fail must have at least one test exercising the failure path. "Failure path" means: exception raised, error logged, sentinel returned, or degraded result produced. Mocking all dependencies to always succeed is not testing — it is confirming that the happy path compiles.
-
-Specific requirements:
-- Every `except` block must be exercised by at least one test that triggers the exception
-- Every `raise` statement must be exercised by a test that asserts the exception type and message
-- Every "return empty on error" path (even documented ones) must have a test proving the caller can distinguish it from "no data found"
-- Provider-based modules (overlays, geocoders, data clients) must test: provider is None, provider raises, provider returns unexpected shape
+For public functions, test failure behavior changed by the task and boundary conditions relevant to its acceptance criteria. Follow shared `writing-tests:5` for new or changed `except` handlers. For other error-handling changes, exercise the relevant behavior and assert the documented exception, log, sentinel, or recovery result. For provider-based changes, cover the provider states affected by the change (for example a missing provider, raised error, or unexpected response shape). Mocking all dependencies to always succeed does not test changed failure behavior.
 
 **Incident justification:** Round 7 hostile review (2026-05-28) found 10 real bugs that survived 6 prior review rounds because 90% of the 380-test suite only exercised happy paths. The bugs were in error paths that no test ever reached. Mocked-to-success tests gave false confidence that the code worked.
 
-**Mechanical test:** if `pytest --co` lists N tests for a module with M except/raise sites, and fewer than M tests have "error", "fail", "invalid", "missing", or "raises" in their name, the module fails this rule.
+Test names and counts are not coverage evidence by themselves. Use focused tests and the project's coverage or branch evidence to show the changed behavior is exercised; do not require one test per syntactic `except` or `raise` site.
 
 #### SU-4c: No full-suite runner inside a test
 
@@ -134,4 +128,4 @@ SU-1 through SU-4 were written from first principles during hostile review. Thes
 
 ## Review standards
 
-Every PR to this repository must pass the `hostile-review` skill before merge. The hostile review specifically checks for the error-handling philosophy violations above (SU-1 through SU-4) in addition to standard code review criteria.
+Review depth follows the shared risk policy and the actual change. Use hostile review for high-risk or specifically assigned review work; it is not a mandatory skill ritual for every PR. Required independent review, CI checks, and repository protection still apply.

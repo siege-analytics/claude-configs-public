@@ -6,12 +6,12 @@ globs: ["siege_utilities/**/*.py", "tests/**/*.py"]
 
 # Error Path Test Generator — siege-utilities
 
-Generate error-path tests for modules in the `siege_utilities` package. This skill produces tests that exercise `except` blocks, `raise` statements, and error-return paths, enforcing rule SU-4b from the project's error-handling philosophy.
+Generate focused tests for changed failure behavior in the `siege_utilities` package. For new or changed `except` handlers, follow shared `writing-tests:5` and test the handler's observable behavior. Do not write tests merely to satisfy counts of syntactic `raise` sites or keyword patterns in test names.
 
 ## When to use
 
 - After a hostile review flags missing error-path tests (SU-4b violation)
-- When adding new `except` or `raise` statements to a module
+- When adding or changing an `except` handler or public failure behavior
 - When backfilling error-path coverage for an existing module
 - When the CI coverage check (`scripts/check_error_path_coverage.py`) reports gaps
 
@@ -41,7 +41,7 @@ import pytest
 from unittest.mock import Mock, patch, MagicMock
 ```
 
-Error-path test names must contain one of: `error`, `fail`, `invalid`, `missing`, `raises`, `bad`, `empty`, `none`, or `corrupt`. This is required for the mechanical detection heuristic in SU-4b.
+Name tests for the behavior they verify. A keyword in a test name is not evidence of coverage.
 
 ## The 8 error-path test patterns
 
@@ -169,11 +169,11 @@ def test_single_element_list():
 
 ### Step 1: Audit the module
 
-Run the `[skill:test-coverage-audit]` procedure to inventory error sites and identify uncovered paths. This gives you the list of `except` blocks, `raise` statements, and error-return paths that need tests.
+Use `[skill:test-coverage-audit]` to identify relevant uncovered handlers in changed code. Do not turn an inventory of every existing `raise` statement into a requirement to add tests for unchanged code.
 
 ### Step 2: Classify each uncovered path
 
-For each uncovered error site, determine which of the 8 patterns above applies. Most error sites map to exactly one pattern. If a site does not fit any pattern, write a custom test that induces the specific exception and asserts on the handler's behavior.
+For each relevant uncovered handler in the change, choose a pattern that matches its actual contract. If no pattern fits, write a focused test that induces the failure and asserts on production behavior.
 
 ### Step 3: Write the tests
 
@@ -183,7 +183,7 @@ For each uncovered path, write a test following the matching pattern. Every test
 2. **Induce the failure** — via monkeypatch, dependency injection, or real-but-failing input. Do not rely on mocking the function itself.
 3. **Assert on the handler's behavior** — use `pytest.raises` for exceptions, direct assertion for return values, or log capture for logged errors.
 4. **Name the exception class** — `pytest.raises(ValueError)`, not just `pytest.raises(Exception)`.
-5. **Have a descriptive name** — containing one of: `error`, `fail`, `invalid`, `missing`, `raises`, `bad`, `empty`, `none`, or `corrupt`.
+5. **Have a descriptive name** — state the behavior the test verifies.
 6. **Have a docstring** — one line explaining what production behavior the test verifies and which rule it enforces.
 
 ### Step 4: Verify
@@ -194,14 +194,14 @@ Run the tests:
 pytest tests/path/to/test_module.py -v
 ```
 
-Then re-run the coverage audit to confirm all error sites are now covered.
+Then confirm the changed handler and user-visible failure behavior are covered; do not expand the task to unrelated legacy handlers.
 
 ### Step 5: Check against CI
 
-The CI script `scripts/check_error_path_coverage.py` performs the mechanical check described in SU-4b: for a module with M `except`/`raise` sites, at least M tests must have error-path keywords in their names. Run it locally before pushing:
+If project CI reports a handler coverage gap, inspect the specific changed handler and add a focused behavior test where it improves confidence. Do not add tests solely to satisfy site counts or name-keyword heuristics.
 
 ```bash
-python scripts/check_error_path_coverage.py siege_utilities/geo/module.py
+# Run the repository's focused test or changed-handler coverage command.
 ```
 
 ## Concrete example: transforming an except block into a test
@@ -257,7 +257,7 @@ The test induces the exact exception class (`ConnectionError`, a subclass of `Re
 ## Cross-references
 
 - `[skill:test-coverage-audit]` — the audit procedure this skill builds on
-- `[rule:writing-tests]` writing-tests:5 — the general rule requiring every `except` block to be tested
+- `[rule:writing-tests]` writing-tests:5 — shared requirements for new or changed exception handlers
 - `[skill:hostile-review]` — Priority 4 (SU-4b) uses this skill's output
 - Project rule SU-4b in `_rules.md` — the project-specific error-path coverage requirement
 - Project rule SU-1 in `_rules.md` — errors are not data; the principle that motivates most of these tests

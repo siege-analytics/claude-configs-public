@@ -60,6 +60,7 @@ def immutable_activation_checks(base: Path) -> None:
     manifest["artifacts"][0]["size_bytes"] = len(legacy_bytes)
     manifest_path.write_text(json.dumps(manifest))
     revision = commit(source, "candidate deployment fixture")
+    git(source, "tag", "v9.8.7", revision)
     remote = base / "complete-remote.git"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True, timeout=120)
     git(source, "remote", "set-url", "origin", str(remote))
@@ -99,6 +100,8 @@ def immutable_activation_checks(base: Path) -> None:
     assert stamp["commit"] == revision and stamp["repo_root"] == str(source.resolve())
     assert stamp["immutable_source"] is True and stamp["verification"]["stage"] == "artifact-bytes"
     assert stamp["verification"]["file_count"] > 0
+    manifest = json.loads((workspace / "enforcement-manifest.json").read_text())
+    assert manifest["version"] == "9.8.7", manifest["version"]
     assert not (workspace / "hooks/resolver/untracked-local.sh").exists()
     assert not (workspace / "local-output.txt").exists()
 
