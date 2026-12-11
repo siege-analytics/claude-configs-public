@@ -238,8 +238,12 @@ def main() -> None:
         rejects_dirty("Git replacement")
         git(repo, "replace", "-d", main_sha)
         git(repo, "reset", "--hard", "-q", main_sha)
+        # A caller's foreign Git directory must not supply this repository's
+        # release identity, even when `git -C` names the accepted source.
+        git(remote, "tag", "v7.7.7", main_sha)
         with patch.dict(os.environ, {"GIT_DIR": str(remote), "GIT_INDEX_FILE": str(base / "foreign-index")}):
             assert BUILD.validate_deploy_source(repo) == main_sha
+            assert BUILD._release_version_for_revision(repo, main_sha) is None
         for target in (repo, repo / "nested", base):
             target.mkdir(exist_ok=True)
             try:

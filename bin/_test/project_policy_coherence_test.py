@@ -7,6 +7,7 @@ RULES = (ROOT / "projects/siege-utilities/_rules.md").read_text()
 NOTEBOOK = (ROOT / "projects/siege-utilities/skills/notebook-impact/SKILL.md").read_text()
 ERROR_TESTS = (ROOT / "projects/siege-utilities/skills/error-path-tests/SKILL.md").read_text()
 HOSTILE = (ROOT / "projects/siege-utilities/skills/hostile-review/SKILL.md").read_text()
+SHARED_HOSTILE = (ROOT / "skills/hostile-review/SKILL.md").read_text()
 HOSTILE_REFERENCE = (ROOT / "projects/siege-utilities/skills/hostile-review/reference.md").read_text()
 GENERAL_TESTS = (ROOT / "skills/_writing-tests-rules.md").read_text()
 
@@ -34,6 +35,10 @@ require("Do not turn an ordinary change review into a fresh audit of the whole l
         "hostile review scope must stay proportional")
 require("junior that the Lead didn't prevent" not in HOSTILE,
         "review language must focus on findings and repair")
+require("Do not implement from hostile-review findings until the parent/operator has" not in SHARED_HOSTILE,
+        "shared hostile-review skill must not replace standing task authority with a fresh-approval gate")
+require("standing authority" in SHARED_HOSTILE and "keep independent work" in SHARED_HOSTILE,
+        "shared hostile-review skill must preserve in-scope repair and forward motion")
 
 # No keyword/count heuristic may masquerade as test behavior coverage.
 require("When a library function's contract changes" in NOTEBOOK,

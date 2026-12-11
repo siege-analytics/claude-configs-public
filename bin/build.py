@@ -1312,7 +1312,7 @@ def _release_version_for_revision(repo_root: Path, revision: str) -> str | None:
     try:
         tags = subprocess.check_output(
             ["git", "-C", str(repo_root), "tag", "--points-at", revision],
-            text=True, timeout=10,
+            text=True, timeout=10, env=_deploy_git_environment(),
         ).splitlines()
     except (OSError, subprocess.SubprocessError):
         return None

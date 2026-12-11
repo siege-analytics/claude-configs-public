@@ -29,3 +29,12 @@ Validation after the follow-up:
 - `python3 bin/_test/release_handoff_test.py` — PASS (15 tests).
 - `python3 bin/_test/deploy_source_policy_test.py` — PASS.
 - Skill inventory, language scope, data scope, progressive-loading metrics, and generated-source-authority checks — all current.
+
+## Follow-up: resolved PR review findings
+
+The PR review identified two remaining issues, both verified against the code before repair:
+
+- Release tags were looked up with `git -C` but inherited repository-redirection environment variables. `_release_version_for_revision()` now uses `_deploy_git_environment()`. The deployment-policy regression creates a conflicting `v7.7.7` tag in a foreign bare `GIT_DIR` and confirms it cannot supply the accepted source's release identity.
+- Shared `hostile-review` wording required fresh authorization after an in-scope finding, contradicting the SU outcome-owner rule and standing task authorization. It now keeps reviewers review-only, lets the outcome owner repair within task scope and existing authority, and limits new questions to genuine scope, destructive-action, or product decisions.
+
+An independent reviewer checked both exact fixes and their tests, confirmed the findings are resolved, and found no new concrete defect. `deploy_source_policy_test.py`, `project_policy_coherence_test.py`, and `release_handoff_test.py` pass; the full build and all generated catalog checks pass.

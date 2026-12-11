@@ -2013,29 +2013,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/hostile-review",
           "file_count": 1,
-          "tree_sha256": "782a4fc9093f17e23bc04c3368c7310dbe6ff85cafcbf2d1af298eefa796f51d"
+          "tree_sha256": "fb8f0597501b79a93fba8800fe85655f22f7c614a74cd33639c227eed0ddd4ab"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/hostile-review",
           "file_count": 1,
-          "tree_sha256": "782a4fc9093f17e23bc04c3368c7310dbe6ff85cafcbf2d1af298eefa796f51d"
+          "tree_sha256": "fb8f0597501b79a93fba8800fe85655f22f7c614a74cd33639c227eed0ddd4ab"
         },
         "flat": {
           "destination": "dist/flat/skills/hostile-review",
           "file_count": 1,
-          "tree_sha256": "782a4fc9093f17e23bc04c3368c7310dbe6ff85cafcbf2d1af298eefa796f51d"
+          "tree_sha256": "fb8f0597501b79a93fba8800fe85655f22f7c614a74cd33639c227eed0ddd4ab"
         },
         "nested": {
           "destination": "dist/nested/skills/hostile-review",
           "file_count": 1,
-          "tree_sha256": "782a4fc9093f17e23bc04c3368c7310dbe6ff85cafcbf2d1af298eefa796f51d"
+          "tree_sha256": "fb8f0597501b79a93fba8800fe85655f22f7c614a74cd33639c227eed0ddd4ab"
         }
       },
       "canonical_source": "skills/hostile-review/SKILL.md",
       "kind": "skill",
       "slug": "hostile-review",
       "source_file_count": 1,
-      "source_tree_sha256": "6b9f977c2c233c69fbadbd59689330b77de5c45d39c972e5507a3b45d7c69e36"
+      "source_tree_sha256": "628062f64c24e407b4594cb878600f6cf53f93723f42fbf7a6da982720e19b0c"
     },
     {
       "artifacts": {
