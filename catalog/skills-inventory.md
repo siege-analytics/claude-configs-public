@@ -7,8 +7,8 @@ This report describes committed source evidence. Missing references or tests do 
 ## Summary
 
 - Source items: **199**
-- Characters: **2,464,180**
-- Estimated tokens: **616,119** (character/4 estimate)
+- Characters: **2,464,692**
+- Estimated tokens: **616,246** (character/4 estimate)
 - Unknown owners: **195**
 - Unknown lifecycle states: **198**
 - Without tracked source references: **0**
@@ -33,9 +33,9 @@ This report describes committed source evidence. Missing references or tests do 
 | Tier | Count | Characters | Est. tokens |
 |---|---:|---:|---:|
 | on-demand | 15 | 43,064 | 10,771 |
-| project | 4 | 55,846 | 13,964 |
+| project | 4 | 56,042 | 14,012 |
 | reference | 69 | 1,297,484 | 324,399 |
-| unclassified | 111 | 1,067,786 | 266,985 |
+| unclassified | 111 | 1,068,102 | 267,064 |
 
 ## Largest source items
 
@@ -53,7 +53,7 @@ This report describes committed source evidence. Missing references or tests do 
 | `shelves--web-typography` | reference-shelf | 27,391 | 6,848 | `skills/shelves/design/web-typography/SKILL.md` |
 | `detect-ai-fingerprints` | skill | 26,919 | 6,730 | `skills/detect-ai-fingerprints/SKILL.md` |
 | `engagement-post-mortem` | skill | 26,713 | 6,679 | `skills/engagement-post-mortem/SKILL.md` |
-| `siege-utilities--hostile-review` | project-skill | 25,909 | 6,478 | `projects/siege-utilities/skills/hostile-review/SKILL.md` |
+| `siege-utilities--hostile-review` | project-skill | 26,088 | 6,522 | `projects/siege-utilities/skills/hostile-review/SKILL.md` |
 | `shelves--high-performance-django` | reference-shelf | 25,890 | 6,473 | `skills/shelves/django/high-performance-django/SKILL.md` |
 | `writing-tests` | rule | 25,880 | 6,470 | `skills/_writing-tests-rules.md` |
 | `shelves--contagious` | reference-shelf | 25,741 | 6,436 | `skills/shelves/marketing/contagious/SKILL.md` |
@@ -64,7 +64,7 @@ This report describes committed source evidence. Missing references or tests do 
 | `shelves--37signals-way` | reference-shelf | 24,449 | 6,113 | `skills/shelves/team/37signals-way/SKILL.md` |
 | `commit` | skill | 24,372 | 6,093 | `skills/commit/SKILL.md` |
 | `shelves--data-intensive` | reference-shelf | 23,688 | 5,922 | `skills/shelves/systems-architecture/data-intensive/SKILL.md` |
-| `hostile-review` | skill | 23,345 | 5,837 | `skills/hostile-review/SKILL.md` |
+| `hostile-review` | skill | 23,661 | 5,916 | `skills/hostile-review/SKILL.md` |
 | `shelves--cro-methodology` | reference-shelf | 22,720 | 5,680 | `skills/shelves/marketing/cro-methodology/SKILL.md` |
 
 ## Evidence gaps

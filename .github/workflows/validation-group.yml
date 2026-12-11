@@ -39,6 +39,7 @@ jobs:
       - name: Project composition and ontology
         if: inputs.group == 'composition'
         run: |
+          python3 bin/_test/project_policy_coherence_test.py
           python3 bin/_test/procedure_composition_test.py
           python3 bin/_test/project_composition_test.py
           python3 bin/_test/package_selection_test.py
@@ -175,6 +176,7 @@ jobs:
           bash .github/workflows/_test_pr_base_guard_policy.sh
           bash .github/workflows/_test_release_source_policy.sh
           python3 bin/_test/release_handoff_test.py
+          python3 bin/_test/release_version_test.py
           python3 scripts/ci/main-publication-test.py
           python3 bin/_test/deploy_source_policy_test.py
           python3 bin/_test/local_validation_test.py

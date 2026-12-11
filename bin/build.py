@@ -465,9 +465,15 @@ def deploy_exact_revision(repo_root: Path, revision: str, target: Path, layout: 
             ):
                 subprocess.run(command, env=environment, check=True, timeout=60)
             output = private / "dist"
+            release_version = _release_version_for_revision(repo_root, revision)
+            build_command = [sys.executable, str(source / "bin/build.py"), "--layout",
+                             "both" if layout == "nested" else layout, "--dist", str(output)]
+            if release_version:
+                # The immutable source has no tags; carry only a release tag
+                # already resolved against the accepted outer Git revision.
+                build_command.extend(["--resolved-release-version", release_version])
             subprocess.run(
-                [sys.executable, str(source / "bin/build.py"), "--layout",
-                 "both" if layout == "nested" else layout, "--dist", str(output)],
+                build_command,
                 cwd=source, env=environment, check=True,
                 timeout=120,
             )
@@ -1260,13 +1266,19 @@ def write_build_info(
             cwd=REPO_ROOT,
             text=True,
             timeout=120,
+            env=_deploy_git_environment(),
         ).strip()
     except Exception:
         commit = "unknown"
 
+    release_version = VERSION_OVERRIDE
+    if release_version is None and commit != "unknown":
+        release_version = _release_version_for_revision(REPO_ROOT, commit)
+
     info = {
         "layout": layout,
         "source_commit": commit,
+        "release_version": release_version,
         "built_at": build_time().isoformat(),
         "skill_count": len(skills_src),
         "slugs": sorted(skills_src.keys()),
@@ -1292,8 +1304,42 @@ def _strip_frontmatter(content: str) -> str:
     return content[end + 5:].lstrip("\n")
 
 
+VERSION_OVERRIDE: str | None = None
+RELEASE_TAG_RE = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+
+
+def _release_version_for_revision(repo_root: Path, revision: str) -> str | None:
+    """Return the unique SemVer release tag naming this exact revision."""
+    try:
+        tags = subprocess.check_output(
+            ["git", "-C", str(repo_root), "tag", "--points-at", revision],
+            text=True, timeout=10, env=_deploy_git_environment(),
+        ).splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    versions = sorted(tag[1:] for tag in tags if RELEASE_TAG_RE.fullmatch(tag))
+    if len(versions) > 1:
+        raise BuildError(
+            f"deployment source {revision[:12]} has multiple release tags: "
+            + ", ".join(versions)
+        )
+    return versions[0] if versions else None
+
+
 def _get_version() -> str:
-    """Read VERSION file, fall back to 'dev'."""
+    """Prefer the exact release tag; otherwise report the VERSION baseline."""
+    if VERSION_OVERRIDE:
+        return VERSION_OVERRIDE
+    try:
+        head = subprocess.check_output(
+            ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
+            text=True, timeout=5, env=_deploy_git_environment(),
+        ).strip()
+        tagged = _release_version_for_revision(REPO_ROOT, head)
+        if tagged:
+            return tagged
+    except (OSError, subprocess.SubprocessError, BuildError):
+        pass
     version_file = REPO_ROOT / "VERSION"
     if version_file.exists():
         return version_file.read_text().strip()
@@ -2287,9 +2333,10 @@ def build_time():
 
 
 def main() -> int:
-    global DIST, BUILD_EPOCH
+    global DIST, BUILD_EPOCH, VERSION_OVERRIDE
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-date-epoch", type=int, help="reproducible export timestamp from the selected source commit")
+    parser.add_argument("--resolved-release-version", help=argparse.SUPPRESS)
     parser.add_argument("--check", action="store_true", help="Validate tokens; do not write output")
     parser.add_argument("--layout", choices=("nested", "flat", "both"), default="both")
     parser.add_argument("--deploy", action="store_true", help="After building, sync flat layout to Craft Agent workspace")
@@ -2303,6 +2350,10 @@ def main() -> int:
     parser.add_argument("--registration-inputs", type=Path, help="independent local registration definition")
     parser.add_argument("--registration-inputs-sha256", help="independent registration pin")
     args = parser.parse_args()
+    if args.resolved_release_version:
+        if not re.fullmatch(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)", args.resolved_release_version):
+            parser.error("--resolved-release-version must be a plain semantic version")
+        VERSION_OVERRIDE = args.resolved_release_version
 
     if args.source_date_epoch is not None:
         if args.source_date_epoch < 0 or args.deploy or args.selection:

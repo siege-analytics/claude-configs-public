@@ -33,11 +33,15 @@ particular:
 - geocoding, coordinates, CRS, spatial caches, and geometry operations require reading and citing `skills/shelves/geospatial/SKILL.md` in addition to the DDIA shelf when persisted or derived data is involved.
 - API/public-surface promotions require [skill:code-review]'s public-contract checks: degraded optional dependency behavior, star import/introspection behavior, catchable documented exception types, and explicit tests for those promises.
 
-Do not implement from hostile-review findings until the parent/operator has
-explicitly authorized implementation after reviewing the findings. A review
-comment plus passing local tests is not authorization to push code. Direct PR or
-ticket commenting is allowed only when the role contract grants comment-only
-posting; otherwise send findings back to the coordinator for posting.
+Reviewers do not implement findings unless assigned that implementation scope.
+The outcome owner verifies and repairs findings within the current task scope
+and standing authority; do not seek fresh operator authorization for routine
+in-scope fixes or publication already covered by that authority. If a finding
+requires scope expansion, a destructive action, or an unresolved product
+decision, ask only about that specific decision and keep independent work
+moving. A review comment or passing local tests alone never grants authority to
+publish. Direct PR or ticket commenting is allowed only when the role contract
+grants comment-only posting; otherwise send findings back to the coordinator.
 
 ## Dispatch and follow-through
 
