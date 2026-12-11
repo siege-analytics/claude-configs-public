@@ -280,13 +280,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION=$(cat VERSION | tr -d '[:space:]')
-          MAJOR=$(echo "$VERSION" | cut -d. -f1)
-          MINOR=$(echo "$VERSION" | cut -d. -f2)
-          PATCH=$(echo "$VERSION" | cut -d. -f3)
-          while git rev-parse "v${MAJOR}.${MINOR}.${PATCH}" >/dev/null 2>&1; do
-            PATCH=$((PATCH + 1))
-          done
-          RESOLVED="${MAJOR}.${MINOR}.${PATCH}"
+          RESOLVED=$(python3 scripts/ci/resolve-release-version.py --source "$GITHUB_SHA" --version-file VERSION)
           if [ "$RESOLVED" != "$VERSION" ]; then
             echo "$RESOLVED" > VERSION
           fi

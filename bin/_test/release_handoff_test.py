@@ -200,6 +200,7 @@ class ReleaseHandoffTest(unittest.TestCase):
         self.assertLess(publish.index('release-handoff.py record'), publish.index('release-handoff.py publish'))
         self.assertLess(publish.index('release-handoff.py publish'), publish.index('gh release create'))
         self.assertEqual(publish.count('promote-unreleased.py'), 1)
+        self.assertIn('scripts/ci/resolve-release-version.py --source "$GITHUB_SHA"', publish)
         self.assertIn('RELEASE_VERSION: ${{ steps.resolve-version.outputs.version }}', publish)
         self.assertIn('run: python3 bin/build.py --resolved-release-version "$RELEASE_VERSION"', publish)
         self.assertNotIn('git push origin release/', publish)
