@@ -161,12 +161,14 @@ def main() -> None:
 
         (repo / ".claude").mkdir()
         (repo / ".claude" / "deploy-model").write_text("merge-then-deploy\n")
+        (repo / "VERSION").write_text("3.5.82\n")
         (repo / "bin").mkdir()
         reader = repo / "bin/source_snapshot.py"
         trusted_reader = (ROOT / "bin/source_snapshot.py").read_bytes()
         reader.write_bytes(trusted_reader)
         (repo / "README.md").write_text("baseline\n")
         main_sha = commit(repo, "baseline")
+        git(repo, "tag", "v9.8.7", main_sha)
         git(repo, "push", "-q", "-u", "origin", "main")
         assert BUILD.validate_deploy_source(repo) == main_sha
 
@@ -239,11 +241,20 @@ def main() -> None:
         git(repo, "replace", "-d", main_sha)
         git(repo, "reset", "--hard", "-q", main_sha)
         # A caller's foreign Git directory must not supply this repository's
-        # release identity, even when `git -C` names the accepted source.
+        # HEAD or release identity, even when `git -C` names the source.
         git(remote, "tag", "v7.7.7", main_sha)
         with patch.dict(os.environ, {"GIT_DIR": str(remote), "GIT_INDEX_FILE": str(base / "foreign-index")}):
             assert BUILD.validate_deploy_source(repo) == main_sha
-            assert BUILD._release_version_for_revision(repo, main_sha) is None
+            assert BUILD._release_version_for_revision(repo, main_sha) == "9.8.7"
+            with patch.object(BUILD, "REPO_ROOT", repo):
+                assert BUILD._get_version() == "9.8.7"
+                generated = base / "generated"
+                (generated / "flat").mkdir(parents=True)
+                with patch.object(BUILD, "DIST", generated), patch.object(BUILD, "VERSION_OVERRIDE", None):
+                    BUILD.write_build_info("flat", {}, {}, {})
+                build_info = json.loads((generated / "flat/build-info.json").read_text())
+                assert build_info["source_commit"] == main_sha, build_info
+                assert build_info["release_version"] == "9.8.7", build_info
         for target in (repo, repo / "nested", base):
             target.mkdir(exist_ok=True)
             try:

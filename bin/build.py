@@ -1266,6 +1266,7 @@ def write_build_info(
             cwd=REPO_ROOT,
             text=True,
             timeout=120,
+            env=_deploy_git_environment(),
         ).strip()
     except Exception:
         commit = "unknown"
@@ -1332,7 +1333,7 @@ def _get_version() -> str:
     try:
         head = subprocess.check_output(
             ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
-            text=True, timeout=5,
+            text=True, timeout=5, env=_deploy_git_environment(),
         ).strip()
         tagged = _release_version_for_revision(REPO_ROOT, head)
         if tagged:
