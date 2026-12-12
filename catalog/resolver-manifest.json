@@ -469,6 +469,7 @@
       "priority": 92,
       "exclude_patterns": [
         "\\b(?:create|update|close)\\s+(?:tickets?|issues?)\\b",
+        "\\bupdate\\s+\\S+\\.[a-z0-9]+\\b",
         "\\bstatus\\s+(?:code|field|column|bar|endpoint)\\b",
         "\\bupdate\\s+(?:the\\s+)?(?:code|file|docs|documentation|readme|guide|schema|database|record|table|field)\\b"
       ],
