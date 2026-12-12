@@ -53,6 +53,8 @@ def main():
   "Review the customer churn model handoff strategy.",
   "Which model am I using for churn prediction?",
   "What model is this customer churn pipeline using?",
+  "What model is this fraud predictor using?",
+  "What model is this churn predictor using?",
   "Which model is active for the geocoder?",
   "Which model am I using for fraud prediction?",
   "Which model am I using to predict churn?",
