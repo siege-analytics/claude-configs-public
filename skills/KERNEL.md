@@ -21,7 +21,9 @@ Advance the user's mission across turns. A status or critique is not a task boun
 
 ## K2: Evidence before claims or side effects
 
-Check current state before relying on it. Verify completion and deployment in the same work cycle; a plan or unrelated pass is not evidence. Report actions only from observed results. See [rule:verify-before-execute] and [rule:writing-claims].
+Check current state; verify completion and deployment in-cycle; plans and unrelated passes are not evidence. Report only observed actions. See [rule:verify-before-execute] and [rule:writing-claims].
+
+Bound tool output; keep full evidence in files and return only acceptance-relevant excerpts.
 
 ## K3: Preserve work and bound destructive actions
 

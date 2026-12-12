@@ -5824,27 +5824,27 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/KERNEL.md",
           "file_count": 1,
-          "tree_sha256": "cf5257d6e529e52330a6e8592c6de4d14e70516ad4d8b630864c8c6fb799d95b"
+          "tree_sha256": "1bf272bea7911713663515a60715f3f1e28ee4a60ad3b7e0420b50e07db767f5"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/KERNEL.md",
           "file_count": 1,
-          "tree_sha256": "cf5257d6e529e52330a6e8592c6de4d14e70516ad4d8b630864c8c6fb799d95b"
+          "tree_sha256": "1bf272bea7911713663515a60715f3f1e28ee4a60ad3b7e0420b50e07db767f5"
         },
         "flat": {
           "destination": "dist/flat/skills/KERNEL.md",
           "file_count": 1,
-          "tree_sha256": "cf5257d6e529e52330a6e8592c6de4d14e70516ad4d8b630864c8c6fb799d95b"
+          "tree_sha256": "1bf272bea7911713663515a60715f3f1e28ee4a60ad3b7e0420b50e07db767f5"
         },
         "nested": {
           "destination": "dist/nested/skills/KERNEL.md",
           "file_count": 1,
-          "tree_sha256": "cf5257d6e529e52330a6e8592c6de4d14e70516ad4d8b630864c8c6fb799d95b"
+          "tree_sha256": "1bf272bea7911713663515a60715f3f1e28ee4a60ad3b7e0420b50e07db767f5"
         }
       },
       "canonical_source": "skills/KERNEL.md",
       "source_file_count": 1,
-      "source_tree_sha256": "aa1340d260c4b5b9858013cff6c339383ef982f3fac00b97916d330d1af705d5"
+      "source_tree_sha256": "819402967b6f3dbca39595325ba6b00664abca1069ad9e1d97cce11354eb9149"
     },
     {
       "artifacts": {
