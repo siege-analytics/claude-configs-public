@@ -9,6 +9,24 @@
   },
   "routes": [
     {
+      "id": "runtime-context",
+      "priority": 95,
+      "terms": [
+        "identify runtime",
+        "identify provider",
+        "active model",
+        "which model is running",
+        "which ai is running",
+        "craft agents runtime",
+        "craftagents runtime",
+        "runtime capabilities",
+        "model handoff"
+      ],
+      "skills": [
+        "runtime-context"
+      ]
+    },
+    {
       "id": "git-branch",
       "priority": 100,
       "terms": [
