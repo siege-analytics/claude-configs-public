@@ -63,6 +63,11 @@ python3 "$REPO_ROOT/bin/wire-enforcement.py" --workspace "$WORKSPACE" --settings
 bash "$REPO_ROOT/bin/verify-enforcement.sh" --target "$WORKSPACE" --mode craft-agent --settings-file "$SETTINGS_FILE"
 python3 "$REPO_ROOT/bin/check-deploy-drift.py" --repo-root "$REPO_ROOT" --workspace "$WORKSPACE" --scope hooks --verbose
 
+# Install the cross-provider note only after workspace checks pass. Craft
+# injects user preferences independently of each session's working directory.
+python3 "$REPO_ROOT/bin/install-craft-preferences.py" --apply
+python3 "$REPO_ROOT/bin/install-craft-preferences.py" --check
+
 # Register the scoped bridge only after all local policy/drift checks pass.
 python3 "$ROUTER_INSTALLER" --workspace "$WORKSPACE" --apply
 python3 "$ROUTER_INSTALLER" --workspace "$WORKSPACE" --verify-registration
