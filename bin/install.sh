@@ -346,6 +346,14 @@ install_craft_agent() {
         return 1
     fi
 
+    # Craft injects user preference notes across providers independently of
+    # each session's working directory. Keep the compact mission-continuity
+    # rule there as well as in the workspace kernel, preserving other notes.
+    echo "--- Installing cross-provider Craft preference ---"
+    python3 "$REPO_ROOT/bin/install-craft-preferences.py" --apply
+    python3 "$REPO_ROOT/bin/install-craft-preferences.py" --check
+    echo
+
     # Only verified workspace-local policy reaches the minimal global router.
     # Registration verification is separate from actual Craft callback proof.
     python3 "$router_installer" --workspace "$ws_path" --apply

@@ -22,6 +22,16 @@ def fixture(base: Path) -> tuple[Path, Path, dict]:
     env = dict(os.environ, HOME=str(home), WIRING_LOG=str(log))
     for name in ("install.sh", "sync-workspace-hooks.sh"):
         shutil.copy2(ROOT / "bin" / name, scripts / name)
+    shutil.copy2(ROOT / "bin" / "install-craft-preferences.py", scripts / "install-craft-preferences-real.py")
+    (scripts / "install-craft-preferences.py").write_text(
+        'import json, os, sys\nfrom pathlib import Path\n'
+        'with open(os.environ["WIRING_LOG"], "a") as output: '
+        'output.write(json.dumps([Path(sys.argv[0]).name, *sys.argv[1:]])+"\\n")\n'
+        'os.execv(sys.executable, [sys.executable, str(Path(__file__).with_name("install-craft-preferences-real.py")), *sys.argv[1:]])\n'
+    )
+    (repo / "craft-agent").mkdir()
+    shutil.copy2(ROOT / "craft-agent" / "mission-continuity-preference.txt",
+                 repo / "craft-agent" / "mission-continuity-preference.txt")
     driver = '''import json, os, sys
 from pathlib import Path
 name=Path(sys.argv[0]).name
@@ -69,9 +79,16 @@ def main() -> None:
                 row = next(row for row in rows if row[0] == script)
                 assert row[row.index(option) + 1] == policy, row
             router = [row for row in rows if row[0] == "install-craft-hook-router.py"]
+            preferences = [row for row in rows if row[0] == "install-craft-preferences.py"]
+            assert preferences == [["install-craft-preferences.py", "--apply"],
+                                   ["install-craft-preferences.py", "--check"]]
+            installed_preferences = json.loads((Path(env["HOME"]) / ".craft-agent/preferences.json").read_text())
+            assert "[Siege Configs: mission continuity]" in installed_preferences["notes"]
             assert router == [["install-craft-hook-router.py", "--workspace", str(ws), "--apply"],
                               ["install-craft-hook-router.py", "--workspace", str(ws), "--verify-registration"]]
-            assert rows.index(router[0]) > next(i for i, row in enumerate(rows) if row[0] == "verify-enforcement.py")
+            verify_index = next(i for i, row in enumerate(rows) if row[0] == "verify-enforcement.py")
+            assert rows.index(preferences[0]) > verify_index
+            assert rows.index(router[0]) > rows.index(preferences[1])
         with tempfile.TemporaryDirectory() as raw:
             repo, ws, env = fixture(Path(raw))
             (repo / "bin/install-craft-hook-router.py").unlink()

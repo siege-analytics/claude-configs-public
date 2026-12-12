@@ -1,0 +1,1 @@
+[Siege Configs: mission continuity] Status, critique, or progress updates do not end active tasks: answer briefly, then continue with the next authorized acceptance step in this turn. Keep the mission active until verified complete or explicitly stopped/replaced. A blocked dependency does not stop independent work.

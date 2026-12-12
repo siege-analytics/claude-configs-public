@@ -113,6 +113,15 @@ mounted globally; detailed capabilities load deterministically on demand.
 Without the kernel mount, mandatory safety policy never enters the system
 prompt, no matter how current `skills/` is.
 
+Craft also injects the user's `~/.craft-agent/preferences.json` notes into
+provider system prompts, independent of the session working directory. The
+installer merges one short, marked mission-continuity instruction into that
+field while preserving other preference keys and notes. This is a delivery
+fallback for sessions whose working directory is outside the workspace; it
+does not replace the kernel or establish hook enforcement. Use
+`bin/install-craft-preferences.py --check` to verify it and `--apply` to
+install or refresh it safely.
+
 Kernel-only verification is deliberately strict across both root instruction
 surfaces Craft auto-injects. `CLAUDE.md` must be the direct `KERNEL.md` symlink
 or a byte-identical regular copy. `AGENTS.md` must be absent, empty, the direct
@@ -141,6 +150,7 @@ The installer must not silently flatten or overwrite that content.
 |---|---|
 | `automations-snippet.json` | Empty compatibility artifact. The installer does not add prompt automations or modify the workspace's automation inventory. |
 | `standing-order-watchdog.json` | Historical design and deprecation note. Standing-order continuation uses the same-session resolver hook; no scheduled or workspace-wide prompt session is shipped. |
+| `mission-continuity-preference.txt` | Compact global preference note for Craft sessions whose working directory misses the workspace kernel. |
 
 Generated artifacts (`enforcement-manifest.json`, `settings-enforcement.json`,
 `.githooks/pre-push`) are emitted under `dist/craft-agent/` by
@@ -179,15 +189,17 @@ retain the compatibility deployment path.
    deploys skills, hooks, `KERNEL.md`, compatibility-only `RULES_BUNDLE.md`,
    the `CLAUDE.md -> KERNEL.md` symlink, the enforcement manifest, and the
    native git hook.
-2. `bin/install-hooks.sh --target-file <ws>/.claude/craft-settings.json`
+2. `bin/install-craft-preferences.py --apply` merges and verifies the
+   cross-provider mission-continuity note in user-level Craft preferences.
+3. `bin/install-hooks.sh --target-file <ws>/.claude/craft-settings.json`
    merges the base managed hook registrations while preserving operator entries.
-3. `bin/wire-enforcement.py --workspace <ws> --settings-file <ws>/.claude/craft-settings.json`
+4. `bin/wire-enforcement.py --workspace <ws> --settings-file <ws>/.claude/craft-settings.json`
    merges the runtime-aware `ca-enforcement-gate.sh` wrapper and leaves workspace
    automations untouched. Re-running the merge does not duplicate the wrapper.
-4. `bin/verify-enforcement.sh --target <ws> --mode craft-agent --settings-file <ws>/.claude/craft-settings.json`
+5. `bin/verify-enforcement.sh --target <ws> --mode craft-agent --settings-file <ws>/.claude/craft-settings.json`
    checks local conversion behavior, registry recovery policy, wiring and native
    Git probes. Non-zero means a failed local check.
-5. `bin/install-craft-hook-router.py --workspace <ws> --apply` installs the scoped
+6. `bin/install-craft-hook-router.py --workspace <ws> --apply` installs the scoped
    bootstrap, followed by `--verify-registration`. Then verify a bounded live
    backend turn; registration is not callback delivery evidence.
 
