@@ -28,6 +28,10 @@ def main():
   "Which runtime is active?",
   "Which runtime am I using?",
   "What is the runtime identity?",
+  "Am I in Craft Agents?",
+  "Is this Craft Agents or native CLI?",
+  "What model am I using?",
+  "Which model am I using?",
  ):
   runtime=M.select(manifest,inventory,prompt)
   assert runtime["state"]=="matched" and [x["slug"] for x in runtime["selected"]]==["runtime-context"],(prompt,runtime)
