@@ -11933,10 +11933,10 @@
     },
     {
       "canonical_source": "skills/runtime-context/SKILL.md",
-      "characters": 5044,
-      "content_sha256": "8ead964cdcc59fd6c9140f45dfd8a42e6393d46902d533608ec878f5e6c5ac21",
+      "characters": 5038,
+      "content_sha256": "1a19ea9d24b543218a5864bd2003497ccc40520d1f891c654493fd248e0c8306",
       "description": "Identify the active AI/provider separately from its host (Craft Agents, native CLI, or another runtime), then adapt only to observed capabilities. Load when runtime identity affects behavior, tools, hooks, session handling, provider limits, or model handoff.",
-      "estimated_tokens": 1261,
+      "estimated_tokens": 1260,
       "frontmatter_name": "runtime-context",
       "generated_outputs": [
         "dist/nested/skills/runtime-context",
@@ -13310,9 +13310,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2472752,
+    "characters": 2472746,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 618261,
+    "estimated_tokens": 618260,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13333,7 +13333,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1076162
+      "unclassified": 1076156
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13345,7 +13345,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 269079
+      "unclassified": 269078
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,
