@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+### Changed: lean unattended work guidance
+
+- Replace the repeated unattended-work procedures with one cross-vendor execution loop. Require the next eligible action after status replies, bound model wakeups, and verify re-entry before promising continuation.
+
 ### Fixed: operator-managed SSH host policy (#1160)
 
 - Add session-bound `/ssh-hosts` commands to list, add, remove or replace exact hosts in the active workspace allowlist. The gate requires the helper call to match the latest direct operator command; the package default remains Cyberpower-only.

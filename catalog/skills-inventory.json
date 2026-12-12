@@ -4124,6 +4124,7 @@
         "skills/_standing-approval-rules.md",
         "skills/_strategic-agency-rules.md",
         "skills/ask-questions/SKILL.md",
+        "skills/drive-while-away/SKILL.md",
         "skills/post-error-revision/SKILL.md",
         "skills/stalled-session-recovery/host-controls.md",
         "skills/think/SKILL.md"
@@ -6564,6 +6565,7 @@
         "skills/_prospective-memory-rules.md",
         "skills/_strategic-agency-rules.md",
         "skills/_tandem-agent-rules.md",
+        "skills/drive-while-away/SKILL.md",
         "skills/engagement-post-mortem/SKILL.md",
         "skills/merge/SKILL.md",
         "skills/stalled-session-recovery/host-controls.md",
@@ -7446,7 +7448,6 @@
         "skills/_writing-tests-rules.md",
         "skills/code-review/SKILL.md",
         "skills/detect-ai-fingerprints/SKILL.md",
-        "skills/drive-while-away/SKILL.md",
         "skills/engagement-post-mortem/SKILL.md",
         "skills/shape-space-audit/SKILL.md",
         "skills/shelves/storytelling/tufte-data-viz/SKILL.md"
@@ -7709,8 +7710,7 @@
         "skills/_writing-code-rules.md",
         "skills/code-review/SKILL.md",
         "skills/commit/SKILL.md",
-        "skills/detect-ai-fingerprints/SKILL.md",
-        "skills/drive-while-away/SKILL.md"
+        "skills/detect-ai-fingerprints/SKILL.md"
       ],
       "kind": "rule",
       "last_reviewed": "unknown",
@@ -10255,10 +10255,10 @@
     },
     {
       "canonical_source": "skills/drive-while-away/SKILL.md",
-      "characters": 30535,
-      "content_sha256": "7232193ff03e878dcd56d184fe91b28b6c2027c987e6814438d9fc1c1694b465",
-      "description": "When the operator hands off continuous work for an extended period, keep advancing the assigned outcomes and choose the least costly reliable continuation mechanism. Prefer foreground work, actual operation handles, event triggers, and bounded scripts. Schedule an LLM re-entry only when a future model action is necessary and each fire can advance a named acceptance outcome; never create recurring model runs merely to poll, report, or signal activity. Respect explicit run budgets and stop retries on provider limits. Do not claim operator-visible cadence unless this runtime proves it.",
-      "estimated_tokens": 7634,
+      "characters": 4031,
+      "content_sha256": "f4347aa9ad2057a9c3232f9d272cc708f1ad64950c8dd82d01ddf7946d98ea5a",
+      "description": "Continue an authorized multi-step outcome while the operator is away. Prefer real work and event-driven continuation; prevent status-only turns, idle model polling, and unverified promises of re-entry.",
+      "estimated_tokens": 1008,
       "frontmatter_name": "drive-while-away",
       "generated_outputs": [
         "dist/nested/skills/drive-while-away",
@@ -10284,7 +10284,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 283,
+      "lines": 44,
       "owner": [
         "unknown"
       ],
@@ -10292,10 +10292,10 @@
       "quality": {
         "completeness": 20,
         "cross_references": 100.0,
-        "grade": "C",
-        "provenance": 60,
+        "grade": "D",
+        "provenance": 20,
         "structure": 100.0,
-        "total": 70.0
+        "total": 60.0
       },
       "rule_definitions": [],
       "slug": "drive-while-away",
@@ -12829,7 +12829,6 @@
         "skills/_authoring-against-state-rules.md",
         "skills/_knowledge-base-rules.md",
         "skills/_verify-before-execute-rules.md",
-        "skills/drive-while-away/SKILL.md",
         "skills/engagement-post-mortem/SKILL.md",
         "skills/investigate/SKILL.md",
         "skills/knowledge-base/SKILL.md",
@@ -13277,7 +13276,6 @@
         "catalog/skill-lifecycle-legacy.json",
         "plans/self-review-398.md",
         "skills/RESOLVER.md",
-        "skills/drive-while-away/SKILL.md",
         "skills/lessons-learned/SKILL.md",
         "skills/rules-audit/SKILL.md"
       ],
@@ -13315,9 +13313,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2474934,
+    "characters": 2448430,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 618807,
+    "estimated_tokens": 612181,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13328,17 +13326,17 @@
       "skill": 75
     },
     "quality_grade_counts": {
-      "C": 5,
-      "D": 22,
+      "C": 4,
+      "D": 23,
       "F": 132,
       "unknown": 41
     },
-    "quality_low_grade_count": 154,
+    "quality_low_grade_count": 155,
     "tier_characters": {
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1078344
+      "unclassified": 1051840
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13350,7 +13348,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 269625
+      "unclassified": 262999
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,
