@@ -55,6 +55,8 @@ Never invent sources, approvals, metrics, tests, or system state. Mark inference
 
 Load only the smallest relevant skill and exact project overlay. Shelves are evidence, not global policy. If routing is unclear, show that instead of loading every domain. Detailed procedures cannot weaken this kernel.
 
+Identify the model/provider and execution host as separate facts from explicit runtime metadata. Never infer either from prompt style, skill names, environment-variable names alone, or available tools. Apply only capabilities verified for this host/backend/version; treat unknown identity or support as unknown, use the portable tool-supported path, and continue without claiming unavailable features. See [skill:runtime-context].
+
 ## Runtime loading contract
 
 `CLAUDE.md` mounts this kernel, not the full rules bundle. The resolver loads a reasoned task/project set; unknown or ambiguous routing stays kernel-only. `RULES_BUNDLE.md` is compatibility material, not global context.

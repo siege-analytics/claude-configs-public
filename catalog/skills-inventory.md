@@ -6,16 +6,16 @@ This report describes committed source evidence. Missing references or tests do 
 
 ## Summary
 
-- Source items: **199**
-- Characters: **2,467,708**
-- Estimated tokens: **617,000** (character/4 estimate)
-- Unknown owners: **195**
+- Source items: **200**
+- Characters: **2,472,752**
+- Estimated tokens: **618,261** (character/4 estimate)
+- Unknown owners: **196**
 - Unknown lifecycle states: **198**
 - Without tracked source references: **0**
 - Without heuristic test evidence: **100**
 - Duplicate rule IDs: **0**
-- Current build-rubric D/F grades: **153**
-- Quality grades: C: 5, D: 22, F: 131, unknown: 41
+- Current build-rubric D/F grades: **154**
+- Quality grades: C: 5, D: 22, F: 132, unknown: 41
 
 ### By kind
 
@@ -26,7 +26,7 @@ This report describes committed source evidence. Missing references or tests do 
 | reference-shelf | 69 |
 | rule | 37 |
 | shelf-router | 15 |
-| skill | 74 |
+| skill | 75 |
 
 ### By proposed tier
 
@@ -35,7 +35,7 @@ This report describes committed source evidence. Missing references or tests do 
 | on-demand | 15 | 43,064 | 10,771 |
 | project | 4 | 56,042 | 14,012 |
 | reference | 69 | 1,297,484 | 324,399 |
-| unclassified | 111 | 1,071,118 | 267,818 |
+| unclassified | 112 | 1,076,162 | 269,079 |
 
 ## Largest source items
 
@@ -69,8 +69,8 @@ This report describes committed source evidence. Missing references or tests do 
 
 ## Evidence gaps
 
-- Unclassified tier: 111
-- Unknown owners: 195
+- Unclassified tier: 112
+- Unknown owners: 196
 - Unknown lifecycle: 198
 - No tracked source references: 0
 - No heuristic test evidence: 100

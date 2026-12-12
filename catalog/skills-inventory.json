@@ -3,13 +3,13 @@
     "discovery_parity": {
       "extra": [],
       "missing": [],
-      "source_count": 199,
+      "source_count": 200,
       "status": "matched"
     },
     "duplicate_rule_ids": {},
     "generated_output_plan": {
       "destination_collisions": [],
-      "source_count": 199,
+      "source_count": 200,
       "status": "derived-from-build.py"
     },
     "ignored_sources": [],
@@ -102,6 +102,7 @@
       "react",
       "rule-eval-loop",
       "rules-audit",
+      "runtime-context",
       "scala-on-spark",
       "scope-expansion",
       "sedona",
@@ -499,6 +500,7 @@
       "react",
       "rule-eval-loop",
       "rules-audit",
+      "runtime-context",
       "scala-on-spark",
       "scope-expansion",
       "sedona",
@@ -11930,6 +11932,49 @@
       "verification": "unknown"
     },
     {
+      "canonical_source": "skills/runtime-context/SKILL.md",
+      "characters": 5044,
+      "content_sha256": "8ead964cdcc59fd6c9140f45dfd8a42e6393d46902d533608ec878f5e6c5ac21",
+      "description": "Identify the active AI/provider separately from its host (Craft Agents, native CLI, or another runtime), then adapt only to observed capabilities. Load when runtime identity affects behavior, tools, hooks, session handling, provider limits, or model handoff.",
+      "estimated_tokens": 1261,
+      "frontmatter_name": "runtime-context",
+      "generated_outputs": [
+        "dist/nested/skills/runtime-context",
+        "dist/flat/skills/runtime-context"
+      ],
+      "generated_outputs_verified": true,
+      "inbound_source_references": [
+        "README.md",
+        "catalog/generated-source-authority.json",
+        "skills/KERNEL.md"
+      ],
+      "kind": "skill",
+      "last_reviewed": "2026-12-11",
+      "lifecycle": "active",
+      "lines": 47,
+      "owner": [
+        "unknown"
+      ],
+      "project": null,
+      "quality": {
+        "completeness": 0,
+        "cross_references": 50,
+        "grade": "F",
+        "provenance": 0,
+        "structure": 100.0,
+        "total": 37.5
+      },
+      "rule_definitions": [],
+      "slug": "runtime-context",
+      "source_path": "skills/runtime-context/SKILL.md",
+      "test_evidence": [
+        "bin/_test/resolve_load_set_test.py"
+      ],
+      "tier": "unclassified",
+      "tier_basis": "no committed tier metadata",
+      "verification": "bin/_test/resolve_load_set_test.py"
+    },
+    {
       "canonical_source": "skills/scala-on-spark/SKILL.md",
       "characters": 3176,
       "content_sha256": "c49635149f8ba2f06fdc787d119f83d8011580965e728ff90f588dac266821d6",
@@ -13265,45 +13310,45 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2467708,
+    "characters": 2472752,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 617000,
-    "item_count": 199,
+    "estimated_tokens": 618261,
+    "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
       "project-skill": 3,
       "reference-shelf": 69,
       "rule": 37,
       "shelf-router": 15,
-      "skill": 74
+      "skill": 75
     },
     "quality_grade_counts": {
       "C": 5,
       "D": 22,
-      "F": 131,
+      "F": 132,
       "unknown": 41
     },
-    "quality_low_grade_count": 153,
+    "quality_low_grade_count": 154,
     "tier_characters": {
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1071118
+      "unclassified": 1076162
     },
     "tier_counts": {
       "on-demand": 15,
       "project": 4,
       "reference": 69,
-      "unclassified": 111
+      "unclassified": 112
     },
     "tier_estimated_tokens": {
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 267818
+      "unclassified": 269079
     },
     "unknown_lifecycle_count": 198,
-    "unknown_owner_count": 195,
+    "unknown_owner_count": 196,
     "without_source_references_count": 0,
     "without_test_evidence_count": 100
   }

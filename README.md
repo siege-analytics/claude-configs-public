@@ -36,6 +36,8 @@ The problem this repo solves: **skills are only useful if they fire before the a
 
 The deterministic resolver selects a bounded task/project load set from `catalog/resolver-manifest.json`. The agent reads the selected skills before acting. Unknown task routing remains kernel-only; ambiguous or invalid project selection does not load a broad fallback. [`RESOLVER.md`](RESOLVER.md) provides legacy navigation alongside this executable contract.
 
+Runtime identity is a separate, task-scoped concern: the active model, selected provider connection, host (such as Craft Agents or a native CLI), and verified host/backend capabilities are distinct facts. The kernel directs agents to use explicit runtime evidence and preserve unknowns; [`runtime-context`](skills/runtime-context/SKILL.md) is selected only when identity changes the task. Connection labels and tool lists alone do not prove the upstream model, host, or hook support.
+
 **The design gate is [`think`](skills/think/SKILL.md).** Read it before a feature, refactor, architecture change, cutover, or substantial implementation task. Task requirements scale with the review policy; prompt-time reminders must permit the agent to answer and recover in Craft.
 
 **Inspired by [GBrain](https://github.com/garrytan/gbrain)'s "thin harness, fat skills" pattern** -- intelligence lives in the skills, not the runtime. The resolver is the discovery layer; `think` is the gate.
