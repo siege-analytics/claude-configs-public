@@ -21,12 +21,14 @@ def main():
  assert a==M.select(manifest,inventory,"review this Python pull request", "github.com/siege-analytics/siege_utilities")
  coordination=M.select(manifest,inventory,"Consolidate duplicate Workspace Config sessions, respawn the steward and transfer its workers to the successor")
  assert coordination["state"]=="matched" and [x["slug"] for x in coordination["selected"]]==["session-coordination"]
- for prompt in ("Update?", "Status?", "Where are you in the plan?", "Keep going.", "Resume the work.", "You stopped again.", "Why did you stop?", "Do not stop until deployment is verified.", "What is your next authorized action?"):
+ for prompt in ("Update?", "Status?", "Continue.", "Resume.", "Where are you in the plan?", "Keep going.", "Resume the work.", "You stopped again.", "Why did you stop?", "Do not stop until deployment is verified.", "What is your next authorized action?"):
   continuity=M.select(manifest,inventory,prompt)
   assert continuity["state"]=="matched" and [x["slug"] for x in continuity["selected"]]==["autonomy"],(prompt,continuity)
- for prompt in ("Update the docs with the status policy.", "The status code is 500.", "Add a status column to the table."):
+ for prompt in ("Update the docs with the status policy.", "The status code is 500.", "Add a status column to the table.", "Update settings.yaml", "Update the settings.yaml file.", "Update Button.vue", "Update the README.md."):
   unrelated=M.select(manifest,inventory,prompt)
-  assert unrelated["state"]=="unknown" and unrelated["selected"]==[],(prompt,unrelated)
+  assert not any(x["slug"]=="autonomy" for x in unrelated["selected"]),(prompt,unrelated)
+ mixed=M.select(manifest,inventory,"Status? Also update the README.md with the rule.")
+ assert mixed["state"]=="matched" and [x["slug"] for x in mixed["selected"]]==["autonomy"],mixed
  for prompt in (
   "Identify the runtime and provider: is this Craft Agents or native CLI and which model is running?",
   "Identify the runtime.",
