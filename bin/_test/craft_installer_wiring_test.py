@@ -19,7 +19,7 @@ def fixture(base: Path) -> tuple[Path, Path, dict]:
     workspace = home / ".craft-agent/workspaces/test"
     workspace.mkdir(parents=True)
     log = base / "commands.jsonl"
-    env = dict(os.environ, HOME=str(home), WIRING_LOG=str(log))
+    env = dict(os.environ, HOME=str(home), CRAFT_CONFIG_DIR=str(home / ".craft-agent"), WIRING_LOG=str(log))
     for name in ("install.sh", "sync-workspace-hooks.sh"):
         shutil.copy2(ROOT / "bin" / name, scripts / name)
     shutil.copy2(ROOT / "bin" / "install-craft-preferences.py", scripts / "install-craft-preferences-real.py")

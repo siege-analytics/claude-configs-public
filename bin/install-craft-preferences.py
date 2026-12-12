@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import tempfile
 import time
+import uuid
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,6 +26,8 @@ def expected_note() -> str:
 
 
 def read_preferences() -> tuple[dict, bytes | None]:
+    if PREFERENCES.is_symlink():
+        raise ValueError("Craft preferences must not be a symlink")
     if not PREFERENCES.exists():
         return {}, None
     raw = PREFERENCES.read_bytes()
@@ -38,19 +41,51 @@ def read_preferences() -> tuple[dict, bytes | None]:
 
 
 def merged_notes(notes: str, managed: str) -> str:
-    lines = notes.splitlines()
-    hits = [i for i, line in enumerate(lines) if line.startswith(MARKER)]
+    lines = notes.split("\n")
+    hits = [i for i, line in enumerate(lines) if line.lstrip().startswith(MARKER)]
     if len(hits) > 1:
         raise ValueError("multiple managed continuity markers found; refusing ambiguous edit")
     if hits:
         lines[hits[0]] = managed
     else:
-        lines.extend(("", managed) if any(line.strip() for line in lines) else (managed,))
-    return "\n".join(lines).strip()
+        if notes == "":
+            lines = [managed]
+        else:
+            lines.extend(("", managed))
+    return "\n".join(lines)
+
+
+def restore_recovery(recovery: Path) -> None:
+    """Restore a displaced preferences file without overwriting a concurrent save."""
+    try:
+        os.link(recovery, PREFERENCES)
+    except FileExistsError as exc:
+        raise RuntimeError(
+            f"preferences were recreated during recovery; preserved both files at "
+            f"{PREFERENCES} and {recovery}"
+        ) from exc
+    recovery.unlink()
+
+
+def recover_interrupted_install() -> None:
+    recoveries = sorted(CONFIG_DIR.glob(".preferences-recovery-*.json"))
+    if not recoveries:
+        return
+    if len(recoveries) > 1:
+        paths = ", ".join(str(path) for path in recoveries)
+        raise RuntimeError(f"multiple interrupted preference recoveries need inspection: {paths}")
+    recovery = recoveries[0]
+    if PREFERENCES.exists() or PREFERENCES.is_symlink():
+        raise RuntimeError(
+            f"interrupted install preserved both current preferences and recovery copy: "
+            f"{PREFERENCES}, {recovery}"
+        )
+    restore_recovery(recovery)
 
 
 def write_atomic(value: dict, original: bytes | None) -> None:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    recover_interrupted_install()
     if PREFERENCES.exists() != (original is not None):
         raise RuntimeError("Craft preferences changed during install; rerun to merge the latest file")
     if original is not None and PREFERENCES.read_bytes() != original:
@@ -58,6 +93,7 @@ def write_atomic(value: dict, original: bytes | None) -> None:
     mode = PREFERENCES.stat().st_mode & 0o777 if PREFERENCES.exists() else 0o600
     value["updatedAt"] = int(time.time() * 1000)
     fd, temporary = tempfile.mkstemp(prefix=".preferences-", dir=CONFIG_DIR)
+    recovery = CONFIG_DIR / f".preferences-recovery-{uuid.uuid4().hex}.json"
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(value, stream, ensure_ascii=False, indent=2)
@@ -65,11 +101,29 @@ def write_atomic(value: dict, original: bytes | None) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         os.chmod(temporary, mode)
-        if PREFERENCES.exists() != (original is not None):
-            raise RuntimeError("Craft preferences changed during install; rerun to merge the latest file")
-        if original is not None and PREFERENCES.read_bytes() != original:
-            raise RuntimeError("Craft preferences changed during install; rerun to merge the latest file")
-        os.replace(temporary, PREFERENCES)
+        if original is not None:
+            # Rename the exact current file aside. If a concurrent writer saved
+            # first, its bytes are observed below and restored without clobbering.
+            try:
+                os.rename(PREFERENCES, recovery)
+            except FileNotFoundError as exc:
+                raise RuntimeError("Craft preferences changed during install; rerun to merge the latest file") from exc
+            displaced = recovery.read_bytes()
+            if displaced != original:
+                restore_recovery(recovery)
+                raise RuntimeError("Craft preferences changed during install; rerun to merge the latest file")
+
+        # Hard-link creation is atomic and refuses to replace a file the app
+        # saved while the original was displaced. The recovery copy remains if
+        # another writer wins this race, so neither version is lost.
+        try:
+            os.link(temporary, PREFERENCES)
+        except FileExistsError as exc:
+            raise RuntimeError(
+                f"Craft preferences were saved during install; preserved original at {recovery}; rerun to merge"
+            ) from exc
+        if recovery.exists():
+            recovery.unlink()
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -82,6 +136,11 @@ def main() -> int:
     mode.add_argument("--check", action="store_true", help="verify the managed note is installed")
     args = parser.parse_args()
     try:
+        if args.apply:
+            CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+            recover_interrupted_install()
+        elif any(CONFIG_DIR.glob(".preferences-recovery-*.json")):
+            raise RuntimeError("an interrupted preference install needs recovery before checking")
         managed = expected_note()
         value, original = read_preferences()
         notes = value.get("notes", "")

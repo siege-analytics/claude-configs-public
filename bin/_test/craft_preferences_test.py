@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify the Craft preference installer is safe, preserving, and repeatable."""
 import json
+import importlib.util
 import os
 from pathlib import Path
 import subprocess
@@ -10,10 +11,14 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "bin/install-craft-preferences.py"
 MARKER = "[Siege Configs: mission continuity]"
+spec = importlib.util.spec_from_file_location("craft_preferences_installer", SCRIPT)
+installer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(installer)
 
 
 def run(config_dir: Path, *args: str) -> subprocess.CompletedProcess:
-    env = dict(os.environ, CRAFT_CONFIG_DIR=str(config_dir))
+    env = dict(os.environ, HOME=str(config_dir.parent / "isolated-home"),
+               CRAFT_CONFIG_DIR=str(config_dir))
     return subprocess.run([sys.executable, str(SCRIPT), *args], env=env,
                           text=True, capture_output=True, timeout=10)
 
@@ -61,6 +66,51 @@ def main() -> None:
         missing = run(config, "--check")
         assert missing.returncode == 1
         assert not preferences.exists(), "--check mutated missing preferences"
+
+        # A save that arrives after the installer moves the old file aside
+        # wins without destroying either the competing save or recovery.
+        preferences.write_text(json.dumps({"notes": "operator notes"}) + "\n")
+        installer.CONFIG_DIR = config
+        installer.PREFERENCES = preferences
+        value, original = installer.read_preferences()
+        value["notes"] = installer.merged_notes(value["notes"], installer.expected_note())
+        real_link = os.link
+        competing = json.dumps({"notes": "concurrent operator save"}) + "\n"
+
+        def concurrent_link(source, destination, *args, **kwargs):
+            if Path(destination) == preferences and Path(source).name.startswith(".preferences-"):
+                preferences.write_text(competing)
+            return real_link(source, destination, *args, **kwargs)
+
+        os.link = concurrent_link
+        try:
+            try:
+                installer.write_atomic(value, original)
+            except RuntimeError as exc:
+                assert "saved during install" in str(exc), exc
+            else:
+                raise AssertionError("concurrent preference save was overwritten")
+        finally:
+            os.link = real_link
+        assert preferences.read_text() == competing
+        recoveries = list(config.glob(".preferences-recovery-*.json"))
+        assert len(recoveries) == 1
+        assert json.loads(recoveries[0].read_text()) == {"notes": "operator notes"}
+
+        recovered = run(config, "--apply")
+        assert recovered.returncode == 2 and "preserved both current preferences" in recovered.stderr
+        preferences.unlink()
+        recovered = run(config, "--apply")
+        assert recovered.returncode == 0, recovered.stdout + recovered.stderr
+        assert not list(config.glob(".preferences-recovery-*.json"))
+
+        installed = json.loads(preferences.read_text())
+        installed["notes"] = "  " + MARKER + " outdated\nPersonal note  \n"
+        preferences.write_text(json.dumps(installed) + "\n")
+        assert run(config, "--apply").returncode == 0
+        notes = json.loads(preferences.read_text())["notes"]
+        assert notes.count(MARKER) == 1 and notes.startswith(MARKER)
+        assert notes.endswith("Personal note  \n")
     print("craft_preferences_test: PASS")
 
 
