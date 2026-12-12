@@ -10864,6 +10864,7 @@
         "bin/_test/billing_diagnostic_test.py",
         "bin/_test/canonical_main_test.py",
         "bin/_test/craft_hook_router_test.py",
+        "bin/_test/craft_preferences_test.py",
         "bin/_test/craft_workspace_trust_test.py",
         "bin/_test/deploy_source_policy_test.py",
         "bin/_test/effective_policy_test.py",

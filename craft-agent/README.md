@@ -119,7 +119,7 @@ installer merges one short, marked mission-continuity instruction into that
 field while preserving other preference keys and notes. This is a delivery
 fallback for sessions whose working directory is outside the workspace; it
 does not replace the kernel or establish hook enforcement. Use
-`bin/install-craft-preferences.py --check` to verify it and `--apply` to
+`python3 bin/install-craft-preferences.py --check` to verify it and `--apply` to
 install or refresh it safely.
 
 Kernel-only verification is deliberately strict across both root instruction
@@ -189,7 +189,7 @@ retain the compatibility deployment path.
    deploys skills, hooks, `KERNEL.md`, compatibility-only `RULES_BUNDLE.md`,
    the `CLAUDE.md -> KERNEL.md` symlink, the enforcement manifest, and the
    native git hook.
-2. `bin/install-craft-preferences.py --apply` merges and verifies the
+2. `python3 bin/install-craft-preferences.py --apply` merges and verifies the
    cross-provider mission-continuity note in user-level Craft preferences.
 3. `bin/install-hooks.sh --target-file <ws>/.claude/craft-settings.json`
    merges the base managed hook registrations while preserving operator entries.
