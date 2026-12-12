@@ -33,6 +33,23 @@ class SessionHierarchyTest(unittest.TestCase):
             with self.subTest(contradiction=phrase):
                 self.assertNotIn(phrase, coordination + recovery + kernel)
 
+    def test_automatic_rotation_is_bounded_without_pausing_the_mission(self):
+        coordination = (ROOT / "skills/_session-coordination-rules.md").read_text().lower()
+        recovery = (ROOT / "skills/stalled-session-recovery/SKILL.md").read_text().lower()
+
+        for text in (coordination, recovery):
+            with self.subTest(policy="shared bounded renewal contract"):
+                self.assertIn("successor budget", text)
+                self.assertIn("expiry", text)
+                self.assertIn("deduplicat", text)
+                self.assertIn("budget exhaustion", text)
+
+        self.assertIn("keeps advancing", coordination)
+        self.assertIn("keep the current owner working", recovery)
+        self.assertIn("count every successor for that outcome across d, cold-resume", recovery)
+        self.assertIn("same per-outcome budget", recovery)
+        self.assertIn("one recorded emergency successor", recovery)
+
 
 if __name__ == "__main__":
     unittest.main()

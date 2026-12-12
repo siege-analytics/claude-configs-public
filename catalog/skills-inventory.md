@@ -7,8 +7,8 @@ This report describes committed source evidence. Missing references or tests do 
 ## Summary
 
 - Source items: **200**
-- Characters: **2,473,003**
-- Estimated tokens: **618,324** (character/4 estimate)
+- Characters: **2,474,576**
+- Estimated tokens: **618,718** (character/4 estimate)
 - Unknown owners: **196**
 - Unknown lifecycle states: **198**
 - Without tracked source references: **0**
@@ -35,14 +35,14 @@ This report describes committed source evidence. Missing references or tests do 
 | on-demand | 15 | 43,064 | 10,771 |
 | project | 4 | 56,042 | 14,012 |
 | reference | 69 | 1,297,484 | 324,399 |
-| unclassified | 112 | 1,076,413 | 269,142 |
+| unclassified | 112 | 1,077,986 | 269,536 |
 
 ## Largest source items
 
 | Slug | Kind | Characters | Est. tokens | Source |
 |---|---|---:|---:|---|
 | `writing-code` | rule | 50,032 | 12,508 | `skills/_writing-code-rules.md` |
-| `stalled-session-recovery` | skill | 41,836 | 10,459 | `skills/stalled-session-recovery/SKILL.md` |
+| `stalled-session-recovery` | skill | 42,805 | 10,702 | `skills/stalled-session-recovery/SKILL.md` |
 | `shelves--top-design` | reference-shelf | 38,675 | 9,669 | `skills/shelves/design/top-design/SKILL.md` |
 | `writing-claims` | rule | 31,339 | 7,835 | `skills/_writing-claims-rules.md` |
 | `shelves--two-scoops-django` | reference-shelf | 30,998 | 7,750 | `skills/shelves/django/two-scoops-django/SKILL.md` |
