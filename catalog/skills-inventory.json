@@ -6305,10 +6305,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 15596,
-      "content_sha256": "4424765277f79fa676cc179a29146a0deaa894f39f44cd31c38f4a4af3b54acd",
+      "characters": 15925,
+      "content_sha256": "0f670a0b9ee9e728f95131467e207d9669ea3e3b08b52a1228aaed34f5ffd4c8",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 3899,
+      "estimated_tokens": 3982,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -12574,10 +12574,10 @@
     },
     {
       "canonical_source": "skills/stalled-session-recovery/SKILL.md",
-      "characters": 40815,
-      "content_sha256": "2c55aa084e6844548d498aeaf63f28ea3ed003b92348e1c44f7164d007a43bbf",
+      "characters": 41836,
+      "content_sha256": "4de40f40910f8831af951f7ca2abf6f4bf04de9a8e784796ba22a93091ae3f8d",
       "description": "Diagnose and recover a session that stopped producing useful turns: repeating errors, provider limits, misconfiguration, or a wedged operation. Use for a specific recovery signal, not recurring fleet sweeps. Read the last coherent work, choose the smallest effective repair, and preserve task ownership, useful work, and return paths through any necessary successor.",
-      "estimated_tokens": 10204,
+      "estimated_tokens": 10459,
       "frontmatter_name": "stalled-session-recovery",
       "generated_outputs": [
         "dist/nested/skills/stalled-session-recovery",
@@ -12599,7 +12599,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 495,
+      "lines": 510,
       "owner": [
         "unknown"
       ],
@@ -12609,8 +12609,8 @@
         "cross_references": 100.0,
         "grade": "F",
         "provenance": 0,
-        "structure": 100.0,
-        "total": 55.0
+        "structure": 90.0,
+        "total": 52.5
       },
       "rule_definitions": [],
       "slug": "stalled-session-recovery",
@@ -13314,9 +13314,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2471653,
+    "characters": 2473003,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 617986,
+    "estimated_tokens": 618324,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13337,7 +13337,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1075063
+      "unclassified": 1076413
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13349,7 +13349,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 268804
+      "unclassified": 269142
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,
