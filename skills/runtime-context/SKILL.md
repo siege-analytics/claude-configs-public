@@ -13,7 +13,7 @@ verification: bin/_test/resolve_load_set_test.py
 
 Use this guide only when the task depends on which AI/provider or host is active. Do not run probes on every turn: read the runtime metadata already supplied, then inspect one authoritative host signal only if the distinction changes the next action.
 
-## Keep three identities separate
+## Keep four facts separate
 
 Report or reason about these independently:
 
