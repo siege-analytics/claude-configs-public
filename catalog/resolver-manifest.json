@@ -465,6 +465,41 @@
       ]
     },
     {
+      "id": "mission-continuity",
+      "priority": 92,
+      "exclude_patterns": [
+        "\\b(?:create|update|close)\\s+(?:tickets?|issues?)\\b",
+        "\\bupdate\\s+\\S+\\.[a-z0-9]+\\b",
+        "\\bstatus\\s+(?:code|field|column|bar|endpoint)\\b",
+        "\\bupdate\\s+(?:the\\s+)?(?:code|file|docs|documentation|readme|guide|schema|database|record|table|field)\\b"
+      ],
+      "terms": [
+        "update",
+        "status",
+        "status update",
+        "progress update",
+        "what is the status",
+        "what's the status",
+        "where are you in the plan",
+        "keep going",
+        "keep working",
+        "keep it moving",
+        "resume work",
+        "resume the work",
+        "continue the work",
+        "why did you stop",
+        "why are you stopping",
+        "you stopped again",
+        "do not stop",
+        "don't stop",
+        "work remains",
+        "next authorized action"
+      ],
+      "skills": [
+        "autonomy"
+      ]
+    },
+    {
       "id": "session-recovery",
       "priority": 95,
       "terms": [

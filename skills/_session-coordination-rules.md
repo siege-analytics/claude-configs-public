@@ -53,23 +53,19 @@ one concise handoff artifact in the project's normal docs location. Record the
 canonical link in the task and continue working if publication is unavailable;
 do not make wiki publication a gate on independent work.
 
-## Keep the mission moving
+## Collaborator waits and handoffs
 
-**session-coordination:1. Declare a scoped at-rest state when a reply will be delayed.** Name the thread or queue, what condition will let you resume, and the next signal. Pause only that dependency; keep other assigned work moving.
+Use [rule:autonomy] as the canonical policy for mission continuity, status replies, blockers, completion, and stopping. This rule owns collaborator state, routing, and handoffs.
+
+**session-coordination:1. Scope waits on collaborator replies.** Name the thread or queue, release condition, and next signal. Apply [rule:autonomy] to the parent mission and independent work.
 
 **session-coordination:2. Respect a partner's at-rest condition.** Do not ping that thread before its stated condition is met, except to report a genuinely new material event on a separate thread.
 
-Apply [rule:autonomy] autonomy:4 for status replies, mission continuity, and stopping conditions. This rule owns collaborator coordination; a hold on one collaborator or action does not stop independent authorized work.
+**session-coordination:4. Hand off the baton explicitly.** Deliver the artifact with the next owner and next action stated plainly. The current owner retains responsibility until a successor accepts the objective, produces useful work, and receives the required thread and return context.
 
 **session-coordination:5. Ask the operator only for a real decision, using the question protocol.** Check prior instructions and available evidence first. Use [skill:ask-questions] for decision lists, collect and route answers, and do not ask again for settled choices. A missing answer blocks only its dependent action.
 
-**session-coordination:6. Preserve the operator's control surface.** Bound foreground collaborator messaging into short batches and return with a concise checkpoint. An operator interruption or redirection takes effect immediately; resume any remaining independent work.
-
-For a mission that asks for a change to be merged, released, published, installed, or deployed, that verified outcome is part of completion. A patch, passing local checks, open PR, approval, or queued deployment is an intermediate result. Own the remaining delivery steps through the requested outcome; when a required check or review fails, diagnose and resolve it, and keep other authorized parts moving. Apply autonomy's stopping conditions before reporting a blocker.
-
-Every assigned thread has one accountable owner, a concrete next action, and an explicit return route. Coordinate across outcomes only when a dependency or priority materially changes; routine progress does not need a coordinator relay or permission request. The owner remains responsible until a successor accepts the baton in a clear handoff. Check material handoffs and collaborators before relying on their result; labels, queued messages, and timestamps alone do not prove progress.
-
-**session-coordination:4. Hand off the baton explicitly.** Deliver the artifact with the next owner and next action stated plainly. The current owner retains responsibility until a successor accepts the objective, produces useful work, and receives the required thread and return context.
+**session-coordination:6. Keep collaborator traffic concise.** Batch related messages and return a concise checkpoint. Apply [rule:autonomy] to operator interruptions, redirects, and the unfinished parent mission.
 
 ## Dispatch only when it pays
 
