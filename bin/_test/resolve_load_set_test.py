@@ -35,6 +35,8 @@ def main():
   "What host is this?",
   "What model am I using?",
   "Which model am I using?",
+  "What model am I using for this task?",
+  "What model am I using for the task I am doing?",
   "Which model am I using for this session?",
   "What model is this?",
   "Which model is active?",
@@ -53,6 +55,7 @@ def main():
   "What model is this customer churn pipeline using?",
   "Which model is active for the geocoder?",
   "Which model am I using for fraud prediction?",
+  "Which model am I using to predict churn?",
  ):
   unrelated=M.select(manifest,inventory,prompt)
   assert unrelated["state"]=="unknown" and unrelated["selected"]==[],(prompt,unrelated)
