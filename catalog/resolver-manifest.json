@@ -11,11 +11,6 @@
     {
       "id": "runtime-context",
       "priority": 95,
-      "exclude_terms": [
-        "churn prediction",
-        "customer churn",
-        "geocoder"
-      ],
       "terms": [
         "identify the runtime",
         "identify runtime",
@@ -25,19 +20,16 @@
         "runtime identity",
         "am i in craft agents",
         "is this craft agents or native cli",
+        "is this native cli or craft agents",
         "craft agents or native cli",
         "which host am i using",
         "what host is this",
         "identify provider",
-        "active model",
-        "what model am i using",
-        "which model am i using",
-        "what model is this",
-        "which model is active",
-        "what ai is this",
-        "which ai am i using",
-        "which model is running",
-        "which ai is running",
+        "which model is running in this session",
+        "what model is serving this session",
+        "which model is serving this session",
+        "what model is the assistant using",
+        "which model is serving the assistant",
         "craft agents runtime",
         "craftagents runtime",
         "runtime capabilities",
@@ -48,6 +40,29 @@
         "switch ai provider",
         "switch ai providers",
         "change ai provider"
+      ],
+      "skills": [
+        "runtime-context"
+      ]
+    },
+    {
+      "id": "runtime-model-question",
+      "priority": 95,
+      "exclude_terms": [
+        "churn prediction",
+        "customer churn",
+        "geocoder"
+      ],
+      "terms": [
+        "active model",
+        "what model am i using",
+        "which model am i using",
+        "what model is this",
+        "which model is active",
+        "what ai is this",
+        "which ai am i using",
+        "which model is running",
+        "which ai is running"
       ],
       "skills": [
         "runtime-context"
