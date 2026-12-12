@@ -7,15 +7,15 @@ This report describes committed source evidence. Missing references or tests do 
 ## Summary
 
 - Source items: **200**
-- Characters: **2,474,934**
-- Estimated tokens: **618,807** (character/4 estimate)
+- Characters: **2,448,430**
+- Estimated tokens: **612,181** (character/4 estimate)
 - Unknown owners: **196**
 - Unknown lifecycle states: **198**
 - Without tracked source references: **0**
 - Without heuristic test evidence: **100**
 - Duplicate rule IDs: **0**
-- Current build-rubric D/F grades: **154**
-- Quality grades: C: 5, D: 22, F: 132, unknown: 41
+- Current build-rubric D/F grades: **155**
+- Quality grades: C: 4, D: 23, F: 132, unknown: 41
 
 ### By kind
 
@@ -35,7 +35,7 @@ This report describes committed source evidence. Missing references or tests do 
 | on-demand | 15 | 43,064 | 10,771 |
 | project | 4 | 56,042 | 14,012 |
 | reference | 69 | 1,297,484 | 324,399 |
-| unclassified | 112 | 1,078,344 | 269,625 |
+| unclassified | 112 | 1,051,840 | 262,999 |
 
 ## Largest source items
 
@@ -47,7 +47,6 @@ This report describes committed source evidence. Missing references or tests do 
 | `writing-claims` | rule | 31,339 | 7,835 | `skills/_writing-claims-rules.md` |
 | `shelves--two-scoops-django` | reference-shelf | 30,998 | 7,750 | `skills/shelves/django/two-scoops-django/SKILL.md` |
 | `shelves--one-page-marketing` | reference-shelf | 30,696 | 7,674 | `skills/shelves/marketing/one-page-marketing/SKILL.md` |
-| `drive-while-away` | skill | 30,535 | 7,634 | `skills/drive-while-away/SKILL.md` |
 | `shelves--hundred-million-offers` | reference-shelf | 29,309 | 7,328 | `skills/shelves/sales/hundred-million-offers/SKILL.md` |
 | `writing-rules` | rule | 28,859 | 7,215 | `skills/_writing-rules-rules.md` |
 | `shelves--web-typography` | reference-shelf | 27,391 | 6,848 | `skills/shelves/design/web-typography/SKILL.md` |
@@ -66,6 +65,7 @@ This report describes committed source evidence. Missing references or tests do 
 | `shelves--data-intensive` | reference-shelf | 23,688 | 5,922 | `skills/shelves/systems-architecture/data-intensive/SKILL.md` |
 | `hostile-review` | skill | 23,661 | 5,916 | `skills/hostile-review/SKILL.md` |
 | `shelves--cro-methodology` | reference-shelf | 22,720 | 5,680 | `skills/shelves/marketing/cro-methodology/SKILL.md` |
+| `shelves--mom-test` | reference-shelf | 21,794 | 5,449 | `skills/shelves/product/mom-test/SKILL.md` |
 
 ## Evidence gaps
 
