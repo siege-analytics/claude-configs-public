@@ -21,8 +21,28 @@ def main():
  assert a==M.select(manifest,inventory,"review this Python pull request", "github.com/siege-analytics/siege_utilities")
  coordination=M.select(manifest,inventory,"Consolidate duplicate Workspace Config sessions, respawn the steward and transfer its workers to the successor")
  assert coordination["state"]=="matched" and [x["slug"] for x in coordination["selected"]]==["session-coordination"]
- runtime=M.select(manifest,inventory,"Identify the runtime and provider: is this Craft Agents or native CLI and which model is running?")
- assert runtime["state"]=="matched" and [x["slug"] for x in runtime["selected"]]==["runtime-context"]
+ for prompt in (
+  "Identify the runtime and provider: is this Craft Agents or native CLI and which model is running?",
+  "Identify the runtime.",
+  "What runtime is this?",
+  "Which runtime is active?",
+  "Which runtime am I using?",
+  "What is the runtime identity?",
+ ):
+  runtime=M.select(manifest,inventory,prompt)
+  assert runtime["state"]=="matched" and [x["slug"] for x in runtime["selected"]]==["runtime-context"],(prompt,runtime)
+ for prompt in (
+  "Plan a model handoff for the customer churn model.",
+  "Review the customer churn model handoff strategy.",
+ ):
+  unrelated=M.select(manifest,inventory,prompt)
+  assert unrelated["state"]=="unknown" and unrelated["selected"]==[],(prompt,unrelated)
+ for prompt in (
+  "Plan an AI model handoff.",
+  "Switch AI providers for this task.",
+ ):
+  handoff=M.select(manifest,inventory,prompt)
+  assert handoff["state"]=="matched" and [x["slug"] for x in handoff["selected"]]==["runtime-context"],(prompt,handoff)
  generic=M.select(manifest,inventory,"write a friendly greeting","other/repo")
  assert generic["state"]=="unknown" and generic["selected"]==[] and generic["project"] is None
  # The operator question protocol (#1056) loads on question-session requests. The main route's verbs split the

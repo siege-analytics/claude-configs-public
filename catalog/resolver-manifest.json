@@ -12,7 +12,12 @@
       "id": "runtime-context",
       "priority": 95,
       "terms": [
+        "identify the runtime",
         "identify runtime",
+        "what runtime is this",
+        "which runtime is active",
+        "which runtime am i using",
+        "runtime identity",
         "identify provider",
         "active model",
         "which model is running",
@@ -20,7 +25,13 @@
         "craft agents runtime",
         "craftagents runtime",
         "runtime capabilities",
-        "model handoff"
+        "ai model handoff",
+        "handoff between ai models",
+        "handoff between ai providers",
+        "switch ai models",
+        "switch ai provider",
+        "switch ai providers",
+        "change ai provider"
       ],
       "skills": [
         "runtime-context"
