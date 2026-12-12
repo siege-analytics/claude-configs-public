@@ -19,18 +19,28 @@ Before choosing a repair, read [host controls and deployment navigation](host-co
 
 ## Duration checkpoints and session renewal
 
-Do not assign every session a timer **D** or routinely respawn healthy workers.
-For an outcome owner that repeatedly reloads substantial coordination context,
-accumulation can make each turn more expensive. Use the host's native
-context-window meter as a rotation signal when the outcome will continue long
-enough to recover the handoff cost: at 50%, write a compact checkpoint and stop
-pulling in unrelated history; at 60%, prepare one successor and begin the
-handoff; aim to transfer ownership before 70%. Do not rotate a bounded task
-near completion solely for a percentage. Keep the predecessor working until
-the successor accepts and completes one useful, non-overlapping turn. If the
-host exposes no native context meter, do not substitute transcript bytes or an
-LLM sweep; rotate at the next natural bounded-work boundary or after a concrete
-host warning. Deduplicate the trigger and never spawn a fleet of successors.
+For a long-lived outcome owner whose repeated context reloads are costing meaningful work, use the host's context meter or a configured per-outcome age checkpoint **D**. Choose D for that owner and provider; do not apply one timer to every session or rotate a bounded task near completion.
+Before the next expensive turn, write a compact handoff. A metadata-only host
+trigger may prepare one successor at D, but it must deduplicate the event,
+confirm the provider is available without spending a model turn, and never
+launch an LLM fleet sweep. Do not estimate context from transcript bytes. If
+the host has no usable meter or event, checkpoint at the next natural work
+boundary or after a concrete host warning. Keep the predecessor working until
+one successor has accepted the handoff and completed a useful, non-overlapping
+action; then transfer the task and retire the predecessor under the normal
+threading rules.
+
+### Wiki-first successor handoff
+
+When a successor is needed, first find the project's canonical wiki or other
+durable project documentation and read only the pages needed for the active
+acceptance criteria. Write any missing durable findings there before handoff.
+Start the successor with links to those records, the exact outcome and next
+action, and only current operation state or unresolved decisions. Do not carry
+the predecessor's transcript, broad memory, or completed history forward.
+If no wiki exists, use the repository's canonical docs or a small durable task
+record in the project workspace; do not create a new documentation system just
+for the handoff.
 
 ### Cold-resume cost
 
@@ -167,15 +177,20 @@ exists, verify and repair the following within the existing grant:
 1. Identify the exact owner, assigned outcome, recent substantive action,
    current operation/error, pending returns and real holds through supported
    session controls. Do not scan every transcript when a targeted read suffices.
-2. Prefer the smallest repair that restores the current owner's ability to
+2. Before creating or waking a session, verify the selected provider connection
+   is present and authenticated through a non-model host check. If it is expired
+   or unavailable, do not create repeated sessions on it; repair or reauthenticate
+   that connection, or continue with another provider already configured and
+   authenticated for this workspace.
+3. Prefer the smallest repair that restores the current owner's ability to
    continue. Use in-session compaction or deliver a missing result before
    respawning. If an unrelated gate blocks one inspection path, use another
    supported read or continue independent work; never bypass a gate or retry an
    unchanged refusal.
-3. If a successor is necessary, verify the cause, recover durable task and
+4. If a successor is necessary, verify the cause, recover durable task and
    relationship state, settle concurrent mutations, then confirm one useful
    successor action before transferring ownership or retiring the predecessor.
-4. A bounded scheduled prompt that creates a separate session for each run must close
+5. A bounded scheduled prompt that creates a separate session for each run must close
    its own run. `done` means this inspection episode finished; it does not
    claim the monitored mission is complete. After recording the result and
    delivering any deduplicated notification or continuation, set the run to
