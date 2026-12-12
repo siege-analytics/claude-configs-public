@@ -11,6 +11,11 @@
     {
       "id": "runtime-context",
       "priority": 95,
+      "exclude_terms": [
+        "churn prediction",
+        "customer churn",
+        "geocoder"
+      ],
       "terms": [
         "identify the runtime",
         "identify runtime",

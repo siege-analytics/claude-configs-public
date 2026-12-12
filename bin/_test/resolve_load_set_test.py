@@ -44,6 +44,9 @@ def main():
  for prompt in (
   "Plan a model handoff for the customer churn model.",
   "Review the customer churn model handoff strategy.",
+  "Which model am I using for churn prediction?",
+  "What model is this customer churn pipeline using?",
+  "Which model is active for the geocoder?",
  ):
   unrelated=M.select(manifest,inventory,prompt)
   assert unrelated["state"]=="unknown" and unrelated["selected"]==[],(prompt,unrelated)
