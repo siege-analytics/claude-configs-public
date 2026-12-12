@@ -35,9 +35,11 @@ def main():
   "What host is this?",
   "What model am I using?",
   "Which model am I using?",
+  "Which model am I using for this session?",
   "What model is this?",
   "Which model is active?",
   "What AI is this?",
+  "What AI is this? I am working on customer churn.",
   "Which AI am I using?",
   "Am I in Craft Agents while working on churn prediction?",
   "Which model is running in this session while I work on customer churn?",
@@ -50,6 +52,7 @@ def main():
   "Which model am I using for churn prediction?",
   "What model is this customer churn pipeline using?",
   "Which model is active for the geocoder?",
+  "Which model am I using for fraud prediction?",
  ):
   unrelated=M.select(manifest,inventory,prompt)
   assert unrelated["state"]=="unknown" and unrelated["selected"]==[],(prompt,unrelated)
@@ -174,6 +177,10 @@ def main():
  try:M.select(bad,inventory,"create branch","other/repo")
  except ValueError as e:assert "shelf cannot auto-select" in str(e)
  else:raise AssertionError("shelf route passed")
+ bad=json.loads(json.dumps(manifest));bad["routes"][0]["exclude_patterns"]=["["]
+ try:M.select(bad,inventory,"identify runtime","other/repo")
+ except ValueError as e:assert "invalid exclude pattern" in str(e)
+ else:raise AssertionError("invalid exclusion regex passed")
  bad=json.loads(json.dumps(manifest));bad["projects"][0]["always"]=["shelves--security"]
  try:M.select(bad,inventory,"review this diff","github.com/siege-analytics/siege_utilities")
  except ValueError as e:assert "shelf cannot auto-select" in str(e)

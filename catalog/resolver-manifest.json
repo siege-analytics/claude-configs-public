@@ -48,10 +48,15 @@
     {
       "id": "runtime-model-question",
       "priority": 95,
+      "split_sentences": true,
       "exclude_terms": [
         "churn prediction",
         "customer churn",
-        "geocoder"
+        "geocoder",
+        "pipeline"
+      ],
+      "exclude_patterns": [
+        "\\bfor\\s+(?!this\\s+(?:session|assistant|chat|conversation|runtime)\\b)[a-z0-9][a-z0-9-]*(?:\\s+[a-z0-9-]+){0,3}\\b"
       ],
       "terms": [
         "active model",
