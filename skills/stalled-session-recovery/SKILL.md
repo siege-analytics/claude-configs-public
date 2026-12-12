@@ -32,6 +32,27 @@ host exposes no native context meter, do not substitute transcript bytes or an
 LLM sweep; rotate at the next natural bounded-work boundary or after a concrete
 host warning. Deduplicate the trigger and never spawn a fleet of successors.
 
+### Cold-resume cost
+
+A session can be expensive to resume before it reaches the context-window
+rotation checkpoint: provider prompt-cache entries can expire while the
+transcript remains large. At a natural resume boundary, inspect only current,
+host-native usage telemetry when available; do not read transcript contents,
+historical billing records, or infer cache expiry from elapsed time. If a resumed
+turn reports a cache miss (`cacheRead` is zero) and loads at least 50,000
+uncached input tokens, treat that as a cold-context warning. If substantial
+multi-turn work remains, finish the current bounded action, write the compact
+canonical handoff, then use one wiki-first successor before the next substantive
+model turn when the host supports it. Keep ownership with the predecessor until
+the successor reads the handoff and completes one useful, non-overlapping
+action, then retire it under the normal succession rules above. If the host
+cannot spawn a successor, compact the current session from that canonical
+handoff using supported controls. If the bounded task is complete or near
+completion, finish it in the current session without spawning a successor. If
+the host exposes no current usage/cache telemetry, do not estimate from
+transcript bytes or add a timer; use the existing context-warning and natural
+work-boundary policy.
+
 Make the handoff lean. Transfer the objective and acceptance criteria, current
 state, next executable step, decisions and action-specific holds, active
 operation/return route, and links to the durable artifacts. Transfer only
