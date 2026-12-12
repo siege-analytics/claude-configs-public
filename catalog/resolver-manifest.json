@@ -467,15 +467,17 @@
     {
       "id": "mission-continuity",
       "priority": 92,
+      "split_sentences": true,
+      "match_patterns": [
+        "(?i)^\\s*(?:update|status|progress\\s+update|keep\\s+going|continue(?:\\s+the\\s+work)?|resume(?:\\s+the\\s+work)?)\\s*[?!\\.\\s]*$"
+      ],
       "exclude_patterns": [
         "\\b(?:create|update|close)\\s+(?:tickets?|issues?)\\b",
-        "\\bupdate\\s+\\S+\\.[a-z0-9]+\\b",
+        "\\bupdate\\s+(?:(?:the|this|that)\\s+)?\\S+\\.[a-z0-9]+\\b",
         "\\bstatus\\s+(?:code|field|column|bar|endpoint)\\b",
         "\\bupdate\\s+(?:the\\s+)?(?:code|file|docs|documentation|readme|guide|schema|database|record|table|field)\\b"
       ],
       "terms": [
-        "update",
-        "status",
         "status update",
         "progress update",
         "what is the status",

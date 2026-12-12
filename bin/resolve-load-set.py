@@ -58,7 +58,9 @@ def route_matches(route:dict[str,Any],text:str)->list[str]:
     # Pair action and technology within the same clause. An unrelated action
     # before a semicolon must not authorize a README mention after it.
     if route.get("split_sentences"):
-        clauses=[part.strip() for part in re.split(r"[;.!?]+",text) if part.strip()]
+        # Keep dots inside filenames (settings.yaml) together while splitting
+        # sentence boundaries so each clause is screened by its own excludes.
+        clauses=[part.strip() for part in re.split(r"[;!?]+|(?<!\.)\.(?=\s|$)",text) if part.strip()]
     else:
         clauses=text.split(";") if route.get("verbs") else [text]
     reasons=[]
@@ -83,6 +85,7 @@ def route_matches(route:dict[str,Any],text:str)->list[str]:
         if any(not any(token_match(clause,term) for term in group) for group in route.get("required_groups",[])):
             continue
         reasons.extend(f"term:{t}" for t in route.get("terms",[]) if token_match(clause,t))
+        reasons.extend(f"pattern:{pattern}" for pattern in route.get("match_patterns",[]) if re.search(pattern,clause))
         # Match filenames, but not a hostname or sourcemap continuation.
         for suffix in route.get("suffixes",[]):
             pattern=r"(?<![a-z0-9_.-])(?:[a-z0-9_-]+\.)*[a-z0-9_-]+"+re.escape(suffix.lower())+r"(?![a-z0-9_-])(?!\.[a-z0-9])"
@@ -115,10 +118,10 @@ def validate_manifest(manifest:dict[str,Any],known:dict[str,Any])->None:
     for route in all_routes:
         ids.append(route["id"])
         if not route.get("terms") and not route.get("suffixes"):raise ValueError(f"route has no signals: {route['id']}")
-        for key in ("verbs","context_terms","all_terms","exclude_terms","exclude_patterns"):
+        for key in ("verbs","context_terms","all_terms","exclude_terms","exclude_patterns","match_patterns"):
             if key in route and (not isinstance(route[key],list) or not route[key] or not all(isinstance(v,str) and v for v in route[key])):
                 raise ValueError(f"invalid {key} gate: {route['id']}")
-        for pattern in route.get("exclude_patterns",[]):
+        for pattern in [*route.get("exclude_patterns",[]),*route.get("match_patterns",[])]:
             try:re.compile(pattern)
             except re.error as exc:raise ValueError(f"invalid exclude pattern in {route['id']}: {exc}") from exc
         if "split_sentences" in route and not isinstance(route["split_sentences"],bool):
