@@ -6305,10 +6305,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 15925,
-      "content_sha256": "0f670a0b9ee9e728f95131467e207d9669ea3e3b08b52a1228aaed34f5ffd4c8",
+      "characters": 16529,
+      "content_sha256": "57d32665b022d1c95c41781d0a5596299b38317932a2878011d17a520b1baa3a",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 3982,
+      "estimated_tokens": 4133,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6343,7 +6343,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 103,
+      "lines": 105,
       "owner": [
         "unknown"
       ],
@@ -10881,6 +10881,7 @@
         "bin/_test/review_risk_test.py",
         "bin/_test/scanner_source_test.py",
         "bin/_test/selected_generation_test.py",
+        "bin/_test/session_hierarchy_test.py",
         "bin/_test/skill_inventory_test.py",
         "bin/_test/skill_lifecycle_test.py",
         "hooks/_test/coordinator_mechanical_completion.py",
@@ -12574,10 +12575,10 @@
     },
     {
       "canonical_source": "skills/stalled-session-recovery/SKILL.md",
-      "characters": 41836,
-      "content_sha256": "4de40f40910f8831af951f7ca2abf6f4bf04de9a8e784796ba22a93091ae3f8d",
+      "characters": 42805,
+      "content_sha256": "c5f41ceb342cde70a18859f7a08fc3eaf601a08950d255f06fdc6c764eec1427",
       "description": "Diagnose and recover a session that stopped producing useful turns: repeating errors, provider limits, misconfiguration, or a wedged operation. Use for a specific recovery signal, not recurring fleet sweeps. Read the last coherent work, choose the smallest effective repair, and preserve task ownership, useful work, and return paths through any necessary successor.",
-      "estimated_tokens": 10459,
+      "estimated_tokens": 10702,
       "frontmatter_name": "stalled-session-recovery",
       "generated_outputs": [
         "dist/nested/skills/stalled-session-recovery",
@@ -12599,7 +12600,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 510,
+      "lines": 522,
       "owner": [
         "unknown"
       ],
@@ -13314,9 +13315,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2473003,
+    "characters": 2474576,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 618324,
+    "estimated_tokens": 618718,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13337,7 +13338,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1076413
+      "unclassified": 1077986
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13349,7 +13350,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 269142
+      "unclassified": 269536
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,

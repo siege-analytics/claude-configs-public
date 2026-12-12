@@ -23,12 +23,20 @@ For a long-lived outcome owner whose repeated context reloads are costing meanin
 Before the next expensive turn, write a compact handoff. A metadata-only host
 trigger may prepare one successor at D, but it must deduplicate the event,
 confirm the provider is available without spending a model turn, and never
-launch an LLM fleet sweep. Do not estimate context from transcript bytes. If
-the host has no usable meter or event, checkpoint at the next natural work
-boundary or after a concrete host warning. Keep the predecessor working until
-one successor has accepted the handoff and completed a useful, non-overlapping
-action; then transfer the task and retire the predecessor under the normal
-threading rules.
+launch an LLM fleet sweep. Configure an automatic D trigger only when the
+canonical task record names its total successor budget and expiry/terminal
+condition; count every successor for that outcome across D, cold-resume, and
+other rotation triggers, and deduplicate across owner generations. If either
+limit is reached, disable the trigger and keep the current owner working,
+compacting in place from the canonical handoff as needed. Budget exhaustion is
+not a reason to pause, wait for permission, or abandon the outcome. Only a
+concrete host failure that prevents the current owner from continuing can
+justify one recorded emergency successor beyond the planned budget. Do not
+estimate context from transcript bytes. If the host has no usable meter or
+configured event, checkpoint at the next natural work boundary or after a
+concrete host warning. Keep the predecessor working until one successor has
+accepted the handoff and completed a useful, non-overlapping action; then
+transfer the task and retire the predecessor under the normal threading rules.
 
 ### Wiki-first successor handoff
 
@@ -61,7 +69,11 @@ handoff using supported controls. If the bounded task is complete or near
 completion, finish it in the current session without spawning a successor. If
 the host exposes no current usage/cache telemetry, do not estimate from
 transcript bytes or add a timer; use the existing context-warning and natural
-work-boundary policy.
+work-boundary policy. Any successor from this cold-resume path consumes the
+same per-outcome budget as an age-triggered successor. If no budget remains,
+continue with supported in-session compaction unless a concrete host failure
+prevents continuation; record that failure before using the single emergency
+successor exception above.
 
 Make the handoff lean. Transfer the objective and acceptance criteria, current
 state, next executable step, decisions and action-specific holds, active
