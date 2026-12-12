@@ -57,7 +57,10 @@ def route_matches(route:dict[str,Any],text:str)->list[str]:
         return []
     # Pair action and technology within the same clause. An unrelated action
     # before a semicolon must not authorize a README mention after it.
-    clauses=text.split(";") if route.get("verbs") else [text]
+    if route.get("split_sentences"):
+        clauses=[part.strip() for part in re.split(r"[;.!?]+",text) if part.strip()]
+    else:
+        clauses=text.split(";") if route.get("verbs") else [text]
     reasons=[]
     if route.get("all_terms") and all(token_match(text, term) for term in route["all_terms"]):
         lead=clauses[0].strip()
@@ -67,6 +70,8 @@ def route_matches(route:dict[str,Any],text:str)->list[str]:
     for clause in clauses:
         clause=clause.strip()
         if any(token_match(clause,term) for term in route.get("exclude_terms",[])):
+            continue
+        if any(re.search(pattern,clause) for pattern in route.get("exclude_patterns",[])):
             continue
         if route.get("verbs"):
             if re.match(r"^(?:what|why|which|explain|tell me|how does|how do i|how to|is it|do not|don't)\b",clause) or re.search(r"\bread.only\b|\b(?:do not|don't|never)\s+(?:write|save|load|insert|register)\b|\b(?:without modifying code|documentation about|readme mentions|docs discuss|docs say)\b|\b(?:write|edit|review|update)\s+(?:docs|documentation|readme|guide)\b",clause):
@@ -110,9 +115,14 @@ def validate_manifest(manifest:dict[str,Any],known:dict[str,Any])->None:
     for route in all_routes:
         ids.append(route["id"])
         if not route.get("terms") and not route.get("suffixes"):raise ValueError(f"route has no signals: {route['id']}")
-        for key in ("verbs","context_terms","all_terms","exclude_terms"):
+        for key in ("verbs","context_terms","all_terms","exclude_terms","exclude_patterns"):
             if key in route and (not isinstance(route[key],list) or not route[key] or not all(isinstance(v,str) and v for v in route[key])):
                 raise ValueError(f"invalid {key} gate: {route['id']}")
+        for pattern in route.get("exclude_patterns",[]):
+            try:re.compile(pattern)
+            except re.error as exc:raise ValueError(f"invalid exclude pattern in {route['id']}: {exc}") from exc
+        if "split_sentences" in route and not isinstance(route["split_sentences"],bool):
+            raise ValueError(f"invalid split_sentences gate: {route['id']}")
         if "exclude_pure_visualization" in route and not isinstance(route["exclude_pure_visualization"],bool):
             raise ValueError(f"invalid visualization gate: {route['id']}")
         if "required_groups" in route and (not isinstance(route["required_groups"],list) or not route["required_groups"] or any(not isinstance(g,list) or not g or not all(isinstance(v,str) and v for v in g) for g in route["required_groups"])):

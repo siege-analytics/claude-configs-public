@@ -2678,6 +2678,35 @@
     {
       "artifacts": {
         "claude-code": {
+          "destination": "dist/claude-code/skills/runtime-context",
+          "file_count": 1,
+          "tree_sha256": "dd7c7a01e248bacab4e8d3b4f96d1c50163bdabac44bbf2500334a2be35353ff"
+        },
+        "craft-agent": {
+          "destination": "dist/craft-agent/skills/runtime-context",
+          "file_count": 1,
+          "tree_sha256": "dd7c7a01e248bacab4e8d3b4f96d1c50163bdabac44bbf2500334a2be35353ff"
+        },
+        "flat": {
+          "destination": "dist/flat/skills/runtime-context",
+          "file_count": 1,
+          "tree_sha256": "dd7c7a01e248bacab4e8d3b4f96d1c50163bdabac44bbf2500334a2be35353ff"
+        },
+        "nested": {
+          "destination": "dist/nested/skills/runtime-context",
+          "file_count": 1,
+          "tree_sha256": "dd7c7a01e248bacab4e8d3b4f96d1c50163bdabac44bbf2500334a2be35353ff"
+        }
+      },
+      "canonical_source": "skills/runtime-context/SKILL.md",
+      "kind": "skill",
+      "slug": "runtime-context",
+      "source_file_count": 1,
+      "source_tree_sha256": "dd7c7a01e248bacab4e8d3b4f96d1c50163bdabac44bbf2500334a2be35353ff"
+    },
+    {
+      "artifacts": {
+        "claude-code": {
           "destination": "dist/claude-code/skills/scala-on-spark",
           "file_count": 1,
           "tree_sha256": "cc561d14d6a955db8400117560072541696d0534f1767c0a3de0d3c8cec5a405"
@@ -5781,11 +5810,11 @@
   ],
   "schema_version": 1,
   "summary": {
-    "artifact_snapshot_count": 808,
-    "canonical_source_count": 199,
+    "artifact_snapshot_count": 812,
+    "canonical_source_count": 200,
     "destination_collision_count": 0,
-    "generated_file_mapping_count": 2952,
-    "source_owned_file_count": 738,
+    "generated_file_mapping_count": 2956,
+    "source_owned_file_count": 739,
     "support_source_count": 3,
     "unowned_generated_file_count": 0
   },
@@ -5795,27 +5824,27 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/KERNEL.md",
           "file_count": 1,
-          "tree_sha256": "5d325a3a59233a06bdb886ae8dcee3992b0160dd3c8f95854ee2075984e0450d"
+          "tree_sha256": "086fc931751c7f12eaec270624f75aa1ee6a4713c09bf34aa8d5b91454beaca3"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/KERNEL.md",
           "file_count": 1,
-          "tree_sha256": "5d325a3a59233a06bdb886ae8dcee3992b0160dd3c8f95854ee2075984e0450d"
+          "tree_sha256": "086fc931751c7f12eaec270624f75aa1ee6a4713c09bf34aa8d5b91454beaca3"
         },
         "flat": {
           "destination": "dist/flat/skills/KERNEL.md",
           "file_count": 1,
-          "tree_sha256": "5d325a3a59233a06bdb886ae8dcee3992b0160dd3c8f95854ee2075984e0450d"
+          "tree_sha256": "086fc931751c7f12eaec270624f75aa1ee6a4713c09bf34aa8d5b91454beaca3"
         },
         "nested": {
           "destination": "dist/nested/skills/KERNEL.md",
           "file_count": 1,
-          "tree_sha256": "5d325a3a59233a06bdb886ae8dcee3992b0160dd3c8f95854ee2075984e0450d"
+          "tree_sha256": "086fc931751c7f12eaec270624f75aa1ee6a4713c09bf34aa8d5b91454beaca3"
         }
       },
       "canonical_source": "skills/KERNEL.md",
       "source_file_count": 1,
-      "source_tree_sha256": "55898f45ed6867e94428398e73b40f3b5cdd7a32f32f0b3f7d2a62e671a902d5"
+      "source_tree_sha256": "e3d57adf7c29bb906762188ad7fd580cd9e42fac54fcd1c03454a84b5f719cbc"
     },
     {
       "artifacts": {

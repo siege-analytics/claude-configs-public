@@ -9,6 +9,77 @@
   },
   "routes": [
     {
+      "id": "runtime-context",
+      "priority": 95,
+      "terms": [
+        "identify the runtime",
+        "identify runtime",
+        "what runtime is this",
+        "which runtime is active",
+        "which runtime am i using",
+        "runtime identity",
+        "am i in craft agents",
+        "is this craft agents or native cli",
+        "is this native cli or craft agents",
+        "craft agents or native cli",
+        "which host am i using",
+        "what host is this",
+        "identify provider",
+        "which model is running in this session",
+        "what model is serving this session",
+        "which model is serving this session",
+        "what model is the assistant using",
+        "which model is serving the assistant",
+        "craft agents runtime",
+        "craftagents runtime",
+        "runtime capabilities",
+        "ai model handoff",
+        "handoff between ai models",
+        "handoff between ai providers",
+        "switch ai models",
+        "switch ai provider",
+        "switch ai providers",
+        "change ai provider"
+      ],
+      "skills": [
+        "runtime-context"
+      ]
+    },
+    {
+      "id": "runtime-model-question",
+      "priority": 95,
+      "split_sentences": true,
+      "exclude_terms": [
+        "churn prediction",
+        "customer churn",
+        "geocoder",
+        "pipeline",
+        "predictor",
+        "classifier",
+        "scorer",
+        "ranker",
+        "recommender"
+      ],
+      "exclude_patterns": [
+        "\\bfor\\s+(?!this\\s+(?:session|assistant|chat|conversation|runtime|task)\\b|the\\s+task\\s+i\\s+am\\s+doing\\b)[a-z0-9][a-z0-9-]*(?:\\s+[a-z0-9-]+){0,3}\\b",
+        "\\bto\\s+(?:predict|classify|forecast|score|rank|recommend|geocod\\w*|cluster|detect|estimate)\\b"
+      ],
+      "terms": [
+        "active model",
+        "what model am i using",
+        "which model am i using",
+        "what model is this",
+        "which model is active",
+        "what ai is this",
+        "which ai am i using",
+        "which model is running",
+        "which ai is running"
+      ],
+      "skills": [
+        "runtime-context"
+      ]
+    },
+    {
       "id": "git-branch",
       "priority": 100,
       "terms": [

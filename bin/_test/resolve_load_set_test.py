@@ -10,7 +10,7 @@ CHILD_TIMEOUT=60
 def run_bounded(argv,timeout=CHILD_TIMEOUT):return subprocess.run(argv,text=True,capture_output=True,timeout=timeout)
 def inv():
  def i(s,k="skill"):return {"slug":s,"kind":k,"characters":100,"estimated_tokens":25}
- slugs=["branch","commit","create-pr","merge","code-review","skillbuilder","ticket-guard","create-ticket","update-ticket","close-ticket","ci-billing-failure-merge","coding","python","testing-frameworks","test-coverage-audit","sql","spatial","spark","databricks","unity-catalog","pipeline-jobs","analysis","scala-on-spark","postgis","geopandas","sedona","duckdb-spatial","django","django-rest-framework","react","typescript","vue","rust","stalled-session-recovery","session-coordination","ask-questions","develop-guard","siege-utilities--hostile-review","siege-utilities--notebook-impact","siege-utilities--error-path-tests"]
+ slugs=["branch","commit","create-pr","merge","code-review","skillbuilder","ticket-guard","create-ticket","update-ticket","close-ticket","ci-billing-failure-merge","coding","python","testing-frameworks","test-coverage-audit","sql","spatial","spark","databricks","unity-catalog","pipeline-jobs","analysis","scala-on-spark","postgis","geopandas","sedona","duckdb-spatial","django","django-rest-framework","react","typescript","vue","rust","stalled-session-recovery","session-coordination","runtime-context","ask-questions","develop-guard","siege-utilities--hostile-review","siege-utilities--notebook-impact","siege-utilities--error-path-tests"]
  return {"items":[i(s,"project-skill" if s.startswith("siege-utilities--") else "rule" if s=="session-coordination" else "skill") for s in slugs]+[i("siege-utilities--rules","project-rule"),i("shelves--security","shelf-item")]}
 def main():
  manifest=json.loads((ROOT/"catalog/resolver-manifest.json").read_text()); inventory=inv()
@@ -21,6 +21,52 @@ def main():
  assert a==M.select(manifest,inventory,"review this Python pull request", "github.com/siege-analytics/siege_utilities")
  coordination=M.select(manifest,inventory,"Consolidate duplicate Workspace Config sessions, respawn the steward and transfer its workers to the successor")
  assert coordination["state"]=="matched" and [x["slug"] for x in coordination["selected"]]==["session-coordination"]
+ for prompt in (
+  "Identify the runtime and provider: is this Craft Agents or native CLI and which model is running?",
+  "Identify the runtime.",
+  "What runtime is this?",
+  "Which runtime is active?",
+  "Which runtime am I using?",
+  "What is the runtime identity?",
+  "Am I in Craft Agents?",
+  "Is this Craft Agents or native CLI?",
+  "Is this native CLI or Craft Agents while fixing the geocoder?",
+  "Which host am I using?",
+  "What host is this?",
+  "What model am I using?",
+  "Which model am I using?",
+  "What model am I using for this task?",
+  "What model am I using for the task I am doing?",
+  "Which model am I using for this session?",
+  "What model is this?",
+  "Which model is active?",
+  "What AI is this?",
+  "What AI is this? I am working on customer churn.",
+  "Which AI am I using?",
+  "Am I in Craft Agents while working on churn prediction?",
+  "Which model is running in this session while I work on customer churn?",
+ ):
+  runtime=M.select(manifest,inventory,prompt)
+  assert runtime["state"]=="matched" and [x["slug"] for x in runtime["selected"]]==["runtime-context"],(prompt,runtime)
+ for prompt in (
+  "Plan a model handoff for the customer churn model.",
+  "Review the customer churn model handoff strategy.",
+  "Which model am I using for churn prediction?",
+  "What model is this customer churn pipeline using?",
+  "What model is this fraud predictor using?",
+  "What model is this churn predictor using?",
+  "Which model is active for the geocoder?",
+  "Which model am I using for fraud prediction?",
+  "Which model am I using to predict churn?",
+ ):
+  unrelated=M.select(manifest,inventory,prompt)
+  assert unrelated["state"]=="unknown" and unrelated["selected"]==[],(prompt,unrelated)
+ for prompt in (
+  "Plan an AI model handoff.",
+  "Switch AI providers for this task.",
+ ):
+  handoff=M.select(manifest,inventory,prompt)
+  assert handoff["state"]=="matched" and [x["slug"] for x in handoff["selected"]]==["runtime-context"],(prompt,handoff)
  generic=M.select(manifest,inventory,"write a friendly greeting","other/repo")
  assert generic["state"]=="unknown" and generic["selected"]==[] and generic["project"] is None
  # The operator question protocol (#1056) loads on question-session requests. The main route's verbs split the
@@ -136,6 +182,10 @@ def main():
  try:M.select(bad,inventory,"create branch","other/repo")
  except ValueError as e:assert "shelf cannot auto-select" in str(e)
  else:raise AssertionError("shelf route passed")
+ bad=json.loads(json.dumps(manifest));bad["routes"][0]["exclude_patterns"]=["["]
+ try:M.select(bad,inventory,"identify runtime","other/repo")
+ except ValueError as e:assert "invalid exclude pattern" in str(e)
+ else:raise AssertionError("invalid exclusion regex passed")
  bad=json.loads(json.dumps(manifest));bad["projects"][0]["always"]=["shelves--security"]
  try:M.select(bad,inventory,"review this diff","github.com/siege-analytics/siege_utilities")
  except ValueError as e:assert "shelf cannot auto-select" in str(e)
