@@ -44,6 +44,9 @@ def main() -> None:
         migrated.mkdir()
         (migrated / ".claude").mkdir()
         (migrated / ".claude" / "settings.json").write_text("{}\n")
+        operator_hook = migrated / "hooks" / "operator-owned" / "keep.sh"
+        operator_hook.parent.mkdir(parents=True)
+        operator_hook.write_text("#!/bin/sh\n# operator-owned hook\n")
         (migrated / "CLAUDE.md").symlink_to("RULES_BUNDLE.md")
         deploy(migrated)
         assert (migrated / "CLAUDE.md").is_symlink()
@@ -54,6 +57,7 @@ def main() -> None:
         assert (migrated / "catalog" / "review-risk-policy.json").is_file()
         assert (migrated / "bin" / "resolve-load-set.py").is_file()
         assert (migrated / "catalog" / "resolver-manifest.json").is_file()
+        assert operator_hook.read_text() == "#!/bin/sh\n# operator-owned hook\n"
         manifest = migrated / "hooks" / "enforcement-manifest.json"
         assert manifest.read_bytes() == (migrated / "enforcement-manifest.json").read_bytes()
         policy = subprocess.run(
