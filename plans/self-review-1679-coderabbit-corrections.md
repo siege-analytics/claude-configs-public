@@ -42,6 +42,7 @@ Rollback: revert this follow-up commit; the prior verifier and skill remain inta
 ## Focused validation
 
 - `python3 bin/_test/progressive_mount_test.py`: PASS after adding relative-target normalization. The first run exposed a missing absolute-path normalization; fixed and rerun to PASS.
+- `python3 bin/_test/review_risk_test.py`: PASS on the final catalog state. Hosted CI initially found the self-review artifact had been added to source without refreshing the generated skills inventory; regenerated the single missing inventory entry and reproduced the review-risk suite locally to PASS.
 - `bash -n bin/verify-enforcement.sh`: PASS.
 - `python3 bin/skill-inventory.py --check`: PASS.
 - `python3 bin/progressive-loading-metrics.py --check`: PASS (max injection 7,282 chars).
