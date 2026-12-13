@@ -143,8 +143,9 @@ def immutable_activation_checks(base: Path) -> None:
     git(removed_source, "config", "user.email", "test@example.test")
     git(removed_source, "config", "user.name", "Test")
     (removed_source / ".claude/deploy-model").unlink()
+    commit(removed_source, "remove deployment marker after activation")
     (removed_source / "README.md").write_text("later unrelated tip after policy removal\n")
-    removed_revision = commit(removed_source, "remove deployment marker after activation")
+    removed_revision = commit(removed_source, "advance unrelated tip after policy removal")
     git(removed_source, "remote", "set-url", "origin", str(removed_remote))
     git(removed_source, "push", "-q", "origin", "HEAD:refs/heads/main")
     shallow_removed_source = base / "shallow-removed-marker-source"
