@@ -233,6 +233,32 @@ class Router(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(after.st_mode), 0o640)
         self.assertEqual((after.st_uid, after.st_gid), (before.st_uid, before.st_gid))
 
+    def test_staging_name_symlink_race_cannot_chown_or_chmod_target(self):
+        target = self.fixture.user_settings
+        before = install.trust.snapshot(target)
+        victim = target.parent / "victim"
+        victim.write_text("keep ownership and mode")
+        victim.chmod(0o640)
+        victim_before = victim.stat()
+        real_fchown = os.fchown
+
+        def replace_staging_name(fd, uid, gid):
+            real_fchown(fd, uid, gid)
+            staged = next(target.parent.glob(".craft-router-stage-*"))
+            staged.unlink()
+            staged.symlink_to(victim)
+
+        with patch.object(os, "fchown", side_effect=replace_staging_name):
+            with self.assertRaises((OSError, ValueError)):
+                install.publish(target, before, b'{"replacement":true}\n')
+
+        victim_after = victim.stat()
+        self.assertEqual((victim_after.st_uid, victim_after.st_gid),
+                         (victim_before.st_uid, victim_before.st_gid))
+        self.assertEqual(stat.S_IMODE(victim_after.st_mode), 0o640)
+        self.assertEqual(target.read_bytes(), before["raw"])
+        self.assertFalse(any(target.parent.glob(".craft-router-stage-*")))
+
     def test_duplicate_owned_registrations_dedupe_but_other_workspace_survives(self):
         self.activate()
         settings = json.loads(self.fixture.user_settings.read_text())

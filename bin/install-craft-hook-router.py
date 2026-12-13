@@ -159,22 +159,25 @@ def publish(path: Path, before: dict, raw: bytes):
             target.write(raw)
             target.flush()
             os.fsync(target.fileno())
-        if before["raw"] is not None:
-            # Atomic replacement changes the inode. Preserve the settings
-            # file's access contract as well as its contents: in particular,
-            # root-run Craft installs must not turn a group-readable shared
-            # Claude settings file into root-only 0600. Recheck the observed
-            # version before copying metadata; publish_staged performs its own
-            # compare-and-swap immediately before exchange.
-            info = path.lstat()
-            current = trust.snapshot(path)
-            identity = (info.st_dev, info.st_ino, info.st_size,
-                        info.st_mtime_ns, info.st_ctime_ns)
-            if (current["fingerprint"] != before["fingerprint"]
-                    or identity != before["fingerprint"][:5]):
-                raise ValueError("concurrent file change detected before metadata preservation: " + path.name)
-            os.chown(staged, info.st_uid, info.st_gid)
-            os.chmod(staged, stat.S_IMODE(info.st_mode))
+            if before["raw"] is not None:
+                # Atomic replacement changes the inode. Preserve the settings
+                # file's access contract as well as its contents: in particular,
+                # root-run Craft installs must not turn a group-readable shared
+                # Claude settings file into root-only 0600. Recheck the observed
+                # version before copying metadata; publish_staged performs its own
+                # compare-and-swap immediately before exchange.
+                info = path.lstat()
+                current = trust.snapshot(path)
+                identity = (info.st_dev, info.st_ino, info.st_size,
+                            info.st_mtime_ns, info.st_ctime_ns)
+                if (current["fingerprint"] != before["fingerprint"]
+                        or identity != before["fingerprint"][:5]):
+                    raise ValueError("concurrent file change detected before metadata preservation: " + path.name)
+                # Keep using the open mkstemp descriptor: path-based chown/chmod
+                # after close would follow a symlink if a concurrent directory
+                # writer replaced the staging name before publish_staged rejects it.
+                os.fchown(target.fileno(), info.st_uid, info.st_gid)
+                os.fchmod(target.fileno(), stat.S_IMODE(info.st_mode))
         trust.publish_staged(path, before, staged)
     finally:
         staged.unlink(missing_ok=True)
