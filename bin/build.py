@@ -278,9 +278,6 @@ def validate_deploy_source(repo_root: Path) -> str | None:
     except (OSError, subprocess.SubprocessError) as exc:
         raise BuildError("cannot inspect repository deployment policy") from exc
 
-    head_model = show_model("HEAD")
-    policy_known = head_model == "merge-then-deploy" or bool(marker_history)
-
     try:
         remote_line = subprocess.check_output(
             ["git", "-C", str(repo_root), "ls-remote", "--exit-code", "origin", "refs/heads/main"],
@@ -313,12 +310,64 @@ def validate_deploy_source(repo_root: Path) -> str | None:
             timeout=5,
             env=_deploy_git_environment(),
         ).strip()
-        policy_known = policy_known or remote_model == "merge-then-deploy" or bool(remote_marker_history)
     except (OSError, subprocess.SubprocessError, IndexError) as exc:
         raise BuildError(
             "deployment requires a reachable origin/main; remote policy verification failed closed"
         ) from exc
 
+    # Installers commonly download an exact-main source as a shallow clone.
+    # Recover full repository history before deciding whether the sticky
+    # deployment marker exists. Otherwise a depth-1 tip after marker removal
+    # could appear legacy and return before the exact-main ancestry check.
+    # This same history also lets the immutable builder prove that the selected
+    # effective-policy revision is an ancestor. Never infer absence or
+    # ancestry from a shallow boundary or from another remote.
+    try:
+        shallow = subprocess.check_output(
+            ["git", "-C", str(repo_root), "rev-parse", "--is-shallow-repository"],
+            text=True, stderr=subprocess.DEVNULL, timeout=5,
+            env=_deploy_git_environment(),
+        ).strip()
+        if shallow == "true":
+            subprocess.run(
+                ["git", "-C", str(repo_root), "fetch", "--quiet", "--no-tags",
+                 "--no-auto-maintenance", "--unshallow", "origin", "refs/heads/main"],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=60, env=_deploy_git_environment(),
+            )
+            recovered_head = subprocess.check_output(
+                ["git", "-C", str(repo_root), "rev-parse", "FETCH_HEAD"],
+                text=True, stderr=subprocess.DEVNULL, timeout=5,
+                env=_deploy_git_environment(),
+            ).strip()
+            still_shallow = subprocess.check_output(
+                ["git", "-C", str(repo_root), "rev-parse", "--is-shallow-repository"],
+                text=True, stderr=subprocess.DEVNULL, timeout=5,
+                env=_deploy_git_environment(),
+            ).strip()
+            if recovered_head != remote_main or still_shallow != "false":
+                raise BuildError("could not recover full ancestry for the pinned origin/main revision")
+            marker_history = subprocess.check_output(
+                ["git", "-C", str(repo_root), "log", "-1", "--format=%H", "--all", "--", ".claude/deploy-model"],
+                text=True, stderr=subprocess.DEVNULL, timeout=10,
+                env=_deploy_git_environment(),
+            ).strip()
+            head_model = show_model("HEAD")
+            remote_model = show_model(remote_main)
+            remote_marker_history = subprocess.check_output(
+                ["git", "-C", str(repo_root), "log", "-1", "--format=%H", remote_main, "--", ".claude/deploy-model"],
+                text=True, stderr=subprocess.DEVNULL, timeout=10,
+                env=_deploy_git_environment(),
+            ).strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise BuildError("cannot recover repository policy history from the pinned origin/main") from exc
+    head_model = show_model("HEAD")
+    policy_known = (
+        head_model == "merge-then-deploy"
+        or bool(marker_history)
+        or remote_model == "merge-then-deploy"
+        or bool(remote_marker_history)
+    )
     if not policy_known:
         return None
     if head != remote_main:
