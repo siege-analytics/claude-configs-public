@@ -150,60 +150,8 @@ def private_backups(home: Path, snapshots: dict) -> Path:
 
 
 def publish(path: Path, before: dict, raw: bytes):
-    """Publish with the shared version-preserving atomic exchange primitive."""
-    import tempfile
-    # Keep the stage inaccessible to the settings owner while ownership/mode
-    # are being copied. On a root-run Craft install, that owner can be a
-    # service account that is allowed to update the parent directory but must
-    # not be able to rewrite the privileged installer's staged bytes.
-    staging_dir = Path(tempfile.mkdtemp(prefix=".craft-router-stage-", dir=path.parent))
-    staged = None
-    stage_identity = None
-    try:
-        stage_info = staging_dir.lstat()
-        if (not stat.S_ISDIR(stage_info.st_mode)
-                or stage_info.st_uid != os.geteuid()
-                or stat.S_IMODE(stage_info.st_mode) != 0o700):
-            raise ValueError("router staging directory is not private: " + path.name)
-        stage_identity = (stage_info.st_dev, stage_info.st_ino)
-        fd, temporary = tempfile.mkstemp(prefix="settings-", dir=staging_dir)
-        staged = Path(temporary)
-        with os.fdopen(fd, "wb") as target:
-            target.write(raw)
-            target.flush()
-            os.fsync(target.fileno())
-            if before["raw"] is not None:
-                # Atomic replacement changes the inode. Preserve the settings
-                # file's access contract as well as its contents: in particular,
-                # root-run Craft installs must not turn a group-readable shared
-                # Claude settings file into root-only 0600. Recheck the observed
-                # version before copying metadata; publish_staged performs its own
-                # compare-and-swap immediately before exchange.
-                info = path.lstat()
-                current = trust.snapshot(path)
-                identity = (info.st_dev, info.st_ino, info.st_size,
-                            info.st_mtime_ns, info.st_ctime_ns)
-                if (current["fingerprint"] != before["fingerprint"]
-                        or identity != before["fingerprint"][:5]):
-                    raise ValueError("concurrent file change detected before metadata preservation: " + path.name)
-                # Keep using the open mkstemp descriptor: path-based chown/chmod
-                # after close could follow a symlink. The private same-filesystem
-                # staging directory also prevents the settings owner from
-                # opening the stage after ownership is copied but before the
-                # shared publisher snapshots and exchanges it.
-                os.fchown(target.fileno(), info.st_uid, info.st_gid)
-                os.fchmod(target.fileno(), stat.S_IMODE(info.st_mode))
-        trust.publish_staged(path, before, staged)
-    finally:
-        if staged is not None:
-            staged.unlink(missing_ok=True)
-        if stage_identity is not None:
-            try:
-                current = staging_dir.lstat()
-            except FileNotFoundError:
-                current = None
-            if current is not None and (current.st_dev, current.st_ino) == stage_identity:
-                staging_dir.rmdir()
+    """Publish through pinned directory fds; parent entries may be writable by Craft."""
+    trust.publish_bytes(path, before, raw, stage_prefix=".craft-router-stage-")
 
 
 def json_bytes(value):
