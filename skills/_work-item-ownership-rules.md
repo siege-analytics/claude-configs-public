@@ -34,8 +34,8 @@ already visible in the shared task record.
 Every active outcome has one accountable owner, acceptance criteria, a next
 executable action, and a return route. A coordinator may sequence dependent
 outcomes or dispatch independent work when that reduces total delivery time;
-it does not own every worker's reporting loop. After a status question or peer
-update, process any material change and resume the standing mission.
+it does not own every worker's reporting loop. Apply [rule:autonomy] after
+status questions or peer updates; this file owns task ownership and routing.
 
 At handoff, identify the successor, transfer the durable task state and return
 route, and keep the current owner accountable until the successor accepts and
