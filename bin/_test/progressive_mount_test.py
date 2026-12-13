@@ -247,6 +247,72 @@ def main() -> None:
         )
         shutil.rmtree(migrated / "projects")
 
+        # A session worktree is an independent project root. Preserve its
+        # tracked, unchanged root instructions without treating them as a
+        # second workspace policy mount.
+        project_root = migrated / "sessions/session-a/work/enterprise"
+        project_root.mkdir(parents=True)
+        project_instruction = project_root / "CLAUDE.md"
+        project_instruction.write_text("# Enterprise project context\n")
+        subprocess.run(["git", "init", "-q", str(project_root)], check=True, timeout=20)
+        subprocess.run(
+            ["git", "-C", str(project_root), "add", "CLAUDE.md"],
+            check=True, timeout=20,
+        )
+        subprocess.run(
+            ["git", "-C", str(project_root), "-c", "user.name=Verifier test",
+             "-c", "user.email=verifier@example.invalid", "-c", "commit.gpgsign=false",
+             "commit", "-q", "-m",
+             "Track project instructions"],
+            check=True, timeout=20,
+        )
+        tracked_project_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        assert tracked_project_verified.returncode == 0, (
+            tracked_project_verified.stdout + tracked_project_verified.stderr
+        )
+        relative_target_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", ".", "--mode", "craft-agent"],
+            cwd=migrated, text=True, capture_output=True, timeout=60,
+        )
+        assert relative_target_verified.returncode == 0, (
+            relative_target_verified.stdout + relative_target_verified.stderr
+        )
+
+        # The exception is narrow: a child instruction or untracked file in a
+        # session checkout remains an active nested policy surface.
+        child_instruction = project_root / "docs/CLAUDE.md"
+        child_instruction.parent.mkdir()
+        child_instruction.write_text("child instructions are not root project policy\n")
+        untracked_project_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        assert untracked_project_verified.returncode != 0 and "docs/CLAUDE.md" in (
+            untracked_project_verified.stdout + untracked_project_verified.stderr
+        ), (
+            untracked_project_verified.stdout + untracked_project_verified.stderr
+        )
+        child_instruction.unlink()
+        shutil.rmtree(project_root / "docs")
+        project_instruction.write_text("# Locally modified project instructions\n")
+        modified_project_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        assert modified_project_verified.returncode != 0 and "enterprise/CLAUDE.md" in (
+            modified_project_verified.stdout + modified_project_verified.stderr
+        ), (
+            modified_project_verified.stdout + modified_project_verified.stderr
+        )
+        shutil.rmtree(migrated / "sessions")
+
         legacy_settings = migrated / ".claude/settings.json"
         legacy_settings.write_text('{"operator": "preserve"}\n')
         scoped_settings = migrated / ".claude/craft-settings.json"

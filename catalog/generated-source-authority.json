@@ -824,29 +824,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_strategic-agency-rules.md",
           "file_count": 1,
-          "tree_sha256": "51cc74bdded8f268d27fe59ce3563c205aec4984366914b80e4327f4c072bfc0"
+          "tree_sha256": "240cd2f1d6c17d687d8e25086023174321388297b8d59de1f3f7437d0bfc81b8"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_strategic-agency-rules.md",
           "file_count": 1,
-          "tree_sha256": "51cc74bdded8f268d27fe59ce3563c205aec4984366914b80e4327f4c072bfc0"
+          "tree_sha256": "240cd2f1d6c17d687d8e25086023174321388297b8d59de1f3f7437d0bfc81b8"
         },
         "flat": {
           "destination": "dist/flat/skills/_strategic-agency-rules.md",
           "file_count": 1,
-          "tree_sha256": "51cc74bdded8f268d27fe59ce3563c205aec4984366914b80e4327f4c072bfc0"
+          "tree_sha256": "240cd2f1d6c17d687d8e25086023174321388297b8d59de1f3f7437d0bfc81b8"
         },
         "nested": {
           "destination": "dist/nested/skills/_strategic-agency-rules.md",
           "file_count": 1,
-          "tree_sha256": "51cc74bdded8f268d27fe59ce3563c205aec4984366914b80e4327f4c072bfc0"
+          "tree_sha256": "240cd2f1d6c17d687d8e25086023174321388297b8d59de1f3f7437d0bfc81b8"
         }
       },
       "canonical_source": "skills/_strategic-agency-rules.md",
       "kind": "rule",
       "slug": "strategic-agency",
       "source_file_count": 1,
-      "source_tree_sha256": "aa1936ac1c39e8142f8dbefbaeacc860646171d284fcc1f7d5c26314c6e2b92d"
+      "source_tree_sha256": "93816a9487a53449e8d3390d0ca54e364d06a1c745ff0d520650d9d4446fd187"
     },
     {
       "artifacts": {
@@ -998,29 +998,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_work-item-ownership-rules.md",
           "file_count": 1,
-          "tree_sha256": "ecfb9df971210d58ac985dc6e630933d151ef1c5d69bd08e4d48cfba26915ebc"
+          "tree_sha256": "bec8844f89ca4316aecfbc99c8fd283c9920674f06bdbbfd5ce07b6e2a4aa68b"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_work-item-ownership-rules.md",
           "file_count": 1,
-          "tree_sha256": "ecfb9df971210d58ac985dc6e630933d151ef1c5d69bd08e4d48cfba26915ebc"
+          "tree_sha256": "bec8844f89ca4316aecfbc99c8fd283c9920674f06bdbbfd5ce07b6e2a4aa68b"
         },
         "flat": {
           "destination": "dist/flat/skills/_work-item-ownership-rules.md",
           "file_count": 1,
-          "tree_sha256": "ecfb9df971210d58ac985dc6e630933d151ef1c5d69bd08e4d48cfba26915ebc"
+          "tree_sha256": "bec8844f89ca4316aecfbc99c8fd283c9920674f06bdbbfd5ce07b6e2a4aa68b"
         },
         "nested": {
           "destination": "dist/nested/skills/_work-item-ownership-rules.md",
           "file_count": 1,
-          "tree_sha256": "ecfb9df971210d58ac985dc6e630933d151ef1c5d69bd08e4d48cfba26915ebc"
+          "tree_sha256": "bec8844f89ca4316aecfbc99c8fd283c9920674f06bdbbfd5ce07b6e2a4aa68b"
         }
       },
       "canonical_source": "skills/_work-item-ownership-rules.md",
       "kind": "rule",
       "slug": "work-item-ownership",
       "source_file_count": 1,
-      "source_tree_sha256": "da0f3400f031867e1262499576a4cc43237d9b43a77b56fa272d1ecdcb8f3fa9"
+      "source_tree_sha256": "007beeabc7806048485198bfb85d8422b62968db6be3ce98b7942046883545e0"
     },
     {
       "artifacts": {
@@ -1868,29 +1868,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/drive-while-away",
           "file_count": 4,
-          "tree_sha256": "61ddb1dbbad2ddf26353c2a76875e5208c5a1695ea617e95cb8e7f09914cb35f"
+          "tree_sha256": "9203a000c1ad0d0cae54f898d68ecf7386ebddcd235aa0e2471b09af7d9c4785"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/drive-while-away",
           "file_count": 4,
-          "tree_sha256": "61ddb1dbbad2ddf26353c2a76875e5208c5a1695ea617e95cb8e7f09914cb35f"
+          "tree_sha256": "9203a000c1ad0d0cae54f898d68ecf7386ebddcd235aa0e2471b09af7d9c4785"
         },
         "flat": {
           "destination": "dist/flat/skills/drive-while-away",
           "file_count": 4,
-          "tree_sha256": "61ddb1dbbad2ddf26353c2a76875e5208c5a1695ea617e95cb8e7f09914cb35f"
+          "tree_sha256": "9203a000c1ad0d0cae54f898d68ecf7386ebddcd235aa0e2471b09af7d9c4785"
         },
         "nested": {
           "destination": "dist/nested/skills/drive-while-away",
           "file_count": 4,
-          "tree_sha256": "61ddb1dbbad2ddf26353c2a76875e5208c5a1695ea617e95cb8e7f09914cb35f"
+          "tree_sha256": "9203a000c1ad0d0cae54f898d68ecf7386ebddcd235aa0e2471b09af7d9c4785"
         }
       },
       "canonical_source": "skills/drive-while-away/SKILL.md",
       "kind": "skill",
       "slug": "drive-while-away",
       "source_file_count": 4,
-      "source_tree_sha256": "cba0868c221db8a9bd8a1138f8f5b5b32402ce1916370295bb50e2b7a95e336b"
+      "source_tree_sha256": "adb97522778bc86f82c0707ea0da18efaa2611691a76aa4bbc7c445d7d3ee4f7"
     },
     {
       "artifacts": {
