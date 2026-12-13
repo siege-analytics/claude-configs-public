@@ -158,13 +158,19 @@ Generated artifacts (`enforcement-manifest.json`, `settings-enforcement.json`,
 
 ## Standing-order continuation
 
-Craft Agent receives the session-scoped standing-order resolver hook. It
-continues work in the owning session without creating a new LLM prompt session
-on every timer tick or status transition. The installer preserves existing
-operator automations and does not enable, disable, or rewrite them. Remove any
-legacy workspace-wide fleet sweep or timer-driven renewal automation through
-the host's supported automation controls; installing these skills alone does
-not change the live automation inventory.
+Craft Agent receives a session-scoped `UserPromptSubmit` resolver hook. It can
+remind the agent to continue when a new prompt starts a turn; it does not start
+another turn after an assistant response, wake a stopped session, or run work
+in the background. During an active turn, the agent should keep taking
+authorized steps until the outcome is complete or a real action-scoped hold
+remains. After a turn ends, continuation requires a supported host event or a
+new prompt. Verify that event reaches the owning session before describing the
+work as unattended or resumable. Do not substitute recurring LLM sweeps: they
+create more sessions and can cost more than the task. The installer preserves
+existing operator automations and does not enable, disable, or rewrite them.
+Remove legacy workspace-wide fleet sweeps or timer-driven renewal automation
+through the host's supported automation controls; installing these skills
+alone does not change the live automation inventory.
 
 ## The install / harmonise contract
 
