@@ -327,6 +327,38 @@ def validate_deploy_source(repo_root: Path) -> str | None:
             f"{head[:12]} is not current origin/main {remote_main[:12]}. "
             "Merge develop into main, fetch origin, and install that exact main revision."
         )
+    # Installers commonly download an exact-main source as a shallow clone.
+    # The immutable builder must still prove that the selected effective-policy
+    # revision is an ancestor of this main commit. Recover that ancestry from
+    # the same pinned origin/main before exporting the source snapshot; never
+    # infer ancestry from a shallow boundary or from another remote.
+    try:
+        shallow = subprocess.check_output(
+            ["git", "-C", str(repo_root), "rev-parse", "--is-shallow-repository"],
+            text=True, stderr=subprocess.DEVNULL, timeout=5,
+            env=_deploy_git_environment(),
+        ).strip()
+        if shallow == "true":
+            subprocess.run(
+                ["git", "-C", str(repo_root), "fetch", "--quiet", "--no-tags",
+                 "--no-auto-maintenance", "--unshallow", "origin", "refs/heads/main"],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=60, env=_deploy_git_environment(),
+            )
+            recovered_head = subprocess.check_output(
+                ["git", "-C", str(repo_root), "rev-parse", "FETCH_HEAD"],
+                text=True, stderr=subprocess.DEVNULL, timeout=5,
+                env=_deploy_git_environment(),
+            ).strip()
+            still_shallow = subprocess.check_output(
+                ["git", "-C", str(repo_root), "rev-parse", "--is-shallow-repository"],
+                text=True, stderr=subprocess.DEVNULL, timeout=5,
+                env=_deploy_git_environment(),
+            ).strip()
+            if recovered_head != remote_main or still_shallow != "false":
+                raise BuildError("could not recover full ancestry for the pinned origin/main revision")
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise BuildError("cannot recover exact-main ancestry from the pinned origin/main") from exc
     _validate_deploy_inputs(repo_root, head)
     return head
 

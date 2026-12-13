@@ -108,6 +108,28 @@ def immutable_activation_checks(base: Path) -> None:
     assert not (workspace / "hooks/resolver/untracked-local.sh").exists()
     assert not (workspace / "local-output.txt").exists()
 
+    # A push-button installer may start from a depth-1 checkout. Recover the
+    # ancestry needed by the effective-policy proof from that exact origin/main
+    # and complete the same immutable deployment.
+    shallow_source = base / "shallow-source"
+    subprocess.run(
+        ["git", "clone", "-q", "--depth", "1", "--branch", "main",
+         remote.as_uri(), str(shallow_source)], check=True, timeout=120,
+    )
+    assert git(shallow_source, "rev-parse", "--is-shallow-repository") == "true"
+    shallow_workspace = base / "shallow-workspace"
+    shallow_workspace.mkdir()
+    result = subprocess.run(
+        [sys.executable, str(shallow_source / "bin/build.py"), "--layout", "flat", "--deploy",
+         "--craft-workspace", str(shallow_workspace)], cwd=shallow_source,
+        capture_output=True, text=True, timeout=180,
+    )
+    assert result.returncode == 0, result.stdout[-1500:] + result.stderr[-1500:]
+    assert git(shallow_source, "rev-parse", "--is-shallow-repository") == "false"
+    shallow_stamp = json.loads((shallow_workspace / "deploy-stamp.json").read_text())
+    assert shallow_stamp["commit"] == revision and shallow_stamp["immutable_source"] is True
+    assert shallow_stamp["verification"]["stage"] == "artifact-bytes"
+
     # Change the original source after immutable bytes have reached the target.
     # Final validation must refuse certification and invalidate the old stamp.
     verify = BUILD._verify_deployed_generation
