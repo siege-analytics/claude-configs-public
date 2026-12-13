@@ -7,15 +7,15 @@ This report describes committed source evidence. Missing references or tests do 
 ## Summary
 
 - Source items: **200**
-- Characters: **2,448,430**
-- Estimated tokens: **612,181** (character/4 estimate)
+- Characters: **2,442,765**
+- Estimated tokens: **610,765** (character/4 estimate)
 - Unknown owners: **196**
 - Unknown lifecycle states: **198**
 - Without tracked source references: **0**
 - Without heuristic test evidence: **100**
 - Duplicate rule IDs: **0**
 - Current build-rubric D/F grades: **155**
-- Quality grades: C: 4, D: 23, F: 132, unknown: 41
+- Quality grades: C: 4, D: 22, F: 133, unknown: 41
 
 ### By kind
 
@@ -35,7 +35,7 @@ This report describes committed source evidence. Missing references or tests do 
 | on-demand | 15 | 43,064 | 10,771 |
 | project | 4 | 56,042 | 14,012 |
 | reference | 69 | 1,297,484 | 324,399 |
-| unclassified | 112 | 1,051,840 | 262,999 |
+| unclassified | 112 | 1,046,175 | 261,583 |
 
 ## Largest source items
 

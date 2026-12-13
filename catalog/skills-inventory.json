@@ -4123,6 +4123,7 @@
         "skills/_session-coordination-rules.md",
         "skills/_standing-approval-rules.md",
         "skills/_strategic-agency-rules.md",
+        "skills/_work-item-ownership-rules.md",
         "skills/ask-questions/SKILL.md",
         "skills/drive-while-away/SKILL.md",
         "skills/post-error-revision/SKILL.md",
@@ -6337,7 +6338,6 @@
         "skills/_tandem-agent-rules.md",
         "skills/_ticket-lifecycle-rules.md",
         "skills/ask-questions/SKILL.md",
-        "skills/drive-while-away/SKILL.md",
         "skills/drive-while-away/references/session-coordination-background.md",
         "skills/stalled-session-recovery/SKILL.md"
       ],
@@ -6563,9 +6563,7 @@
         "plans/independent-review-goal-continuity-1328.md",
         "skills/RESOLVER.md",
         "skills/_prospective-memory-rules.md",
-        "skills/_strategic-agency-rules.md",
         "skills/_tandem-agent-rules.md",
-        "skills/drive-while-away/SKILL.md",
         "skills/engagement-post-mortem/SKILL.md",
         "skills/merge/SKILL.md",
         "skills/stalled-session-recovery/host-controls.md",
@@ -6659,10 +6657,10 @@
     },
     {
       "canonical_source": "skills/_strategic-agency-rules.md",
-      "characters": 6637,
-      "content_sha256": "06e84bf22d6b5adb0df118b44c1f98865088077a85b58fb5201b0bd456f0709f",
-      "description": "Always-on mission focus, bounded initiative and outcome-owner follow-through across sessions.",
-      "estimated_tokens": 1660,
+      "characters": 2826,
+      "content_sha256": "d8afb494a0af47d70c31e160a44126f5518879c3f11fc11a80af6626e5b79f19",
+      "description": "Keep work tied to acceptance evidence and carry outcome ownership through delivery.",
+      "estimated_tokens": 707,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_strategic-agency-rules.md",
@@ -6686,7 +6684,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 35,
+      "lines": 51,
       "owner": [
         "unknown"
       ],
@@ -7318,10 +7316,10 @@
     },
     {
       "canonical_source": "skills/_work-item-ownership-rules.md",
-      "characters": 2658,
-      "content_sha256": "df4fb89c646f1d8d8abd231022501a4b5092d58003e128a67644da1fdff90c34",
+      "characters": 2662,
+      "content_sha256": "fc6bc9a48216cb53c979918884d1d1e122685cf879702d63646359cd57469ab7",
       "description": "Keep task ownership and updates discoverable without requiring a coordinator hierarchy or redundant status traffic.",
-      "estimated_tokens": 665,
+      "estimated_tokens": 666,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_work-item-ownership-rules.md",
@@ -10256,10 +10254,10 @@
     },
     {
       "canonical_source": "skills/drive-while-away/SKILL.md",
-      "characters": 4031,
-      "content_sha256": "f4347aa9ad2057a9c3232f9d272cc708f1ad64950c8dd82d01ddf7946d98ea5a",
-      "description": "Continue an authorized multi-step outcome while the operator is away. Prefer real work and event-driven continuation; prevent status-only turns, idle model polling, and unverified promises of re-entry.",
-      "estimated_tokens": 1008,
+      "characters": 2173,
+      "content_sha256": "7057ef8829f22d85ba86c1761360b05e97e72d9f3505262fdac06c4e4dbe6f76",
+      "description": "Continue authorized multi-step work during the operator's absence with bounded costs and a verified return path.",
+      "estimated_tokens": 544,
       "frontmatter_name": "drive-while-away",
       "generated_outputs": [
         "dist/nested/skills/drive-while-away",
@@ -10285,7 +10283,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 44,
+      "lines": 47,
       "owner": [
         "unknown"
       ],
@@ -10293,10 +10291,10 @@
       "quality": {
         "completeness": 20,
         "cross_references": 100.0,
-        "grade": "D",
-        "provenance": 20,
+        "grade": "F",
+        "provenance": 0,
         "structure": 100.0,
-        "total": 60.0
+        "total": 55.0
       },
       "rule_definitions": [],
       "slug": "drive-while-away",
@@ -13314,9 +13312,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2448430,
+    "characters": 2442765,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 612181,
+    "estimated_tokens": 610765,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13328,8 +13326,8 @@
     },
     "quality_grade_counts": {
       "C": 4,
-      "D": 23,
-      "F": 132,
+      "D": 22,
+      "F": 133,
       "unknown": 41
     },
     "quality_low_grade_count": 155,
@@ -13337,7 +13335,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1051840
+      "unclassified": 1046175
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13349,7 +13347,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 262999
+      "unclassified": 261583
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,
