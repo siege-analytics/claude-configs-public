@@ -19,7 +19,7 @@ class NativePush(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='native-push-845-')
         self.addCleanup(self.temp.cleanup)
-        self.base = Path(self.temp.name)
+        self.base = Path(self.temp.name).resolve()
         self.env = dict(os.environ, HOME=str(self.base / 'home'), GIT_CONFIG_GLOBAL=os.devnull,
                         GIT_CONFIG_NOSYSTEM='1', PYTHONDONTWRITEBYTECODE='1')
         self.env.pop('GIT_DIR', None)
@@ -305,6 +305,7 @@ class NativePush(unittest.TestCase):
         # Exercise the installer's own root using only a disposable copied tree.
         script = self.package / 'bin/install-hooks.sh'
         shutil.copy2(ROOT / 'bin/install-hooks.sh', script)
+        shutil.copy2(ROOT / 'bin/craft-workspace-trust.py', self.package / 'bin/craft-workspace-trust.py')
         self.run_cmd(['git', 'init', '-q', str(self.package)])
         target = self.base / 'external-settings.json'
         self.run_cmd(['bash', str(script), '--target-file', str(target)])
