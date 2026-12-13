@@ -10,9 +10,9 @@
     },
     "craft_agent": {
       "default": "disabled and removed from installer behavior",
-      "mechanism": "The session-scoped signal-file resolver hook continues work in the owning session. Do not install SchedulerTick scans or workspace-wide SessionStatusChange prompt audits; each event creates another LLM session and can amplify fleet activity.",
+      "mechanism": "The session-scoped UserPromptSubmit resolver can remind an invoked session to continue; it does not schedule another turn or wake a stopped session. Unattended continuation requires a separately supported, verified host event. Do not install SchedulerTick scans or workspace-wide SessionStatusChange prompt audits; each event creates another LLM session and can amplify fleet activity.",
       "session_cost": "No recurring LLM prompt sessions are created by the shipped standing-order mechanism.",
-      "enable": "Do not enable the historical watchdog. Use same-session continuation and targeted, evidence-driven recovery.",
+      "enable": "Do not enable the historical watchdog. Use in-turn continuation and targeted, evidence-driven recovery. After a turn ends, require a verified host event or new prompt before claiming work will resume.",
       "artifact": "dist/craft-agent/automations-snippet.json"
     }
   },
@@ -41,7 +41,7 @@
   ],
   "non_compliant_behavior": [
     "Completing one item in a batch and stopping for praise or affirmation",
-    "Ending a turn while work remains and no continuation/wakeup/sub-session exists",
+    "Choosing to yield a turn while authorized in-turn work remains available, or claiming unattended continuation without a verified wake route",
     "Treating 'no response requested' as valid while an active standing order exists",
     "Using vague check-in prompts such as 'continue if needed' instead of directive continuation prompts"
   ],
