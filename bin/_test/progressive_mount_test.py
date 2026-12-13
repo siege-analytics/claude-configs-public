@@ -261,7 +261,8 @@ def main() -> None:
         )
         subprocess.run(
             ["git", "-C", str(project_root), "-c", "user.name=Verifier test",
-             "-c", "user.email=verifier@example.invalid", "commit", "-q", "-m",
+             "-c", "user.email=verifier@example.invalid", "-c", "commit.gpgsign=false",
+             "commit", "-q", "-m",
              "Track project instructions"],
             check=True, timeout=20,
         )
@@ -272,6 +273,14 @@ def main() -> None:
         )
         assert tracked_project_verified.returncode == 0, (
             tracked_project_verified.stdout + tracked_project_verified.stderr
+        )
+        relative_target_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", ".", "--mode", "craft-agent"],
+            cwd=migrated, text=True, capture_output=True, timeout=60,
+        )
+        assert relative_target_verified.returncode == 0, (
+            relative_target_verified.stdout + relative_target_verified.stderr
         )
 
         # The exception is narrow: a child instruction or untracked file in a
