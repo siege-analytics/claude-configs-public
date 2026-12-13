@@ -244,7 +244,9 @@ class Router(unittest.TestCase):
 
         def replace_staging_name(fd, uid, gid):
             real_fchown(fd, uid, gid)
-            staged = next(target.parent.glob(".craft-router-stage-*"))
+            stage_dir = next(target.parent.glob(".craft-router-stage-*"))
+            self.assertEqual(stat.S_IMODE(stage_dir.stat().st_mode), 0o700)
+            staged = next(stage_dir.glob("settings-*"))
             staged.unlink()
             staged.symlink_to(victim)
 
@@ -256,6 +258,55 @@ class Router(unittest.TestCase):
         self.assertEqual((victim_after.st_uid, victim_after.st_gid),
                          (victim_before.st_uid, victim_before.st_gid))
         self.assertEqual(stat.S_IMODE(victim_after.st_mode), 0o640)
+        self.assertEqual(target.read_bytes(), before["raw"])
+        self.assertFalse(any(target.parent.glob(".craft-router-stage-*")))
+
+    def test_stage_is_hidden_from_parent_directory_readers_until_publication(self):
+        target = self.fixture.user_settings
+        before = install.trust.snapshot(target)
+        real_fchown = os.fchown
+        observed = {}
+
+        def inspect_private_stage(fd, uid, gid):
+            real_fchown(fd, uid, gid)
+            stage_dir = next(target.parent.glob(".craft-router-stage-*"), None)
+            self.assertIsNotNone(stage_dir)
+            info = stage_dir.stat()
+            self.assertEqual(stat.S_IMODE(info.st_mode), 0o700)
+            self.assertEqual(info.st_uid, os.geteuid())
+            staged = next(stage_dir.glob("settings-*"))
+            self.assertEqual(staged.stat().st_nlink, 1)
+            observed["stage_parent"] = stage_dir.name
+
+        with patch.object(os, "fchown", side_effect=inspect_private_stage):
+            install.publish(target, before, b'{"replacement":true}\n')
+
+        self.assertTrue(observed["stage_parent"].startswith(".craft-router-stage-"))
+        self.assertEqual(target.read_bytes(), b'{"replacement":true}\n')
+        self.assertFalse(any(target.parent.glob(".craft-router-stage-*")))
+
+    def test_private_staging_directory_is_removed_when_tempfile_creation_fails(self):
+        target = self.fixture.user_settings
+        before = install.trust.snapshot(target)
+        with patch("tempfile.mkstemp", side_effect=OSError("synthetic staging failure")):
+            with self.assertRaisesRegex(OSError, "synthetic staging failure"):
+                install.publish(target, before, b'{"replacement":true}\n')
+        self.assertFalse(any(target.parent.glob(".craft-router-stage-*")))
+
+    def test_missing_staging_directory_during_publication_is_reported_and_cleaned(self):
+        target = self.fixture.user_settings
+        before = install.trust.snapshot(target)
+        real_fchown = os.fchown
+
+        def remove_staging_directory(fd, uid, gid):
+            real_fchown(fd, uid, gid)
+            stage_dir = next(target.parent.glob(".craft-router-stage-*"), None)
+            self.assertIsNotNone(stage_dir)
+            shutil.rmtree(stage_dir)
+
+        with patch.object(os, "fchown", side_effect=remove_staging_directory):
+            with self.assertRaises(FileNotFoundError):
+                install.publish(target, before, b'{"replacement":true}\n')
         self.assertEqual(target.read_bytes(), before["raw"])
         self.assertFalse(any(target.parent.glob(".craft-router-stage-*")))
 
@@ -640,6 +691,23 @@ class Router(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("Craft hook generation changed", stderr)
         self.assertIn("exact-main installer", stderr)
+
+    def test_cli_contains_documented_installer_failures(self):
+        failures = (
+            TypeError("malformed installer input"),
+            ImportError("installer dependency unavailable"),
+            subprocess.SubprocessError("installer subprocess failed"),
+        )
+        for failure in failures:
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with self.subTest(exception=type(failure).__name__), \
+                 patch.object(install, "install", side_effect=failure), \
+                 patch.object(sys, "argv", ["installer", "--workspace", str(self.workspace)]), \
+                 contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                self.assertEqual(install.main(), 2)
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertIn(str(failure), stderr.getvalue())
+            self.assertIn("Craft hook registration not verified", stderr.getvalue())
 
     def test_non_registration_routing_errors_omit_installer_advice(self):
         self.activate()

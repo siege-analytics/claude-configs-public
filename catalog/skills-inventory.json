@@ -8050,6 +8050,7 @@
         "catalog/skill-lifecycle-legacy.json",
         "hooks/git/test-tracking-guard.sh",
         "plans/investigate-682-executable-path.md",
+        "plans/self-review-1693-stage-race.md",
         "plans/self-review-386.md",
         "plans/self-review-399.md",
         "plans/self-review-656.md",
