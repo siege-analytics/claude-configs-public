@@ -9525,6 +9525,7 @@
         "bin/_test/notebook_edit_guards_test.py",
         "bin/_test/package_generation_test.py",
         "bin/_test/package_selection_test.py",
+        "bin/_test/progressive_mount_test.py",
         "bin/_test/project_settings_bootstrap_test.py",
         "bin/_test/protected_policy_test.py",
         "bin/_test/provider_event_test.py",
