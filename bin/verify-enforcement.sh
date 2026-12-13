@@ -583,12 +583,44 @@ PY
         ok "every resolvable directory symlink stays inside the scanned workspace"
     fi
 
-    # Apply the exact-content allowlist to every directly traversable nested
-    # instruction surface; file aliases must resolve to root KERNEL.md.
+    # A session can have an independent project checkout below work/. A
+    # project-root instruction in that Git checkout is scoped to that project,
+    # not a second workspace policy mount. Accept only its tracked, unchanged,
+    # regular root instruction file; keep rejecting untracked instructions,
+    # nested child instructions, and active workspace-level surfaces.
+    is_tracked_session_project_instruction() {
+        local rel="$1" instruction_file="$2" first second third fourth fifth extra
+        local project_root project_real repo_root repo_real tracked_blob worktree_blob
+        [[ "$rel" != *$'\n'* ]] || return 1
+        IFS='/' read -r first second third fourth fifth extra <<< "$rel"
+        [[ "$first" == "sessions" && -n "$second" && "$third" == "work" \
+            && -n "$fourth" && ( "$fifth" == "CLAUDE.md" || "$fifth" == "AGENTS.md" ) \
+            && -z "$extra" ]] || return 1
+        project_root="$TARGET/sessions/$second/work/$fourth"
+        [[ -d "$project_root" && ! -L "$project_root" \
+            && -f "$instruction_file" && ! -L "$instruction_file" ]] || return 1
+        repo_root="$(git -c safe.directory="$project_root" -C "$project_root" \
+            rev-parse --show-toplevel 2>/dev/null)" || return 1
+        project_real="$(cd "$project_root" 2>/dev/null && pwd -P)" || return 1
+        repo_real="$(cd "$repo_root" 2>/dev/null && pwd -P)" || return 1
+        [[ "$repo_real" == "$project_real" ]] || return 1
+        tracked_blob="$(git -c safe.directory="$project_root" -C "$project_root" \
+            rev-parse "HEAD:$fifth" 2>/dev/null)" || return 1
+        worktree_blob="$(git -c safe.directory="$project_root" -C "$project_root" \
+            hash-object "$instruction_file" 2>/dev/null)" || return 1
+        [[ "$tracked_blob" == "$worktree_blob" ]]
+    }
+
+    # Apply the exact-content allowlist to every other directly traversable
+    # nested instruction surface; file aliases must resolve to root KERNEL.md.
     nested_instructions=0
     while IFS= read -r -d '' instruction_file; do
         rel_instruction="${instruction_file#"$TARGET"/}"
         if is_session_evidence_path "$rel_instruction"; then
+            continue
+        fi
+        if is_tracked_session_project_instruction "$rel_instruction" "$instruction_file"; then
+            ok "$rel_instruction is tracked project-root guidance in a session worktree"
             continue
         fi
         nested_instructions=$((nested_instructions + 1))
