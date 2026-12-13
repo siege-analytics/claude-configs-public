@@ -37,11 +37,13 @@ conditions; follow [rule:strategic-agency] for acceptance criteria and delivery.
 
 Use the smallest relevant context and query. Bound dates, pages, rows, retries,
 model wakes and time. Reuse verified evidence; do not reload transcripts or
-repeat completed work. Report token or cost measurements only when the host
-exposes them.
+repeat completed work. Stop retries on provider limits, preserve the reset or
+return signal, and follow [rule:session-coordination] for recovery. Continue
+provider-independent work. Report token or cost measurements only when the
+host exposes them.
 
 ## Cross-references
 
 - [rule:autonomy] owns authority, continuation and legitimate stop conditions.
 - [rule:strategic-agency] owns mission focus and outcome delivery.
-- `_session-coordination-rules.md` owns session handoffs and lifecycle.
+- [rule:session-coordination] owns session handoffs, lifecycle and provider recovery.

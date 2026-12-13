@@ -84,6 +84,9 @@ fi
 if [[ ! -d "$TARGET" ]]; then
     echo "ERROR: target not found: $TARGET" >&2; exit 1
 fi
+TARGET="$(cd "$TARGET" 2>/dev/null && pwd -P)" || {
+    echo "ERROR: could not resolve target root" >&2; exit 1
+}
 
 errors=0
 ok()   { echo "  [ok]   $1"; }
@@ -599,6 +602,8 @@ PY
         project_root="$TARGET/sessions/$second/work/$fourth"
         [[ -d "$project_root" && ! -L "$project_root" \
             && -f "$instruction_file" && ! -L "$instruction_file" ]] || return 1
+        instruction_file_abs="$(cd "$(dirname "$instruction_file")" 2>/dev/null \
+            && pwd -P)/$(basename "$instruction_file")" || return 1
         repo_root="$(git -c safe.directory="$project_root" -C "$project_root" \
             rev-parse --show-toplevel 2>/dev/null)" || return 1
         project_real="$(cd "$project_root" 2>/dev/null && pwd -P)" || return 1
@@ -607,7 +612,7 @@ PY
         tracked_blob="$(git -c safe.directory="$project_root" -C "$project_root" \
             rev-parse "HEAD:$fifth" 2>/dev/null)" || return 1
         worktree_blob="$(git -c safe.directory="$project_root" -C "$project_root" \
-            hash-object "$instruction_file" 2>/dev/null)" || return 1
+            hash-object "$instruction_file_abs" 2>/dev/null)" || return 1
         [[ "$tracked_blob" == "$worktree_blob" ]]
     }
 
