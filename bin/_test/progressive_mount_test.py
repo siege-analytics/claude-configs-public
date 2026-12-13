@@ -119,6 +119,24 @@ def main() -> None:
         )
         assert archived_verified.returncode == 0, archived_verified.stdout + archived_verified.stderr
 
+        # Command substitution must preserve a trailing newline that belongs
+        # to the resolved directory name; otherwise `data\n` is mistaken for
+        # the excluded `data` ancestor.
+        trailing_newline_data = migrated / "preserved-sessions/20261202/session-trailing/data\n"
+        trailing_newline_data.mkdir(parents=True)
+        trailing_newline_alias = migrated / "trailing-newline-alias"
+        trailing_newline_alias.symlink_to(trailing_newline_data, target_is_directory=True)
+        trailing_newline_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        assert trailing_newline_verified.returncode == 0, (
+            trailing_newline_verified.stdout + trailing_newline_verified.stderr
+        )
+        trailing_newline_alias.unlink()
+        shutil.rmtree(migrated / "preserved-sessions/20261202/session-trailing")
+
         newline_policy = migrated / "preserved-sessions/20261202/session-c/data\n-active/CLAUDE.md"
         newline_policy.parent.mkdir(parents=True)
         newline_policy.write_text("a newline-containing lookalike is active policy\\n")

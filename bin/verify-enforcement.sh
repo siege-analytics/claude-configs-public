@@ -505,7 +505,7 @@ if [[ "$MODE" == "craft-agent" ]]; then
             continue
         fi
         if [[ -d "$descendant_link" ]]; then
-            if resolved_rel="$(python3 - "$TARGET" "$descendant_link" <<'PY'
+            if resolved_output="$(python3 - "$TARGET" "$descendant_link" <<'PY' && printf '\001'
 from pathlib import Path
 import os
 import re
@@ -565,10 +565,15 @@ if not preserved.is_symlink() and preserved.is_dir():
                 and equal_or_below(resolved, data_dir)
             ):
                 sys.exit(1)
-print(relative.as_posix())
+sys.stdout.write(relative.as_posix())
 PY
-            )" && ! is_session_evidence_path_or_ancestor "$resolved_rel"; then
-                continue
+            )"; then
+                # The sentinel prevents command substitution from stripping
+                # trailing newlines that are part of the resolved path.
+                resolved_rel="${resolved_output%$'\001'}"
+                if ! is_session_evidence_path_or_ancestor "$resolved_rel"; then
+                    continue
+                fi
             fi
             unverified_directory_symlinks=$((unverified_directory_symlinks + 1))
             fail "descendant directory symlink does not resolve to a scanned workspace path: $rel_link"
