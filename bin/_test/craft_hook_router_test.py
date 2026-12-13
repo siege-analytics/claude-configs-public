@@ -233,6 +233,95 @@ class Router(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(after.st_mode), 0o640)
         self.assertEqual((after.st_uid, after.st_gid), (before.st_uid, before.st_gid))
 
+    def test_private_settings_stage_accepts_inherited_setgid_bit(self):
+        target = self.fixture.user_settings
+        parent = target.parent
+        original_mode = stat.S_IMODE(parent.stat().st_mode)
+        parent.chmod(original_mode | stat.S_ISGID)
+        try:
+            if sys.platform.startswith("linux"):
+                probe_name = ".setgid-inheritance-probe"
+                parent_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.mkdir(probe_name, 0o700, dir_fd=parent_fd)
+                    probe = parent / probe_name
+                    try:
+                        self.assertTrue(probe.stat().st_mode & stat.S_ISGID,
+                                        "Linux test filesystem did not reproduce inherited setgid")
+                    finally:
+                        probe.rmdir()
+                finally:
+                    os.close(parent_fd)
+            before = install.trust.snapshot(target)
+            install.trust.publish_bytes(target, before, b'{"setgid_parent":true}\n')
+            self.assertEqual(json.loads(target.read_text()), {"setgid_parent": True})
+            self.assertFalse(any(parent.glob(".craft-settings-stage-*")))
+        finally:
+            parent.chmod(original_mode)
+
+    def test_staging_directory_swap_is_rejected(self):
+        target = self.fixture.user_settings
+        parent = target.parent
+        parent_fd = install.trust.open_physical_directory(parent)
+        victim = parent / "directory-victim"
+        victim.mkdir(mode=0o755)
+        before = victim.stat()
+        original_open = os.open
+        swapped_name = []
+
+        def replace_stage_before_open(name, flags, *args, **kwargs):
+            if isinstance(name, str) and name.startswith(".directory-stage-"):
+                os.rmdir(name, dir_fd=parent_fd)
+                os.rename(victim.name, name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+                swapped_name.append(name)
+            return original_open(name, flags, *args, **kwargs)
+
+        try:
+            with patch.object(install.trust.os, "open", side_effect=replace_stage_before_open):
+                with self.assertRaisesRegex(ValueError, "identity"):
+                    install.trust.create_private_directory_at(parent_fd, ".directory-stage-")
+            after = (parent / swapped_name[0]).stat()
+            self.assertEqual((after.st_uid, stat.S_IMODE(after.st_mode)),
+                             (before.st_uid, stat.S_IMODE(before.st_mode)))
+        finally:
+            if swapped_name and (parent / swapped_name[0]).exists():
+                os.rename(swapped_name[0], victim.name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+            victim.rmdir()
+            os.close(parent_fd)
+
+    def test_broad_staging_directory_replacement_is_rejected_before_use(self):
+        target = self.fixture.user_settings
+        parent = target.parent
+        parent_fd = install.trust.open_physical_directory(parent)
+        victim = parent / "broad-directory-victim"
+        victim.mkdir(mode=0o755)
+        victim.chmod(0o755)
+        before = victim.stat()
+        original_stat = os.stat
+        swapped_name = []
+
+        def replace_stage_before_stat(name, *args, **kwargs):
+            if isinstance(name, str) and name.startswith(".prestat-stage-") and not swapped_name:
+                os.rmdir(name, dir_fd=parent_fd)
+                os.rename(victim.name, name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+                swapped_name.append(name)
+            return original_stat(name, *args, **kwargs)
+
+        try:
+            install.trust._require_dirfd_ops()
+            with patch.object(install.trust, "_require_dirfd_ops"), \
+                    patch.object(install.trust.os, "stat", side_effect=replace_stage_before_stat):
+                with self.assertRaisesRegex(ValueError, "permissions changed"):
+                    install.trust.create_private_directory_at(parent_fd, ".prestat-stage-")
+            after = (parent / swapped_name[0]).stat()
+            self.assertEqual((after.st_uid, stat.S_IMODE(after.st_mode)),
+                             (before.st_uid, stat.S_IMODE(before.st_mode)))
+        finally:
+            if swapped_name and (parent / swapped_name[0]).exists():
+                os.rename(swapped_name[0], victim.name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+            victim.rmdir()
+            os.close(parent_fd)
+
     def test_staging_name_symlink_race_cannot_chown_or_chmod_target(self):
         target = self.fixture.user_settings
         before = install.trust.snapshot(target)
