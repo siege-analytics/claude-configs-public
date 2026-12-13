@@ -2230,9 +2230,16 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
     # Refresh exact incoming managed files; preserve all unclaimed paths,
     # including operator files inside a managed skill directory. Obsolete paths
     # remain unless their exact bytes have explicit legacy ownership evidence.
+    src_hooks = DIST / "flat" / "hooks"
     _validate_deploy_paths(craft_workspace, [
-        str(Path("skills") / path.relative_to(flat_skills))
-        for path in flat_skills.rglob("*") if path.is_file()
+        *(
+            str(Path("skills") / path.relative_to(flat_skills))
+            for path in flat_skills.rglob("*") if path.is_file()
+        ),
+        *(
+            str(Path("hooks") / path.relative_to(src_hooks))
+            for path in src_hooks.rglob("*") if path.is_file()
+        ),
     ])
     _retire_legacy_owned_artifacts(craft_workspace, legacy_artifacts)
 
@@ -2260,13 +2267,20 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
             strip_craft_incompatible_keys(original)
         )
 
-    # Sync hooks/ to workspace (closes #261: hooks were missing from deploy).
-    src_hooks = DIST / "flat" / "hooks"
+    # Overlay shipped hooks without deleting operator-owned workspace files.
+    # Removed package files remain until an exact-ownership retirement entry is
+    # approved; the install path must never treat the whole directory as ours.
     ws_hooks = craft_workspace / "hooks"
     if src_hooks.exists():
-        if ws_hooks.exists():
-            shutil.rmtree(ws_hooks)
-        shutil.copytree(src_hooks, ws_hooks)
+        ws_hooks.mkdir(parents=True, exist_ok=True)
+        for src_path in src_hooks.rglob("*"):
+            relative = src_path.relative_to(src_hooks)
+            dst_path = ws_hooks / relative
+            if src_path.is_dir():
+                dst_path.mkdir(parents=True, exist_ok=True)
+            elif src_path.is_file():
+                dst_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src_path, dst_path)
         hooks_count = sum(1 for _ in ws_hooks.rglob("*.sh"))
         print(f"  Synced {hooks_count} hook script(s) to {ws_hooks}/")
 
