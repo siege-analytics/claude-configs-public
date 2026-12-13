@@ -38,23 +38,11 @@ def physical_directory(path: Path) -> Path:
 
 
 def snapshot(path: Path, *, missing=False) -> dict:
-    physical_directory(path.parent)
+    directory_fd = open_physical_directory(path.parent)
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
-    except FileNotFoundError:
-        if missing and not path.is_symlink():
-            return {"raw": None, "fingerprint": None}
-        raise
-    with os.fdopen(fd, "rb") as source:
-        before = os.fstat(source.fileno())
-        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_size > LIMIT:
-            raise ValueError("configuration/managed artifacts must be bounded regular singly linked files")
-        raw = source.read(LIMIT + 1)
-        after = os.fstat(source.fileno())
-    identity = lambda info: (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
-    if len(raw) > LIMIT or identity(before) != identity(after):
-        raise ValueError("file changed while being read; retry after the writer finishes")
-    return {"raw": raw, "fingerprint": (*identity(after), hashlib.sha256(raw).hexdigest())}
+        return snapshot_at(directory_fd, path.name, missing=missing)
+    finally:
+        os.close(directory_fd)
 
 
 def document(saved: dict) -> dict:
@@ -352,7 +340,270 @@ def publish_staged(path: Path, before: dict, staged: Path):
             except (OSError, ValueError):
                 pass  # Retain every version even if optional metadata cannot be written.
             raise ValueError("concurrent publication not verified; current state retained without blind rollback; displaced versions retained at " + str(recovery)) from error
+
+
+def _require_dirfd_ops():
+    # os.open is exercised below with dir_fd; do not use identity membership
+    # here because tests (and supported instrumentation) wrap os.open.
+    required = (os.stat, os.link, os.rename, os.unlink, os.mkdir, os.rmdir)
+    if (not hasattr(os, "O_DIRECTORY") or not hasattr(os, "O_NOFOLLOW")
+            or any(operation not in os.supports_dir_fd for operation in required)):
+        raise ValueError("race-safe settings publication requires POSIX directory-fd operations")
+
+
+def open_physical_directory(path: Path) -> int:
+    """Open every path component without following symlinks; return a pinned dirfd."""
+    if not hasattr(os, "O_DIRECTORY") or not hasattr(os, "O_NOFOLLOW"):
+        raise ValueError("physical directory handles require POSIX O_DIRECTORY and O_NOFOLLOW")
+    if not path.is_absolute() or ".." in path.parts:
+        raise ValueError("use an explicit absolute physical directory")
+    fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for component in path.parts[1:]:
+            next_fd = os.open(component, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                              dir_fd=fd)
+            os.close(fd)
+            fd = next_fd
+        info = os.fstat(fd)
+        named = os.stat(path, follow_symlinks=False)
+        if not stat.S_ISDIR(info.st_mode) or (info.st_dev, info.st_ino) != (named.st_dev, named.st_ino):
+            raise ValueError("directory identity changed while it was opened")
+        return fd
+    except BaseException:
+        os.close(fd)
         raise
+
+
+def snapshot_at(directory_fd: int, name: str, *, missing=False) -> dict:
+    """Bounded regular-file snapshot relative to an already-open directory."""
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise ValueError("directory-fd snapshots require POSIX O_NOFOLLOW")
+    if not name or name in (".", "..") or "/" in name:
+        raise ValueError("directory-fd snapshot requires one literal filename")
+    directory_info = os.fstat(directory_fd)
+    parent_identity = (directory_info.st_dev, directory_info.st_ino)
+    flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(name, flags, dir_fd=directory_fd)
+    except FileNotFoundError:
+        if missing:
+            try:
+                os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                return {"raw": None, "fingerprint": None, "parent_identity": parent_identity}
+        raise
+    with os.fdopen(fd, "rb") as source:
+        before = os.fstat(source.fileno())
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_size > LIMIT:
+            raise ValueError("configuration/managed artifacts must be bounded regular singly linked files")
+        raw = source.read(LIMIT + 1)
+        after = os.fstat(source.fileno())
+    identity = lambda info: (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    if len(raw) > LIMIT or identity(before) != identity(after):
+        raise ValueError("file changed while being read; retry after the writer finishes")
+    return {"raw": raw, "fingerprint": (*identity(after), hashlib.sha256(raw).hexdigest()),
+            "parent_identity": parent_identity}
+
+
+def create_private_directory_at(parent_fd: int, prefix: str):
+    """Create/open a private directory, binding the name to its verified inode."""
+    _require_dirfd_ops()
+    for _ in range(8):
+        name = prefix + uuid.uuid4().hex
+        try:
+            os.mkdir(name, 0o700, dir_fd=parent_fd)
+        except FileExistsError:
+            continue
+        created = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                     dir_fd=parent_fd)
+        opened = os.fstat(fd)
+        if ((created.st_dev, created.st_ino) != (opened.st_dev, opened.st_ino)
+                or not stat.S_ISDIR(opened.st_mode)
+                or opened.st_uid != os.geteuid()
+                or stat.S_IMODE(opened.st_mode) != 0o700):
+            os.close(fd)
+            raise ValueError("private staging directory identity or permissions changed")
+        return name, fd, (opened.st_dev, opened.st_ino)
+    raise ValueError("could not allocate a unique private staging directory")
+
+
+def _exchange_at(left_fd: int, left_name: str, right_fd: int, right_name: str):
+    """Atomically exchange two directory entries using pinned directory fds."""
+    import ctypes
+    import ctypes.util
+    library = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    if sys.platform == "darwin" and hasattr(library, "renameatx_np"):
+        call = library.renameatx_np
+        call.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        call.restype = ctypes.c_int
+        result = call(left_fd, os.fsencode(left_name), right_fd, os.fsencode(right_name), 2)
+    elif sys.platform.startswith("linux") and hasattr(library, "renameat2"):
+        call = library.renameat2
+        call.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        call.restype = ctypes.c_int
+        result = call(left_fd, os.fsencode(left_name), right_fd, os.fsencode(right_name), 2)
+    else:
+        raise ValueError("atomic directory-fd exchange is unsupported; no replacement fallback")
+    if result:
+        error = ctypes.get_errno()
+        raise OSError(error, "atomic directory-fd exchange failed: " + os.strerror(error))
+
+
+def _recovery_manifest_at(directory_fd: int, target: str):
+    entries = []
+    for name in os.listdir(directory_fd):
+        info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+        entry = {"name": name, "device": info.st_dev, "inode": info.st_ino,
+                 "mode": stat.S_IFMT(info.st_mode), "size": info.st_size}
+        if stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+            try:
+                entry["sha256"] = snapshot_at(directory_fd, name)["fingerprint"][-1]
+            except (OSError, ValueError):
+                entry["read_state"] = "unverified"
+        entries.append(entry)
+    fd = os.open("recovery.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                 0o600, dir_fd=directory_fd)
+    with os.fdopen(fd, "w") as output:
+        json.dump({"target": target, "versions": entries, "state": "manual-recovery-required"}, output)
+        output.write("\n")
+        output.flush()
+        os.fsync(output.fileno())
+
+
+def _remove_private_directory_at(parent_fd: int, name: str, identity: tuple[int, int], directory_fd: int):
+    """Remove only the known empty directory; leave a replacement entry untouched."""
+    try:
+        if os.listdir(directory_fd):
+            return
+        info = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        if (info.st_dev, info.st_ino) == identity and stat.S_ISDIR(info.st_mode):
+            os.rmdir(name, dir_fd=parent_fd)
+    except (FileNotFoundError, NotADirectoryError, OSError):
+        return
+
+
+def publish_bytes(path: Path, before: dict, raw: bytes, *, stage_prefix=".craft-settings-stage-"):
+    """Stage and publish settings through pinned directories, preserving file access metadata."""
+    parent_fd = open_physical_directory(path.parent)
+    stage_name = None
+    stage_fd = None
+    stage_identity = None
+    staged_name = "settings-" + uuid.uuid4().hex
+    staged_fd = None
+    try:
+        parent_info = os.fstat(parent_fd)
+        publication_before = before
+        if before.get("parent_identity") is None and before["raw"] is None:
+            publication_before = snapshot_at(parent_fd, path.name, missing=True)
+            if publication_before["raw"] is not None:
+                raise ValueError("concurrent file creation detected; current state retained")
+        if publication_before.get("parent_identity") != (parent_info.st_dev, parent_info.st_ino):
+            raise ValueError("settings parent directory changed since the target snapshot")
+        stage_name, stage_fd, stage_identity = create_private_directory_at(parent_fd, stage_prefix)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        staged_fd = os.open(staged_name, flags, 0o600, dir_fd=stage_fd)
+        with os.fdopen(staged_fd, "wb", closefd=False) as target:
+            target.write(raw)
+            target.flush()
+            os.fsync(target.fileno())
+        if publication_before["raw"] is not None:
+            current = snapshot_at(parent_fd, path.name)
+            if current["fingerprint"] != publication_before["fingerprint"]:
+                raise ValueError("concurrent file change detected before metadata preservation: " + path.name)
+            current_fd = os.open(path.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
+                                 | getattr(os, "O_CLOEXEC", 0), dir_fd=parent_fd)
+            info = os.fstat(current_fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or current["fingerprint"][:5] != (info.st_dev, info.st_ino, info.st_size,
+                                                      info.st_mtime_ns, info.st_ctime_ns)):
+                os.close(current_fd)
+                raise ValueError("settings metadata source changed before preservation: " + path.name)
+            try:
+                os.fchown(staged_fd, info.st_uid, info.st_gid)
+                os.fchmod(staged_fd, stat.S_IMODE(info.st_mode))
+            finally:
+                os.close(current_fd)
+        else:
+            # A newly managed workspace file belongs to the workspace owner,
+            # even when an operator invokes installation as root.
+            parent = os.fstat(parent_fd)
+            os.fchown(staged_fd, parent.st_uid, parent.st_gid)
+            os.fchmod(staged_fd, 0o600)
+        publish_staged_at(parent_fd, path.name, publication_before, stage_fd, staged_name, path)
+    finally:
+        if staged_fd is not None:
+            os.close(staged_fd)
+        if stage_fd is not None:
+            try:
+                os.unlink(staged_name, dir_fd=stage_fd)
+            except FileNotFoundError:
+                pass
+            if stage_name is not None and stage_identity is not None:
+                _remove_private_directory_at(parent_fd, stage_name, stage_identity, stage_fd)
+            os.close(stage_fd)
+        os.close(parent_fd)
+
+
+def publish_staged_at(target_parent_fd: int, target_name: str, before: dict,
+                      stage_fd: int, staged_name: str, target_path: Path):
+    """Publish an installer stage using only pinned directory fds for file operations."""
+    _require_dirfd_ops()
+    parent_info = os.fstat(target_parent_fd)
+    if before.get("parent_identity") != (parent_info.st_dev, parent_info.st_ino):
+        raise ValueError("settings parent directory changed since the target snapshot")
+    if snapshot_at(target_parent_fd, target_name, missing=True)["fingerprint"] != before["fingerprint"]:
+        raise ValueError("concurrent file change detected before activation: " + target_name)
+    ours = snapshot_at(stage_fd, staged_name)
+    if before["raw"] is None:
+        try:
+            os.link(staged_name, target_name, src_dir_fd=stage_fd,
+                    dst_dir_fd=target_parent_fd, follow_symlinks=False)
+        except FileExistsError as error:
+            raise ValueError("concurrent file creation detected; current state retained") from error
+        os.unlink(staged_name, dir_fd=stage_fd)
+        if not same_version(snapshot_at(target_parent_fd, target_name), ours):
+            raise ValueError("file changed after creation; current state retained without blind rollback")
+        return
+
+    recovery_name, recovery_fd, recovery_identity = create_private_directory_at(
+        target_parent_fd, ".craft-publish-recovery-")
+    retained = "displaced-0"
+    try:
+        os.rename(staged_name, retained, src_dir_fd=stage_fd, dst_dir_fd=recovery_fd)
+        _exchange_at(recovery_fd, retained, target_parent_fd, target_name)
+        displaced = snapshot_at(recovery_fd, retained)
+        if same_version(displaced, before):
+            if not same_version(snapshot_at(target_parent_fd, target_name), ours):
+                raise ValueError("file changed after activation; current state retained without blind rollback")
+            if not same_version(snapshot_at(recovery_fd, retained), before):
+                raise ValueError("displaced version changed before cleanup; recovery required")
+            os.unlink(retained, dir_fd=recovery_fd)
+            _remove_private_directory_at(target_parent_fd, recovery_name, recovery_identity, recovery_fd)
+            return
+
+        candidate, installed = retained, ours
+        for attempt in range(2):
+            if not same_version(snapshot_at(target_parent_fd, target_name), installed):
+                break
+            wanted = snapshot_at(recovery_fd, candidate)
+            _exchange_at(recovery_fd, candidate, target_parent_fd, target_name)
+            displaced_now = snapshot_at(recovery_fd, candidate)
+            if same_version(displaced_now, installed):
+                break
+            newer = "displaced-" + str(attempt + 1)
+            os.rename(candidate, newer, src_dir_fd=recovery_fd, dst_dir_fd=recovery_fd)
+            candidate, installed = newer, wanted
+        raise ValueError("concurrent file change detected at atomic exchange; recovery versions retained")
+    except BaseException as error:
+        try:
+            _recovery_manifest_at(recovery_fd, str(target_path))
+        except (OSError, ValueError):
+            pass
+        raise ValueError("concurrent publication not verified; current state retained without blind rollback; displaced versions retained") from error
+    finally:
+        _remove_private_directory_at(target_parent_fd, recovery_name, recovery_identity, recovery_fd)
+        os.close(recovery_fd)
 
 
 def enable(workspace: Path, config: Path, *, apply=False) -> dict:

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import shutil
 import shlex
+import stat
 import subprocess
 import sys
 import time
@@ -219,6 +220,237 @@ class Router(unittest.TestCase):
                 self.assertFalse(any(h.get("command", "").startswith(str(self.workspace / "hooks")) for h in group["hooks"]))
         self.assertFalse(self.activate()["changed"])
         r.verify_global(global_settings, self.target, self.workspace)
+
+    def test_global_settings_replacement_preserves_shared_group_permissions(self):
+        # Model the shared Claude settings file on a Craft host: its owning
+        # group can read it, while other users cannot. Updating hook entries
+        # must not silently narrow that access by replacing it with a 0600
+        # tempfile owned by the installer.
+        self.fixture.user_settings.chmod(0o640)
+        before = self.fixture.user_settings.stat()
+        self.activate()
+        after = self.fixture.user_settings.stat()
+        self.assertEqual(stat.S_IMODE(after.st_mode), 0o640)
+        self.assertEqual((after.st_uid, after.st_gid), (before.st_uid, before.st_gid))
+
+    def test_staging_name_symlink_race_cannot_chown_or_chmod_target(self):
+        target = self.fixture.user_settings
+        before = install.trust.snapshot(target)
+        victim = target.parent / "victim"
+        victim.write_text("keep ownership and mode")
+        victim.chmod(0o640)
+        victim_before = victim.stat()
+        real_fchown = os.fchown
+
+        def replace_staging_name(fd, uid, gid):
+            real_fchown(fd, uid, gid)
+            stage_dir = next(target.parent.glob(".craft-router-stage-*"))
+            self.assertEqual(stat.S_IMODE(stage_dir.stat().st_mode), 0o700)
+            staged = next(stage_dir.glob("settings-*"))
+            staged.unlink()
+            staged.symlink_to(victim)
+
+        with patch.object(os, "fchown", side_effect=replace_staging_name):
+            with self.assertRaises((OSError, ValueError)):
+                install.publish(target, before, b'{"replacement":true}\n')
+
+        victim_after = victim.stat()
+        self.assertEqual((victim_after.st_uid, victim_after.st_gid),
+                         (victim_before.st_uid, victim_before.st_gid))
+        self.assertEqual(stat.S_IMODE(victim_after.st_mode), 0o640)
+        self.assertEqual(target.read_bytes(), before["raw"])
+        self.assertFalse(any(target.parent.glob(".craft-router-stage-*")))
+
+    def test_stage_is_hidden_from_parent_directory_readers_until_publication(self):
+        target = self.fixture.user_settings
+        before = install.trust.snapshot(target)
+        real_fchown = os.fchown
+        observed = {}
+
+        def inspect_private_stage(fd, uid, gid):
+            real_fchown(fd, uid, gid)
+            stage_dir = next(target.parent.glob(".craft-router-stage-*"), None)
+            self.assertIsNotNone(stage_dir)
+            info = stage_dir.stat()
+            self.assertEqual(stat.S_IMODE(info.st_mode), 0o700)
+            self.assertEqual(info.st_uid, os.geteuid())
+            staged = next(stage_dir.glob("settings-*"))
+            self.assertEqual(staged.stat().st_nlink, 1)
+            observed["stage_parent"] = stage_dir.name
+
+        with patch.object(os, "fchown", side_effect=inspect_private_stage):
+            install.publish(target, before, b'{"replacement":true}\n')
+
+        self.assertTrue(observed["stage_parent"].startswith(".craft-router-stage-"))
+        self.assertEqual(target.read_bytes(), b'{"replacement":true}\n')
+        self.assertFalse(any(target.parent.glob(".craft-router-stage-*")))
+
+    def test_private_staging_directory_creation_failure_leaves_no_stage(self):
+        target = self.fixture.user_settings
+        before = install.trust.snapshot(target)
+        with patch.object(install.trust, "create_private_directory_at",
+                          side_effect=OSError("synthetic staging failure")):
+            with self.assertRaisesRegex(OSError, "synthetic staging failure"):
+                install.publish(target, before, b'{"replacement":true}\n')
+        self.assertFalse(any(target.parent.glob(".craft-router-stage-*")))
+
+    def test_missing_target_parent_replacement_fails_closed(self):
+        parent = self.workspace / ".settings-parent-test"
+        parent.mkdir(mode=0o700)
+        target = parent / "settings.json"
+        before = install.trust.snapshot(target, missing=True)
+        moved = parent.with_name(parent.name + ".moved")
+        os.rename(parent, moved)
+        parent.mkdir(mode=0o700)
+
+        try:
+            with self.assertRaisesRegex(ValueError, "parent directory changed"):
+                install.trust.publish_bytes(target, before, b'{"replacement":true}\n')
+            self.assertFalse(target.exists())
+        finally:
+            shutil.rmtree(parent, ignore_errors=True)
+            shutil.rmtree(moved, ignore_errors=True)
+
+    def test_stage_directory_swap_after_open_cannot_redirect_file_creation(self):
+        target = self.fixture.user_settings
+        before = install.trust.snapshot(target)
+        attacker = target.parent / "attacker-owned"
+        attacker.mkdir(mode=0o700)
+        moved_name = None
+        stage_name = None
+        original_create = install.trust.create_private_directory_at
+
+        def swap_name_after_open(parent_fd, prefix):
+            nonlocal moved_name, stage_name
+            name, fd, identity = original_create(parent_fd, prefix)
+            if not prefix.startswith(".craft-router-stage-"):
+                return name, fd, identity
+            stage_name = name
+            moved_name = name + ".moved"
+            os.rename(name, moved_name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+            os.symlink(str(attacker), name, dir_fd=parent_fd)
+            return name, fd, identity
+
+        with patch.object(install.trust, "create_private_directory_at", side_effect=swap_name_after_open):
+            install.publish(target, before, b'{"replacement":true}\n')
+
+        self.assertEqual(target.read_bytes(), b'{"replacement":true}\n')
+        self.assertEqual(list(attacker.iterdir()), [])
+        self.assertTrue((target.parent / moved_name).is_dir())
+        (target.parent / stage_name).unlink(missing_ok=True)
+        (target.parent / moved_name).rmdir()
+        attacker.rmdir()
+
+    def test_fifo_replacement_during_metadata_open_fails_without_blocking(self):
+        target = self.fixture.user_settings
+        before = install.trust.snapshot(target)
+        original_bytes = target.read_bytes()
+        saved_name = target.name + ".saved"
+        real_open = os.open
+        real_snapshot_at = install.trust.snapshot_at
+        swapped = {}
+
+        def snapshot_then_swap(directory_fd, name, **kwargs):
+            result = real_snapshot_at(directory_fd, name, **kwargs)
+            if name == target.name and not swapped:
+                os.rename(name, saved_name, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+                os.mkfifo(target.parent / name, 0o600)
+                swapped["done"] = True
+            return result
+
+        def open_nonblocking(name, flags, *args, dir_fd=None, **kwargs):
+            if name == target.name and dir_fd is not None:
+                self.assertTrue(flags & os.O_NONBLOCK, "metadata open must not block on a FIFO replacement")
+            return real_open(name, flags, *args, dir_fd=dir_fd, **kwargs)
+
+        try:
+            with patch.object(install.trust, "snapshot_at", side_effect=snapshot_then_swap), \
+                    patch.object(os, "open", side_effect=open_nonblocking):
+                with self.assertRaisesRegex(ValueError, "settings metadata source changed"):
+                    install.publish(target, before, b'{"replacement":true}\n')
+        finally:
+            (target.parent / target.name).unlink(missing_ok=True)
+            (target.parent / saved_name).rename(target)
+
+        self.assertTrue(swapped["done"])
+        self.assertEqual(target.read_bytes(), original_bytes)
+        self.assertFalse(any(target.parent.glob(".craft-router-stage-*")))
+
+    def test_hook_installer_preserves_workspace_settings_access_metadata(self):
+        target = self.policy_path
+        target.write_text(json.dumps({"operatorSetting": "keep"}))
+        target.chmod(0o600)
+        before = target.stat()
+        result = subprocess.run(
+            ["bash", str(ROOT / "bin/install-hooks.sh"), "--workspace", str(self.fixture.workspace),
+             "--hooks-root", str(ROOT), "--target-file", str(target)],
+            text=True, capture_output=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        after = target.stat()
+        self.assertEqual((after.st_uid, after.st_gid, stat.S_IMODE(after.st_mode)),
+                         (before.st_uid, before.st_gid, 0o600))
+        installed = json.loads(target.read_text())
+        self.assertEqual(installed["operatorSetting"], "keep")
+        self.assertIn("hooks", installed)
+        self.assertFalse(any(target.parent.glob(".siege-hooks-stage-*")))
+
+    def test_stage_directory_replaced_before_open_fails_closed(self):
+        target = self.fixture.user_settings
+        before = install.trust.snapshot(target)
+        real_open = os.open
+        swapped = {}
+
+        def replace_before_open(name, flags, *args, dir_fd=None, **kwargs):
+            if (not swapped and isinstance(name, str) and name.startswith(".craft-router-stage-")
+                    and flags & os.O_DIRECTORY and dir_fd is not None):
+                swapped["moved"] = name + ".moved"
+                os.rename(name, swapped["moved"], src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+                os.mkdir(name, 0o700, dir_fd=dir_fd)
+                swapped["replacement"] = name
+            return real_open(name, flags, *args, dir_fd=dir_fd, **kwargs)
+
+        with patch.object(os, "open", side_effect=replace_before_open):
+            with self.assertRaisesRegex(ValueError, "identity or permissions changed"):
+                install.publish(target, before, b'{"replacement":true}\n')
+
+        self.assertTrue(swapped)
+        self.assertEqual(target.read_bytes(), before["raw"])
+        self.assertEqual(list((target.parent / swapped["replacement"]).iterdir()), [])
+        (target.parent / swapped["replacement"]).rmdir()
+        (target.parent / swapped["moved"]).rmdir()
+
+    def test_stage_directory_swap_after_leaf_creation_cannot_redirect_publication(self):
+        target = self.fixture.user_settings
+        before = install.trust.snapshot(target)
+        attacker = target.parent / "attacker-owned"
+        attacker.mkdir(mode=0o700)
+        created = {}
+        original_create = install.trust.create_private_directory_at
+        original_publish = install.trust.publish_staged_at
+
+        def record_stage(parent_fd, prefix):
+            result = original_create(parent_fd, prefix)
+            if prefix.startswith(".craft-router-stage-"):
+                created["name"] = result[0]
+            return result
+
+        def swap_before_publish(parent_fd, target_name, saved, stage_fd, staged_name, target_path):
+            moved_name = created["name"] + ".moved"
+            os.rename(created["name"], moved_name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+            os.symlink(str(attacker), created["name"], dir_fd=parent_fd)
+            created["moved"] = moved_name
+            return original_publish(parent_fd, target_name, saved, stage_fd, staged_name, target_path)
+
+        with patch.object(install.trust, "create_private_directory_at", side_effect=record_stage), \
+                patch.object(install.trust, "publish_staged_at", side_effect=swap_before_publish):
+            install.publish(target, before, b'{"replacement":true}\n')
+
+        self.assertEqual(target.read_bytes(), b'{"replacement":true}\n')
+        self.assertEqual(list(attacker.iterdir()), [])
+        (target.parent / created["name"]).unlink(missing_ok=True)
+        (target.parent / created["moved"]).rmdir()
+        attacker.rmdir()
 
     def test_duplicate_owned_registrations_dedupe_but_other_workspace_survives(self):
         self.activate()
@@ -601,6 +833,23 @@ class Router(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("Craft hook generation changed", stderr)
         self.assertIn("exact-main installer", stderr)
+
+    def test_cli_contains_documented_installer_failures(self):
+        failures = (
+            TypeError("malformed installer input"),
+            ImportError("installer dependency unavailable"),
+            subprocess.SubprocessError("installer subprocess failed"),
+        )
+        for failure in failures:
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with self.subTest(exception=type(failure).__name__), \
+                 patch.object(install, "install", side_effect=failure), \
+                 patch.object(sys, "argv", ["installer", "--workspace", str(self.workspace)]), \
+                 contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                self.assertEqual(install.main(), 2)
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertIn(str(failure), stderr.getvalue())
+            self.assertIn("Craft hook registration not verified", stderr.getvalue())
 
     def test_non_registration_routing_errors_omit_installer_advice(self):
         self.activate()

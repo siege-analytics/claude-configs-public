@@ -18,9 +18,11 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
-import tempfile
 
 root = Path(sys.argv[1]).resolve()
+trust_spec = importlib.util.spec_from_file_location('craft_workspace_trust', root / 'bin/craft-workspace-trust.py')
+trust = importlib.util.module_from_spec(trust_spec)
+trust_spec.loader.exec_module(trust)
 parser = argparse.ArgumentParser(description='Merge project hook settings; register native hooks only in an explicit consumer or a no-option direct clone.')
 parser.add_argument('--workspace', type=Path)
 parser.add_argument('--hooks-root', type=Path)
@@ -199,6 +201,7 @@ try:
                 raise ValueError('active authoring profile has conflicting managed commands')
             snippet = bootstrap.profile()
     existing = json.loads(target.read_text()) if target.exists() else {}
+    existing_before = copy.deepcopy(existing)
     if bootstrap is not None and snippet == bootstrap.profile():
         existing = bootstrap.retire_source(existing, legacy_relative)
         legacy_absolute = copy.deepcopy(legacy_relative)
@@ -235,17 +238,16 @@ try:
 
     # All settings, target, registration and dependency validation precedes writes.
     target.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix='.siege-hooks-', dir=target.parent)
+    before = trust.snapshot(target, missing=True)
+    if trust.document(before) != existing_before:
+        raise ValueError('settings changed during installation; rerun after the writer finishes')
     registered = False
     try:
-        with os.fdopen(fd, 'w') as stream:
-            json.dump(merged, stream, indent=2)
-            stream.write('\n')
-        os.chmod(temporary, target.stat().st_mode & 0o777 if target.exists() else 0o600)
         if repo is not None:
             git(repo, 'config', '--local', 'core.hooksPath', hooks_value)
             registered = True
-        os.replace(temporary, target)
+        trust.publish_bytes(target, before, (json.dumps(merged, indent=2) + '\n').encode(),
+                            stage_prefix='.siege-hooks-stage-')
     except BaseException:
         if registered:
             if previous_local is None:
@@ -253,9 +255,6 @@ try:
             else:
                 git(repo, 'config', '--local', 'core.hooksPath', previous_local)
         raise
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
     print(f'Merged hook settings into: {target}')
     for event, command in retired:
         print(f'Retired native Git hook from Claude {event}: {command}')

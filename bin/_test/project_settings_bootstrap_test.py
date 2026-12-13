@@ -368,7 +368,7 @@ class Bootstrap(unittest.TestCase):
         (source / '.claude').mkdir()
         for name in ('hooks', '.githooks', 'catalog'):
             (source / name).symlink_to(ROOT / name, target_is_directory=True)
-        for name in ('project-settings-bootstrap.py', 'review-risk.py'):
+        for name in ('project-settings-bootstrap.py', 'review-risk.py', 'craft-workspace-trust.py'):
             (source / 'bin' / name).symlink_to(ROOT / 'bin' / name)
         shutil.copyfile(ROOT / 'bin/install-hooks.sh', source / 'bin/install-hooks.sh')
         (source / '.claude/settings.json').write_text(json.dumps(b.profile()))
@@ -449,7 +449,7 @@ class Bootstrap(unittest.TestCase):
             with self.subTest(config=mode):
                 (home / '.gitconfig').write_text(policy if mode == 'default' else '')
                 env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
-                env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM='1')
+                env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM='1', PYTHONDONTWRITEBYTECODE='1')
                 if mode == 'selected-global':
                     env['GIT_CONFIG_GLOBAL'] = str(selected_global)
                 elif mode == 'selected-system':

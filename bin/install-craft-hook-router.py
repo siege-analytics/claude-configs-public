@@ -150,18 +150,8 @@ def private_backups(home: Path, snapshots: dict) -> Path:
 
 
 def publish(path: Path, before: dict, raw: bytes):
-    """Publish with the shared version-preserving atomic exchange primitive."""
-    import tempfile
-    fd, temporary = tempfile.mkstemp(prefix=".craft-router-stage-", dir=path.parent)
-    staged = Path(temporary)
-    try:
-        with os.fdopen(fd, "wb") as target:
-            target.write(raw)
-            target.flush()
-            os.fsync(target.fileno())
-        trust.publish_staged(path, before, staged)
-    finally:
-        staged.unlink(missing_ok=True)
+    """Publish through pinned directory fds; parent entries may be writable by Craft."""
+    trust.publish_bytes(path, before, raw, stage_prefix=".craft-router-stage-")
 
 
 def json_bytes(value):

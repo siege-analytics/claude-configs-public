@@ -24,8 +24,13 @@ def hook_files(root: Path) -> dict[str, str]:
     if not hooks.is_dir():
         return result
     for p in sorted(hooks.rglob("*")):
+        relative = p.relative_to(hooks)
+        # Python imports may create interpreter-specific cache files while the
+        # installer is running. They are not deployable hook inputs.
+        if "__pycache__" in relative.parts or p.suffix in {".pyc", ".pyo"}:
+            continue
         if p.is_file():
-            result[str(p.relative_to(hooks))] = sha256(p)
+            result[str(relative)] = sha256(p)
     return result
 
 
