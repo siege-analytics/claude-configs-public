@@ -130,6 +130,33 @@ def immutable_activation_checks(base: Path) -> None:
     assert shallow_stamp["commit"] == revision and shallow_stamp["immutable_source"] is True
     assert shallow_stamp["verification"]["stage"] == "artifact-bytes"
 
+    # A depth-1 tip after deleting the policy marker must not hide its history
+    # and fall through to legacy deployment. Recover the marker from full
+    # origin/main history before making the sticky-policy decision.
+    removed_remote = base / "removed-marker-remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(removed_remote)], check=True, timeout=120)
+    removed_source = base / "removed-marker-source"
+    subprocess.run(
+        ["git", "clone", "-q", "--no-local", "--branch", "main", str(remote), str(removed_source)],
+        check=True, timeout=120,
+    )
+    git(removed_source, "config", "user.email", "test@example.test")
+    git(removed_source, "config", "user.name", "Test")
+    (removed_source / ".claude/deploy-model").unlink()
+    (removed_source / "README.md").write_text("later unrelated tip after policy removal\n")
+    removed_revision = commit(removed_source, "remove deployment marker after activation")
+    git(removed_source, "remote", "set-url", "origin", str(removed_remote))
+    git(removed_source, "push", "-q", "origin", "HEAD:refs/heads/main")
+    shallow_removed_source = base / "shallow-removed-marker-source"
+    subprocess.run(
+        ["git", "clone", "-q", "--depth", "1", "--branch", "main",
+         removed_remote.as_uri(), str(shallow_removed_source)], check=True, timeout=120,
+    )
+    assert not (shallow_removed_source / ".claude/deploy-model").exists()
+    assert git(shallow_removed_source, "rev-parse", "--is-shallow-repository") == "true"
+    assert BUILD.validate_deploy_source(shallow_removed_source) == removed_revision
+    assert git(shallow_removed_source, "rev-parse", "--is-shallow-repository") == "false"
+
     # Change the original source after immutable bytes have reached the target.
     # Final validation must refuse certification and invalidate the old stamp.
     verify = BUILD._verify_deployed_generation

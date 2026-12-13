@@ -21,10 +21,12 @@ Tracked source bytes and the workspace remain untouched by ancestry recovery.
 
 The deployment-source test creates a depth-1 clone of a local `main` remote,
 runs exact-main deployment through that checkout, and verifies the resulting
-stamp names the accepted commit and reports artifact-byte verification.
+stamp names the accepted commit and reports artifact-byte verification. A second
+depth-1 fixture removes the policy marker at its tip after an earlier activating
+commit; validation recovers history and retains the sticky exact-main policy.
 
 - `python3 -m py_compile bin/build.py bin/_test/deploy_source_policy_test.py` — passed.
-- `python3 bin/_test/deploy_source_policy_test.py` — passed, including shallow-clone deployment.
+- `python3 bin/_test/deploy_source_policy_test.py` — passed, including shallow-clone deployment and marker-removal history.
 - `git diff --check` — passed.
 
 The remaining live Craft backend canary is a separate session-level check after
