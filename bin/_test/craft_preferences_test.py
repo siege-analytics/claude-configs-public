@@ -24,6 +24,12 @@ def run(config_dir: Path, *args: str) -> subprocess.CompletedProcess:
 
 
 def main() -> None:
+    managed_note = installer.expected_note()
+    assert "does not create a background wake after a turn ends" in managed_note
+    watchdog = json.loads((ROOT / "craft-agent/standing-order-watchdog.json").read_text())
+    mechanism = watchdog["runtime_split"]["craft_agent"]["mechanism"]
+    assert "does not schedule another turn" in mechanism
+
     with tempfile.TemporaryDirectory() as raw:
         config = Path(raw) / "config"
         config.mkdir()
