@@ -119,6 +119,21 @@ def main() -> None:
         )
         assert archived_verified.returncode == 0, archived_verified.stdout + archived_verified.stderr
 
+        newline_policy = migrated / "preserved-sessions/20261202/session-c/data\n-active/CLAUDE.md"
+        newline_policy.parent.mkdir(parents=True)
+        newline_policy.write_text("a newline-containing lookalike is active policy\\n")
+        newline_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        newline_output = newline_verified.stdout + newline_verified.stderr
+        assert newline_verified.returncode != 0 and (
+            "-active/CLAUDE.md must be empty, equal verified KERNEL.md, or resolve directly to it"
+            in newline_output
+        ), newline_output
+        shutil.rmtree(migrated / "preserved-sessions/20261202/session-c")
+
         archive_alias = migrated / "archive-evidence-alias"
         archive_alias.symlink_to(migrated / "preserved-sessions/20261202/session-a/data", target_is_directory=True)
         aliased_archive = subprocess.run(
@@ -132,6 +147,28 @@ def main() -> None:
             aliased_archive.stdout + aliased_archive.stderr
         )
         archive_alias.unlink()
+
+        # An archive link back to active project storage must not make a
+        # separate alias to that scanned storage look like excluded evidence.
+        reverse_target = migrated / "projects/reverse-target"
+        reverse_target.mkdir(parents=True)
+        project_alias = migrated / "project-alias"
+        project_alias.symlink_to(reverse_target, target_is_directory=True)
+        reverse_archive_data = migrated / "preserved-sessions/20261202/session-b/data"
+        reverse_archive_data.parent.mkdir(parents=True)
+        reverse_archive_data.symlink_to(reverse_target, target_is_directory=True)
+        reverse_alias_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        assert reverse_alias_verified.returncode == 0, (
+            reverse_alias_verified.stdout + reverse_alias_verified.stderr
+        )
+        project_alias.unlink()
+        reverse_archive_data.unlink()
+        shutil.rmtree(migrated / "preserved-sessions/20261202/session-b")
+        shutil.rmtree(migrated / "projects")
 
         lookalike_policy = migrated / "preserved-sessions-old/20261202/session-a/data/CLAUDE.md"
         lookalike_policy.parent.mkdir(parents=True)
