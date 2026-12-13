@@ -464,7 +464,11 @@ if [[ "$MODE" == "craft-agent" ]]; then
     # lookalikes and deeper aliases still fail.
     is_session_evidence_path() {
         local rel="$1" first second third fourth remainder
+        [[ "$rel" != *$'\n'* ]] || return 1
         IFS='/' read -r first second third fourth remainder <<< "$rel"
+        if [[ "$first" == "preserved-sessions" && -L "$TARGET/preserved-sessions" ]]; then
+            return 1
+        fi
         [[ "$first" == "sessions" && -n "$second" && "$third" == "data" ]] \
             || [[ "$first" == "preserved-sessions" && "$second" =~ ^[0-9]{8}$ \
                 && -n "$third" && "$fourth" == "data" ]]
@@ -476,10 +480,14 @@ if [[ "$MODE" == "craft-agent" ]]; then
     # not traverse the alias, so the aliased instruction path is never inspected.
     is_session_evidence_path_or_ancestor() {
         local rel="$1" first second third fourth remainder
+        [[ "$rel" != *$'\n'* ]] || return 1
         case "$rel" in
             ""|.|sessions|preserved-sessions) return 0 ;;
         esac
         IFS='/' read -r first second third fourth remainder <<< "$rel"
+        if [[ "$first" == "preserved-sessions" && -L "$TARGET/preserved-sessions" ]]; then
+            return 1
+        fi
         [[ "$first" == "sessions" && -n "$second" \
             && ( -z "$third" || "$third" == "data" ) ]] \
             || [[ "$first" == "preserved-sessions" && "$second" =~ ^[0-9]{8}$ \
@@ -538,17 +546,23 @@ if sessions.is_dir():
         if same_path(resolved, session_dir) or equal_or_below(resolved, session_dir / "data"):
             sys.exit(1)
 preserved = root / "preserved-sessions"
-if same_path(resolved, preserved):
+if not preserved.is_symlink() and same_path(resolved, preserved):
     sys.exit(1)
-if preserved.is_dir():
+if not preserved.is_symlink() and preserved.is_dir():
     for archive_date in preserved.iterdir():
-        if not archive_date.is_dir() or re.fullmatch(r"[0-9]{8}", archive_date.name) is None:
+        if archive_date.is_symlink() or not archive_date.is_dir() or re.fullmatch(r"[0-9]{8}", archive_date.name) is None:
             continue
         if same_path(resolved, archive_date):
             sys.exit(1)
         for session_dir in archive_date.iterdir():
-            if session_dir.is_dir() and (
-                same_path(resolved, session_dir) or equal_or_below(resolved, session_dir / "data")
+            if not session_dir.is_symlink() and session_dir.is_dir() and same_path(resolved, session_dir):
+                sys.exit(1)
+            data_dir = session_dir / "data"
+            if (
+                not session_dir.is_symlink()
+                and session_dir.is_dir()
+                and not data_dir.is_symlink()
+                and equal_or_below(resolved, data_dir)
             ):
                 sys.exit(1)
 print(relative.as_posix())
