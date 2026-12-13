@@ -60,6 +60,13 @@ def main():
         r = run(repo, ws)
         assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
 
+        cache = repo / "hooks" / "lib" / "__pycache__"
+        cache.mkdir(parents=True)
+        (cache / "helper.cpython-313.pyc").write_bytes(b"interpreter-specific cache")
+        r = run(repo, ws)
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        shutil.rmtree(cache)
+
         (ws / "hooks" / "bash" / "a.sh").unlink()
         r = run(repo, ws)
         assert r.returncode == 1
