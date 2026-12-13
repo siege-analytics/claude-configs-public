@@ -29,6 +29,7 @@ REQUIRED_BOUNDARY_TERMS = (
     "evidence",
 )
 PROHIBITED_SHELF_LOAD_MARKERS = ("[skill:shelves", "skills/shelves/")
+CRAFT_SOURCE_GUIDE_MARKERS = ("configured slug", "sources/<slug>/guide.md", "if absent, proceed")
 SHELF_GLOBALIZATION = re.compile(
     r"(?:load|inject|include)\b.{0,60}\b(?:all\s+)?(?:reference\s+)?shelves?\b.{0,30}\b(?:globally|always|every\s+session)\b",
     flags=re.IGNORECASE | re.DOTALL,
@@ -64,6 +65,9 @@ def validate_text(text: str) -> list[str]:
     prohibited = [marker for marker in PROHIBITED_SHELF_LOAD_MARKERS if marker in lowered]
     if prohibited or SHELF_GLOBALIZATION.search(text):
         raise ValueError(f"kernel must not load or embed shelf sources: {prohibited or ['global shelf instruction']}")
+    missing_guide_contract = [marker for marker in CRAFT_SOURCE_GUIDE_MARKERS if marker not in text]
+    if missing_guide_contract:
+        raise ValueError(f"kernel Craft source-guide contract is incomplete: {missing_guide_contract}")
     return ids
 
 
