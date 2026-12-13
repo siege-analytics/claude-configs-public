@@ -25,7 +25,7 @@ def kernel(extra: str = "") -> str:
         "# Safety Kernel\n\nThis is the always-loaded runtime constitution.\n"
         "The non-overridable boundary covers permission, credential, destructive action, "
         "branch topology, exact-main deployment, and evidence.\n"
-        f"{headings}\n{extra}"
+        f"{headings}\nIn Craft, resolve source folders by configured slug. If `sources/<slug>/guide.md` exists, read it once per session before using that source's tools; if absent, proceed.\n{extra}"
     )
 
 
@@ -66,6 +66,11 @@ def main() -> None:
         assert result["source"]["characters"] < result["limits"]["characters"]
         assert set(result["artifacts"]) == set(MODULE.FORMS)
         assert MODULE.serialize(result) == MODULE.serialize(MODULE.build_catalog(root, source))
+        write(source, kernel().replace("configured slug", "display name"))
+        expect_failure(root, source, "configured slug")
+        write(source, kernel().replace("if absent, proceed", "stop until supplied"))
+        expect_failure(root, source, "if absent, proceed")
+        write(source, kernel())
 
         authority_artifacts = {}
         for form, metrics in result["artifacts"].items():
