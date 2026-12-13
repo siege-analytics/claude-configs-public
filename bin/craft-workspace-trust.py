@@ -415,16 +415,50 @@ def create_private_directory_at(parent_fd: int, prefix: str):
         except FileExistsError:
             continue
         created = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
-        fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
-                     dir_fd=parent_fd)
-        opened = os.fstat(fd)
-        if ((created.st_dev, created.st_ino) != (opened.st_dev, opened.st_ino)
-                or not stat.S_ISDIR(opened.st_mode)
-                or opened.st_uid != os.geteuid()
-                or stat.S_IMODE(opened.st_mode) != 0o700):
-            os.close(fd)
+        created_mode = stat.S_IMODE(created.st_mode)
+        parent = os.fstat(parent_fd)
+        inherited_setgid = bool(parent.st_mode & stat.S_ISGID)
+        private_modes = (0o700, 0o2700) if inherited_setgid else (0o700,)
+        if (not stat.S_ISDIR(created.st_mode)
+                or created.st_uid != os.geteuid()
+                or created_mode not in private_modes
+                or (created_mode == 0o2700 and created.st_gid != parent.st_gid)):
+        # A setgid parent may add only the setgid bit to this private mode.
+        # That bit does not grant group access, so accept it without chmod.
+        # Reject broader replacements before opening or using the directory.
             raise ValueError("private staging directory identity or permissions changed")
-        return name, fd, (opened.st_dev, opened.st_ino)
+        created_identity = (created.st_dev, created.st_ino)
+
+        def remove_created_name():
+            # Never remove a replacement entry. A concurrent writer may have
+            # swapped the random name while this function was opening it.
+            try:
+                current = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+                if ((current.st_dev, current.st_ino) == created_identity
+                        and stat.S_ISDIR(current.st_mode)):
+                    os.rmdir(name, dir_fd=parent_fd)
+            except OSError:
+                pass
+
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                         dir_fd=parent_fd)
+        except BaseException:
+            remove_created_name()
+            raise
+        try:
+            opened = os.fstat(fd)
+            identity_matches = ((created.st_dev, created.st_ino) == (opened.st_dev, opened.st_ino)
+                                and stat.S_ISDIR(opened.st_mode)
+                                and opened.st_uid == os.geteuid()
+                                and stat.S_IMODE(opened.st_mode) == created_mode)
+            if not identity_matches:
+                raise ValueError("private staging directory identity or permissions changed")
+            return name, fd, (opened.st_dev, opened.st_ino)
+        except BaseException:
+            os.close(fd)
+            remove_created_name()
+            raise
     raise ValueError("could not allocate a unique private staging directory")
 
 

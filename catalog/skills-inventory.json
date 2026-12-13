@@ -10957,6 +10957,7 @@
       "slug": "ops",
       "source_path": "skills/ops/SKILL.md",
       "test_evidence": [
+        "bin/_test/craft_hook_router_test.py",
         "bin/_test/frontmatter_validation_test.py",
         "bin/_test/local_validation_test.py",
         "bin/_test/notebook_edit_guards_test.py",
