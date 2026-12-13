@@ -16,6 +16,7 @@ testing:
   layers:
     - name: policy-and-tooling
       framework: unittest
+      assertion_tools: [unittest]
       test_dir: bin/_test/
       source: ["bin/**", "hooks/**"]
     - name: hook-behavior
