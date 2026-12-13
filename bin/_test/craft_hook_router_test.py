@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import shutil
 import shlex
+import stat
 import subprocess
 import sys
 import time
@@ -219,6 +220,18 @@ class Router(unittest.TestCase):
                 self.assertFalse(any(h.get("command", "").startswith(str(self.workspace / "hooks")) for h in group["hooks"]))
         self.assertFalse(self.activate()["changed"])
         r.verify_global(global_settings, self.target, self.workspace)
+
+    def test_global_settings_replacement_preserves_shared_group_permissions(self):
+        # Model the shared Claude settings file on a Craft host: its owning
+        # group can read it, while other users cannot. Updating hook entries
+        # must not silently narrow that access by replacing it with a 0600
+        # tempfile owned by the installer.
+        self.fixture.user_settings.chmod(0o640)
+        before = self.fixture.user_settings.stat()
+        self.activate()
+        after = self.fixture.user_settings.stat()
+        self.assertEqual(stat.S_IMODE(after.st_mode), 0o640)
+        self.assertEqual((after.st_uid, after.st_gid), (before.st_uid, before.st_gid))
 
     def test_duplicate_owned_registrations_dedupe_but_other_workspace_survives(self):
         self.activate()
