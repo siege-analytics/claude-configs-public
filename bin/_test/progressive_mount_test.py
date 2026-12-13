@@ -105,6 +105,148 @@ def main() -> None:
         )
         assert verified.returncode == 0, verified.stdout + verified.stderr
 
+        # Preserved-session snapshots are evidence, not active project
+        # workspaces. Their historical instructions must not block installing
+        # the current workspace kernel, but aliases and lookalike paths stay
+        # guarded.
+        archived_policy = migrated / "preserved-sessions/20261202/session-a/data/repo/CLAUDE.md"
+        archived_policy.parent.mkdir(parents=True)
+        archived_policy.write_text("historical project instructions\n")
+        archived_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        assert archived_verified.returncode == 0, archived_verified.stdout + archived_verified.stderr
+
+        # Command substitution must preserve a trailing newline that belongs
+        # to the resolved directory name; otherwise `data\n` is mistaken for
+        # the excluded `data` ancestor.
+        trailing_newline_data = migrated / "preserved-sessions/20261202/session-trailing/data\n"
+        trailing_newline_data.mkdir(parents=True)
+        trailing_newline_alias = migrated / "trailing-newline-alias"
+        trailing_newline_alias.symlink_to(trailing_newline_data, target_is_directory=True)
+        trailing_newline_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        assert trailing_newline_verified.returncode == 0, (
+            trailing_newline_verified.stdout + trailing_newline_verified.stderr
+        )
+        trailing_newline_alias.unlink()
+        shutil.rmtree(migrated / "preserved-sessions/20261202/session-trailing")
+
+        newline_policy = migrated / "preserved-sessions/20261202/session-c/data\n-active/CLAUDE.md"
+        newline_policy.parent.mkdir(parents=True)
+        newline_policy.write_text("a newline-containing lookalike is active policy\\n")
+        newline_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        newline_output = newline_verified.stdout + newline_verified.stderr
+        assert newline_verified.returncode != 0 and (
+            "-active/CLAUDE.md must be empty, equal verified KERNEL.md, or resolve directly to it"
+            in newline_output
+        ), newline_output
+        shutil.rmtree(migrated / "preserved-sessions/20261202/session-c")
+
+        archive_alias = migrated / "archive-evidence-alias"
+        archive_alias.symlink_to(migrated / "preserved-sessions/20261202/session-a/data", target_is_directory=True)
+        aliased_archive = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        assert aliased_archive.returncode != 0 and "descendant directory symlink" in (
+            aliased_archive.stdout + aliased_archive.stderr
+        ), (
+            aliased_archive.stdout + aliased_archive.stderr
+        )
+        archive_alias.unlink()
+
+        # An archive link back to active project storage must not make a
+        # separate alias to that scanned storage look like excluded evidence.
+        reverse_target = migrated / "projects/reverse-target"
+        reverse_target.mkdir(parents=True)
+        project_alias = migrated / "project-alias"
+        project_alias.symlink_to(reverse_target, target_is_directory=True)
+        reverse_archive_data = migrated / "preserved-sessions/20261202/session-b/data"
+        reverse_archive_data.parent.mkdir(parents=True)
+        reverse_archive_data.symlink_to(reverse_target, target_is_directory=True)
+        reverse_alias_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        assert reverse_alias_verified.returncode == 0, (
+            reverse_alias_verified.stdout + reverse_alias_verified.stderr
+        )
+        project_alias.unlink()
+        reverse_archive_data.unlink()
+        shutil.rmtree(migrated / "preserved-sessions/20261202/session-b")
+        shutil.rmtree(migrated / "projects")
+
+        lookalike_policy = migrated / "preserved-sessions-old/20261202/session-a/data/CLAUDE.md"
+        lookalike_policy.parent.mkdir(parents=True)
+        lookalike_policy.write_text("not an excluded archive\n")
+        lookalike_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        assert lookalike_verified.returncode != 0 and "must be empty" in (
+            lookalike_verified.stdout + lookalike_verified.stderr
+        ), (
+            lookalike_verified.stdout + lookalike_verified.stderr
+        )
+        shutil.rmtree(migrated / "preserved-sessions-old")
+
+        malformed_archive = migrated / "preserved-sessions/not-a-date/session-a/data/CLAUDE.md"
+        malformed_archive.parent.mkdir(parents=True)
+        malformed_archive.write_text("not an archived session path\n")
+        malformed_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        assert malformed_verified.returncode != 0 and "not-a-date/session-a/data/CLAUDE.md" in (
+            malformed_verified.stdout + malformed_verified.stderr
+        ), (
+            malformed_verified.stdout + malformed_verified.stderr
+        )
+        malformed_data = migrated / "preserved-sessions/not-a-date/session-b/data"
+        malformed_data.mkdir(parents=True)
+        malformed_alias = migrated / "malformed-date-alias"
+        malformed_alias.symlink_to(malformed_data, target_is_directory=True)
+        malformed_alias_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        malformed_alias_output = malformed_alias_verified.stdout + malformed_alias_verified.stderr
+        assert malformed_alias_verified.returncode != 0 and "not-a-date/session-a/data/CLAUDE.md" in (
+            malformed_alias_output
+        ) and "descendant directory symlink" not in malformed_alias_output, malformed_alias_output
+        malformed_alias.unlink()
+        shutil.rmtree(migrated / "preserved-sessions/not-a-date")
+
+        active_policy = migrated / "projects/active/CLAUDE.md"
+        active_policy.parent.mkdir(parents=True)
+        active_policy.write_text("active project instructions\n")
+        active_verified = subprocess.run(
+            ["bash", str(ROOT / "bin" / "verify-enforcement.sh"),
+             "--target", str(migrated), "--mode", "craft-agent"],
+            text=True, capture_output=True, timeout=60,
+        )
+        assert active_verified.returncode != 0 and "projects/active/CLAUDE.md" in (
+            active_verified.stdout + active_verified.stderr
+        ), (
+            active_verified.stdout + active_verified.stderr
+        )
+        shutil.rmtree(migrated / "projects")
+
         legacy_settings = migrated / ".claude/settings.json"
         legacy_settings.write_text('{"operator": "preserve"}\n')
         scoped_settings = migrated / ".claude/craft-settings.json"

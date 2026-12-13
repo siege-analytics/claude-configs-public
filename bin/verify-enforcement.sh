@@ -458,26 +458,40 @@ if [[ "$MODE" == "craft-agent" ]]; then
     fi
 
     # Check 6c: Craft may auto-inject descendant CLAUDE.md/AGENTS.md files as
-    # sessions enter subdirectories. Session data directories are immutable
-    # evidence stores, not session working directories or policy roots. Keep
-    # the exclusion segment-exact so lookalikes and deeper aliases still fail.
+    # sessions enter subdirectories. Session data and preserved-session data
+    # directories are immutable evidence stores, not session working
+    # directories or policy roots. Keep the exclusions segment-exact so
+    # lookalikes and deeper aliases still fail.
     is_session_evidence_path() {
-        local rel="$1" first session evidence remainder
-        IFS='/' read -r first session evidence remainder <<< "$rel"
-        [[ "$first" == "sessions" && -n "$session" && "$evidence" == "data" ]]
+        local rel="$1" first second third fourth remainder
+        [[ "$rel" != *$'\n'* ]] || return 1
+        IFS='/' read -r first second third fourth remainder <<< "$rel"
+        if [[ "$first" == "preserved-sessions" && -L "$TARGET/preserved-sessions" ]]; then
+            return 1
+        fi
+        [[ "$first" == "sessions" && -n "$second" && "$third" == "data" ]] \
+            || [[ "$first" == "preserved-sessions" && "$second" =~ ^[0-9]{8}$ \
+                && -n "$third" && "$fourth" == "data" ]]
     }
 
     # A directory alias can expose excluded evidence even when it points to
-    # an ancestor of that evidence. In particular, `.` / `sessions` /
-    # `sessions/<id>` must not be accepted as scanned targets: `find` does not
-    # traverse the alias, so the aliased instruction path is never inspected.
+    # an ancestor of that evidence. In particular, the evidence root and its
+    # session ancestors must not be accepted as scanned targets: `find` does
+    # not traverse the alias, so the aliased instruction path is never inspected.
     is_session_evidence_path_or_ancestor() {
-        local rel="$1" first session evidence remainder
+        local rel="$1" first second third fourth remainder
+        [[ "$rel" != *$'\n'* ]] || return 1
         case "$rel" in
-            ""|.|sessions) return 0 ;;
+            ""|.|sessions|preserved-sessions) return 0 ;;
         esac
-        IFS='/' read -r first session evidence remainder <<< "$rel"
-        [[ "$first" == "sessions" && -n "$session" && ( -z "$evidence" || "$evidence" == "data" ) ]]
+        IFS='/' read -r first second third fourth remainder <<< "$rel"
+        if [[ "$first" == "preserved-sessions" && -L "$TARGET/preserved-sessions" ]]; then
+            return 1
+        fi
+        [[ "$first" == "sessions" && -n "$second" \
+            && ( -z "$third" || "$third" == "data" ) ]] \
+            || [[ "$first" == "preserved-sessions" && "$second" =~ ^[0-9]{8}$ \
+                && ( -z "$third" || -z "$fourth" || "$fourth" == "data" ) ]]
     }
 
     # `find` does not traverse directory symlinks by default. An existing
@@ -491,9 +505,10 @@ if [[ "$MODE" == "craft-agent" ]]; then
             continue
         fi
         if [[ -d "$descendant_link" ]]; then
-            if resolved_rel="$(python3 - "$TARGET" "$descendant_link" <<'PY'
+            if resolved_output="$(python3 - "$TARGET" "$descendant_link" <<'PY' && printf '\001'
 from pathlib import Path
 import os
+import re
 import sys
 
 def same_path(left, right):
@@ -520,7 +535,7 @@ except (OSError, RuntimeError, ValueError):
 
 # Path.resolve can retain a symbolic-link case spelling on a case-insensitive
 # filesystem. Compare actual filesystem objects as well as lexical path
-# segments so a case-variant sessions path cannot alias excluded evidence.
+# segments so aliases cannot expose excluded evidence.
 sessions = root / "sessions"
 if same_path(resolved, sessions):
     sys.exit(1)
@@ -530,10 +545,35 @@ if sessions.is_dir():
             continue
         if same_path(resolved, session_dir) or equal_or_below(resolved, session_dir / "data"):
             sys.exit(1)
-print(relative.as_posix())
+preserved = root / "preserved-sessions"
+if not preserved.is_symlink() and same_path(resolved, preserved):
+    sys.exit(1)
+if not preserved.is_symlink() and preserved.is_dir():
+    for archive_date in preserved.iterdir():
+        if archive_date.is_symlink() or not archive_date.is_dir() or re.fullmatch(r"[0-9]{8}", archive_date.name) is None:
+            continue
+        if same_path(resolved, archive_date):
+            sys.exit(1)
+        for session_dir in archive_date.iterdir():
+            if not session_dir.is_symlink() and session_dir.is_dir() and same_path(resolved, session_dir):
+                sys.exit(1)
+            data_dir = session_dir / "data"
+            if (
+                not session_dir.is_symlink()
+                and session_dir.is_dir()
+                and not data_dir.is_symlink()
+                and equal_or_below(resolved, data_dir)
+            ):
+                sys.exit(1)
+sys.stdout.write(relative.as_posix())
 PY
-            )" && ! is_session_evidence_path_or_ancestor "$resolved_rel"; then
-                continue
+            )"; then
+                # The sentinel prevents command substitution from stripping
+                # trailing newlines that are part of the resolved path.
+                resolved_rel="${resolved_output%$'\001'}"
+                if ! is_session_evidence_path_or_ancestor "$resolved_rel"; then
+                    continue
+                fi
             fi
             unverified_directory_symlinks=$((unverified_directory_symlinks + 1))
             fail "descendant directory symlink does not resolve to a scanned workspace path: $rel_link"
