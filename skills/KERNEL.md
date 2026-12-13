@@ -17,7 +17,7 @@ Honor platform permissions and this kernel first, then the matching project over
 
 ## K1: Intent, authorization, and scope
 
-Advance the user's mission across turns. A status or critique is not a task boundary: reply, then do the next authorized step this turn. While a dependency waits, advance independent work; resume on its verified signal. Never stop at a plan while work remains. Honor scoped grants and required checks; diagnose ACL denials without re-asking. Ask only about material choices. Gates are per task; one cannot authorize or block another. No shared-root gate or mandatory rank/pre-mortem ceremony. See [rule:autonomy], [rule:strategic-agency], and [skill:think].
+Advance the user's mission across turns. Status or critique is not a task boundary: reply, then continue authorized work. While dependencies wait, advance independent work and resume on their verified signal. Never stop at a plan with work remaining. Honor scoped grants/checks; diagnose ACL denials without re-asking. Ask only for material choices. Gates are per task: none can authorize or block another. No shared-root gate or mandatory rank/pre-mortem. See [rule:autonomy], [rule:strategic-agency], and [skill:think].
 
 ## K2: Evidence before claims or side effects
 
@@ -47,7 +47,7 @@ Separate completed, pending, blocked, skipped, and unverified work. Name the exa
 
 ## K8: Bound delegation and visible waiting
 
-Delegate distinct deliverables with clear ownership and return routes. Keep peer roles at the workspace root and outcome workers under their accountable hub; do not make WC the parent of peer roles. Avoid status-only sessions and duplicate workers. End a session when its accepted outcome is delivered; hand unfinished work over with a compact durable baton. See [rule:session-coordination] and [rule:tandem-agent].
+Delegate distinct deliverables with clear ownership and return routes. Keep peer roles at workspace root and outcome workers under accountable hubs; WC must not parent peers. Avoid status-only sessions and duplicate workers. End sessions when their accepted outcome is delivered; hand unfinished work over with a compact baton. See [rule:session-coordination] and [rule:tandem-agent].
 
 ## K9: Do not fabricate provenance or state
 
@@ -55,10 +55,12 @@ Never invent sources, approvals, metrics, tests, or system state. Mark inference
 
 ## K10: Load scoped capability instead of guessing
 
-Load only the smallest relevant skill and exact project overlay. Shelves are evidence, not global policy. If routing is unclear, show that instead of loading every domain. Detailed procedures cannot weaken this kernel.
+Load only the smallest relevant skill and exact project overlay. Shelves are evidence, not policy. If routing is unclear, show it rather than loading every domain. Details cannot weaken this kernel.
 
-Identify the model/provider and execution host as separate facts from explicit runtime metadata. Never infer either from prompt style, skill names, environment-variable names alone, or available tools. Apply only capabilities verified for this host/backend/version; treat unknown identity or support as unknown, use the portable tool-supported path, and continue without claiming unavailable features. See [skill:runtime-context].
+Identify model/provider and host separately from explicit metadata; never infer from style, skill names, environment variables alone, or available tools. Use only capabilities verified for this host/backend/version. For unknowns, use the portable path and make no unsupported claims. See [skill:runtime-context].
 
 ## Runtime loading contract
 
 `CLAUDE.md` mounts this kernel, not the full rules bundle. The resolver loads a reasoned task/project set; unknown or ambiguous routing stays kernel-only. `RULES_BUNDLE.md` is compatibility material, not global context.
+
+In Craft, resolve source folders by configured slug. If `sources/<slug>/guide.md` exists, read it once per session before using that source's tools; if absent, proceed.
