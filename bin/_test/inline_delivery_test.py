@@ -310,6 +310,12 @@ class InlineDelivery(unittest.TestCase):
         self.assertIn(head.encode(), outputs[0])
         self.assertGreater(len(outputs[0]), 0)
 
+        enforcement_commits = []
+        for length in (7, 16):
+            git('config', 'core.abbrev', str(length))
+            enforcement_commits.append(build.source_commit(repo))
+        self.assertEqual(enforcement_commits, [head, head])
+
     def test_reference_copy_refuses_fifo_without_blocking(self):
         fifo = self.case / 'source-fifo'
         os.mkfifo(fifo)
