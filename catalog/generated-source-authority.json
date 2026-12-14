@@ -737,29 +737,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "291158a19605e43f335806c85462aa614aabc80494ffd95ee3b93abf055dbe62"
+          "tree_sha256": "87d7de24d1e70f215d0ed46903e31b21f3cb06942b46127f01043d865809a2bb"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "291158a19605e43f335806c85462aa614aabc80494ffd95ee3b93abf055dbe62"
+          "tree_sha256": "87d7de24d1e70f215d0ed46903e31b21f3cb06942b46127f01043d865809a2bb"
         },
         "flat": {
           "destination": "dist/flat/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "291158a19605e43f335806c85462aa614aabc80494ffd95ee3b93abf055dbe62"
+          "tree_sha256": "87d7de24d1e70f215d0ed46903e31b21f3cb06942b46127f01043d865809a2bb"
         },
         "nested": {
           "destination": "dist/nested/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "291158a19605e43f335806c85462aa614aabc80494ffd95ee3b93abf055dbe62"
+          "tree_sha256": "87d7de24d1e70f215d0ed46903e31b21f3cb06942b46127f01043d865809a2bb"
         }
       },
       "canonical_source": "skills/_session-coordination-rules.md",
       "kind": "rule",
       "slug": "session-coordination",
       "source_file_count": 1,
-      "source_tree_sha256": "117717404af8a0b242096197328e4a457ef11f332d2ee6cd47ffdd5ab37ddd23"
+      "source_tree_sha256": "1ed1ed45ab174833e9e30432901832790a7b4c4d5b79190f785d289d15dbe33b"
     },
     {
       "artifacts": {
