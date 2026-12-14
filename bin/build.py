@@ -110,6 +110,16 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SOURCE_SKILLS = REPO_ROOT / "skills"
 SOURCE_PROJECTS = REPO_ROOT / "projects"
 SOURCE_SOLUTIONS = REPO_ROOT / "solutions"
+
+
+def source_commit(repo_root: Path = REPO_ROOT) -> str:
+    """Return an abbreviation-independent source revision for generated artifacts."""
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=repo_root, text=True, timeout=120
+        ).strip()
+    except Exception:
+        return "unknown"
 DIST = REPO_ROOT / "dist"
 
 CRAFT_WORKSPACE = Path.home() / ".craft-agent" / "workspaces" / "my-workspace"
@@ -1426,15 +1436,7 @@ def build_rules_bundle(
     rule_provenance = rule_provenance or {}
 
     version = _get_version()
-    try:
-        commit = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"],
-            cwd=REPO_ROOT,
-            text=True,
-            timeout=120,
-        ).strip()
-    except Exception:
-        commit = "unknown"
+    commit = source_commit(REPO_ROOT)
     built_at = build_time().isoformat()
 
     # Read RULES.md (entry point)
@@ -1660,14 +1662,7 @@ def build_ca_enforcement() -> None:
     _, effective_policy, effective_policy_selection = load_effective_policy_inputs(REPO_ROOT)
     effective_policy_sha256 = effective_policy_digest(effective_policy)
     version = _get_version()
-    try:
-        commit = subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"],
-            cwd=REPO_ROOT, text=True,
-            timeout=120,
-        ).strip()
-    except Exception:
-        commit = "unknown"
+    commit = source_commit(REPO_ROOT)
 
     # 1. Enforcement manifest — documents which gates block and why.
     manifest = {
