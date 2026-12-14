@@ -280,6 +280,12 @@ class InlineDelivery(unittest.TestCase):
         skills = repo / 'skills'
         skills.mkdir()
         (skills / 'RULES.md').write_text('# Fixture policy\nKeep the complete policy.\n')
+        githooks = repo / '.githooks'
+        githooks.mkdir()
+        for hook_name in ('commit-msg', 'pre-push'):
+            subprocess.run(['cp', '-p', str(ROOT / '.githooks' / hook_name),
+                            str(githooks / hook_name)], check=True, capture_output=True,
+                           timeout=10)
         env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
         env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull,
                    GIT_CONFIG_NOSYSTEM='1')
@@ -309,6 +315,29 @@ class InlineDelivery(unittest.TestCase):
         self.assertEqual([item['source_commit'] for item in metadata], [head, head])
         self.assertIn(head.encode(), outputs[0])
         self.assertGreater(len(outputs[0]), 0)
+
+        contract = {'schema_version': 1, 'contract_version': 'fixture'}
+        effective_policy = {'projects': {}}
+        policy_selection = {'policy_revision': head, 'policy_path': 'fixture-policy.json'}
+        enforcement_commits = []
+        for length in (7, 16):
+            git('config', 'core.abbrev', str(length))
+            output = self.case / ('enforcement-' + str(length))
+            with mock.patch.multiple(
+                    build, REPO_ROOT=repo, DIST=output,
+                    load_contract=mock.Mock(return_value=contract),
+                    contract_digest=mock.Mock(return_value='contract-digest'),
+                    load_effective_policy_inputs=mock.Mock(
+                        return_value=(repo, effective_policy, policy_selection)),
+                    effective_policy_digest=mock.Mock(return_value='policy-digest'),
+                    _get_version=mock.Mock(return_value='fixture'),
+                    BUILD_EPOCH=1700000000), \
+                    mock.patch.dict(os.environ, env, clear=True), \
+                    redirect_stdout(io.StringIO()):
+                build.build_ca_enforcement()
+            manifest = json.loads((output / 'craft-agent/enforcement-manifest.json').read_text())
+            enforcement_commits.append(manifest['source_commit'])
+        self.assertEqual(enforcement_commits, [head, head])
 
     def test_reference_copy_refuses_fifo_without_blocking(self):
         fifo = self.case / 'source-fifo'
