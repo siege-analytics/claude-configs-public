@@ -2187,29 +2187,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/ops",
           "file_count": 1,
-          "tree_sha256": "b77677fd856f2ae4737b4d6aaed3c65b973031c660c783779a91fef41707b713"
+          "tree_sha256": "3809da8e1c574b73799ab464d2e7a077fe1f225a26369eda6b0e7fc34abfed43"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/ops",
           "file_count": 1,
-          "tree_sha256": "b77677fd856f2ae4737b4d6aaed3c65b973031c660c783779a91fef41707b713"
+          "tree_sha256": "3809da8e1c574b73799ab464d2e7a077fe1f225a26369eda6b0e7fc34abfed43"
         },
         "flat": {
           "destination": "dist/flat/skills/ops",
           "file_count": 1,
-          "tree_sha256": "b77677fd856f2ae4737b4d6aaed3c65b973031c660c783779a91fef41707b713"
+          "tree_sha256": "3809da8e1c574b73799ab464d2e7a077fe1f225a26369eda6b0e7fc34abfed43"
         },
         "nested": {
           "destination": "dist/nested/skills/ops",
           "file_count": 1,
-          "tree_sha256": "b77677fd856f2ae4737b4d6aaed3c65b973031c660c783779a91fef41707b713"
+          "tree_sha256": "3809da8e1c574b73799ab464d2e7a077fe1f225a26369eda6b0e7fc34abfed43"
         }
       },
       "canonical_source": "skills/ops/SKILL.md",
       "kind": "skill",
       "slug": "ops",
       "source_file_count": 1,
-      "source_tree_sha256": "b77677fd856f2ae4737b4d6aaed3c65b973031c660c783779a91fef41707b713"
+      "source_tree_sha256": "3809da8e1c574b73799ab464d2e7a077fe1f225a26369eda6b0e7fc34abfed43"
     },
     {
       "artifacts": {

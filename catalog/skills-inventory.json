@@ -10921,10 +10921,10 @@
     },
     {
       "canonical_source": "skills/ops/SKILL.md",
-      "characters": 5672,
-      "content_sha256": "0a607315c0bd8d00d49f3694ad36f21b63625e3d226924a0ca92db38daab3edd",
+      "characters": 7262,
+      "content_sha256": "080e24d7f422f4ac4acc130174a2b3985434ea39c0eb3f871da12f12abf37def",
       "description": "Rules for safe interaction with shared infrastructure (cyberpower, K8s, Rundeck). Prevents process accumulation, server overload, and cascading failures.",
-      "estimated_tokens": 1418,
+      "estimated_tokens": 1816,
       "frontmatter_name": "infrastructure-ops",
       "generated_outputs": [
         "dist/nested/skills/ops",
@@ -10935,12 +10935,14 @@
         "catalog/generated-source-authority.json",
         "catalog/skill-lifecycle-bootstrap.json",
         "catalog/skill-lifecycle-legacy.json",
+        "plans/self-review-1709-portainer-env-preservation.md",
+        "plans/self-review-1712-portainer-payload-fields.md",
         "skills/RESOLVER.md"
       ],
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 112,
+      "lines": 120,
       "owner": [
         "unknown"
       ],
@@ -13316,9 +13318,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2444177,
+    "characters": 2445767,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 611118,
+    "estimated_tokens": 611516,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13339,7 +13341,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1047587
+      "unclassified": 1049177
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13351,7 +13353,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 261936
+      "unclassified": 262334
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,

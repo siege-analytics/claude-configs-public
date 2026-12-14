@@ -36,6 +36,14 @@ ssh cyberpower '<single focused command>'
 ```
 Wait for the result. Read it. Then decide whether to run another.
 
+## Portainer Git-backed stack updates
+
+Treat `PUT /api/stacks/{id}/git/redeploy` as a stateful update, not a patch. Read the exact stack and its owning endpoint, then preserve the current values for the fields this endpoint accepts: `Env`, Git reference, and repository authentication. If authentication is enabled, preserve the username and auth type; Portainer 2.39.1 retains the saved password when the request leaves `RepositoryPassword` empty, so never copy it into a command or log.
+
+Preserve type-specific fields too: send the current `Prune` value for Swarm stacks and the current `StackName` for Kubernetes stacks. Portainer 2.39.1 assigns these from the request even when omitted (`false` and an empty string, respectively). `AutoUpdate` is not part of this redeploy payload; record its current state and verify it remains unchanged afterward. Set `RepullImageAndRedeploy` only when intentionally requesting image repulls. The `endpointId` must match the stack's stored endpoint. Portainer 2.39.1 also permits a mismatched ID to re-associate a Git stack; the vendor fixed that behavior in 2.39.9 ([Portainer advisory](https://github.com/portainer/portainer/security/advisories/GHSA-7pww-qg5m-5vpv)).
+
+Keep secret values in memory and never print them. After redeploy, verify the required environment variable names are present (without displaying values), inspect the runtime Compose configuration, check the service stays up across its restart/poll interval, and probe the application endpoint. An HTTP success from the redeploy API alone does not prove the service is healthy.
+
 ---
 
 ## Batch Job Execution
