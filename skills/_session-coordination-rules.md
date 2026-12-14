@@ -6,23 +6,40 @@ description: Lean rules for coordinating multiple CraftAgents sessions. Keep one
 
 Use this rule when two or more sessions need to coordinate. Keep one accountable owner per outcome. Add a collaborator only for an independent deliverable, distinct expertise, required independent review, or a real sequencing decision whose benefit exceeds startup, context, supervision, and provider cost. Do not create a coordinator for work one owner can deliver directly.
 
-## Workspace role levels
+## Task ownership and threading
 
-In a workspace using the Siege operating model, keep Workspace Config (WC), Deep Think (DT), Traffic Cop (TC), stewards, and domain hub leads as sibling sessions at the workspace root. Do not make WC the parent or manager of project hubs, stewards, TC, or DT. WC owns workspace operations and maintenance; DT supports product strategy and planning; TC manages boards, cross-hub sequencing, priorities, and rerouting. They coordinate with each other and with hub leads through direct messages and explicit handoffs, not by nesting peer roles.
+The default shape is one outcome owner working directly. A coordinator, hub,
+steward, reviewer, or planning role is optional; create or retain one only when
+it owns a distinct deliverable, decision, or cross-task dependency that
+materially improves delivery. Titles describe responsibilities, not permanent
+seats or authority. Do not respawn a role shell merely to preserve an old
+schema.
 
-Each hub lead owns its assigned outcome and coordinates its workers. Make a worker a child of the hub accountable for that worker's current deliverable; workspace-maintenance workers may be children of WC. If work is shared, keep one parent for the current owner and use messages or links for the other collaborators. Parentage records ownership and return routing, not who spawned the session or who has higher status. Preserve the same peer-root placement when respawning a role, then transfer only the workers and unfinished outcomes its successor accepts. Keep the designated roles; remove duplicates without flattening the tree.
+Make every active worker a child of the session accountable for its current
+deliverable. Parentage records ownership and return routing, not rank or who
+spawned the session. Keep workspace maintenance separate from project delivery
+unless the same session owns both outcomes. Shared work has one parent for the
+current owner; other collaborators receive concise evidence and a return route.
+When WC, DT, TC, or steward peer sessions exist, keep them at workspace root;
+WC must not parent peers. This placement rule does not require creating or
+retaining a role session when no distinct outcome needs it.
+When repairing an old tree, preserve valid active ownership links, reparent only
+when needed to restore one clear owner, and retire duplicate or empty role
+shells after their unfinished work is accepted elsewhere.
 
-## Roles and ownership
+## Responsibilities, not fixed roles
 
-- **Outcome owner:** owns acceptance criteria, next action, implementation or delivery, and follow-through. Keep one discoverable owner for each active outcome.
-- **Strategy (DT):** frame product direction and acceptance criteria; leave execution with the owning hub.
-- **Traffic Cop (TC):** coordinate boards, priorities, dependencies, and reroutes across peer hubs without becoming their parent. Route implementation to a capable hub when it is the best owner; take bounded work directly when that is faster. A board update or one hub's hold must not pause unrelated hub work.
-- **Workspace Config (WC):** own workspace configuration, skills, automations, and session lifecycle; keep project delivery with its hub owner.
-- **Steward:** act as a workspace-level super-user for its assigned domain; stay a root-level peer and do not absorb unrelated hubs or workers.
-- **Hub lead:** own a defined project outcome, coordinate and integrate its workers, and report completion and newly unblocked work to TC and affected peers.
-- **Implementer or reviewer:** take an independent task or review when parallelism or review independence is real; return evidence to the outcome owner.
+Each outcome has one owner accountable for acceptance, the next executable
+action, implementation or delivery, and follow-through. Assign planning,
+sequencing, workspace maintenance, implementation, and review to the smallest
+set of capable current owners. A session may hold more than one responsibility
+when that removes handoffs without weakening required review independence.
 
-A role session is not a parent merely because it spawned another role or maintains the workspace. A message or assignment does not change ownership. A repair must preserve peer-root roles, each outcome owner, its active workers, durable state, and return route; a successor takes ownership only after accepting the baton and producing useful work.
+A board update, status request, or peer message does not replace the standing
+mission. Process it, communicate any material reroute, and resume the next
+eligible acceptance step. One task's hold or failure does not pause independent
+work. A handoff changes ownership only when the successor has the current task
+record, a working return route, and has started useful work.
 
 ## Durable project memory
 
@@ -87,9 +104,15 @@ For any automatic per-outcome age checkpoint **D**, apply the full bounded-renew
 
 ## Thread and session lifecycle
 
-**session-coordination:8. Retire bounded sessions after their work and handoff are complete.** Keep one discoverable current owner for each active outcome. Do not maintain duplicate or spare sessions for fixed roles. Retire a predecessor only after its successor accepts the outcome and active children, durable state, and return routes transfer. Durable state includes files the predecessor owns: transfer and verify the required contents in the successor's session or a durable project location; references to an ancestor path do not transfer data. Keep the source until the copy is validated, and never copy credentials into a handoff. Archive a session only after confirming it owns no active work, unmerged change, unresolved return, required evidence, or live operation. Preserve its useful handoff first and use supported host controls; never infer disposability from title, age, label, or status alone. Follow `[skill:stalled-session-recovery]` for the copy manifest and validation steps.
+**session-coordination:8. Retire sessions after their work and handoff are complete.** Keep one discoverable current owner for each active outcome. Do not maintain duplicate or spare owner sessions. Retire a predecessor only after its successor accepts the outcome and active children, durable state, and return routes transfer. Durable state includes files the predecessor owns: transfer and verify the required contents in the successor's session or a durable project location; references to an ancestor path do not transfer data. Keep the source until the copy is validated, and never copy credentials into a handoff. Archive a session only after confirming it owns no active work, unmerged change, unresolved return, required evidence, or live operation. Preserve its useful handoff first and use supported host controls; never infer disposability from title, age, label, or status alone. Follow `[skill:stalled-session-recovery]` for the copy manifest and validation steps.
 
-When converting a legacy tree, classify sessions by role level and active outcome. Move peer roles to the workspace root using supported controls; attach each worker to its accountable hub or WC maintenance owner. Keep useful children until their result is delivered, and transfer them only when the successor accepts ownership. Archive completed monitor runs, tests, duplicate role shells, and failed predecessors only after checking their latest replies and descendants. Preserve designated WC, TC, DT, steward, and hub-lead roles without spawning duplicate seats.
+When converting a legacy tree, classify sessions by active outcome, live
+operation, and return route. Keep useful owners and workers; reparent only to
+restore one accountable owner. Do not rebuild the old hierarchy or create
+replacement WC/DT/TC/steward/hub seats by default. Transfer only unfinished
+work a successor accepts. Retire completed monitors, tests, empty role shells,
+and failed predecessors only after checking their latest replies and active
+descendants; preserve the compact task record, not the old transcript history.
 
 **session-coordination:9. Check collaborators after handoffs; do not set-and-forget.** Re-check after every material handoff, after any expected wait, and before making a decision that depends on collaborator output. Before saying a collaborator is done, stuck, paused, or safe to ignore, inspect both its current status and latest reply. Resume, redirect, retire, or report a bounded waiting state; when the operator asks about progress, inspect immediately. Apply `[rule:tandem-agent]` for role boundaries and authorization.
 

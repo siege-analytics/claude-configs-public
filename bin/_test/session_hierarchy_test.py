@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep commissioned workspace roles and worker ownership consistent."""
+"""Keep optional coordination roles and outcome ownership consistent."""
 from pathlib import Path
 import unittest
 
@@ -12,22 +12,23 @@ class SessionHierarchyTest(unittest.TestCase):
         recovery = (ROOT / "skills/stalled-session-recovery/SKILL.md").read_text().lower()
         kernel = (ROOT / "skills/KERNEL.md").read_text().lower()
 
-        for role in ("workspace config", "deep think", "traffic cop", "stewards", "domain hub leads"):
-            with self.subTest(role=role):
-                self.assertIn(role, coordination)
-                self.assertIn("workspace root", coordination)
-
-        self.assertIn("child of the hub accountable for that worker's current deliverable", coordination)
-        self.assertIn("commissioned workspace roles\nare root peers", recovery)
-        self.assertIn("workers belong under their accountable hub", recovery)
-        self.assertIn("do not flatten ownership links just to reduce nesting", recovery)
-        self.assertIn("peer roles at the workspace root", kernel)
+        self.assertIn("a coordinator, hub,", coordination)
+        self.assertIn("role is optional", coordination)
+        self.assertIn("parentage records ownership and return routing", coordination)
+        self.assertIn("when wc, dt, tc, or steward peer sessions exist", coordination)
+        self.assertIn("wc must not parent peers", coordination)
+        self.assertNotIn("compare transcript size/density against comparable healthy sessions", recovery)
+        self.assertIn("workers belong under the\nowner of their current deliverable", recovery)
+        self.assertIn("wc, dt, tc, and steward peer\n   sessions at workspace root", recovery)
+        self.assertIn("do not flatten useful\n   ownership links", recovery)
+        self.assertIn("keep peer roles at workspace root", kernel)
+        self.assertIn("wc must not parent peers", kernel)
 
         contradictions = (
-            "do not impose a workspace-wide hierarchy",
-            "it does not require a hub hierarchy",
-            "no fixed hierarchy",
-            "do not recreate the hub/steward tree",
+            "every workspace must have a workspace config",
+            "every workspace must have a deep think",
+            "every workspace must have a traffic cop",
+            "always spawn a hub or steward",
         )
         for phrase in contradictions:
             with self.subTest(contradiction=phrase):
