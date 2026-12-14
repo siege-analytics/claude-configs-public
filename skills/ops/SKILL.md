@@ -36,6 +36,12 @@ ssh cyberpower '<single focused command>'
 ```
 Wait for the result. Read it. Then decide whether to run another.
 
+## Portainer Git-backed stack updates
+
+Treat `PUT /api/stacks/{id}/git/redeploy` as a stateful update, not a patch. First read the exact stack and its owning endpoint. Carry forward the current `Env` and `AutoUpdate` settings, Git reference, and repository authentication in the redeploy request; verify the `endpointId` matches the stack. On Portainer 2.39.x, omitting `Env` replaces the saved values, which can clear credentials such as `CRAFT_SERVER_TOKEN` and leave the service in a restart loop ([Portainer advisory](https://github.com/portainer/portainer/security/advisories/GHSA-7pww-qg5m-5vpv)).
+
+Keep secret values in memory and never print them. After redeploy, verify the required environment variable names are present (without displaying values), inspect the runtime Compose configuration, check the service stays up across its restart/poll interval, and probe the application endpoint. An HTTP success from the redeploy API alone does not prove the service is healthy.
+
 ---
 
 ## Batch Job Execution
