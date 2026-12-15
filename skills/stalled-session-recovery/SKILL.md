@@ -255,10 +255,11 @@ For each recovered target, verify the following through supported host controls:
    next action, pending returns, and genuine holds. Confirm these from the
    conversation or accepted handoff, not from a spawn receipt.
 5. Each active outcome has one accountable owner and a working return route.
-   Put each worker under the owner of its current deliverable, as defined by
-   [rule:session-coordination]. Keep existing WC, DT, TC, and steward peer
-   sessions at workspace root; WC must not parent peers. Do not create
-   permanent role sessions just to satisfy a legacy tree shape.
+   Put each implementation worker under the owner of its current deliverable,
+   as defined by [rule:session-coordination]. Keep existing WC, DT, TC,
+   steward, and hub/domain-lead peer sessions at workspace root; WC must not
+   parent peers, and hub leads must not be nested under another peer or hub.
+   Do not create permanent role sessions just to satisfy a legacy tree shape.
 
 Report recovery per session against these checks. If loading or a test turn
 fails, name the observed host/backend failure and keep the task's checkpoint
@@ -411,12 +412,13 @@ Before spawning, identify the current outcome owner and any accepted successor.
 Keep responsibility with the current owner until the successor accepts the
 handoff and takes a useful, non-overlapping action. Transfer acceptance
 criteria, decisions, durable artifacts, unfinished work, and return route.
-Follow [rule:session-coordination] for parentage: workers belong under the
-owner of their current deliverable; existing WC, DT, TC, and steward peer
-sessions remain at workspace root, and WC does not parent peers. Reparent only
-unfinished work that the successor accepts and only through supported
-controls. A missing reply does not justify a duplicate owner session: keep the
-handoff visible and continue independent authorized work.
+Follow [rule:session-coordination] for parentage: implementation workers
+belong under the owner of their current deliverable; existing WC, DT, TC,
+steward, and hub/domain-lead peer sessions remain at workspace root. WC does
+not parent peers, and hub leads are not children of another peer or hub.
+Reparent only unfinished work that the successor accepts and only through
+supported controls. A missing reply does not justify a duplicate owner
+session: keep the handoff visible and continue independent authorized work.
 
 #### Preserve useful work; retire only completed or superseded sessions
 

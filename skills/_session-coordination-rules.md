@@ -15,14 +15,15 @@ materially improves delivery. Titles describe responsibilities, not permanent
 seats or authority. Do not respawn a role shell merely to preserve an old
 schema.
 
-Make every active worker a child of the session accountable for its current
+Place each implementation worker under the session accountable for its current
 deliverable. Parentage records ownership and return routing, not rank or who
 spawned the session. Keep workspace maintenance separate from project delivery
 unless the same session owns both outcomes. Shared work has one parent for the
 current owner; other collaborators receive concise evidence and a return route.
-When WC, DT, TC, or steward peer sessions exist, keep them at workspace root;
-WC must not parent peers. This placement rule does not require creating or
-retaining a role session when no distinct outcome needs it.
+Keep active WC, DT, TC, steward, and hub/domain-lead peer sessions at workspace
+root. Hub leads coordinate their workers as peers; do not nest them beneath TC,
+WC, DT, or another hub. WC must not parent peers. This placement rule does not
+require creating or retaining a role session when no distinct outcome needs it.
 When repairing an old tree, preserve valid active ownership links, reparent only
 when needed to restore one clear owner, and retire duplicate or empty role
 shells after their unfinished work is accepted elsewhere.
