@@ -43,9 +43,17 @@ transfer the task and retire the predecessor under the normal threading rules.
 When a successor is needed, first find the project's canonical wiki or other
 durable project documentation and read only the pages needed for the active
 acceptance criteria. Write any missing durable findings there before handoff.
-Start the successor with links to those records, the exact outcome and next
-action, and only current operation state or unresolved decisions. Do not carry
-the predecessor's transcript, broad memory, or completed history forward.
+Make the reference directly usable: give the exact record title and stable
+link or host resource ID, the relevant section or anchor, and the configured
+source slug when retrieval depends on a source. Attach a compact record excerpt
+only when it improves retrieval; otherwise pass the link and section without
+duplicating the page into context. Do not hand off an instruction to search for
+or "find" a page whose reference is already known. Start the successor with
+that reference, the exact outcome and next action, and only current operation
+state or unresolved decisions. If the reference fails, use the narrowest
+authoritative fallback, record the specific failure, and continue the acceptance
+work; do not fall back to predecessor transcripts or stop at a discovery
+failure. Do not carry broad memory or completed history forward.
 If no wiki exists, use the repository's canonical docs or a small durable task
 record in the project workspace; do not create a new documentation system just
 for the handoff.
