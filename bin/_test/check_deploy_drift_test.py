@@ -17,6 +17,7 @@ def run(repo: Path, ws: Path):
         ["python3", str(SCRIPT), "--repo-root", str(repo), "--workspace", str(ws), "--scope", "hooks", "--verbose", "--json"],
         text=True,
         capture_output=True,
+        timeout=10,
     )
 
 
@@ -26,11 +27,11 @@ def make_repo(base: Path) -> Path:
     (repo / "hooks" / "_test").mkdir(parents=True)
     (repo / "hooks" / "bash" / "a.sh").write_text("#!/bin/sh\necho a\n")
     (repo / "hooks" / "_test" / "a.test.sh").write_text("#!/bin/sh\necho test\n")
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
-    subprocess.run(["git", "config", "user.email", "t@example.test"], cwd=repo, check=True)
-    subprocess.run(["git", "config", "user.name", "test"], cwd=repo, check=True)
-    subprocess.run(["git", "add", "hooks"], cwd=repo, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "seed"], cwd=repo, check=True)
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True, timeout=10)
+    subprocess.run(["git", "config", "user.email", "t@example.test"], cwd=repo, check=True, timeout=10)
+    subprocess.run(["git", "config", "user.name", "test"], cwd=repo, check=True, timeout=10)
+    subprocess.run(["git", "add", "hooks"], cwd=repo, check=True, timeout=10)
+    subprocess.run(["git", "commit", "-q", "-m", "seed"], cwd=repo, check=True, timeout=10)
     return repo
 
 
@@ -41,7 +42,7 @@ def deploy(repo: Path, ws: Path):
     manifest = repo / "dist" / "craft-agent" / "enforcement-manifest.json"
     if manifest.is_file():
         shutil.copy2(manifest, ws / "hooks" / "enforcement-manifest.json")
-    head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+    head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True, timeout=10).strip()
     (ws / "deploy-stamp.json").write_text(json.dumps({"commit": head, "timestamp": "now", "repo_root": str(repo)}) + "\n")
 
 
@@ -109,7 +110,7 @@ def main():
         assert_type(r, "bad-stamp")
         deploy(repo, ws)
 
-        head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+        head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True, timeout=10).strip()
         (ws / "deploy-stamp.json").write_text(json.dumps({"commit": head, "timestamp": "now"}) + "\n")
         r = run(repo, ws)
         assert r.returncode == 1
@@ -117,22 +118,39 @@ def main():
 
         generated = repo / "dist" / "craft-agent" / "enforcement-manifest.json"
         generated.parent.mkdir(parents=True)
-        generated.write_text('{"gates": []}\n')
+        generated.write_text('{"version":"1","built_at":"source-build","gates": []}\n')
         deploy(repo, ws)
         r = run(repo, ws)
         assert r.returncode == 0, (r.stdout, r.stderr)
+        # The build timestamp changes on each install. It is generated metadata,
+        # while the version and gates are the enforcement policy being compared.
+        generated.write_text('{"version":"1","built_at":"later-build","gates": []}\n')
+        r = run(repo, ws)
+        assert r.returncode == 0, (r.stdout, r.stderr)
+        (ws / "hooks/enforcement-manifest.json").write_text("{invalid json\n")
+        r = run(repo, ws)
+        assert r.returncode == 1
+        assert_type(r, "bad-manifest")
+        deploy(repo, ws)
+        (ws / "hooks/enforcement-manifest.json").write_text(
+            '{"version":"stale","built_at":"workspace-build","gates": []}\n'
+        )
+        r = run(repo, ws)
+        assert r.returncode == 1
+        assert_type(r, "hash-different")
+        deploy(repo, ws)
         (ws / "hooks/enforcement-manifest.json").unlink()
         r = run(repo, ws)
         assert r.returncode == 1
         assert_type(r, "missing")
         deploy(repo, ws)
-        (ws / "hooks/enforcement-manifest.json").write_text('{"gates": ["stale"]}\n')
+        (ws / "hooks/enforcement-manifest.json").write_text('{"version":"1","built_at":"workspace-build","gates": ["stale"]}\n')
         r = run(repo, ws)
         assert r.returncode == 1
         assert_type(r, "hash-different")
 
         sync = ROOT / "bin" / "sync-workspace-hooks.sh"
-        r = subprocess.run(["bash", str(sync), "--workspace", str(ws)], text=True, capture_output=True)
+        r = subprocess.run(["bash", str(sync), "--workspace", str(ws)], text=True, capture_output=True, timeout=10)
         assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
         assert "--yes is required" in r.stderr
 
