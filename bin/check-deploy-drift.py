@@ -18,6 +18,15 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def stable_manifest(path: Path) -> bytes:
+    """Serialize a generated enforcement manifest without its build timestamp."""
+    data = json.loads(path.read_text())
+    if not isinstance(data, dict):
+        raise ValueError("manifest root must be an object")
+    data.pop("built_at", None)
+    return json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
 def hook_files(root: Path) -> dict[str, str]:
     hooks = root / "hooks"
     result: dict[str, str] = {}
@@ -70,7 +79,7 @@ def main() -> int:
     # Deployment must include it, and drift verification must compare its bytes.
     manifest = repo / "dist" / "craft-agent" / "enforcement-manifest.json"
     if manifest.is_file():
-        repo_hooks["enforcement-manifest.json"] = sha256(manifest)
+        repo_hooks["enforcement-manifest.json"] = "generated-manifest"
     ws_hooks = hook_files(ws)
     if not ws_hooks:
         errors.append({"type": "missing-hooks", "path": "hooks/", "detail": "workspace hooks directory missing or empty"})
@@ -78,6 +87,15 @@ def main() -> int:
     for rel, digest in repo_hooks.items():
         if rel not in ws_hooks:
             errors.append({"type": "missing", "path": f"hooks/{rel}", "detail": "missing from workspace"})
+        elif rel == "enforcement-manifest.json":
+            try:
+                expected = stable_manifest(manifest)
+                observed = stable_manifest(ws / "hooks" / rel)
+            except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+                errors.append({"type": "bad-manifest", "path": f"hooks/{rel}", "detail": str(exc)})
+                continue
+            if observed != expected:
+                errors.append({"type": "hash-different", "path": f"hooks/{rel}", "detail": "workspace policy differs from generated manifest (build timestamp ignored)"})
         elif ws_hooks[rel] != digest:
             errors.append({"type": "hash-different", "path": f"hooks/{rel}", "detail": "workspace content differs from repo"})
     for rel in sorted(set(ws_hooks) - set(repo_hooks)):
