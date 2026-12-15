@@ -1338,7 +1338,8 @@ class Hub(unittest.TestCase):
     def spawn_input(self, name, prompt):
         return {'name': name, 'prompt': prompt + '\nRULES_BUNDLE: read-only bounded work',
                 'permissionMode': 'allow-all', 'labels': ['role::worker'],
-                'model': 'claude-opus-5-5', 'thinkingLevel': 'high', 'enabledSourceSlugs': []}
+                'model': 'claude-opus-5-5', 'llmConnection': 'claude-max',
+                'thinkingLevel': 'high', 'enabledSourceSlugs': []}
 
     def spawn(self, key, task='o/r#1', phase='PreToolUse', response=None):
         payload = craft_payload(tool_name='mcp__session__spawn_session', hook_event_name=phase, tool_use_id=key,

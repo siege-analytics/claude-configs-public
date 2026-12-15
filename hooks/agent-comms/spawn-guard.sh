@@ -36,6 +36,8 @@ if tool_input.get("help") is True:
 prompt = str(tool_input.get("prompt") or "")
 name = str(tool_input.get("name") or "")
 model = str(tool_input.get("model") or "")
+raw_connection = tool_input.get("llmConnection")
+connection = raw_connection.strip() if isinstance(raw_connection, str) else ""
 permission = str(tool_input.get("permissionMode") or "")
 thinking = str(tool_input.get("thinkingLevel") or "")
 parent_directory = payload.get("cwd") or os.getcwd()
@@ -77,6 +79,11 @@ if not labels_key_present or not valid_labels:
 
 if not model:
     errors.append("model must be explicit; do not rely on inherited defaults")
+
+if not connection:
+    errors.append("llmConnection must be explicit; model selection does not select the Craft provider connection")
+elif connection != raw_connection:
+    errors.append("llmConnection must be the exact configured connection slug without surrounding whitespace")
 
 review_like = bool(re.search(r'\b(review|hostile|security|bypass|regression|audit|approve|request_changes)\b', haystack))
 if review_like:
@@ -179,7 +186,7 @@ if errors:
     for err in errors:
         print(f"  - {err}", file=sys.stderr)
     print("", file=sys.stderr)
-    print("Required: explicit permissionMode=allow-all, nonempty role labels, model, thinkingLevel, enabledSourceSlugs,", file=sys.stderr)
+    print("Required: explicit permissionMode=allow-all, nonempty role labels, model, llmConnection, thinkingLevel, enabledSourceSlugs,", file=sys.stderr)
     print("and a prompt/attachment that binds child sessions to RULES_BUNDLE/RESOLVER/session-coordination rules.", file=sys.stderr)
     print("Review/security/bypass sessions require high-or-higher reasoning and a strong reasoning-capable model.", file=sys.stderr)
     sys.exit(2)

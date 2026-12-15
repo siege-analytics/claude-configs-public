@@ -23,6 +23,21 @@ expect_block \
   "$(payload '{"name":"GPT review","prompt":"Review this diff and return findings.","model":"pi/gpt-5.5"}')"
 
 expect_block \
+  "session spawn without explicit provider connection blocks" \
+  "$HOOK" \
+  "$(payload '{"name":"Data extraction","prompt":"Use RESOLVER.md and spawn-protocol. Extract local facts; no reply tools needed.","permissionMode":"allow-all","labels":["research"],"model":"pi/gpt-6.2-astra","thinkingLevel":"medium","enabledSourceSlugs":[]}')"
+
+expect_block \
+  "session spawn with blank provider connection blocks" \
+  "$HOOK" \
+  "$(payload '{"name":"Data extraction","prompt":"Use RESOLVER.md and spawn-protocol. Extract local facts; no reply tools needed.","permissionMode":"allow-all","labels":["research"],"model":"pi/gpt-6.2-astra","llmConnection":"  ","thinkingLevel":"medium","enabledSourceSlugs":[]}')"
+
+expect_block \
+  "session spawn with padded provider connection blocks" \
+  "$HOOK" \
+  "$(payload '{"name":"Data extraction","prompt":"Use RESOLVER.md and spawn-protocol. Extract local facts; no reply tools needed.","permissionMode":"allow-all","labels":["research"],"model":"pi/gpt-6.2-astra","llmConnection":" chatgpt-plus ","thinkingLevel":"medium","enabledSourceSlugs":[]}')"
+
+expect_block \
   "review spawn missing labels blocks" \
   "$HOOK" \
   "$(payload '{"name":"Review","prompt":"Review with RULES_BUNDLE and send_agent_message findings then set_session_status needs-review.","permissionMode":"allow-all","model":"pi/gpt-5.5","thinkingLevel":"high","enabledSourceSlugs":[]}')"
@@ -53,14 +68,14 @@ expect_block \
   "$(payload '{"name":"Review","prompt":"Review with RULES_BUNDLE and send_agent_message findings then set_session_status needs-review.","permissionMode":"allow-all","labels":["content","research"],"model":"gpt-4o","thinkingLevel":"high","enabledSourceSlugs":[]}')"
 
 expect_pass \
-  "review spawn with explicit rules contract passes" \
+  "review spawn with explicit provider connection and rules contract passes" \
   "$HOOK" \
-  "$(payload '{"name":"GPT-5.5 review","prompt":"Review using RULES_BUNDLE and session-coordination. Send findings by send_agent_message and call set_session_status needs-review.","permissionMode":"allow-all","labels":["content","research"],"model":"pi/gpt-5.5","thinkingLevel":"high","enabledSourceSlugs":[]}')"
+  "$(payload '{"name":"GPT-5.5 review","prompt":"Review using RULES_BUNDLE and session-coordination. Send findings by send_agent_message and call set_session_status needs-review.","permissionMode":"allow-all","labels":["content","research"],"model":"pi/gpt-5.5","llmConnection":"chatgpt-plus","thinkingLevel":"high","enabledSourceSlugs":[]}')"
 
 expect_pass \
   "non-review work with explicit off reasoning and sources passes" \
   "$HOOK" \
-  "$(payload '{"name":"Data extraction","prompt":"Use RESOLVER.md and spawn-protocol. Extract local facts; no reply tools needed.","permissionMode":"allow-all","labels":["research"],"model":"claude-sonnet-5","thinkingLevel":"off","enabledSourceSlugs":[]}')"
+  "$(payload '{"name":"Data extraction","prompt":"Use RESOLVER.md and spawn-protocol. Extract local facts; no reply tools needed.","permissionMode":"allow-all","labels":["research"],"model":"claude-sonnet-5","llmConnection":"claude-max","thinkingLevel":"off","enabledSourceSlugs":[]}')"
 
 payload_with_root() {
   python3 - "$ROOT" "$1" <<'PY'
@@ -78,6 +93,7 @@ print(json.dumps({"cwd": root, "tool_input": {
   "prompt": prompts[kind],
   "permissionMode": "allow-all",
   "model": models.get(kind, "claude-sonnet-5"),
+  "llmConnection": "claude-max",
   "thinkingLevel": thinking.get(kind, "medium"),
   "enabledSourceSlugs": [],
   "labels": ["content", "research"] if kind == "read-only" else ["implementation"],
