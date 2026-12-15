@@ -33,7 +33,8 @@ class Isolation(unittest.TestCase):
     def payload(self, path=None, *, prompt=None, parent=None):
         inputs = {'name': 'Implementation', 'prompt': prompt or 'Use RESOLVER.md and spawn-protocol. Implement assigned fix and commit changes.',
                   'permissionMode': 'allow-all', 'labels': ['implementation'],
-                  'model': 'claude-sonnet-5', 'thinkingLevel': 'medium', 'enabledSourceSlugs': []}
+                  'model': 'claude-sonnet-5', 'llmConnection': 'claude-max',
+                  'thinkingLevel': 'medium', 'enabledSourceSlugs': []}
         if path is not None:
             inputs['workingDirectory'] = str(path)
         return {'tool_name': 'mcp__session__spawn_session', 'cwd': str(parent or self.repo), 'tool_input': inputs}

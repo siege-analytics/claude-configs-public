@@ -6307,10 +6307,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 16552,
-      "content_sha256": "500f0d7c5a2f548741a256bc25efd688ac03c062c232fe3fb5c15fa8512609d6",
+      "characters": 16886,
+      "content_sha256": "8dddc0ab8567d960de149739f10f2c6ae7f21f9c8e464a7faf5c42eb96bd9e4e",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 4138,
+      "estimated_tokens": 4222,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6346,7 +6346,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 129,
+      "lines": 135,
       "owner": [
         "unknown"
       ],
@@ -11943,10 +11943,10 @@
     },
     {
       "canonical_source": "skills/runtime-context/SKILL.md",
-      "characters": 5950,
-      "content_sha256": "7e1225be33f6213d9f2f1e3f3501b4e4c111646e4766d49d0c5e4b579fb34376",
+      "characters": 6497,
+      "content_sha256": "e263e64e6d5fc7beac207f092af9839bce7c1bf47a6306f68e1a8e7a419dfc70",
       "description": "Identify the active AI/provider separately from its host (Craft Agents, native CLI, or another runtime), then adapt only to observed capabilities. Load when runtime identity affects behavior, tools, hooks, session handling, provider limits, or model handoff.",
-      "estimated_tokens": 1488,
+      "estimated_tokens": 1625,
       "frontmatter_name": "runtime-context",
       "generated_outputs": [
         "dist/nested/skills/runtime-context",
@@ -11961,7 +11961,7 @@
       "kind": "skill",
       "last_reviewed": "2026-12-11",
       "lifecycle": "active",
-      "lines": 50,
+      "lines": 59,
       "owner": [
         "unknown"
       ],
@@ -12580,10 +12580,10 @@
     },
     {
       "canonical_source": "skills/stalled-session-recovery/SKILL.md",
-      "characters": 42817,
-      "content_sha256": "cf07903b15088cdcd831a46ad35857b762c7e2047e267152e61269fd0913265a",
+      "characters": 43020,
+      "content_sha256": "77306ab75706b08ef84a7229c9121cbfbe184b30a35950b5923f49231cb55be3",
       "description": "Diagnose and recover a session that stopped producing useful turns: repeating errors, provider limits, misconfiguration, or a wedged operation. Use for a specific recovery signal, not recurring fleet sweeps. Read the last coherent work, choose the smallest effective repair, and preserve task ownership, useful work, and return paths through any necessary successor.",
-      "estimated_tokens": 10705,
+      "estimated_tokens": 10755,
       "frontmatter_name": "stalled-session-recovery",
       "generated_outputs": [
         "dist/nested/skills/stalled-session-recovery",
@@ -12605,7 +12605,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 524,
+      "lines": 526,
       "owner": [
         "unknown"
       ],
@@ -13318,9 +13318,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2445117,
+    "characters": 2446201,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 611353,
+    "estimated_tokens": 611624,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13341,7 +13341,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1048527
+      "unclassified": 1049611
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13353,7 +13353,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 262171
+      "unclassified": 262442
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,
