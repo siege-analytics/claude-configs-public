@@ -193,7 +193,9 @@ exists, verify and repair the following within the existing grant:
    is present and authenticated through a non-model host check. If it is expired
    or unavailable, do not create repeated sessions on it; repair or reauthenticate
    that connection, or continue with another provider already configured and
-   authenticated for this workspace.
+   authenticated for this workspace. On Craft, pass the selected connection slug
+   as `llmConnection` alongside `model`; the model alone does not change the
+   workspace default. Verify the fresh session's provider before handing it work.
 3. Prefer the smallest repair that restores the current owner's ability to
    continue. Use in-session compaction or deliver a missing result before
    respawning. If an unrelated gate blocks one inspection path, use another

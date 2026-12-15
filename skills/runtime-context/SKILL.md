@@ -32,6 +32,15 @@ For remote Craft workspaces, bind provider and auth checks to the selected profi
 
 When using Craft's UI, its session status bar reports the current model and workspace. A Craft session keeps its selected connection after the first message, so a workspace/global default is not evidence of the active connection ([quickstart](https://thecraftagents.com/docs/getting-started/quickstart/), [connection resolution](https://thecraftagents.com/docs/reference/config/llm-connections/)). If that host state is not available to the agent, preserve the unknown instead of asking for routine confirmation.
 
+When creating a Craft session, select the provider connection independently from
+the model and pass its configured slug as `llmConnection` alongside `model`.
+A model ID alone does not switch the connection from the workspace default.
+Verify both values in the new session before sending costly or consequential
+work. Do not put credentials in prompts. If a session was created on the wrong
+connection, create a fresh session with the correct connection selected at
+creation;
+do not assume a later model change repaired its creation-time binding.
+
 Do not print environment dumps, credentials, API keys, or private provider state while identifying a runtime. If identity is not exposed, say so plainly and proceed using the current tool contract and portable instructions; do not ask the operator to identify it unless that fact is a genuine acceptance dependency.
 
 ## Adapt behavior to verified capabilities
