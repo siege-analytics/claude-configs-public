@@ -1,14 +1,14 @@
 {
   "characters": {
     "injected": {
-      "explicit_overflow": 6162,
-      "generic": 6081,
-      "multi_route": 7247,
-      "python_review": 6345
+      "explicit_overflow": 6150,
+      "generic": 6069,
+      "multi_route": 7235,
+      "python_review": 6333
     },
-    "kernel": 5583,
+    "kernel": 5571,
     "legacy_root_resolver": 33947,
-    "legacy_rules_bundle": 336216,
+    "legacy_rules_bundle": 336526,
     "skill_resolver": 18166
   },
   "fixture_selected_content": {
