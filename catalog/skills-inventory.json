@@ -4098,10 +4098,10 @@
     },
     {
       "canonical_source": "skills/_autonomy-rules.md",
-      "characters": 10083,
-      "content_sha256": "5bedb44913786bff93584d2fb84c3e4c096e48050b858611363884b84eda322a",
+      "characters": 11713,
+      "content_sha256": "0f0bdd21cc8fc88e8db058106b0afcfc86205ac3c78f2f4266ca21ff7178fc6d",
       "description": "unknown",
-      "estimated_tokens": 2521,
+      "estimated_tokens": 2929,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_autonomy-rules.md",
@@ -4133,7 +4133,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 48,
+      "lines": 54,
       "owner": [
         "unknown"
       ],
@@ -10257,10 +10257,10 @@
     },
     {
       "canonical_source": "skills/drive-while-away/SKILL.md",
-      "characters": 2346,
-      "content_sha256": "a67f5ab0d78534616e9df2e89e62422fe7873a32a98f037e4f5129b14525577a",
+      "characters": 2938,
+      "content_sha256": "c0330945ac467ae55b60de42dc9d41fcbcf6a4f7e27cf7400a1d5ec74995c38e",
       "description": "Continue authorized multi-step work during the operator's absence with bounded costs and a verified return path.",
-      "estimated_tokens": 587,
+      "estimated_tokens": 735,
       "frontmatter_name": "drive-while-away",
       "generated_outputs": [
         "dist/nested/skills/drive-while-away",
@@ -10286,7 +10286,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 49,
+      "lines": 57,
       "owner": [
         "unknown"
       ],
@@ -13318,9 +13318,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2447109,
+    "characters": 2449331,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 611851,
+    "estimated_tokens": 612407,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13341,7 +13341,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1050519
+      "unclassified": 1052741
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13353,7 +13353,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 262669
+      "unclassified": 263225
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,
