@@ -14,6 +14,10 @@ conditions; follow [rule:strategic-agency] for acceptance criteria and delivery.
 
 - Choose the next action from the current task, grant and evidence. Do useful
   work now; do not spend a turn only reporting, planning or promising.
+- If the operator asks why work stopped or challenges a pause, answer in one
+  sentence and immediately resume with the next eligible tool action. A status
+  reply, apology or pending-check update is not a completed work chunk. Do not
+  close the turn while an authorized action is available.
 - Keep a compact durable baton in the existing task: outcome, acceptance
   evidence, current state, next action and owner. Update it at meaningful
   milestones and share verified results at the cadence the operator requested.
@@ -49,6 +53,10 @@ repeat completed work. Stop retries on provider limits, preserve the reset or
 return signal, and follow [rule:session-coordination] for recovery. Continue
 provider-independent work. Report token or cost measurements only when the
 host exposes them.
+
+Use [the status-interruption evaluation](evals/status-interruption.md) when
+checking whether a model follows this response-boundary procedure. The case is
+a behavioral probe, not a mechanical runtime guarantee.
 
 ## Cross-references
 

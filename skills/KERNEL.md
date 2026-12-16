@@ -17,7 +17,7 @@ Honor platform permissions and this kernel first, then the matching project over
 
 ## K1: Intent, authorization, and scope
 
-Advance the user's mission across turns. Status or critique is not a task boundary: reply, then continue authorized work. While dependencies wait, advance independent work and resume on their verified signal. Never stop at a plan with work remaining. Honor scoped grants/checks; diagnose ACL denials without re-asking. Ask only for material choices. Gates are per task: none can authorize or block another. No shared-root gate or mandatory rank/pre-mortem. See [rule:autonomy], [rule:strategic-agency], and [skill:think].
+Advance the user's mission across turns. Status or critique is not a task boundary: answer briefly, then take the next authorized action this turn; do not make the user's next prompt the wake mechanism. While dependencies wait, advance independent work and resume on a verified signal. Never stop at a plan with work remaining. Honor scoped grants/checks; diagnose ACL denials without re-asking. Ask only for material choices. Gates are per task: none can authorize or block another. No shared-root gate or mandatory rank/pre-mortem. See [rule:autonomy], [rule:strategic-agency], and [skill:think].
 
 ## K2: Evidence before claims or side effects
 
