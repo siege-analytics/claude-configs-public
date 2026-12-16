@@ -26,12 +26,20 @@ conditions; follow [rule:strategic-agency] for acceptance criteria and delivery.
 
 - For a running operation, retain its real handle and advance independent work.
   Check only the fields that determine the next action.
+- A waiting checkpoint records only the dependency it names; it does not suspend
+  the turn or the mission. After recording it, immediately continue other
+  authorized acceptance work and other active outcomes. Resume the dependent
+  action when its completion event arrives or at a deliberate checkpoint during
+  that work. Do not end a turn with eligible work left just because CI, review,
+  a queue, or a remote response is pending.
 - Prefer completion events or native alerts over model polling. Wake a model
   only when future reasoning can advance a named acceptance criterion; set a
   finite attempt/cost limit and a completion condition.
 - Verify that the host can deliver the event to an eligible session. If it
   cannot, do not promise background continuation: finish eligible work now and
-  leave the smallest useful baton with the exact host limitation.
+  leave the smallest useful baton with the exact host limitation. If a pending
+  result is the only remaining path, use a verified wake mechanism; a status
+  handle or an unverified promise to check later is not re-entry.
 
 ## Cost
 
