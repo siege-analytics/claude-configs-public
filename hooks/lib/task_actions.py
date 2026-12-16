@@ -2301,9 +2301,10 @@ def _gh_path_scan_args(args: list[str]) -> list[str]:
     selector right after a known zero-arity flag. Any unknown flag may own
     the next token, so that token is kept (fail closed). Scanning stops at
     `--`. A command with an `--admin` token anywhere (including option
-    values and after `--`) is never modelled: gh_merge_refusal owns the
-    admin-merge refusal in every spelling (#1371), and no target may be
-    removed from a form it does not refuse. The cwd fallback is
+    values and after `--`) is never modelled. The exact pinned admin form is
+    handled by the dedicated task-scoped merge path; every other admin form is
+    refused by gh_merge_refusal. No target may be removed from a form the
+    specialized parser does not accept. The cwd fallback is
     unchanged, so this never grants authority.
     """
     if not args or args[0] != 'gh':

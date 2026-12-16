@@ -305,6 +305,12 @@ else: sys.exit(99)
         self.f.task('own-local', self.f.repo)
         self.hook(command)
         self.assertFalse(self.audit.exists())  # Ordinary task gate; no queue admission record.
+        # The destructive guard admits only the exact pinned form from the
+        # checkout whose origin matches gh's resolved repository. UMG still
+        # owns the task scope and publication evidence.
+        self.assertEqual(self.guard(command).returncode, 0)
+        mismatched_repo = dict(self.env, QUEUE_REPO='someone-else/another-repo')
+        self.assertEqual(self.guard(command, mismatched_repo).returncode, 2)
         self.env['QUEUE_REPO'] = 'someone-else/another-repo'
         self.hook(command, 2)  # GitHub CLI's default must resolve to checkout origin.
         self.env.pop('QUEUE_REPO')
@@ -719,7 +725,7 @@ else: sys.exit(99)
                 self.assertEqual(self.guard(command, waived).returncode, 0)
         self.assertFalse(self.calls.exists(), 'inspection must not execute candidate gh')
 
-    def test_admin_merge_is_refused_in_every_spelling(self):
+    def test_invalid_admin_merge_spellings_are_refused(self):
         self.f.task('own-local', self.f.repo)  # An owned cwd must not admit any of these.
         waived = dict(self.env, CLAUDE_DESTRUCTIVE_BASH='allow')
         for command in self.ADMIN_SPELLINGS:
@@ -739,7 +745,7 @@ else: sys.exit(99)
                 for env in (None, waived):  # No destructive-guard waiver applies.
                     run = self.guard(command + ' # [destructive-ok: Reason: r; Evidence: e; Falsification: f]', env)
                     self.assertEqual(run.returncode, 2, (command, run.stderr))
-                    self.assertIn('every gh spelling', run.stderr)
+                    self.assertIn('exact pinned admin merge', run.stderr)
         self.assertFalse(self.calls.exists())
         self.assertFalse(self.audit.exists())
 
@@ -803,7 +809,7 @@ else: sys.exit(99)
                                 '(gh pr merge 5 --admin)', '{ gh pr merge 5 --admin; }']:
                     run = self.guard(command)
                     self.assertEqual(run.returncode, 2, run.stderr)
-                    self.assertIn('every gh spelling', run.stderr)
+                    self.assertIn('exact pinned admin merge', run.stderr)
 
     def test_normal_fixed_wrappers_aliases_and_stdin_are_not_admin_execution(self):
         self.f.task('own-local', self.f.repo)
