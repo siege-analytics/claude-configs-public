@@ -377,6 +377,13 @@ An archive refusal such as "currently processing a turn" reports a current host 
 ## Diagnostic procedure (apply before deciding anything)
 
 1. **Do not read only the last line.** Read the last several non-error entries -- specifically the last *assistant* content before the error run began, not just the trailing error.
+   Also inspect the host's latest generation result. A session remaining in the
+   list, or a coordinator calling it "active," does not override that result.
+   Treat a host generation result of `Continuation blocked` as a failed turn,
+   not as a live operation or a verified wait/return signal. It does not by
+   itself prove provider-wide exhaustion; use the session's supported status and
+   retry metadata to choose the next action. Keep the outcome owner accountable
+   and advance other eligible work while recovering the failed turn.
 2. **Look for an explicit statement of the real problem**, stated by the session itself shortly before it went quiet (an oversized-payload complaint, an "I don't have enough context to answer" admission, a mid-operation status line).
 3. **Check transcript size only when a concrete host signal makes it relevant.** A documented payload/retrieval error or repeatable transport failure can justify measuring the identified session against the host's documented limit. Transcript bytes, message density, peer comparisons, role, age, and context percentage do not establish model-context exhaustion by themselves. Do not inspect every transcript or infer a failure from relative size; use an actual context meter or the specific retrieval/transport error.
 4. **Check for an incomplete live mutation.** If the last coherent lines describe applying/writing/deploying a multi-step change and the count of "done" doesn't match the count "expected" (e.g. "all 5 objects match... applying now" followed by "all 4 objects applied"), the operationally important fact is the incomplete mutation, not the error label. The successor's first job is to verify actual live state against the intended end state -- not to blindly retry the operation, and not to assume nothing landed.

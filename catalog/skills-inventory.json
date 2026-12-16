@@ -12580,10 +12580,10 @@
     },
     {
       "canonical_source": "skills/stalled-session-recovery/SKILL.md",
-      "characters": 43626,
-      "content_sha256": "81d31b8a2f8383742fd5d44df40679fe748735a43514f79bbb135856185e113c",
+      "characters": 44168,
+      "content_sha256": "5046825d9f093cfb96f7ff004eafd2474af06cf0fc576b1791e39763ed920bd9",
       "description": "Diagnose and recover a session that stopped producing useful turns: repeating errors, provider limits, misconfiguration, or a wedged operation. Use for a specific recovery signal, not recurring fleet sweeps. Read the last coherent work, choose the smallest effective repair, and preserve task ownership, useful work, and return paths through any necessary successor.",
-      "estimated_tokens": 10907,
+      "estimated_tokens": 11042,
       "frontmatter_name": "stalled-session-recovery",
       "generated_outputs": [
         "dist/nested/skills/stalled-session-recovery",
@@ -12605,7 +12605,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 534,
+      "lines": 541,
       "owner": [
         "unknown"
       ],
@@ -13318,9 +13318,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2447344,
+    "characters": 2447886,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 611910,
+    "estimated_tokens": 612045,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13341,7 +13341,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1050754
+      "unclassified": 1051296
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13353,7 +13353,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 262728
+      "unclassified": 262863
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,
