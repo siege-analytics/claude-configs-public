@@ -24,14 +24,19 @@ contracts; this helper neither reads nor changes those decisions.
 3. Record receipts and a checkpoint, then publish a concise update in the user
    channel and relevant issue/PR. Include state, what changed, evidence, next
    action and any decision needed. Before a planned wait longer than the
-   heartbeat, publish a `waiting` checkpoint naming the dependency. Respect a
-   stricter host limit. The helper only reports time due when invoked; the host
-   must supply interruptible waits/timers. It cannot enforce cadence inside a
-   hung tool or wake a terminated session.
-4. Read without writing for unchanged polls. `changed: false` means no new
-   transition to announce. Acknowledge a handoff once; do not acknowledge an
-   acknowledgement. A new message ID is not itself progress. Scheduled heartbeat
-   updates can explain continued waiting, but do not reset `last_progress_at`.
+   heartbeat, publish a `waiting` checkpoint naming the dependency. That record
+   scopes the wait; it is not an instruction to idle. Continue independent
+   acceptance work immediately and resume the dependent action when its event
+   arrives or at a deliberate checkpoint during that work. Respect a stricter
+   host limit. The helper only reports time due when invoked; the host must
+   supply interruptible waits/timers. It cannot enforce cadence inside a hung
+   tool or wake a terminated session.
+4. At a planned checkpoint or completion event, read the relevant state without
+   writing when it is unchanged. `changed: false` means no new transition to
+   announce; continue independent work instead of polling again. Acknowledge a
+   handoff once; do not acknowledge an acknowledgement. A new message ID is not
+   itself progress. Scheduled heartbeat updates can explain continued waiting,
+   but do not reset `last_progress_at`.
 5. At a meaningful phase boundary, give the operator a chance to steer. A design
    fork or exhausted failure budget names the concrete alternatives and trade-offs.
    Stop automatic edits to the suspended approach; keep independent authorized
@@ -121,9 +126,13 @@ review(A, accepted)`. Checks and external review remain distinct. Publishing
 the last artifact includes an explicit baton naming the next action.
 
 Waiting: after requesting review, checkpoint with `state: waiting`,
-`dependency: "PR review at SHA A"`, `wait_seconds: 90`, and the review URL.
-Publish it before waiting. Poll by reading only. Queued/active receipts and
-waiting checkpoints do not count as material progress.
+`dependency: "PR review at SHA A"`, and the review URL. Set `wait_seconds` only
+when a real host wait is needed and supported. Publish the dependency, then
+continue independent acceptance work. Re-read review status at a deliberate
+checkpoint during that work or on a completion event; do not poll repeatedly.
+Queued/active receipts and waiting checkpoints do not count as material
+progress. If no independent work remains, use a verified event/wake path before
+yielding; a recorded handle alone does not resume the work.
 
 Needs input: `candidate(A) → rejected(parser-ambiguity) → candidate(B) →
 rejected(parser-ambiguity)` reaches a budget of two for that class. Present
