@@ -4098,10 +4098,10 @@
     },
     {
       "canonical_source": "skills/_autonomy-rules.md",
-      "characters": 10860,
-      "content_sha256": "01e5deaaead37de4c7aa3a88f2b8760af825e139e4e22bfe04685c954dd0c838",
+      "characters": 10083,
+      "content_sha256": "5bedb44913786bff93584d2fb84c3e4c096e48050b858611363884b84eda322a",
       "description": "unknown",
-      "estimated_tokens": 2715,
+      "estimated_tokens": 2521,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_autonomy-rules.md",
@@ -4133,7 +4133,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 49,
+      "lines": 48,
       "owner": [
         "unknown"
       ],
@@ -13318,9 +13318,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2447886,
+    "characters": 2447109,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 612045,
+    "estimated_tokens": 611851,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13341,7 +13341,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1051296
+      "unclassified": 1050519
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13353,7 +13353,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 262863
+      "unclassified": 262669
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,
