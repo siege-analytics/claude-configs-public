@@ -21,6 +21,10 @@
     "scripts/canary/craft-backend-canary.py": [
       "bin/_test/craft_backend_canary_test.py"
     ],
+    "scripts/ci/protected-policy-range.py": [
+      "bin/_test/protected_policy_test.py",
+      "bin/_test/provider_event_test.py"
+    ],
     "bin/install-craft-hook-router.py": [
       "bin/_test/craft_hook_router_test.py"
     ],

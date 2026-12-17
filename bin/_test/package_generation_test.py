@@ -20,7 +20,7 @@ m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 
 
 def git(root, *args):
-    return subprocess.check_output(['git', '-C', str(root), *args], stderr=subprocess.PIPE).decode().strip()
+    return subprocess.check_output(['git', '-C', str(root), *args], stderr=subprocess.PIPE, timeout=40).decode().strip()
 
 
 def commit(root):
@@ -34,7 +34,7 @@ class PackageGenerationTest(unittest.TestCase):
         cls.temporary = tempfile.TemporaryDirectory(prefix='package-generation-parent-')
         cls.addClassCleanup(cls.temporary.cleanup)
         cls.base = Path(cls.temporary.name); cls.parent = cls.base / 'parent'
-        subprocess.run(['git', 'clone', '-q', '--no-local', str(ROOT), str(cls.parent)], check=True)
+        subprocess.run(['git', 'clone', '-q', '--no-local', str(ROOT), str(cls.parent)], check=True, timeout=120)
         git(cls.parent, 'checkout', '-q', '--detach', git(ROOT, 'rev-parse', 'HEAD'))
         git(cls.parent, 'config', 'core.hooksPath', '/dev/null')
         git(cls.parent, 'config', 'user.name', 'Generation fixture')
@@ -51,8 +51,8 @@ class PackageGenerationTest(unittest.TestCase):
     def release(cls, root, tag, label):
         source = git(root, 'rev-parse', 'HEAD'); outputs = cls.base / label; outputs.mkdir()
         (root / 'VERSION').write_text(tag[1:] + '\n')
-        subprocess.run([sys.executable, 'scripts/ci/promote-unreleased.py', '--version', tag], cwd=root, check=True, stdout=subprocess.DEVNULL)
-        result = subprocess.run([sys.executable, 'bin/build.py'], cwd=root, capture_output=True)
+        subprocess.run([sys.executable, 'scripts/ci/promote-unreleased.py', '--version', tag], cwd=root, check=True, stdout=subprocess.DEVNULL, timeout=120)
+        result = subprocess.run([sys.executable, 'bin/build.py'], cwd=root, capture_output=True, timeout=240)
         if result.returncode:
             raise AssertionError(result.stdout.decode() + result.stderr.decode())
         for form in m.handoff.FORMS:
@@ -194,7 +194,7 @@ class PackageGenerationTest(unittest.TestCase):
             git(repo, 'commit', '--amend', '-qm', 'Operation without ticket')
             ticket_code, ticket_denied = probe('develop')
             self.assertEqual((ticket_code, ticket_denied['state']), (1, 'denied'))
-            self.assertIn('lacks required', ticket_denied['diagnostic'])
+            self.assertIn('lacks a required ticket reference', ticket_denied['diagnostic'])
             git(repo, 'commit', '--amend', '-qm', 'Operation #1004')
             (repo / '.pilot/skills/RESIDENT.md').write_text('Mixed installed guidance.\n')
             git(repo, 'add', '--force', '.pilot')
@@ -272,7 +272,7 @@ class PackageGenerationTest(unittest.TestCase):
                         workflow.write_text(template.replace('PARENT_SOURCE_REVISION', version['source']))
                         base = commit(repo)
                         workflow_root = self.base_case / f'workflow-{index}'
-                        subprocess.run(['git', 'clone', '-q', '--no-local', str(repo), str(workflow_root)], check=True)
+                        subprocess.run(['git', 'clone', '-q', '--no-local', str(repo), str(workflow_root)], check=True, timeout=120)
                         git(workflow_root, 'remote', 'set-url', 'origin', origin)
                         git(repo, 'update-ref', 'refs/remotes/origin/main', base)
                         git(repo, 'checkout', '-q', '-b', 'feature/generation')
@@ -334,7 +334,7 @@ class PackageGenerationTest(unittest.TestCase):
                         git(repo, 'commit', '--amend', '-qm', 'Missing ticket')
                         code, denied = probe()
                         self.assertEqual((code, denied['state']), (1, 'denied'), denied)
-                        self.assertIn('lacks required approved ticket evidence', denied['diagnostic'])
+                        self.assertIn('lacks a required ticket reference', denied['diagnostic'])
                         git(repo, 'commit', '--amend', '-qm', 'Repaired exact provider head #1004')
                         code, repaired = probe()
                         self.assertEqual((code, repaired['state']), (0, 'eligible'), repaired)
@@ -511,7 +511,7 @@ class PackageGenerationTest(unittest.TestCase):
 
     def test_cli_resolve_returns_one_complete_generation_without_host_authority(self):
         value = self.stage(); m.select(self.store, value, expected_epoch=0)
-        result = subprocess.run([sys.executable, str(ROOT / 'bin/package-generation.py'), '--store', str(self.store), 'resolve'], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, str(ROOT / 'bin/package-generation.py'), '--store', str(self.store), 'resolve'], capture_output=True, text=True, timeout=40)
         self.assertEqual(result.returncode, 0, result.stderr)
         result = json.loads(result.stdout)
         self.assertEqual(result['generation'], value)
