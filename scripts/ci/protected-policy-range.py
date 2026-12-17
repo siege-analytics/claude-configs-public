@@ -274,9 +274,19 @@ def exact_base_sync_merge(repo: Path, commit: str, base: str) -> bool:
     automatic merge result so conflict resolutions or other edits stay gated.
     Pin attribute lookup to the first-parent tree: the checked-out PR head may
     contain later `.gitattributes` changes that did not govern this merge.
+    Require distinct parents and reject a base already in the first parent's
+    history; a redundant merge with no imported base history is not a refresh.
     """
     parents = str(git(repo, "show", "-s", "--format=%P", commit)).split()
-    if len(parents) != 2 or parents[1] != base:
+    if len(parents) != 2 or parents[0] == parents[1] or parents[1] != base:
+        return False
+    ancestry = subprocess.run(
+        ["git", "-C", str(repo), "merge-base", "--is-ancestor", base, parents[0]],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20,
+    )
+    if ancestry.returncode != 1:
+        # Return 0 means the base was already included; any other value is an
+        # unverified ancestry result and cannot grant the ticket exception.
         return False
     result = subprocess.run(
         [

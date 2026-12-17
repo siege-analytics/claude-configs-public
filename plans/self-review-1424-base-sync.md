@@ -11,11 +11,14 @@ Follow-up review also found that the 20-second `merge-tree` probe ran before
 ticket validation on every commit. A slow probe could therefore reject an
 ordinary ticketed merge that did not need the exemption. Ticket evaluation now
 runs first; only a commit that lacks an accepted ticket reference reaches the
-exact-base-sync probe. The exemption's parent and tree checks remain unchanged.
+exact-base-sync probe. The exemption now also requires distinct parents and
+rejects a base already present in the first parent's ancestry. Matching trees
+alone cannot make a duplicate-parent or redundant merge eligible.
 
 ## Evidence
 
-- `python3 bin/_test/protected_policy_test.py`: 18 passed.
+- `python3 bin/_test/protected_policy_test.py`: 20 passed, including duplicate-
+  parent and already-included-base rejection cases.
 - `python3 bin/_test/provider_event_test.py`: 12 passed.
 - `python3 bin/_test/package_generation_test.py`: 19 passed.
 - `python3 -m py_compile scripts/ci/protected-policy-range.py bin/_test/protected_policy_test.py`: passed.
@@ -27,6 +30,9 @@ exact-base-sync probe. The exemption's parent and tree checks remain unchanged.
 - A new executable Git wrapper fails if `merge-tree` is invoked. A normal
   ticketed commit remains eligible and the wrapper records no invocation,
   proving ticketed evaluation no longer depends on merge-tree runtime.
+- Synthetic ticketless commits with duplicate parents and with the exact base
+  already in first-parent history are denied; only a distinct merge that brings
+  the current base into the candidate history can use the exception.
 - [CodeRabbit's independent review](https://github.com/siege-analytics/claude-configs-public/pull/1754#pullrequestreview-6384180307)
   identified that merge attributes must be isolated from the final PR checkout.
   This patch implements that correction.
@@ -41,8 +47,10 @@ CLI boundary catches in `protected-policy-range.py`. They are unchanged by this
 patch. The CLI converts `Denied` to a structured `denied` receipt and expected
 runtime failures to a structured `error` receipt. The maintained integration
 tests assert those results; requiring callers to raise these exceptions would
-break the CLI contract. The scan is non-clean, not a clean result. This
-disposition still needs independent reviewer acceptance.
+break the CLI contract. The scan is non-clean, not a clean result. Independent
+review accepted this task-scoped disposition because process-boundary tests
+assert structured CLI receipts rather than treating those exceptions as a
+Python caller interface.
 
 ## Remaining risk
 

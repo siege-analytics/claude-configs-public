@@ -269,6 +269,38 @@ class ProtectedPolicyPilotTest(unittest.TestCase):
         self.assertEqual((code, denied["state"]), (1, "denied"))
         self.assertIn("lacks a required ticket reference", denied["diagnostic"])
 
+    def test_ticketless_base_sync_exception_rejects_duplicate_parents(self):
+        repo, base = self.make_repo()
+        git(repo, "switch", "-c", "main", base)
+        git(repo, "switch", "-c", "develop", base)
+        tree = git(repo, "show", "-s", "--format=%T", base).stdout.strip()
+        duplicate = git(
+            repo, "commit-tree", tree, "-p", base, "-p", base,
+            "-m", "synthetic duplicate-parent commit",
+        ).stdout.strip()
+        git(repo, "update-ref", "refs/heads/develop", duplicate)
+
+        code, denied = self.evaluate(repo, base, "main", head_branch="develop")
+        self.assertEqual((code, denied["state"]), (1, "denied"), denied)
+        self.assertIn("lacks a required ticket reference", denied["diagnostic"])
+
+    def test_ticketless_base_sync_exception_rejects_already_included_base(self):
+        repo, base = self.make_repo()
+        git(repo, "switch", "-c", "main", base)
+        git(repo, "switch", "-c", "develop", base)
+        self.change(repo, "develop-work", self.message("develop work"))
+        first_parent = git(repo, "rev-parse", "HEAD").stdout.strip()
+        tree = git(repo, "show", "-s", "--format=%T", first_parent).stdout.strip()
+        redundant = git(
+            repo, "commit-tree", tree, "-p", first_parent, "-p", base,
+            "-m", "synthetic redundant base merge",
+        ).stdout.strip()
+        git(repo, "update-ref", "refs/heads/develop", redundant)
+
+        code, denied = self.evaluate(repo, base, "main", head_branch="develop")
+        self.assertEqual((code, denied["state"]), (1, "denied"), denied)
+        self.assertIn("lacks a required ticket reference", denied["diagnostic"])
+
     def test_later_gitattributes_cannot_reclassify_manual_merge_as_clean(self):
         repo, original_base = self.make_repo()
         git(repo, "switch", "-c", "develop")
