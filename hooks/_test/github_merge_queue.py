@@ -132,6 +132,19 @@ else: sys.exit(99)
             self.assertEqual((row['repository'],row['pr'],row['base'],row['form']),('siege-analytics/siege_utilities',1794,'develop','graphql'))
         self.assertTrue(all(x['remote_success'] is False for x in rows))
 
+    def test_exact_graphql_queue_with_global_hostname_before_endpoint(self):
+        command = GQL.replace('gh api graphql', 'gh api --hostname github.com graphql', 1)
+        self.hook(command)
+        rows = [json.loads(line) for line in self.audit.read_text().splitlines()]
+        self.assertEqual([(row['node'], row['head'], row['form']) for row in rows],
+                         [('PR_kwDOO94Kgc8AAAABJOmLuA', SHA, 'graphql')])
+        self.assertEqual(self.calls.read_text().count('"graphql"'), 1)
+        self.assertIn('/rules/branches/develop', self.calls.read_text())
+
+        # A different host must not inherit the narrow public-GitHub exception.
+        self.hook(command.replace('--hostname github.com', '--hostname example.invalid', 1), 2)
+        self.assertEqual(len(self.audit.read_text().splitlines()), 1)
+
     def test_audit_records_server_base_repository_not_ambient_routing(self):
         self.env['GH_REPO'] = 'siege-analytics/siege_utilities'
         self.mode.write_text('otherrepo')  # The node's base repository differs from ambient routing.

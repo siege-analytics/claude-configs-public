@@ -3065,6 +3065,20 @@ def _action(command: str, cwd: str) -> dict:
                     break
             if explicit_unset and args[index:index + 1] in (['gh'], ['glab']):
                 args, arg_globs = args[index:], arg_globs[index:]
+        # gh accepts its global --hostname option before the API endpoint.
+        # Normalize only the literal public GitHub host so the modeled GraphQL
+        # queue operation reaches its narrow parser; alternate hosts remain
+        # subject to the ordinary remote-mutation policy.
+        if len(args) >= 4 and args[:2] == ['gh', 'api'] and args[2:4] == ['--hostname', 'github.com']:
+            if any(arg_globs[2:4]):
+                raise UnknownShape('expanded GitHub hostname is unresolved')
+            args = args[:2] + args[4:]
+            arg_globs = arg_globs[:2] + arg_globs[4:]
+        elif len(args) >= 3 and args[:2] == ['gh', 'api'] and args[2] == '--hostname=github.com':
+            if arg_globs[2]:
+                raise UnknownShape('expanded GitHub hostname is unresolved')
+            args = args[:2] + args[3:]
+            arg_globs = arg_globs[:2] + arg_globs[3:]
         if arg_globs[0]:
             raise UnknownShape('globbed command requires an explicit executable')
         if args[0] == "cd":
