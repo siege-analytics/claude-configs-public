@@ -25,6 +25,13 @@ conditions; follow [rule:strategic-agency] for acceptance criteria and delivery.
   alternative only when it preserves the same scope and protections. Record
   the exact unknown if a read remains unavailable, then continue other
   eligible work.
+- A failed UI discovery, window binding, or launch proves only that route
+  failed; it does not prove the app, workspace, or mission is unavailable. If
+  the operator names another open window or reachable host, try that surface
+  next. Otherwise use one documented alternate control path. If no supported
+  path can perform the specific mutation, keep that mutation pending, state the
+  exact limitation, and continue other eligible acceptance work. Do not repeat
+  the same failed probe or turn a local access error into a mission stop.
 
 ## Waiting and re-entry
 
@@ -55,8 +62,8 @@ provider-independent work. Report token or cost measurements only when the
 host exposes them.
 
 Use [the status-interruption evaluation](evals/status-interruption.md) when
-checking whether a model follows this response-boundary procedure. The case is
-a behavioral probe, not a mechanical runtime guarantee.
+checking whether a model follows this response-boundary procedure. The cases
+are behavioral probes, not a mechanical runtime guarantee.
 
 ## Cross-references
 
