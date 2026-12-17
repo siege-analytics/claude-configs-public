@@ -144,10 +144,12 @@ def validate_workflow_ref(ref: str, identity: dict[str, str]) -> None:
 
 
 def candidate_json(repo: Path, head: str, relative: Path, parser: Any) -> dict[str, Any] | None:
-    try:
-        raw = git(repo, "show", f"{head}:{relative.as_posix()}", text=False)
-    except subprocess.CalledProcessError:
+    entry = git(
+        repo, "--literal-pathspecs", "ls-tree", "-z", head, "--", relative.as_posix(), text=False,
+    )
+    if not entry:
         return None
+    raw = git(repo, "show", f"{head}:{relative.as_posix()}", text=False)
     return parser(raw, f"candidate:{head}:{relative.as_posix()}")
 
 
@@ -260,6 +262,29 @@ def changed_paths(repo: Path, commit: str) -> list[str]:
     base = parents[0] if parents else "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
     raw = git(repo, "diff", "--no-renames", "--name-only", "-z", "--diff-filter=ACDMRT", base, commit, text=False)
     return sorted({item.decode("utf-8", "surrogateescape") for item in raw.split(b"\0") if item})
+
+
+def exact_base_sync_merge(repo: Path, commit: str, base: str) -> bool:
+    """Recognize only a clean two-parent merge that brings this PR's exact base in.
+
+    GitHub's update-branch operation creates a merge commit without a ticket
+    reference. The merged base is already outside the candidate range; only the
+    merge bookkeeping commit is missing the reference. Require the exact base
+    as second parent and compare the recorded tree with Git's conflict-free
+    automatic merge result so conflict resolutions or other edits stay gated.
+    """
+    parents = str(git(repo, "show", "-s", "--format=%P", commit)).split()
+    if len(parents) != 2 or parents[1] != base:
+        return False
+    result = subprocess.run(
+        ["git", "-C", str(repo), "merge-tree", "--write-tree", parents[0], parents[1]],
+        text=True, capture_output=True, timeout=20,
+    )
+    if result.returncode != 0:
+        return False
+    expected_tree = result.stdout.splitlines()[0].strip() if result.stdout.splitlines() else ""
+    actual_tree = str(git(repo, "show", "-s", "--format=%T", commit)).strip()
+    return bool(expected_tree) and expected_tree == actual_tree
 
 
 def context(identity: dict[str, str]) -> dict[str, Any]:
@@ -456,6 +481,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     if subprocess.run(
         ["git", "-C", str(candidate), "merge-base", "--is-ancestor", base, head],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        timeout=20,
     ).returncode:
         raise Denied("base is unavailable or is not an ancestor of exact head")
 
@@ -474,6 +500,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     if subprocess.run(
         ["git", "-C", str(candidate), "check-ref-format", "--branch", args.head_branch],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        timeout=20,
     ).returncode:
         raise Denied("authenticated head branch is invalid")
     requested_branch = ep.explain(
@@ -531,24 +558,29 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         message = str(git(candidate, "show", "-s", "--format=%B", commit))
         paths = changed_paths(candidate, commit)
         sensitive.update(path for path in paths if path in POLICY_SENSITIVE)
-        ticket = ep.explain(
-            contract, policy, selection, ctx,
-            # Git's %B emits the stored terminal newline. The bounded policy
-            # operation accepts semantic message text without surrounding
-            # whitespace; preserve raw bytes in the digest but normalize the
-            # operation value exactly once here.
-            {"type": "ticket-commit", "message": message.strip()},
-            candidate_policy, selection_source=loaded["registration"]["selection_source"],
-        )
-        if ticket.get("state") != "resolved" or ticket["decision"]["policy"] != "allow":
-            raise Denied(f"commit {commit} lacks required approved ticket evidence")
         parents = str(git(candidate, "show", "-s", "--format=%P", commit)).split()
+        base_sync = exact_base_sync_merge(candidate, commit, base)
+        if base_sync:
+            ticket_policy = "exact-base-sync-merge"
+        else:
+            ticket = ep.explain(
+                contract, policy, selection, ctx,
+                # Git's %B emits the stored terminal newline. The bounded policy
+                # operation accepts semantic message text without surrounding
+                # whitespace; preserve raw bytes in the digest but normalize the
+                # operation value exactly once here.
+                {"type": "ticket-commit", "message": message.strip()},
+                candidate_policy, selection_source=loaded["registration"]["selection_source"],
+            )
+            if ticket.get("state") != "resolved" or ticket["decision"]["policy"] != "allow":
+                raise Denied(f"commit {commit} lacks a required ticket reference")
+            ticket_policy = "allow"
         observations.append({
             "commit": commit,
             "parents": parents,
             "message_sha256": hashlib.sha256(message.encode()).hexdigest(),
             "paths": paths,
-            "ticket_policy": "allow",
+            "ticket_policy": ticket_policy,
         })
 
     values = branch["values"]

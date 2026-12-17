@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -10,9 +11,16 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = Path("scripts/ci/protected-policy-range.py")
+POLICY_RANGE_SPEC = importlib.util.spec_from_file_location(
+    "protected_policy_range_test_target", ROOT / SCRIPT,
+)
+assert POLICY_RANGE_SPEC is not None and POLICY_RANGE_SPEC.loader is not None
+POLICY_RANGE = importlib.util.module_from_spec(POLICY_RANGE_SPEC)
+POLICY_RANGE_SPEC.loader.exec_module(POLICY_RANGE)
 
 
 def run(*command: str, cwd: Path, check: bool = True, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -89,6 +97,20 @@ class ProtectedPolicyPilotTest(unittest.TestCase):
         if configure_hook:
             git(repo, "config", "core.hooksPath", ".githooks")
         return repo, git(repo, "rev-parse", "HEAD").stdout.strip()
+
+    def test_candidate_json_propagates_git_errors_but_maps_absent_entry_to_none(self):
+        repo = self.temp / "trusted"
+        with patch.object(POLICY_RANGE, "git", return_value=b""):
+            self.assertIsNone(POLICY_RANGE.candidate_json(repo, "head", Path("receipt.json"), json.loads))
+
+        git_error = subprocess.CalledProcessError(128, ["git", "show"])
+        with patch.object(POLICY_RANGE, "git", side_effect=git_error):
+            with self.assertRaises(subprocess.CalledProcessError):
+                POLICY_RANGE.candidate_json(repo, "head", Path("receipt.json"), json.loads)
+
+        with patch.object(POLICY_RANGE, "git", side_effect=[b"100644 blob abc\treceipt.json\0", git_error]):
+            with self.assertRaises(subprocess.CalledProcessError):
+                POLICY_RANGE.candidate_json(repo, "head", Path("receipt.json"), json.loads)
 
     def message(self, subject: str, *, ticket: bool = True) -> str:
         suffix = " #1002" if ticket else ""
@@ -191,6 +213,38 @@ class ProtectedPolicyPilotTest(unittest.TestCase):
         )
         self.assertEqual((code, denied["state"]), (1, "denied"))
 
+    def test_exact_target_base_sync_merge_needs_no_ticket_but_manual_changes_do(self):
+        repo, original_base = self.make_repo()
+        git(repo, "switch", "-c", "develop")
+        self.change(repo, "develop-work", self.message("develop work"))
+        git(repo, "switch", "-c", "main", original_base)
+        self.change(repo, "main-work", self.message("main work"))
+        current_main = git(repo, "rev-parse", "HEAD").stdout.strip()
+        git(repo, "switch", "develop")
+        git(repo, "-c", "core.hooksPath=/dev/null", "merge", "--no-ff", "-m", "Merge branch 'main' into develop", "main")
+
+        code, receipt = self.evaluate(repo, current_main, "main", head_branch="develop")
+        self.assertEqual((code, receipt["state"]), (0, "eligible"), receipt)
+        sync_commit = receipt["candidate"]["commits"][-1]
+        self.assertEqual(sync_commit["parents"][1], current_main)
+        self.assertEqual(sync_commit["ticket_policy"], "exact-base-sync-merge")
+
+        edited, original_base = self.make_repo()
+        git(edited, "switch", "-c", "develop")
+        self.change(edited, "develop-work", self.message("develop work"))
+        git(edited, "switch", "-c", "main", original_base)
+        self.change(edited, "main-work", self.message("main work"))
+        current_main = git(edited, "rev-parse", "HEAD").stdout.strip()
+        git(edited, "switch", "develop")
+        git(edited, "-c", "core.hooksPath=/dev/null", "merge", "--no-ff", "--no-commit", "main")
+        (edited / "manual-resolution.md").write_text("# Extra unreviewed change\n", encoding="utf-8")
+        git(edited, "add", "manual-resolution.md")
+        git(edited, "-c", "core.hooksPath=/dev/null", "commit", "-m", "Merge branch 'main' into develop")
+
+        code, denied = self.evaluate(edited, current_main, "main", head_branch="develop")
+        self.assertEqual((code, denied["state"]), (1, "denied"))
+        self.assertIn("lacks a required ticket reference", denied["diagnostic"])
+
     def test_both_profiles_follow_develop_with_distinct_policy_provenance(self):
         strict, strict_base = self.make_repo("strict-release")
         trunk, trunk_base = self.make_repo("synthetic-trunk")
@@ -227,7 +281,7 @@ class ProtectedPolicyPilotTest(unittest.TestCase):
         self.change(repo, "valid-head", self.message("valid head"))
         code, receipt = self.evaluate(repo, base, "develop")
         self.assertEqual((code, receipt["state"]), (1, "denied"))
-        self.assertIn("lacks required", receipt["diagnostic"])
+        self.assertIn("lacks a required ticket reference", receipt["diagnostic"])
 
     def test_missing_or_inert_local_hook_does_not_become_protected_evidence(self):
         absent, absent_base = self.make_repo(configure_hook=False)
@@ -295,7 +349,7 @@ class ProtectedPolicyPilotTest(unittest.TestCase):
         self.change(repo, 'missing-ticket', self.message('Candidate without ticket', ticket=False), no_verify=True)
         code, denied = self.evaluate(repo, base, 'develop')
         self.assertEqual((code, denied['state']), (1, 'denied'))
-        self.assertIn('lacks required approved ticket evidence', denied['diagnostic'])
+        self.assertIn('lacks a required ticket reference', denied['diagnostic'])
 
     def test_installed_bytes_and_recomputed_digests_fail_closed(self):
         mutations = ("stale", "mixed", "missing", "resident", "parent-digest", "effective-digest")
@@ -416,7 +470,7 @@ class ProtectedPolicyPilotTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn('"state":"denied"', result.stdout)
-        self.assertIn("lacks required approved ticket evidence", result.stdout)
+        self.assertIn("lacks a required ticket reference", result.stdout)
 
     def test_executed_default_workflow_identity_is_distinct_and_fail_closed(self):
         repo, base = self.make_repo()
