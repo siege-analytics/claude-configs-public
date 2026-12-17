@@ -8,6 +8,7 @@
 # Usage:
 #   bash bin/install.sh                         # auto-detect CA, default workspace
 #   bash bin/install.sh --workspace my-workspace  # explicit workspace slug
+#   bash bin/install.sh --workspace my-workspace --include-global-preferences
 #   bash bin/install.sh --no-craft-agent        # skip CA detection, direct-clone only
 #
 # Run from the repo root (the directory containing bin/, skills/, hooks/).
@@ -18,6 +19,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CA_ROOT="$HOME/.craft-agent/workspaces"
 WORKSPACE_SLUG=""
 FORCE_NO_CA=false
+INCLUDE_GLOBAL_PREFERENCES=false
 
 usage() {
     cat <<'USAGE'
@@ -26,6 +28,8 @@ Usage: bash bin/install.sh [options]
 Options:
   --workspace <slug>   Craft Agent workspace slug (default: auto-detect or my-workspace)
   --no-craft-agent     Skip CA detection; direct-clone mode only
+  --include-global-preferences
+                       Also update user-wide Craft preferences (default: unchanged)
   -h, --help           Show this help
 
 Modes:
@@ -46,6 +50,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --no-craft-agent)
             FORCE_NO_CA=true
+            shift
+            ;;
+        --include-global-preferences)
+            INCLUDE_GLOBAL_PREFERENCES=true
             shift
             ;;
         -h|--help)
@@ -192,6 +200,20 @@ detect_craft_agent() {
     echo "  ${workspaces[*]}" >&2
     echo "Use --workspace <slug> to specify which one." >&2
     exit 1
+}
+
+# -- Optional user-wide Craft preferences --
+
+install_global_preferences() {
+    if [[ "$INCLUDE_GLOBAL_PREFERENCES" == "true" ]]; then
+        echo "--- Installing cross-provider Craft preference (user-wide) ---"
+        python3 "$REPO_ROOT/bin/install-craft-preferences.py" --apply
+        python3 "$REPO_ROOT/bin/install-craft-preferences.py" --check
+    else
+        echo "--- Leaving user-wide Craft preferences unchanged ---"
+        echo "Use --include-global-preferences to opt in to this shared setting."
+    fi
+    echo
 }
 
 # -- Install: Craft Agent mode --
@@ -346,13 +368,9 @@ install_craft_agent() {
         return 1
     fi
 
-    # Craft injects user preference notes across providers independently of
-    # each session's working directory. Keep the compact mission-continuity
-    # rule there as well as in the workspace kernel, preserving other notes.
-    echo "--- Installing cross-provider Craft preference ---"
-    python3 "$REPO_ROOT/bin/install-craft-preferences.py" --apply
-    python3 "$REPO_ROOT/bin/install-craft-preferences.py" --check
-    echo
+    # Craft preferences are user-wide and shared by workspaces, so updating
+    # them is always explicit even when installing one workspace.
+    install_global_preferences
 
     # Only verified workspace-local policy reaches the minimal global router.
     # Registration verification is separate from actual Craft callback proof.
@@ -394,6 +412,10 @@ install_direct_clone() {
     echo "--- Installing hook settings ---"
     bash "$REPO_ROOT/bin/install-hooks.sh"
     echo
+
+    # The explicit opt-in also works in CLI-only mode; by default it remains
+    # outside the scope of a direct-clone install.
+    install_global_preferences
 
     echo "Install complete. Hooks configured for Claude Code CLI."
 }
