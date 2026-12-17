@@ -29,7 +29,7 @@ Options:
   --workspace <slug>   Craft Agent workspace slug (default: auto-detect or my-workspace)
   --no-craft-agent     Skip CA detection; direct-clone mode only
   --include-global-preferences
-                       Also update user-wide Craft preferences (default: workspace-only)
+                       Also update user-wide Craft preferences (default: unchanged)
   -h, --help           Show this help
 
 Modes:
@@ -202,6 +202,20 @@ detect_craft_agent() {
     exit 1
 }
 
+# -- Optional user-wide Craft preferences --
+
+install_global_preferences() {
+    if [[ "$INCLUDE_GLOBAL_PREFERENCES" == "true" ]]; then
+        echo "--- Installing cross-provider Craft preference (user-wide) ---"
+        python3 "$REPO_ROOT/bin/install-craft-preferences.py" --apply
+        python3 "$REPO_ROOT/bin/install-craft-preferences.py" --check
+    else
+        echo "--- Leaving user-wide Craft preferences unchanged ---"
+        echo "Use --include-global-preferences to opt in to this shared setting."
+    fi
+    echo
+}
+
 # -- Install: Craft Agent mode --
 
 install_craft_agent() {
@@ -354,18 +368,9 @@ install_craft_agent() {
         return 1
     fi
 
-    # Craft preferences are user-wide and shared by workspaces. A targeted
-    # workspace install must not mutate settings for unrelated workspaces.
-    if [[ "$INCLUDE_GLOBAL_PREFERENCES" == "true" ]]; then
-        echo "--- Installing cross-provider Craft preference (user-wide) ---"
-        python3 "$REPO_ROOT/bin/install-craft-preferences.py" --apply
-        python3 "$REPO_ROOT/bin/install-craft-preferences.py" --check
-        echo
-    else
-        echo "--- Leaving user-wide Craft preferences unchanged ---"
-        echo "Use --include-global-preferences to opt in to this shared setting."
-        echo
-    fi
+    # Craft preferences are user-wide and shared by workspaces, so updating
+    # them is always explicit even when installing one workspace.
+    install_global_preferences
 
     # Only verified workspace-local policy reaches the minimal global router.
     # Registration verification is separate from actual Craft callback proof.
@@ -407,6 +412,10 @@ install_direct_clone() {
     echo "--- Installing hook settings ---"
     bash "$REPO_ROOT/bin/install-hooks.sh"
     echo
+
+    # The explicit opt-in also works in CLI-only mode; by default it remains
+    # outside the scope of a direct-clone install.
+    install_global_preferences
 
     echo "Install complete. Hooks configured for Claude Code CLI."
 }

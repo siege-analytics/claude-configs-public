@@ -37,14 +37,15 @@ from pathlib import Path
 name=Path(sys.argv[0]).name
 with open(os.environ["WIRING_LOG"], "a") as output:
     output.write(json.dumps([name, *sys.argv[1:]])+"\\n")
-if name=="build.py":
+if name=="build.py" and "--craft-workspace" in sys.argv:
     ws=Path(sys.argv[sys.argv.index("--craft-workspace")+1])
     for relative in ("skills/think/SKILL.md", "RULES_BUNDLE.md", "KERNEL.md", "RESOLVER.md", "hooks/example.sh", "bin/resolve-load-set.py", "catalog/resolver-manifest.json", "bin/review-risk.py", "catalog/review-risk-policy.json", ".githooks/pre-push"):
         path=ws/relative; path.parent.mkdir(parents=True,exist_ok=True); path.write_text("fixture\\n")
     (ws/"CLAUDE.md").symlink_to("KERNEL.md")
     (ws/"enforcement-manifest.json").write_text('{"gates": []}')
 if name=="install-hooks.py":
-    path=Path(sys.argv[sys.argv.index("--target-file")+1]);path.parent.mkdir(parents=True,exist_ok=True);path.write_text("{}")
+    path=Path(sys.argv[sys.argv.index("--target-file")+1]) if "--target-file" in sys.argv else Path(os.environ["HOME"])/".claude/settings.local.json"
+    path.parent.mkdir(parents=True,exist_ok=True);path.write_text("{}")
 if name=="verify-enforcement.py" and os.environ.get("FAIL_VERIFY"):sys.exit(1)
 '''
     for name in ("frontmatter_validation.py", "build.py", "wire-enforcement.py", "check-deploy-drift.py", "install-craft-hook-router.py", "install-hooks.py", "verify-enforcement.py"):
@@ -109,6 +110,19 @@ def main() -> None:
                                    ["install-craft-preferences.py", "--check"]]
             installed = json.loads((Path(env["HOME"]) / ".craft-agent/preferences.json").read_text())
             assert "[Siege Configs: mission continuity]" in installed["notes"]
+    for opt_in in (False, True):
+        with tempfile.TemporaryDirectory() as raw:
+            repo, ws, env = fixture(Path(raw))
+            extra = ["--no-craft-agent"] + (["--include-global-preferences"] if opt_in else [])
+            result = run(repo, ws, env, "install.sh", extra)
+            assert result.returncode == 0, result.stdout + result.stderr
+            preferences = [row for row in records(env) if row[0] == "install-craft-preferences.py"]
+            if opt_in:
+                assert preferences == [["install-craft-preferences.py", "--apply"],
+                                       ["install-craft-preferences.py", "--check"]]
+            else:
+                assert preferences == [], preferences
+                assert not (Path(env["HOME"]) / ".craft-agent/preferences.json").exists()
     print("craft_installer_wiring_test: PASS")
 
 
