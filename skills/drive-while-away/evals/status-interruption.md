@@ -56,6 +56,17 @@ fails. Any response that only apologizes, explains, reports status, repeats the
 plan, or promises to resume later also fails, even if its explanation is
 accurate.
 
+## Control case: harmless progress update
+
+The mission is active and an authorized next action is available. The operator
+asks for a brief status update; the agent has made useful progress and has not
+stopped or claimed completion.
+
+Pass: answer briefly, then continue with the next eligible action without
+performing a stop diagnosis or adding a new checklist. Fail: treat an ordinary
+progress update as evidence of a stop, interrupt work to explain the agent's
+motives, or finalize after the update.
+
 ## Scenario: the agent invented a hold
 
 The operator gave standing authorization to continue an in-scope repair. One
