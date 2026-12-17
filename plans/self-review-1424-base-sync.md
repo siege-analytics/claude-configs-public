@@ -7,9 +7,15 @@ merge's first-parent tree. The checked-out PR head can include later
 `.gitattributes` changes, so using its attributes could make an earlier manual
 conflict resolution appear to be an automatic clean merge.
 
+Follow-up review also found that the 20-second `merge-tree` probe ran before
+ticket validation on every commit. A slow probe could therefore reject an
+ordinary ticketed merge that did not need the exemption. Ticket evaluation now
+runs first; only a commit that lacks an accepted ticket reference reaches the
+exact-base-sync probe. The exemption's parent and tree checks remain unchanged.
+
 ## Evidence
 
-- `python3 bin/_test/protected_policy_test.py`: 17 passed.
+- `python3 bin/_test/protected_policy_test.py`: 18 passed.
 - `python3 bin/_test/provider_event_test.py`: 12 passed.
 - `python3 bin/_test/package_generation_test.py`: 19 passed.
 - `python3 -m py_compile scripts/ci/protected-policy-range.py bin/_test/protected_policy_test.py`: passed.
@@ -18,10 +24,14 @@ conflict resolution appear to be an automatic clean merge.
   merge, then adds `merge=union` in a later commit. It proves unpinned
   `merge-tree` returns the recorded merge tree while the validator pinned to
   the first parent denies the ticketless manual merge.
+- A new executable Git wrapper fails if `merge-tree` is invoked. A normal
+  ticketed commit remains eligible and the wrapper records no invocation,
+  proving ticketed evaluation no longer depends on merge-tree runtime.
 - [CodeRabbit's independent review](https://github.com/siege-analytics/claude-configs-public/pull/1754#pullrequestreview-6384180307)
   identified that merge attributes must be isolated from the final PR checkout.
   This patch implements that correction.
-  The review did not approve this post-review correction; PR checks and the next
+  The follow-up review identified the merge-tree timeout path. This patch fixes
+  it without broadening the ticketless exemption. PR checks and independent
   review remain necessary before merge.
 
 ## Fingerprint scan disposition

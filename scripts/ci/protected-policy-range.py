@@ -564,22 +564,24 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         paths = changed_paths(candidate, commit)
         sensitive.update(path for path in paths if path in POLICY_SENSITIVE)
         parents = str(git(candidate, "show", "-s", "--format=%P", commit)).split()
-        base_sync = exact_base_sync_merge(candidate, commit, base)
-        if base_sync:
+        ticket = ep.explain(
+            contract, policy, selection, ctx,
+            # Git's %B emits the stored terminal newline. The bounded policy
+            # operation accepts semantic message text without surrounding
+            # whitespace; preserve raw bytes in the digest but normalize the
+            # operation value exactly once here.
+            {"type": "ticket-commit", "message": message.strip()},
+            candidate_policy, selection_source=loaded["registration"]["selection_source"],
+        )
+        if ticket.get("state") == "resolved" and ticket["decision"]["policy"] == "allow":
+            ticket_policy = "allow"
+        elif exact_base_sync_merge(candidate, commit, base):
+            # Only ticketless commits need the expensive automatic-merge probe.
+            # Keep ordinary ticketed commits independent of Git's merge-tree
+            # runtime, including its timeout failure mode.
             ticket_policy = "exact-base-sync-merge"
         else:
-            ticket = ep.explain(
-                contract, policy, selection, ctx,
-                # Git's %B emits the stored terminal newline. The bounded policy
-                # operation accepts semantic message text without surrounding
-                # whitespace; preserve raw bytes in the digest but normalize the
-                # operation value exactly once here.
-                {"type": "ticket-commit", "message": message.strip()},
-                candidate_policy, selection_source=loaded["registration"]["selection_source"],
-            )
-            if ticket.get("state") != "resolved" or ticket["decision"]["policy"] != "allow":
-                raise Denied(f"commit {commit} lacks a required ticket reference")
-            ticket_policy = "allow"
+            raise Denied(f"commit {commit} lacks a required ticket reference")
         observations.append({
             "commit": commit,
             "parents": parents,

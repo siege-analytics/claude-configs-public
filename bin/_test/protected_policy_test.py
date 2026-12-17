@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import importlib.util
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -212,6 +213,29 @@ class ProtectedPolicyPilotTest(unittest.TestCase):
             canonical_identity="github.example.invalid/synthetic-org/strict-release",
         )
         self.assertEqual((code, denied["state"]), (1, "denied"))
+
+    def test_ticketed_commit_does_not_depend_on_merge_tree(self):
+        repo, base = self.make_repo()
+        self.change(repo, "ticketed", self.message("ordinary ticketed commit"))
+        marker = self.temp / "ticketed-merge-tree-called"
+        real_git = shutil.which("git")
+        self.assertIsNotNone(real_git)
+        wrapper_dir = self.temp / "slow-git"
+        wrapper_dir.mkdir()
+        wrapper = wrapper_dir / "git"
+        wrapper.write_text(
+            "#!/bin/sh\n"
+            f"case \"$*\" in *merge-tree*) : > {shlex.quote(str(marker))}; exit 124;; esac\n"
+            f"exec {shlex.quote(real_git or 'git')} \"$@\"\n",
+            encoding="utf-8",
+        )
+        wrapper.chmod(0o755)
+
+        with patch.dict(os.environ, {"PATH": f"{wrapper_dir}:{os.environ.get('PATH', '')}"}):
+            code, receipt = self.evaluate(repo, base, "develop")
+
+        self.assertEqual((code, receipt["state"]), (0, "eligible"))
+        self.assertFalse(marker.exists(), "ticketed commits must not invoke merge-tree")
 
     def test_exact_target_base_sync_merge_needs_no_ticket_but_manual_changes_do(self):
         repo, original_base = self.make_repo()
