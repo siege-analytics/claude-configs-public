@@ -18,8 +18,12 @@ def fixture(base: Path) -> tuple[Path, Path, dict]:
     home = base / "operator's home"
     workspace = home / ".craft-agent/workspaces/test"
     workspace.mkdir(parents=True)
+    preferences_path = home / ".craft-agent/preferences.json"
+    preference_baseline = json.dumps({"name": "Operator", "notes": "Preserve this note", "theme": "dark"}) + "\n"
+    preferences_path.write_text(preference_baseline)
     log = base / "commands.jsonl"
-    env = dict(os.environ, HOME=str(home), CRAFT_CONFIG_DIR=str(home / ".craft-agent"), WIRING_LOG=str(log))
+    env = dict(os.environ, HOME=str(home), CRAFT_CONFIG_DIR=str(home / ".craft-agent"),
+               WIRING_LOG=str(log), PREFERENCE_BASELINE=preference_baseline)
     for name in ("install.sh", "sync-workspace-hooks.sh"):
         shutil.copy2(ROOT / "bin" / name, scripts / name)
     shutil.copy2(ROOT / "bin" / "install-craft-preferences.py", scripts / "install-craft-preferences-real.py")
@@ -83,7 +87,7 @@ def main() -> None:
             router = [row for row in rows if row[0] == "install-craft-hook-router.py"]
             preferences = [row for row in rows if row[0] == "install-craft-preferences.py"]
             assert preferences == [], preferences
-            assert not (Path(env["HOME"]) / ".craft-agent/preferences.json").exists()
+            assert (Path(env["HOME"]) / ".craft-agent/preferences.json").read_text() == env["PREFERENCE_BASELINE"]
             assert router == [["install-craft-hook-router.py", "--workspace", str(ws), "--apply"],
                               ["install-craft-hook-router.py", "--workspace", str(ws), "--verify-registration"]]
             verify_index = next(i for i, row in enumerate(rows) if row[0] == "verify-enforcement.py")
@@ -110,6 +114,8 @@ def main() -> None:
                                    ["install-craft-preferences.py", "--check"]]
             installed = json.loads((Path(env["HOME"]) / ".craft-agent/preferences.json").read_text())
             assert "[Siege Configs: mission continuity]" in installed["notes"]
+            assert installed["notes"].startswith("Preserve this note\n\n")
+            assert installed["name"] == "Operator" and installed["theme"] == "dark"
     for opt_in in (False, True):
         with tempfile.TemporaryDirectory() as raw:
             repo, ws, env = fixture(Path(raw))
@@ -122,7 +128,11 @@ def main() -> None:
                                        ["install-craft-preferences.py", "--check"]]
             else:
                 assert preferences == [], preferences
-                assert not (Path(env["HOME"]) / ".craft-agent/preferences.json").exists()
+                assert (Path(env["HOME"]) / ".craft-agent/preferences.json").read_text() == env["PREFERENCE_BASELINE"]
+            if opt_in:
+                installed = json.loads((Path(env["HOME"]) / ".craft-agent/preferences.json").read_text())
+                assert installed["notes"].startswith("Preserve this note\n\n")
+                assert installed["name"] == "Operator" and installed["theme"] == "dark"
     print("craft_installer_wiring_test: PASS")
 
 
