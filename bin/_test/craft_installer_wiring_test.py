@@ -56,8 +56,9 @@ if name=="verify-enforcement.py" and os.environ.get("FAIL_VERIFY"):sys.exit(1)
     return repo, workspace, env
 
 
-def run(repo: Path, workspace: Path, env: dict, name: str):
+def run(repo: Path, workspace: Path, env: dict, name: str, extra=None):
     args = ["--workspace", "test"] if name == "install.sh" else ["--yes", "--workspace", str(workspace)]
+    args.extend(extra or [])
     return subprocess.run(["bash", str(repo / "bin" / name), *args], env=env,
                           text=True, capture_output=True, timeout=30)
 
@@ -80,15 +81,12 @@ def main() -> None:
                 assert row[row.index(option) + 1] == policy, row
             router = [row for row in rows if row[0] == "install-craft-hook-router.py"]
             preferences = [row for row in rows if row[0] == "install-craft-preferences.py"]
-            assert preferences == [["install-craft-preferences.py", "--apply"],
-                                   ["install-craft-preferences.py", "--check"]]
-            installed_preferences = json.loads((Path(env["HOME"]) / ".craft-agent/preferences.json").read_text())
-            assert "[Siege Configs: mission continuity]" in installed_preferences["notes"]
+            assert preferences == [], preferences
+            assert not (Path(env["HOME"]) / ".craft-agent/preferences.json").exists()
             assert router == [["install-craft-hook-router.py", "--workspace", str(ws), "--apply"],
                               ["install-craft-hook-router.py", "--workspace", str(ws), "--verify-registration"]]
             verify_index = next(i for i, row in enumerate(rows) if row[0] == "verify-enforcement.py")
-            assert rows.index(preferences[0]) > verify_index
-            assert rows.index(router[0]) > rows.index(preferences[1])
+            assert rows.index(router[0]) > verify_index
         with tempfile.TemporaryDirectory() as raw:
             repo, ws, env = fixture(Path(raw))
             (repo / "bin/install-craft-hook-router.py").unlink()
@@ -101,6 +99,16 @@ def main() -> None:
             result = run(repo, ws, env, name)
             assert result.returncode != 0, result.stdout + result.stderr
             assert not any(row[0] == "install-craft-hook-router.py" for row in records(env))
+    for name in ("install.sh", "sync-workspace-hooks.sh"):
+        with tempfile.TemporaryDirectory() as raw:
+            repo, ws, env = fixture(Path(raw))
+            result = run(repo, ws, env, name, ["--include-global-preferences"])
+            assert result.returncode == 0, result.stdout + result.stderr
+            preferences = [row for row in records(env) if row[0] == "install-craft-preferences.py"]
+            assert preferences == [["install-craft-preferences.py", "--apply"],
+                                   ["install-craft-preferences.py", "--check"]]
+            installed = json.loads((Path(env["HOME"]) / ".craft-agent/preferences.json").read_text())
+            assert "[Siege Configs: mission continuity]" in installed["notes"]
     print("craft_installer_wiring_test: PASS")
 
 
