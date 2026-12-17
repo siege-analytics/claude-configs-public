@@ -1868,29 +1868,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/drive-while-away",
           "file_count": 5,
-          "tree_sha256": "19d3a3e6ae779be08e2e61a92b6b966755c27c306efc5c18720076d1a5a0b13e"
+          "tree_sha256": "a18f7b88202f1d861d0ac0802f15f6d7b891729b0cb37b638c04943c8b5717a3"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/drive-while-away",
           "file_count": 5,
-          "tree_sha256": "19d3a3e6ae779be08e2e61a92b6b966755c27c306efc5c18720076d1a5a0b13e"
+          "tree_sha256": "a18f7b88202f1d861d0ac0802f15f6d7b891729b0cb37b638c04943c8b5717a3"
         },
         "flat": {
           "destination": "dist/flat/skills/drive-while-away",
           "file_count": 5,
-          "tree_sha256": "19d3a3e6ae779be08e2e61a92b6b966755c27c306efc5c18720076d1a5a0b13e"
+          "tree_sha256": "a18f7b88202f1d861d0ac0802f15f6d7b891729b0cb37b638c04943c8b5717a3"
         },
         "nested": {
           "destination": "dist/nested/skills/drive-while-away",
           "file_count": 5,
-          "tree_sha256": "19d3a3e6ae779be08e2e61a92b6b966755c27c306efc5c18720076d1a5a0b13e"
+          "tree_sha256": "a18f7b88202f1d861d0ac0802f15f6d7b891729b0cb37b638c04943c8b5717a3"
         }
       },
       "canonical_source": "skills/drive-while-away/SKILL.md",
       "kind": "skill",
       "slug": "drive-while-away",
       "source_file_count": 5,
-      "source_tree_sha256": "85fd2dac092aa58e68f6b53d9d2e08ac677b1ea297f8430d7c7ef28e0d3008c8"
+      "source_tree_sha256": "5943d37f063140d8901118416e4bedd2d39862497c37dd1bc4fdc2e40f8cf990"
     },
     {
       "artifacts": {
