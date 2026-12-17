@@ -2680,29 +2680,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/runtime-context",
           "file_count": 1,
-          "tree_sha256": "e20f0161595890f2d47e144686bc0d69ad26243b8c2e6d64d0d3d6f8fd48435f"
+          "tree_sha256": "9219cc3392fcab7b2dad31fc80c4a853512afea796f03f6aec13eb539034af38"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/runtime-context",
           "file_count": 1,
-          "tree_sha256": "e20f0161595890f2d47e144686bc0d69ad26243b8c2e6d64d0d3d6f8fd48435f"
+          "tree_sha256": "9219cc3392fcab7b2dad31fc80c4a853512afea796f03f6aec13eb539034af38"
         },
         "flat": {
           "destination": "dist/flat/skills/runtime-context",
           "file_count": 1,
-          "tree_sha256": "e20f0161595890f2d47e144686bc0d69ad26243b8c2e6d64d0d3d6f8fd48435f"
+          "tree_sha256": "9219cc3392fcab7b2dad31fc80c4a853512afea796f03f6aec13eb539034af38"
         },
         "nested": {
           "destination": "dist/nested/skills/runtime-context",
           "file_count": 1,
-          "tree_sha256": "e20f0161595890f2d47e144686bc0d69ad26243b8c2e6d64d0d3d6f8fd48435f"
+          "tree_sha256": "9219cc3392fcab7b2dad31fc80c4a853512afea796f03f6aec13eb539034af38"
         }
       },
       "canonical_source": "skills/runtime-context/SKILL.md",
       "kind": "skill",
       "slug": "runtime-context",
       "source_file_count": 1,
-      "source_tree_sha256": "e20f0161595890f2d47e144686bc0d69ad26243b8c2e6d64d0d3d6f8fd48435f"
+      "source_tree_sha256": "9219cc3392fcab7b2dad31fc80c4a853512afea796f03f6aec13eb539034af38"
     },
     {
       "artifacts": {
