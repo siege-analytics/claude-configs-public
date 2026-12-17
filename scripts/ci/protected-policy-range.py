@@ -272,12 +272,17 @@ def exact_base_sync_merge(repo: Path, commit: str, base: str) -> bool:
     merge bookkeeping commit is missing the reference. Require the exact base
     as second parent and compare the recorded tree with Git's conflict-free
     automatic merge result so conflict resolutions or other edits stay gated.
+    Pin attribute lookup to the first-parent tree: the checked-out PR head may
+    contain later `.gitattributes` changes that did not govern this merge.
     """
     parents = str(git(repo, "show", "-s", "--format=%P", commit)).split()
     if len(parents) != 2 or parents[1] != base:
         return False
     result = subprocess.run(
-        ["git", "-C", str(repo), "merge-tree", "--write-tree", parents[0], parents[1]],
+        [
+            "git", "-C", str(repo), f"--attr-source={parents[0]}",
+            "merge-tree", "--write-tree", parents[0], parents[1],
+        ],
         text=True, capture_output=True, timeout=20,
     )
     if result.returncode != 0:

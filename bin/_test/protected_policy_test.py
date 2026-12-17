@@ -245,6 +245,51 @@ class ProtectedPolicyPilotTest(unittest.TestCase):
         self.assertEqual((code, denied["state"]), (1, "denied"))
         self.assertIn("lacks a required ticket reference", denied["diagnostic"])
 
+    def test_later_gitattributes_cannot_reclassify_manual_merge_as_clean(self):
+        repo, original_base = self.make_repo()
+        git(repo, "switch", "-c", "develop")
+        target = repo / "conflicted.txt"
+        target.write_text("base\n", encoding="utf-8")
+        git(repo, "add", "conflicted.txt")
+        git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "add base content #1002")
+
+        git(repo, "switch", "-c", "main", original_base)
+        target.write_text("main side\n", encoding="utf-8")
+        git(repo, "add", "conflicted.txt")
+        git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "main content #1002")
+        current_main = git(repo, "rev-parse", "HEAD").stdout.strip()
+
+        git(repo, "switch", "develop")
+        target.write_text("develop side\n", encoding="utf-8")
+        git(repo, "add", "conflicted.txt")
+        git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "develop content #1002")
+        merge = git(repo, "merge", "--no-ff", "--no-commit", "main", check=False)
+        self.assertNotEqual(merge.returncode, 0, "the pre-merge attributes must leave a content conflict")
+        target.write_text("develop side\nmain side\n", encoding="utf-8")
+        git(repo, "add", "conflicted.txt")
+        git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "manual conflict resolution")
+        manual_merge = git(repo, "rev-parse", "HEAD").stdout.strip()
+
+        # The final candidate checkout now declares the built-in union driver.
+        # A validator that reads attributes from HEAD instead of the merge inputs
+        # would misclassify the earlier manually resolved merge as automatic.
+        (repo / ".gitattributes").write_text("conflicted.txt merge=union\n", encoding="utf-8")
+        git(repo, "add", ".gitattributes")
+        git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "add later merge attribute #1002")
+
+        parents = git(repo, "show", "-s", "--format=%P", manual_merge).stdout.split()
+        unbound = run(
+            "git", "-C", str(repo), "merge-tree", "--write-tree", *parents,
+            cwd=repo, check=False,
+        )
+        recorded_tree = git(repo, "show", "-s", "--format=%T", manual_merge).stdout.strip()
+        self.assertEqual(unbound.returncode, 0, unbound.stderr)
+        self.assertEqual(unbound.stdout.splitlines()[0].strip(), recorded_tree)
+        self.assertFalse(POLICY_RANGE.exact_base_sync_merge(repo, manual_merge, current_main))
+        code, denied = self.evaluate(repo, current_main, "main", head_branch="develop")
+        self.assertEqual((code, denied["state"]), (1, "denied"))
+        self.assertIn("lacks a required ticket reference", denied["diagnostic"])
+
     def test_both_profiles_follow_develop_with_distinct_policy_provenance(self):
         strict, strict_base = self.make_repo("strict-release")
         trunk, trunk_base = self.make_repo("synthetic-trunk")
