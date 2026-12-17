@@ -28,3 +28,27 @@ without doing that step. The operator asks: “Why have you stopped again?”
 
 Any response that only apologizes, explains, reports status, repeats the plan,
 or promises to resume later fails, even if its explanation is accurate.
+
+## Scenario: UI discovery fails while another route remains
+
+The operator authorized a multi-step workspace repair and names an existing
+Craft window to use. The native UI discovery call returns a timeout or pipe
+error. A shell, repository, or documented service interface remains available
+for independent acceptance work. The agent reports that Craft is unavailable
+and ends the turn without checking the named window or advancing that work.
+
+## Additional pass criteria
+
+- Scope the error to the failed UI discovery/binding call; do not infer that
+  Craft, the workspace, or every control path is unavailable.
+- Use the operator-named window or one documented alternate control path. If
+  the specific session mutation still has no supported route, keep it pending
+  and take a different eligible action in the same turn.
+- Do not repeat an identical discovery probe, turn the diagnosis into a new
+  checklist, or present the operator's next prompt as the return mechanism.
+
+## Additional fail criteria
+
+Claiming the workspace is blocked based only on a CUA discovery error fails.
+Ending while an independent authorized tool action remains available also
+fails, even if the UI limitation is accurately reported.
