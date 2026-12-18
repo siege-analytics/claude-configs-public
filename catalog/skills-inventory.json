@@ -6307,10 +6307,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 17423,
-      "content_sha256": "dd54fda725d0e30b8ac84e7b1f2796faf38d93543629c8386aa57a6dcdd74034",
+      "characters": 18651,
+      "content_sha256": "f9a1d3b444adc0efa7509ee597b751ae1c14de8ab22065502b172b91bd9940f4",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 4356,
+      "estimated_tokens": 4663,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6346,7 +6346,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 135,
+      "lines": 156,
       "owner": [
         "unknown"
       ],
@@ -10257,10 +10257,10 @@
     },
     {
       "canonical_source": "skills/drive-while-away/SKILL.md",
-      "characters": 4503,
-      "content_sha256": "cb88f8f4ae8c08d91021eb9da30df389962daffabbe013af2cfb817d0d514714",
+      "characters": 6162,
+      "content_sha256": "6604f74d82faf17284ababaa9d0fd53e0600cb1bd45d5bae3c6e428cc5aef013",
       "description": "Continue authorized multi-step work during the operator's absence with bounded costs and a verified return path.",
-      "estimated_tokens": 1126,
+      "estimated_tokens": 1541,
       "frontmatter_name": "drive-while-away",
       "generated_outputs": [
         "dist/nested/skills/drive-while-away",
@@ -10286,7 +10286,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 79,
+      "lines": 101,
       "owner": [
         "unknown"
       ],
@@ -11956,7 +11956,8 @@
       "inbound_source_references": [
         "README.md",
         "catalog/generated-source-authority.json",
-        "skills/KERNEL.md"
+        "skills/KERNEL.md",
+        "skills/drive-while-away/SKILL.md"
       ],
       "kind": "skill",
       "last_reviewed": "2026-12-11",
@@ -13318,9 +13319,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2453740,
+    "characters": 2456627,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 613509,
+    "estimated_tokens": 614231,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13341,7 +13342,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1057150
+      "unclassified": 1060037
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13353,7 +13354,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 264327
+      "unclassified": 265049
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,

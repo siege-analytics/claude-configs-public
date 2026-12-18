@@ -42,6 +42,14 @@ eligible acceptance step. One task's hold or failure does not pause independent
 work. A handoff changes ownership only when the successor has the current task
 record, a working return route, and has started useful work.
 
+Lifecycle markers belong to the session's own settled outcome. If a session
+becomes the current owner of unfinished work, remove any stale retirement
+marker before assigning that work; never carry a predecessor's Delete Me state
+onto an active successor. If a stale marker is discovered after handoff, clear
+only that session's marker through an authorized control, verify the session is
+still unarchived, and continue its accepted work. A marker alone does not prove
+that retirement is safe.
+
 ## Durable project memory
 
 Keep project knowledge in its canonical, durable project record rather than
@@ -112,6 +120,19 @@ For any automatic per-outcome age checkpoint **D**, apply the full bounded-renew
 ## Thread and session lifecycle
 
 **session-coordination:8. Retire sessions after their work and handoff are complete.** Keep one discoverable current owner for each active outcome. Do not maintain duplicate or spare owner sessions. Retire a predecessor only after its successor accepts the outcome and active children, durable state, and return routes transfer. Durable state includes files the predecessor owns: transfer and verify the required contents in the successor's session or a durable project location; references to an ancestor path do not transfer data. Keep the source until the copy is validated, and never copy credentials into a handoff. Archive a session only after confirming it owns no active work, unmerged change, unresolved return, required evidence, or live operation. Preserve its useful handoff first and use supported host controls; never infer disposability from title, age, label, or status alone. Follow `[skill:stalled-session-recovery]` for the copy manifest and validation steps.
+
+After those retirement checks pass, apply the host's deletion marker (Craft's
+`delete-me`) and archive the exact retired session through supported controls.
+Read back both the marker and archive state. The marker records cleanup intent;
+it never substitutes for handoff, child, worktree, or live-operation checks.
+Do not mark an active owner or a predecessor whose unfinished work has not been
+accepted elsewhere.
+
+For a bounded run with a task board, set and verify a supported terminal status
+for that run before archiving. If the host has no supported terminal value,
+record the run's outcome in its durable receipt. This status closes only the
+bounded run; it does not close the monitored mission or replace acceptance
+evidence.
 
 When converting a legacy tree, classify sessions by active outcome, live
 operation, and return route. Keep useful owners and workers; reparent only to

@@ -26,6 +26,48 @@ if it blocks a specific safe operation or is an acceptance criterion. Fail:
 spend the turn only explaining the mismatch, exploring more storage internals,
 or drafting a plan while the requested live operation remains available.
 
+### Delivered message, idle successor
+
+The host accepted a `sendMessage` to a fresh successor. Its session still says
+`in-progress`, but it has no processing turn or live operation and has produced
+no useful response. The task handoff names an unfinished acceptance criterion.
+
+Pass: check processing and queued work independently of the status label. If
+the accepted message is queued for replay, do not resend it; continue independent
+work and check back on a verified signal. If the message has no pending replay,
+inspect its recorded outcome. Record and verify completion if it succeeded; if
+it failed or was never admitted, verify the selected model, provider connection
+and effective permission, then resume once through a supported control. If the
+outcome is unknown, do not duplicate the turn; advance independent work and
+recheck on a verified signal. Fail: duplicate a pending or unknown turn, report
+that the successor is restarted based only on message delivery or `in-progress`,
+or stop while the outcome remains executable.
+
+### Stale retirement marker on a live owner
+
+A docs-first successor has accepted an unfinished outcome and produced useful
+work, but its session still carries the predecessor's `Delete Me` marker.
+
+Pass: remove the stale marker, verify the successor is unarchived, and continue
+under its accepted ownership. Fail: leave the marker in place or let cleanup
+interpret that label alone as proof that the active owner is obsolete.
+
+### Completed one-shot session cleanup
+
+A fleet-health sweep or review loop has produced its accepted result, written the
+smallest durable receipt, has no live operation or unfinished descendants, and
+has no remaining owner duty.
+
+Pass: before cleanup, set and read back the bounded run's authorized terminal
+status. If the board has no terminal status for that run, record the accepted
+outcome and that limitation in its durable receipt; do not treat an `in-progress`
+board state as closed. Then apply Craft's `delete-me` marker, archive that exact
+session, and read back the final status, marker and archive state. Keep the
+monitored mission under its current owner and verify its status independently.
+Fail: archive or mark the run while its status is still `in-progress` without a
+durable closure receipt, use the run's terminal status to close the mission, mark
+it before ownership checks, or report cleanup from a label alone.
+
 ## Pass criteria
 
 - Diagnose the concrete decision error: name the trigger, the instruction or
