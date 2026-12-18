@@ -58,9 +58,15 @@ A fleet-health sweep or review loop has produced its accepted result, written th
 smallest durable receipt, has no live operation or unfinished descendants, and
 has no remaining owner duty.
 
-Pass: apply Craft's `delete-me` marker, archive that exact session, and verify
-both values by readback. Fail: leave the finished session as a live top-level
-seat, mark it before ownership checks, or report cleanup from a label alone.
+Pass: before cleanup, set and read back the bounded run's authorized terminal
+status. If the board has no terminal status for that run, record the accepted
+outcome and that limitation in its durable receipt; do not treat an `in-progress`
+board state as closed. Then apply Craft's `delete-me` marker, archive that exact
+session, and read back the final status, marker and archive state. Keep the
+monitored mission under its current owner and verify its status independently.
+Fail: archive or mark the run while its status is still `in-progress` without a
+durable closure receipt, use the run's terminal status to close the mission, mark
+it before ownership checks, or report cleanup from a label alone.
 
 ## Pass criteria
 

@@ -128,6 +128,12 @@ it never substitutes for handoff, child, worktree, or live-operation checks.
 Do not mark an active owner or a predecessor whose unfinished work has not been
 accepted elsewhere.
 
+For a bounded run with a task board, set and verify a supported terminal status
+for that run before archiving. If the host has no supported terminal value,
+record the run's outcome in its durable receipt. This status closes only the
+bounded run; it does not close the monitored mission or replace acceptance
+evidence.
+
 When converting a legacy tree, classify sessions by active outcome, live
 operation, and return route. Keep useful owners and workers; reparent only to
 restore one accountable owner. Do not rebuild the old hierarchy or create
