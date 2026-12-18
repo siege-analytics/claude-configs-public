@@ -56,15 +56,20 @@ conditions; follow [rule:strategic-agency] for acceptance criteria and delivery.
   persisted and admitted (queued, steered, or a turn claimed); model streaming
   can still fail afterward. Check `isProcessing`, live operations and queued
   messages/events separately; status or admission alone does not prove useful
-  work. When work remains and the session is idle, send the next concrete
-  action or use a verified event, then confirm a useful response. For
+  work. If the accepted message is still queued for replay, do not resend it;
+  continue independent work and recheck on a verified signal. If it is neither
+  processing nor queued, inspect why before resuming through a supported control,
+  and send a new action only when the prior one is confirmed failed or absent.
+  Then confirm a useful response. For
   successors, follow [skill:runtime-context] to verify model and provider, and
   check the effective permission mode: a Craft model-label change left the
   original connection locked, and `safe` created an Explore canary that could
   not write the authorized code change. Call the successor restarted only after
   it produces useful work against its assigned acceptance criterion. If
-  admission leaves it idle, verify connection and permission, then resume
-  through a supported control.
+  admission leaves it idle, first check for pending replay; if present, let that
+  queued turn run while advancing independent work. If no replay is pending,
+  verify connection and permission, inspect the failure, and resume once through
+  a supported control.
 
 ## Cost
 
