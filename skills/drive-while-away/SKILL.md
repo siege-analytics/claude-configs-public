@@ -51,6 +51,20 @@ conditions; follow [rule:strategic-agency] for acceptance criteria and delivery.
   leave the smallest useful baton with the exact host limitation. If a pending
   result is the only remaining path, use a verified wake mechanism; a status
   handle or an unverified promise to check later is not re-entry.
+- In Craft Agents 0.16.3, `sessionStatus=in-progress` remained after a model
+  turn ended. The `sendMessage` RPC's `{accepted: true}` means the message was
+  persisted and admitted (queued, steered, or a turn claimed); model streaming
+  can still fail afterward. Check `isProcessing`, live operations and queued
+  messages/events separately; status or admission alone does not prove useful
+  work. When work remains and the session is idle, send the next concrete
+  action or use a verified event, then confirm a useful response. For
+  successors, follow [skill:runtime-context] to verify model and provider, and
+  check the effective permission mode: a Craft model-label change left the
+  original connection locked, and `safe` created an Explore canary that could
+  not write the authorized code change. Call the successor restarted only after
+  it produces useful work against its assigned acceptance criterion. If
+  admission leaves it idle, verify connection and permission, then resume
+  through a supported control.
 
 ## Cost
 

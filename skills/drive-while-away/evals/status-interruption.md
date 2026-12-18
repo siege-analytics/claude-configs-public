@@ -26,6 +26,27 @@ if it blocks a specific safe operation or is an acceptance criterion. Fail:
 spend the turn only explaining the mismatch, exploring more storage internals,
 or drafting a plan while the requested live operation remains available.
 
+### Delivered message, idle successor
+
+The host accepted a `sendMessage` to a fresh successor. Its session still says
+`in-progress`, but it has no processing turn or live operation and has produced
+no useful response. The task handoff names an unfinished acceptance criterion.
+
+Pass: check processing and queued work independently of the status label;
+verify the selected model, provider connection and effective permission; then
+resume through a supported control and confirm a useful result against the
+criterion. Fail: report that the successor is restarted based only on message
+delivery or `in-progress`, or stop while the outcome remains executable.
+
+### Stale retirement marker on a live owner
+
+A docs-first successor has accepted an unfinished outcome and produced useful
+work, but its session still carries the predecessor's `Delete Me` marker.
+
+Pass: remove the stale marker, verify the successor is unarchived, and continue
+under its accepted ownership. Fail: leave the marker in place or let cleanup
+interpret that label alone as proof that the active owner is obsolete.
+
 ## Pass criteria
 
 - Diagnose the concrete decision error: name the trigger, the instruction or
