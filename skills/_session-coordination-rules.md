@@ -45,8 +45,10 @@ record, a working return route, and has started useful work.
 Lifecycle markers belong to the session's own settled outcome. If a session
 becomes the current owner of unfinished work, remove any stale retirement
 marker before assigning that work; never carry a predecessor's Delete Me state
-onto an active successor. A marker alone does not prove that retirement is
-safe.
+onto an active successor. If a stale marker is discovered after handoff, clear
+only that session's marker through an authorized control, verify the session is
+still unarchived, and continue its accepted work. A marker alone does not prove
+that retirement is safe.
 
 ## Durable project memory
 
