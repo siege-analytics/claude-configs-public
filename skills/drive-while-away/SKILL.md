@@ -22,8 +22,11 @@ conditions; follow [rule:strategic-agency] for acceptance criteria and delivery.
   evidence, current state, next action and owner. Update it at meaningful
   milestones and share verified results at the cadence the operator requested.
 - A failure affects only the action that failed. Retry or use a supported
-  alternative only when it preserves the same scope and protections. Record
-  the exact unknown if a read remains unavailable, then continue other
+  alternative only when it preserves the same scope and protections. Permission
+  to propose a repair is not permission to merge it. For a protected promotion,
+  check which revision supplies the validator. Changing the candidate's copy
+  does not change a validator run from the trusted base. If that leaves no
+  permitted route, hold the promotion for its policy owner and continue other
   eligible work.
 - A failed UI discovery, window binding, or launch proves only that route
   failed; it does not prove the app, workspace, or mission is unavailable. If
@@ -35,6 +38,10 @@ conditions; follow [rule:strategic-agency] for acceptance criteria and delivery.
 
 ## Waiting and re-entry
 
+- When a worker returns its assigned result, leave that worker idle. Its owner
+  compares the result with the parent acceptance criteria and takes the next
+  eligible step. An `in-progress` board status or a token count is neither a
+  running operation nor a scheduled return.
 - For a running operation, retain its real handle and advance independent work.
   Check only the fields that determine the next action.
 - A waiting checkpoint records only the dependency it names; it does not suspend
