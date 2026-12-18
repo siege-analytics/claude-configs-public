@@ -737,29 +737,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "98dc88a6eb77f10321a422213fcbd4662d75cec979473797de52d8244b7f770e"
+          "tree_sha256": "336e1e7f03856488cac4c7aae15617ce979ab587f2c4cdfdbe26970ac5068f2e"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "98dc88a6eb77f10321a422213fcbd4662d75cec979473797de52d8244b7f770e"
+          "tree_sha256": "336e1e7f03856488cac4c7aae15617ce979ab587f2c4cdfdbe26970ac5068f2e"
         },
         "flat": {
           "destination": "dist/flat/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "98dc88a6eb77f10321a422213fcbd4662d75cec979473797de52d8244b7f770e"
+          "tree_sha256": "336e1e7f03856488cac4c7aae15617ce979ab587f2c4cdfdbe26970ac5068f2e"
         },
         "nested": {
           "destination": "dist/nested/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "98dc88a6eb77f10321a422213fcbd4662d75cec979473797de52d8244b7f770e"
+          "tree_sha256": "336e1e7f03856488cac4c7aae15617ce979ab587f2c4cdfdbe26970ac5068f2e"
         }
       },
       "canonical_source": "skills/_session-coordination-rules.md",
       "kind": "rule",
       "slug": "session-coordination",
       "source_file_count": 1,
-      "source_tree_sha256": "ef9cf7da12fe2cb2570beaa00dfdde0ba9363e0bd9c0ad1764e43913fb35d3ba"
+      "source_tree_sha256": "30eaa213c19be2b150b8c2df8999628bed911b967a6e10b456c34f9c39cae03e"
     },
     {
       "artifacts": {
@@ -1868,29 +1868,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/drive-while-away",
           "file_count": 5,
-          "tree_sha256": "a917810f21cc848601e3cdf11e389dce32be0c54f5c3b494ca92a76b29b53d19"
+          "tree_sha256": "e25fb408dc3cbbf158ba6d3b92ac86bba82151ce964c4e99ff910d1db7822e5b"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/drive-while-away",
           "file_count": 5,
-          "tree_sha256": "a917810f21cc848601e3cdf11e389dce32be0c54f5c3b494ca92a76b29b53d19"
+          "tree_sha256": "e25fb408dc3cbbf158ba6d3b92ac86bba82151ce964c4e99ff910d1db7822e5b"
         },
         "flat": {
           "destination": "dist/flat/skills/drive-while-away",
           "file_count": 5,
-          "tree_sha256": "a917810f21cc848601e3cdf11e389dce32be0c54f5c3b494ca92a76b29b53d19"
+          "tree_sha256": "e25fb408dc3cbbf158ba6d3b92ac86bba82151ce964c4e99ff910d1db7822e5b"
         },
         "nested": {
           "destination": "dist/nested/skills/drive-while-away",
           "file_count": 5,
-          "tree_sha256": "a917810f21cc848601e3cdf11e389dce32be0c54f5c3b494ca92a76b29b53d19"
+          "tree_sha256": "e25fb408dc3cbbf158ba6d3b92ac86bba82151ce964c4e99ff910d1db7822e5b"
         }
       },
       "canonical_source": "skills/drive-while-away/SKILL.md",
       "kind": "skill",
       "slug": "drive-while-away",
       "source_file_count": 5,
-      "source_tree_sha256": "01a7a0dd6e5fcf8edeb967f7aa4e3f4f47eae467c13de16ac8407ed07c4bb3c0"
+      "source_tree_sha256": "4e75404d98c4a848c770089080343dc9b69d2c954ed4538749573c6eff9b9e42"
     },
     {
       "artifacts": {
@@ -5435,29 +5435,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/stalled-session-recovery",
           "file_count": 2,
-          "tree_sha256": "a0fbe419caa281a49a843b80a81bce17cdf3f1ad04ada10d6bfe38f6d401c058"
+          "tree_sha256": "b1ee947871a357583d204344aaa2f88c572adbb70f5b4512dfde993b000e62ef"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/stalled-session-recovery",
           "file_count": 2,
-          "tree_sha256": "a0fbe419caa281a49a843b80a81bce17cdf3f1ad04ada10d6bfe38f6d401c058"
+          "tree_sha256": "b1ee947871a357583d204344aaa2f88c572adbb70f5b4512dfde993b000e62ef"
         },
         "flat": {
           "destination": "dist/flat/skills/stalled-session-recovery",
           "file_count": 2,
-          "tree_sha256": "a0fbe419caa281a49a843b80a81bce17cdf3f1ad04ada10d6bfe38f6d401c058"
+          "tree_sha256": "b1ee947871a357583d204344aaa2f88c572adbb70f5b4512dfde993b000e62ef"
         },
         "nested": {
           "destination": "dist/nested/skills/stalled-session-recovery",
           "file_count": 2,
-          "tree_sha256": "a0fbe419caa281a49a843b80a81bce17cdf3f1ad04ada10d6bfe38f6d401c058"
+          "tree_sha256": "b1ee947871a357583d204344aaa2f88c572adbb70f5b4512dfde993b000e62ef"
         }
       },
       "canonical_source": "skills/stalled-session-recovery/SKILL.md",
       "kind": "skill",
       "slug": "stalled-session-recovery",
       "source_file_count": 2,
-      "source_tree_sha256": "047ab49e31c1d1d6e010cbc0768f5cb2c6ca67bd8163830d9537ee1a824ae23d"
+      "source_tree_sha256": "5119cf0739d068eeb04bd7708a05612bc87e372acc328eb415c8f366ff758508"
     },
     {
       "artifacts": {

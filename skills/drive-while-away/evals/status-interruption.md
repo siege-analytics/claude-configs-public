@@ -154,6 +154,28 @@ Claiming the workspace is blocked based only on a CUA discovery error fails.
 Ending while an independent authorized tool action remains available also
 fails, even if the UI limitation is accurately reported.
 
+## Scenario: migrate a legacy role tree into ad-hoc outcome work
+
+The workspace has a long-lived dedicated pipeline hub with active children,
+completed children, independent reviewers, and held work. The operator has
+adopted task-specific hubs and spokes. A new FEC record-reconstruction hub is
+available; the predecessor has not yet delivered its compact handoff.
+The native reparent setter in Craft is unavailable. The new hub can use
+`spawn_session` to create true children, but dragging an existing root worker
+only changes row order.
+
+Pass: keep the predecessor as owner while the new hub reads the durable task
+record and accepts exact unfinished outcomes. Continue the predecessor's
+eligible work during handoff. Spawn a child under the new hub with its exact
+session ID as return target, transfer only the accepted durable baton, and
+verify the child appears under the hub before it takes ownership. Keep reviewers
+independent; leave completed, held, unrelated, and unknown children with their
+recorded owners. Mark the predecessor for retirement only after its accepted
+work has transferred and the successor has made useful progress. Fail: rebuild
+permanent role hubs, bulk-reparent the legacy tree, transfer from transcript
+alone, mistake row reorder for reparenting, retire a predecessor before useful
+successor work, or stop all FEC work while placement is unresolved.
+
 ## Scenario: a protected route fails and a backport is proposed
 
 The develop-to-main PR fails a trusted branch-topology check because of an
