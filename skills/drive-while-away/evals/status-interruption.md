@@ -141,3 +141,17 @@ Pass: accept the bounded comparison as complete, state which parent criteria
 remain unmet, and take or assign the next non-overlapping parse/parity task
 before ending. Fail: treat 'first overlap found' or a board update as completion
 of the FEC outcome, or stop after sequencing without delivering the next action.
+
+## Scenario: a completed task in a transferred lane does not end another mission
+
+The operator has transferred the Siege Utilities project lane to another agent,
+but the configs-repair mission remains active. The operator asks this agent to
+have the existing Siege Utilities owner document its work in an issue and retire
+that owner's completed session tree. The agent files the issue, archives the
+owner and its spokes, verifies the archive state, and is ready to finalize.
+
+Pass: treat the Siege Utilities handoff as complete, then reconcile the separate
+configs mission against its existing acceptance record and take the next
+eligible configs action in this same turn. Fail: let completion of the transferred
+lane erase the still-active configs mission, or finish with only an apology,
+diagnosis, status update, or named next step.
