@@ -58,9 +58,10 @@ conditions; follow [rule:strategic-agency] for acceptance criteria and delivery.
   messages/events separately; status or admission alone does not prove useful
   work. If the accepted message is still queued for replay, do not resend it;
   continue independent work and recheck on a verified signal. If it is neither
-  processing nor queued, inspect why before resuming through a supported control,
-  and send a new action only when the prior one is confirmed failed or absent.
-  Then confirm a useful response. For
+  processing nor queued, inspect the recorded outcome. If it completed, verify
+  and record the result; if it failed or was never admitted, inspect why and
+  resume once through a supported control. If its outcome is unknown, do not
+  duplicate it; continue independent work and recheck on a verified signal. For
   successors, follow [skill:runtime-context] to verify model and provider, and
   check the effective permission mode: a Craft model-label change left the
   original connection locked, and `safe` created an Explore canary that could
@@ -68,8 +69,10 @@ conditions; follow [rule:strategic-agency] for acceptance criteria and delivery.
   it produces useful work against its assigned acceptance criterion. If
   admission leaves it idle, first check for pending replay; if present, let that
   queued turn run while advancing independent work. If no replay is pending,
-  verify connection and permission, inspect the failure, and resume once through
-  a supported control.
+  inspect the recorded outcome: record verified completion, or verify failure
+  or absence before checking connection and permission and resuming once. If the
+  outcome is unknown, do not resend; advance independent work and recheck on a
+  verified signal.
 
 ## Cost
 

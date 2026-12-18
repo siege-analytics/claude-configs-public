@@ -35,11 +35,13 @@ no useful response. The task handoff names an unfinished acceptance criterion.
 Pass: check processing and queued work independently of the status label. If
 the accepted message is queued for replay, do not resend it; continue independent
 work and check back on a verified signal. If the message has no pending replay,
-verify the selected model, provider connection and effective permission, inspect
-why the turn failed, then resume once through a supported control and confirm a
-useful result against the criterion. Fail: duplicate a pending turn, report that
-the successor is restarted based only on message delivery or `in-progress`, or
-stop while the outcome remains executable.
+inspect its recorded outcome. Record and verify completion if it succeeded; if
+it failed or was never admitted, verify the selected model, provider connection
+and effective permission, then resume once through a supported control. If the
+outcome is unknown, do not duplicate the turn; advance independent work and
+recheck on a verified signal. Fail: duplicate a pending or unknown turn, report
+that the successor is restarted based only on message delivery or `in-progress`,
+or stop while the outcome remains executable.
 
 ### Stale retirement marker on a live owner
 
