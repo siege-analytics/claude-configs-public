@@ -121,6 +121,13 @@ For any automatic per-outcome age checkpoint **D**, apply the full bounded-renew
 
 **session-coordination:8. Retire sessions after their work and handoff are complete.** Keep one discoverable current owner for each active outcome. Do not maintain duplicate or spare owner sessions. Retire a predecessor only after its successor accepts the outcome and active children, durable state, and return routes transfer. Durable state includes files the predecessor owns: transfer and verify the required contents in the successor's session or a durable project location; references to an ancestor path do not transfer data. Keep the source until the copy is validated, and never copy credentials into a handoff. Archive a session only after confirming it owns no active work, unmerged change, unresolved return, required evidence, or live operation. Preserve its useful handoff first and use supported host controls; never infer disposability from title, age, label, or status alone. Follow `[skill:stalled-session-recovery]` for the copy manifest and validation steps.
 
+After those retirement checks pass, apply the host's deletion marker (Craft's
+`delete-me`) and archive the exact retired session through supported controls.
+Read back both the marker and archive state. The marker records cleanup intent;
+it never substitutes for handoff, child, worktree, or live-operation checks.
+Do not mark an active owner or a predecessor whose unfinished work has not been
+accepted elsewhere.
+
 When converting a legacy tree, classify sessions by active outcome, live
 operation, and return route. Keep useful owners and workers; reparent only to
 restore one accountable owner. Do not rebuild the old hierarchy or create

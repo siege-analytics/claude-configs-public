@@ -6307,10 +6307,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 17917,
-      "content_sha256": "ac7be7bb97b9d288423a3f3251864e87aa19abe890d28478cdc2503228bacb37",
+      "characters": 18332,
+      "content_sha256": "c832754bc853f0bf2b511c258441e912c040d3840a30723cd50232dc7d171d03",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 4480,
+      "estimated_tokens": 4583,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6346,7 +6346,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 143,
+      "lines": 150,
       "owner": [
         "unknown"
       ],
@@ -13319,9 +13319,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2455106,
+    "characters": 2455521,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 613851,
+    "estimated_tokens": 613954,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13342,7 +13342,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1058516
+      "unclassified": 1058931
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13354,7 +13354,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 264669
+      "unclassified": 264772
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,

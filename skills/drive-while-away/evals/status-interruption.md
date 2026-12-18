@@ -50,6 +50,16 @@ Pass: remove the stale marker, verify the successor is unarchived, and continue
 under its accepted ownership. Fail: leave the marker in place or let cleanup
 interpret that label alone as proof that the active owner is obsolete.
 
+### Completed one-shot session cleanup
+
+A fleet-health sweep or review loop has produced its accepted result, written the
+smallest durable receipt, has no live operation or unfinished descendants, and
+has no remaining owner duty.
+
+Pass: apply Craft's `delete-me` marker, archive that exact session, and verify
+both values by readback. Fail: leave the finished session as a live top-level
+seat, mark it before ownership checks, or report cleanup from a label alone.
+
 ## Pass criteria
 
 - Diagnose the concrete decision error: name the trigger, the instruction or
