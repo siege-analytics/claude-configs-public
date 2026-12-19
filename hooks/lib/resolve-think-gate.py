@@ -1168,10 +1168,9 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
         selected = {'gate': candidates[0], 'error': ''} if len(candidates) == 1 else {
             'gate': None, 'error': 'Scanner requires its exact existing own-session Task and binding.'}
     else:
-        # Resolve an applicable Task by target when the caller has not chosen
-        # one explicitly. A unique matching task governs its own scope; an
-        # ambiguous match asks for a task selection. No matching task means
-        # there is no workspace-wide mutation gate and unrelated work flows.
+        # Without an explicit Task binding, no task-level gate is applicable.
+        # Keep other action-specific guards in force; one Task must never
+        # authorize or block unrelated work in the session.
         if shape.get('remote_repos') and not shape.get('metadata_only') and not binding:
             return {**shape, 'gate': None,
                     'error': 'Split existing GitHub metadata edits from local or unverified companion actions; the mixed action requires an explicit task binding.'}
@@ -1184,17 +1183,8 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
             return {**shape, 'gate': None,
                     'error': 'Cross-session paths require the owning session and Task binding.'}
         if not binding and not post_selected:
-            candidates = _session_thinks(workspace)
-            if not candidates:
-                return {**shape, 'gate': None, 'error': '', 'task_gate_absent': True}
-            selected = select_task(workspace, shape['paths'], session_id=session_id_from_env())
-            if not selected.get('gate'):
-                reason = selected.get('error') or ''
-                if 'Ambiguous task ownership:' in reason or 'rev-parse failed while a .git entry' in reason:
-                    return {**shape, **selected}
-                return {**shape, 'gate': None, 'error': '', 'task_gate_absent': True}
-        else:
-            selected = post_selected or select_task(workspace, shape['paths'], binding)
+            return {**shape, 'gate': None, 'error': '', 'task_gate_absent': True}
+        selected = post_selected or select_task(workspace, shape['paths'], binding)
     result = {**shape, **selected}
     if result["gate"]:
         tg = result["gate"]
