@@ -353,6 +353,7 @@ class ScannerExecution(unittest.TestCase):
                    'scope_paths':[str(message),str(scratch),str(logs)],'status':'reviewing'}
             f.write(gate,value);f.write(session/'session.jsonl',{'id':'one','sdkSessionId':f.SDK_UUID,'sessionStatus':'in_progress'})
             env={**self.f.env,'CRAFT_SESSION_DIR':str(session),'CRAFT_AGENT_WORKSPACE':str(workspace)}
+            env['CCP_TASK_ID'] = 'own-operational-report'
             outside=f.fixture_git(*['-C',str(repo),'rev-parse','--show-toplevel'],env=env,capture_output=True,text=True,timeout=10)
             self.assertNotEqual(outside.returncode,0,'fixture must be outside Git')
             def command(*mode):

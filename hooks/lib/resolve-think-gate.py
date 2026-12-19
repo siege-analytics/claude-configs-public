@@ -1092,6 +1092,13 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
         return {**shape, "gate": None, "error": "", "operator_host_policy_authorized": True}
     if not shape.get("metadata_posts") and (shape["read_only"] or shape.get('investigation') or shape.get("metadata_only") or shape.get("remote_contact_only")):
         return shape  # No gate lookup for recognized reads/approved diagnostics/allowlisted ssh (#1160).
+    if shape.get('task_mutations'):
+        if (len(shape['task_mutations']) != 1 or shape.get('paths')
+                or shape.get('remote_actions') or shape.get('review_actions')
+                or shape.get('metadata_posts') or shape.get('remote_repos')):
+            return {**shape, 'gate': None,
+                    'error': 'Split issue state changes from local or other remote mutations.'}
+        return {**shape, **select_issue_task_mutation(workspace, shape)}
     if shape.get("error"):
         # Unknown/ambiguous command forms are an action-specific parser
         # refusal, not a task gate. They remain contained to this invocation;
@@ -2045,6 +2052,46 @@ def _nested_git(path: str, root: str) -> bool:
             if ".git" in dirs or ".git" in files or seen > _NESTED_GIT_WALK_LIMIT:
                 return True
     return False
+
+
+def select_issue_task_mutation(workspace: str, shape: dict) -> dict:
+    """Authorize issue close/reopen only for the explicitly bound issue Task."""
+    def deny(message):
+        return {'gate': None, 'error': 'GitHub issue Task scope: ' + message}
+    if not session_id_from_env():
+        return deny('verified current-session identity required.')
+    binding = shape.get('binding') or task_binding()
+    if not binding:
+        return deny('select the exact issue Task before changing its state.')
+    if shape.get('binding') and task_binding() and shape['binding'] != task_binding():
+        return deny('conflicting explicit Task bindings.')
+    if ((os.environ.get('GH_HOST') or 'github.com').casefold() != 'github.com'
+            or os.environ.get('GH_REPO')):
+        return deny('ambient GH_HOST/GH_REPO overrides are not supported for issue state changes.')
+    mutations = shape.get('task_mutations', [])
+    if len(mutations) != 1:
+        return deny('one literal issue state change per invocation is required.')
+    target = mutations[0]
+    owners = [gate for gate in _session_thinks(workspace)
+              if task_identity(gate['data']) == binding]
+    if len(owners) != 1:
+        return deny('one unambiguous current-session Task is required.')
+    gate = owners[0]
+    data = gate['data']
+    ticket = data.get('ticket') or data.get('task_id', '')
+    match = re.fullmatch(r'([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+)#([1-9][0-9]*)', ticket) if isinstance(ticket, str) else None
+    if not match or int(match[2]) != target['issue']:
+        return deny('the issue number must match the bound Task ticket.')
+    if target.get('repository') and target['repository'] != match[1].casefold():
+        return deny('the explicit repository must match the bound Task ticket.')
+    if data.get('status') != 'implementing':
+        return deny('the bound Task must be implementing.')
+    role = str(data.get('role', '')).casefold()
+    if re.search(r'read.only|review.only', role) or role in {'reviewer', 'comment-only'}:
+        return deny('the bound Task role does not authorize issue state changes.')
+    return {'gate': gate, 'error': '', 'remote_only_authorized': True,
+            'task_mutation': {'repository': match[1].casefold(), 'issue': target['issue'],
+                              'operation': target['operation']}}
 
 
 def task_tier(gate: dict, paths: list, command: str = "", cwd: str = "", *, scratch_root: str = "") -> dict:

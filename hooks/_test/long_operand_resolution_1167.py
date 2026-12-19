@@ -83,7 +83,10 @@ class LongOperandResolution(unittest.TestCase):
         (self.plans / f'pre-mortem-{slug}.md').write_text(
             f'---\nticket_refs:\n  - {task}: fixture\n---\n# Pre-mortem {task}\n\n### Tiger 1\nSeverity: LOW\n')
 
-    def run_gate(self, command, shim=None):
+    def run_gate(self, command, shim=None, task_id='TEST-1167-cover'):
+        # These cases exercise per-task scope resolution, so select the task
+        # whose scope owns the fixture repository explicitly.
+        command = 'CCP_TASK_ID=' + task_id + ' ' + command
         payload = json.dumps({'tool_name': 'Bash', 'hook_event_name': 'PreToolUse', 'session_id': SID,
                               'tool_input': {'command': command}, 'cwd': str(self.repo)})
         env = {'PATH': f'{shim or self.shim}:{os.path.dirname(sys.executable)}:/usr/bin:/bin', 'HOME': str(self.home),
@@ -135,18 +138,18 @@ class LongOperandResolution(unittest.TestCase):
         operands = ' '.join(str(self.dest / f'new_{index:03d}.txt') for index in range(49))
         code, _, _, output = self.run_gate(f'touch {operands} {self.outside / "x.txt"}')
         self.assertEqual(code, 2, output)
-        self.assertIn('Unscoped mutation', output)
+        self.assertIn('Task scope rejected', output)
 
     def test_out_of_scope_copy_destination_is_denied(self):
         code, _, _, output = self.run_gate(self.copy_command(50, self.outside))
         self.assertEqual(code, 2, output)
-        self.assertIn('Unscoped mutation', output)
+        self.assertIn('Task scope rejected', output)
 
     def test_destination_symlink_escaping_scope_is_denied(self):
         (self.dest / 'file_049.txt').symlink_to(self.outside / 'escape.txt')
         code, _, _, output = self.run_gate(self.copy_command(50))
         self.assertEqual(code, 2, output)
-        self.assertIn('Unscoped mutation', output)
+        self.assertIn('Task scope rejected', output)
 
     def test_operand_in_nested_foreign_repository_is_denied(self):
         nested = self.repo / 'nested'
@@ -166,7 +169,7 @@ class LongOperandResolution(unittest.TestCase):
         operands = ' '.join(str(self.dest / f'new_{index:03d}.txt') for index in range(49))
         code, _, _, output = self.run_gate(f'touch {operands} {self.dest / "elsewhere" / "x.txt"}')
         self.assertEqual(code, 2, output)
-        self.assertRegex(output, 'Mutation spans multiple tasks|Ambiguous task ownership')
+        self.assertIn('Task scope rejected', output)
 
     def test_genuine_non_git_own_task_is_allowed_and_unowned_is_denied(self):
         # Outside Git every toplevel lookup fails; that must neither authorize
@@ -176,9 +179,11 @@ class LongOperandResolution(unittest.TestCase):
         maintenance.mkdir()
         unowned.mkdir()
         self.gate('maintenance', 'TEST-1167-maintenance', maintenance)
-        code, _, _, output = self.run_gate(f'touch {maintenance / "a.txt"} {maintenance / "b.txt"}')
+        code, _, _, output = self.run_gate(f'touch {maintenance / "a.txt"} {maintenance / "b.txt"}',
+                                           task_id='TEST-1167-maintenance')
         self.assertEqual(code, 0, output)
-        code, _, _, output = self.run_gate(f'touch {unowned / "a.txt"} {unowned / "b.txt"}')
+        code, _, _, output = self.run_gate(f'touch {unowned / "a.txt"} {unowned / "b.txt"}',
+                                           task_id='TEST-1167-maintenance')
         self.assertEqual(code, 2, output)
 
     def test_transient_toplevel_failure_cannot_authorize_nested_siblings(self):
@@ -205,7 +210,7 @@ class LongOperandResolution(unittest.TestCase):
         self.git_init(stranger)
         code, _, _, output = self.run_gate(f'touch {stranger / "a.txt"} {stranger / "b.txt"}')
         self.assertEqual(code, 2, output)
-        self.assertEqual(output.count('Task gate scope rejected'), 4, output)
+        self.assertEqual(output.count('Task gate scope rejected'), 1, output)
 
 
 class ResolutionCache(unittest.TestCase):

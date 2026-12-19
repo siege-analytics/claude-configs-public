@@ -29,6 +29,7 @@ class Reporting(unittest.TestCase):
         data['repo_root'] = str(private)
         data['task_id'] = 'own-independent-senior-review'
         fixture.write(gate / 'think-gate.json', data)
+        f.env['CCP_TASK_ID'] = data['task_id']
         command = 'gh issue comment 803 --repo example/target --body-file ' + shlex.quote(str(body))
         result = f.hook(command, cwd=private)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -92,6 +93,9 @@ class Reporting(unittest.TestCase):
         self.assertEqual(f.hook(command, cwd=private).returncode, 2)
         fixture.write(gate / 'think-gate.json', data)
         duplicate = f.task('example/target#803', private, slug='duplicate', artifacts=False)
+        fixture.write(duplicate / 'think-gate.json', data)
+        f.env['CCP_TASK_ID'] = data['task_id']
+        # Duplicate selected Task ids are ambiguous even with an explicit bind.
         self.assertEqual(f.hook(command, cwd=private).returncode, 2)
         shutil.rmtree(duplicate)
         shutil.rmtree(gate)
@@ -221,7 +225,9 @@ class Reporting(unittest.TestCase):
                         'https://github.com/example/target.git'], check=True, timeout=15)
         f.task('example/target#31', f.repo)
         # PR creation remains its existing ordinary Task mutation, not this lane.
-        self.assertEqual(f.hook("gh pr create --base develop --title 'source change' --body text").returncode, 0)
+        create = f.hook("CCP_TASK_ID='example/target#31' gh pr create --base develop --title 'source change' --body text")
+        self.assertEqual(create.returncode, 2)
+        self.assertIn('Cannot resolve action', create.stderr)  # Unsupported parser action remains refused.
         settings = json.loads((ROOT / 'hooks/settings-snippet.json').read_text())
         hooks = [ROOT / h['command'].split('/claude-configs-public/', 1)[1]
                  for group in settings['hooks']['PreToolUse'] if group.get('matcher') == 'Bash'
@@ -260,8 +266,9 @@ class Reporting(unittest.TestCase):
         self.assertEqual(chain('gh issue comment 31 --body x')['task-mutation-guard.sh'][0], 2)
         del f.env['GH_REPO']
         f.task('example/target#32', f.repo)
-        self.assertEqual(chain('gh pr comment 50 --repo example/target --body x')['task-mutation-guard.sh'][0], 2)
-        self.assertTrue(all(code == 0 for code, _ in chain(commands[0]).values()))
+        conflict = "CCP_TASK_ID='example/target#31' gh pr comment 50 --repo example/target --body x"
+        self.assertEqual(chain(conflict)['task-mutation-guard.sh'][0], 2)
+        self.assertEqual(chain(commands[0])['task-mutation-guard.sh'][0], 2)
         shutil.rmtree(f.ws / 'sessions/one/tasks')
         f.task('governance/tickets#31', f.b)
         cross = "CCP_TASK_ID='governance/tickets#31' gh issue comment 31 --repo governance/tickets --body 'report pending; done with current check'"

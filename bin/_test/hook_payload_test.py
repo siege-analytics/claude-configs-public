@@ -120,6 +120,8 @@ class Payload(unittest.TestCase):
         g = fixture.Gates(methodName='runTest'); g.setUp()
         self.addCleanup(g.tearDown)
         g.task('own', g.a); g.task('other', g.b, status='designing')
+        # The assertions below target this specific task's file scope.
+        g.env['CCP_TASK_ID'] = 'own'
         env = dict(g.env, AMBIENT_PADDING='p' * 100000)
         value = fixture.craft_payload(tool_name='MultiEdit', cwd=str(g.a), tool_input={
             'file_path': str(g.a / 'file.txt'), 'edits': [{'old_string': 'a' * 4000, 'new_string': 'b' * 4000}] * 100})

@@ -43,6 +43,9 @@ class ProjectReads(unittest.TestCase):
                 with self.subTest(command=unsafe):self.check(unsafe,False)
 
     def test_redirect_substitution_and_secondary_mutations_remain_denied(self):
+        # This is a scoped status test. The taskless read itself is covered
+        # above, independently from the mutating companions here.
+        self.f.task('project-read-companion', self.f.repo, status='designing', artifacts=False)
         read='gh project item-list 1 --owner electinfo --format json'
         target=str(self.f.b/'marker')
         for command in [read+' > '+target,read+' | tee '+target,read+'; touch '+target,

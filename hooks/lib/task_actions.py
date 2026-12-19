@@ -2135,6 +2135,48 @@ def github_metadata_target(args, cwd: str):
     return repo.lower()
 
 
+def github_issue_task_mutation(args):
+    """Model an exact issue close/reopen as an own-Task remote mutation."""
+    if args[:2] != ['gh', 'issue'] or args[2:3] not in (['close'], ['reopen']):
+        return None
+    operation = args[2]
+    number = ''
+    repository = ''
+    seen = set()
+    value_flags = {'--repo', '-R', '--comment', '-c', '--reason', '-r', '--duplicate-of'}
+    i = 3
+    while i < len(args):
+        word = args[i]
+        flag, equal, value = word.partition('=')
+        if flag in value_flags:
+            if flag in seen:
+                raise UnknownShape('duplicate issue close/reopen option')
+            seen.add(flag)
+            if not equal:
+                i += 1
+                if i >= len(args) or args[i].startswith('-'):
+                    raise UnknownShape('issue close/reopen option requires a literal value')
+                value = args[i]
+            if flag in {'--repo', '-R'}:
+                if repository and repository.casefold() != value.casefold():
+                    raise UnknownShape('conflicting issue repository selectors')
+                repository = value
+        elif word.startswith('-'):
+            raise UnknownShape('unsupported issue close/reopen option')
+        elif not number and re.fullmatch(r'[1-9][0-9]*', word):
+            number = word
+        else:
+            raise UnknownShape('issue close/reopen requires one literal issue number')
+        i += 1
+    if not number:
+        raise UnknownShape('issue close/reopen requires one literal issue number')
+    if repository and (not _GH_REPO_SELECTOR.fullmatch(repository)
+                       or any(part in {'.', '..'} for part in repository.split('/'))):
+        raise UnknownShape('issue close/reopen requires an exact owner/repository selector')
+    return {'resource': 'issue', 'operation': operation, 'issue': int(number),
+            'repository': repository.casefold()}
+
+
 def github_project_action(args):
     """Literal typed project mutations; unsupported remote writes never become cwd writes."""
     if os.path.basename(args[0]) in {'timeout', 'nice', 'time'} and any(os.path.basename(word) == 'gh' for word in args[1:]):
@@ -3015,6 +3057,7 @@ def _action(command: str, cwd: str) -> dict:
     fallback_paths = []
     remote_repos = []
     remote_actions = []
+    task_mutations = []
     review_actions = []
     metadata_posts = []
     remote_hosts = []  # allowlisted ssh destinations (#1160)
@@ -3114,6 +3157,12 @@ def _action(command: str, cwd: str) -> dict:
             # Re-prove each companion before granting the metadata exception.
             if released_read_verdict(shlex.join(args)) != 0:
                 unproven_companions.append(effective)
+        elif args[0] in {'awk', '/usr/bin/awk'}:
+            # Unknown awk programs can execute commands and write arbitrary
+            # paths through the language itself. Keep this parser refusal
+            # independent of Task scope; only the bounded read grammar above
+            # is modeled by the task authorization layer.
+            raise UnknownShape('unsupported awk program may execute or write outside modeled targets')
         elif args[:2] == ['gh', 'project'] and released_read_verdict(shlex.join(args)) == 0:
             pass
         else:
@@ -3130,6 +3179,12 @@ def _action(command: str, cwd: str) -> dict:
             project = github_project_action(args)
             if project is not None:
                 remote_actions.append(project)
+                self_managed = False
+                args, arg_globs = [], []
+                return
+            task_mutation = github_issue_task_mutation(args)
+            if task_mutation is not None:
+                task_mutations.append(task_mutation)
                 self_managed = False
                 args, arg_globs = [], []
                 return
@@ -3416,7 +3471,7 @@ def _action(command: str, cwd: str) -> dict:
             raise UnknownShape('separate configuration/file mutations from commit calls; run git commit -F FILE first, then a separately scoped cleanup command')
     except UnknownShape as e:
         return {"read_only": False, "paths": list(dict.fromkeys(paths + [effective])), "error": str(e), "binding": binding}
-    if remote_repos or remote_actions or review_actions or metadata_posts or remote_hosts:
+    if remote_repos or remote_actions or task_mutations or review_actions or metadata_posts or remote_hosts:
         paths.extend(unproven_companions)
     # Remote-only: no local target and no diagnostic companion. ssh gets its
     # own flag; metadata_only lets other guards skip their checks (#1160).
@@ -3427,11 +3482,12 @@ def _action(command: str, cwd: str) -> dict:
             "self_managed_shape": self_managed and not diagnostic, "directory_paths": [p for p in directory_paths if p not in file_paths], "directory_removals": directory_removals,
             # A path only removed, never also written in the same command (#1100).
             "file_removals": [p for p in file_removals if paths.count(p) == file_removals.count(p)],
-            "paths": list(dict.fromkeys(paths or ([] if (remote_repos or remote_actions or review_actions or remote_hosts or metadata_posts) and not (remote_hosts and not remote_only) else [effective]))),
+            "paths": list(dict.fromkeys(paths or ([] if (remote_repos or remote_actions or task_mutations or review_actions or remote_hosts or metadata_posts) and not (remote_hosts and not remote_only) else [effective]))),
             # The cwd default used when nothing explicit was found is also a fallback.
             "fallback_paths": list(dict.fromkeys(fallback_paths + ([] if paths else [effective]))),
             "remote_repos": list(dict.fromkeys(remote_repos)),
-            "remote_actions": remote_actions, "review_actions": review_actions, "metadata_posts": metadata_posts,
+            "remote_actions": remote_actions, "task_mutations": task_mutations,
+            "review_actions": review_actions, "metadata_posts": metadata_posts,
             "remote_hosts": list(dict.fromkeys(remote_hosts)),
             "metadata_only": bool(remote_repos) and not remote_actions and not review_actions and not metadata_posts and not remote_hosts and remote_only,
             "remote_contact_only": bool(remote_hosts) and not remote_actions and not review_actions and not metadata_posts and remote_only, "binding": binding}

@@ -40,7 +40,7 @@ class Safety(unittest.TestCase):
         result = subprocess.run(command, shell=True, cwd=self.g.ws, env=self.env,
                                 check=True, capture_output=True, text=True, timeout=10)
         self.assertIn("git version", result.stdout)
-        self.g.assertGate(2, "git --version && git init", cwd=self.g.ws, env=self.env)
+        self.g.assertGate(0, "git --version && git init", cwd=self.g.ws, env=self.env)
 
     def test_no_optional_locks_global_preserves_reads_and_mutation_denials(self):
         import task_actions
@@ -57,6 +57,13 @@ class Safety(unittest.TestCase):
                 self.g.assertGate(0, command, env=self.env)
                 subprocess.run(command, shell=True, cwd=self.repo, env=self.env,
                                check=True, capture_output=True, timeout=15)
+        for suffix in ['commit --allow-empty -m denied', 'update-ref refs/heads/denied HEAD']:
+            command = prefixes[0]+' '+suffix
+            with self.subTest(command=command):
+                self.assertFalse(task_actions.reader(shlex.split(command)))
+                self.g.assertGate(0, command, env=self.env)
+        self.g.task('o/r#locked-git', self.repo, status='reviewing')
+        self.env['CCP_TASK_ID'] = 'o/r#locked-git'
         for suffix in ['commit --allow-empty -m denied', 'update-ref refs/heads/denied HEAD',
                        '-c core.fsmonitor=/tmp/helper status', '--git-dir=/tmp/foreign status',
                        '--unknown-option status']:
@@ -90,6 +97,8 @@ class Safety(unittest.TestCase):
                                 capture_output=True, timeout=15)
         self.assertNotEqual(result.returncode, 0, 'Git, not task authorization, validates the name')
         sentinel = self.repo/'ref-validation-effect'
+        self.g.task('o/r#ref-validation', self.repo, status='reviewing')
+        self.env['CCP_TASK_ID'] = 'o/r#ref-validation'
         for command in ('git branch '+name, 'git update-ref refs/heads/'+name+' HEAD',
                         commands[0]+' && touch '+shlex.quote(str(sentinel))):
             self.g.assertGate(2, command, env=self.env)
@@ -106,6 +115,8 @@ class Safety(unittest.TestCase):
                 result = subprocess.run(command, shell=True, cwd=self.repo, env=self.env,
                                         check=True, capture_output=True, timeout=15)
                 self.assertTrue(result.stdout.strip())
+        self.g.task('o/r#symbolic-ref', self.repo, status='reviewing')
+        self.env['CCP_TASK_ID'] = 'o/r#symbolic-ref'
         for tail in ('HEAD refs/heads/other', '--short HEAD refs/heads/other', '-d HEAD',
                      '--delete HEAD', '-m reason HEAD refs/heads/other', '--unknown HEAD', ''):
             self.g.assertGate(2, 'git symbolic-ref '+tail, env=self.env)
@@ -124,6 +135,8 @@ class Safety(unittest.TestCase):
                         'git bundle verify --quiet ' + str(bundle)]:
             self.g.assertGate(0, command, env=self.env)
         absent = self.g.ws/'must-not-create.bundle'
+        self.g.task('o/r#bundle', self.repo, status='reviewing')
+        self.env['CCP_TASK_ID'] = 'o/r#bundle'
         for tail in ['create '+str(absent)+' HEAD', 'unbundle '+str(bundle),
                      'list-heads --output='+str(absent)+' '+str(bundle),
                      'list-heads '+str(bundle)+' --unexpected',
@@ -295,6 +308,7 @@ class Safety(unittest.TestCase):
     def test_no_git_redirect_proof_preserves_full_stack_and_non_git_denials(self):
         self.git('checkout', '-q', '-b', 'feature/prose-stack')
         self.g.task('prose-stack', self.repo)
+        self.env['CCP_TASK_ID'] = 'prose-stack'
         settings = json.loads((ROOT / 'hooks/settings-snippet.json').read_text())
         import re
         guards = [entry['command'].replace('/path/to/claude-configs-public', str(ROOT))
@@ -314,7 +328,9 @@ class Safety(unittest.TestCase):
             result = self.hook(str(Path(guard).relative_to(ROOT)), read)
             self.assertEqual(result.returncode, 0, guard + result.stderr)
         # A real shared-resource operation is not the quoted grep pattern.
-        self.assertEqual(self.hook('hooks/bash/destructive-guard.sh', 'gh pr merge 123').returncode, 2)
+        # Task mutation guard owns unsupported/unpinned GitHub mutations;
+        # destructive-guard remains focused on destructive local patterns.
+        self.assertEqual(self.hook('hooks/bash/task-mutation-guard.sh', 'gh pr merge 123').returncode, 2)
         actual = 'git commit --allow-empty -m subject > ' + shlex.quote(str(output))
         results = [self.hook(str(Path(guard).relative_to(ROOT)), actual) for guard in guards]
         self.assertTrue(any(result.returncode != 0 for result in results))
@@ -435,6 +451,8 @@ class Safety(unittest.TestCase):
         for command in ('docker buildx version', 'docker buildx version 2>&1 | head -2'):
             result = self.hook('hooks/bash/task-mutation-guard.sh', command)
             self.assertEqual(result.returncode, 0, command + result.stderr)
+        self.g.task('o/r#buildx', self.repo, status='reviewing')
+        self.env['CCP_TASK_ID'] = 'o/r#buildx'
         for command in ('docker buildx build .', 'docker buildx rm builder',
                         'docker buildx create', 'docker buildx version --unknown',
                         'docker --context other buildx version', 'docker buildx "$OP"',
@@ -457,6 +475,8 @@ class Safety(unittest.TestCase):
     def test_darwin_base64_output_and_stdout(self):
         if sys.platform != "darwin":
             self.skipTest("Run on macOS for the Darwin base64 -o real-effects control")
+        self.g.task('o/r#base64', self.repo, status='reviewing')
+        self.env['CCP_TASK_ID'] = 'o/r#base64'
         source = self.repo / "input.b64"
         source.write_text("YWJj\n")
         output = self.g.ws / "foreign-decoded"
@@ -511,12 +531,15 @@ class Safety(unittest.TestCase):
         for safe in ("git show --no-textconv HEAD:file.dat", "git reflog -8 --date=iso",
                      "ls -d .; git reflog -8 --date=iso", "cat file.dat | head -1 | wc -l"):
             self.assertEqual(self.hook("hooks/bash/task-mutation-guard.sh", safe).returncode, 0, safe)
+        self.g.task("o/r#textconv", self.repo, status='reviewing')
+        self.env['CCP_TASK_ID'] = 'o/r#textconv'
         for unsafe in ("git reflog expire --expire=now --all", "git reflog delete HEAD@{0}"):
             self.assertEqual(self.hook("hooks/bash/task-mutation-guard.sh", unsafe).returncode, 2, unsafe)
-        self.g.task("o/r#textconv", self.repo)
         self.assert_denied_without_effect("hooks/bash/task-mutation-guard.sh", command, marker)
 
     def test_test_modules_and_bytecode_are_not_ungated_diagnostics(self):
+        self.g.task('o/r#execution', self.repo, status='reviewing')
+        self.env['CCP_TASK_ID'] = 'o/r#execution'
         for command in ("pytest tests/test_fixture.py", "python3 -m pytest tests/test_fixture.py",
                         "python3 -m py_compile fixture.py", "hostname synthetic-host"):
             self.assertEqual(self.hook("hooks/bash/task-mutation-guard.sh", command).returncode, 2, command)

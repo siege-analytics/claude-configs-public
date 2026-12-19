@@ -10,8 +10,19 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/ws" "$T/home"; ln -s "$ROOT/hooks" "$T/ws/hooks"
 SD="$T/ws/sessions/s1"; D="$SD/data"; mkdir -p "$D"; printf '{"id":"s1"}\n' > "$SD/session.jsonl"
+TASK="$SD/tasks/read-policy"; mkdir -p "$TASK"
+cat > "$TASK/think-gate.json" <<EOF
+{"ticket":"read-policy","sessionId":"s1","repo_root":"$T/ws","scope_paths":["$T/ws","$T/home"],"status":"designing"}
+EOF
 PASS=0; FAIL=0
 gate() {  # gate <cwd> <command> -> allow|block
+    local pl
+    pl=$(python3 -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2],"session_id":"s1"}))' "$2" "$1")
+    printf '%s' "$pl" | env -i PATH=/usr/bin:/bin HOME="$T/home" CRAFT_AGENT_WORKSPACE="$T/ws" CRAFT_SESSION_DIR="$SD" CCP_TASK_ID=read-policy \
+        bash "$T/ws/hooks/bash/task-mutation-guard.sh" >/dev/null 2>&1
+    [[ $? -eq 2 ]] && echo block || echo allow
+}
+gate_taskless() {  # gate a command without selecting a workspace-wide task
     local pl
     pl=$(python3 -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2],"session_id":"s1"}))' "$2" "$1")
     printf '%s' "$pl" | env -i PATH=/usr/bin:/bin HOME="$T/home" CRAFT_AGENT_WORKSPACE="$T/ws" CRAFT_SESSION_DIR="$SD" \
@@ -22,6 +33,10 @@ expect() {  # expect <allow|block> <cwd> <command>
     local got; got="$(gate "$2" "$3")"
     if [[ "$got" == "$1" ]]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); printf '  FAIL  want %s got %s: %s (cwd %s)\n' "$1" "$got" "$3" "$2"; fi
 }
+expect_taskless() {  # ordinary command should pass this task-scoped hook absent Task binding
+    local got; got="$(gate_taskless "$2" "$3")"
+    if [[ "$got" == "$1" ]]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); printf '  FAIL  taskless want %s got %s: %s (cwd %s)\n' "$1" "$got" "$3" "$2"; fi
+}
 O="$T/home"
 echo "== proven reads pass with no gate =="
 for c in 'which lilypond' 'sed -n 1,20p /etc/hostname' 'git -C /tmp log --oneline -3' \
@@ -29,7 +44,8 @@ for c in 'which lilypond' 'sed -n 1,20p /etc/hostname' 'git -C /tmp log --onelin
          'ls -la /tmp | head -5' 'grep -rn foo . 2>/dev/null | wc -l' 'gh pr view 12 --json state' \
          'gh api graphql -f query="query { viewer { login } }"' 'gh api repos/o/r/pulls/1' 'find . -maxdepth 2 -name "*.md" | sort' \
          'cd /tmp && git status -sb' 'jq .a f.json'; do expect allow "$O" "$c"; done
-echo "== anything not proven a read still needs a task gate (#349 review) =="
+echo "== a selected designing Task scopes mutations; this is not a workspace-wide gate =="
+expect_taskless allow "$O" 'touch taskless.txt' # no Task leaves ordinary mutations to independent guards
 while IFS= read -r c; do [[ -n "$c" ]] && expect block "$O" "$c"; done <<'EOF'
 python3 -c "open('/home/x/f','w').write('x')"
 node -e "require('fs').writeFileSync('/tmp/x','y')"
