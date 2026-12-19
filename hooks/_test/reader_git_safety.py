@@ -327,10 +327,10 @@ class Safety(unittest.TestCase):
         for guard in guards:
             result = self.hook(str(Path(guard).relative_to(ROOT)), read)
             self.assertEqual(result.returncode, 0, guard + result.stderr)
-        # A real shared-resource operation is not the quoted grep pattern.
-        # Task mutation guard owns unsupported/unpinned GitHub mutations;
-        # destructive-guard remains focused on destructive local patterns.
-        self.assertEqual(self.hook('hooks/bash/task-mutation-guard.sh', 'gh pr merge 123').returncode, 2)
+        # A real PR merge is not the quoted grep pattern. With this active
+        # repository Task it follows ordinary Task authority; the separate
+        # queue exception still requires its exact live pinned proof.
+        self.assertEqual(self.hook('hooks/bash/task-mutation-guard.sh', 'gh pr merge 123').returncode, 0)
         actual = 'git commit --allow-empty -m subject > ' + shlex.quote(str(output))
         results = [self.hook(str(Path(guard).relative_to(ROOT)), actual) for guard in guards]
         self.assertTrue(any(result.returncode != 0 for result in results))
