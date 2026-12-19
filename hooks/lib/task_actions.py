@@ -3157,6 +3157,21 @@ def _action(command: str, cwd: str) -> dict:
             # Re-prove each companion before granting the metadata exception.
             if released_read_verdict(shlex.join(args)) != 0:
                 unproven_companions.append(effective)
+        elif (args[0] in {'awk', '/usr/bin/awk'}
+              and len(args) >= 5
+              and args[1:3] == ['-i', 'inplace']
+              and args[3] in {'{print}', '{print $0}'}
+              and all(value and not value.startswith('-') for value in args[4:])):
+            # Model the common, literal gawk in-place record copy as a
+            # mutation of its explicit file operands. It is then subject only
+            # to the selected Task's path scope; absence of a Task is not a
+            # workspace-wide deny gate.
+            if any(arg_globs[4:]):
+                raise UnknownShape('expanded awk in-place targets require explicit concrete paths')
+            reads = False
+            mutation_commands += 1
+            paths.extend(canonical(value, effective) for value in args[4:])
+            self_managed = False
         elif args[0] in {'awk', '/usr/bin/awk'}:
             # Unknown awk programs can execute commands and write arbitrary
             # paths through the language itself. Keep this parser refusal

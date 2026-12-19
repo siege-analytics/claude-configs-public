@@ -233,18 +233,18 @@ expect_pass \
   "$HOOK" \
   "$(payload "sed -n '1r /etc/passwd' README.md")"
 
-expect_pass \
-  "awk stays blocked: system() executes shell" \
+expect_block \
+  "awk parser refuses system() shell execution" \
   "$HOOK" \
   "$(payload "awk 'BEGIN{system(\"id\")}'")"
 
-expect_pass \
-  "awk stays blocked: command pipe into getline executes shell" \
+expect_block \
+  "awk parser refuses command pipe into getline" \
   "$HOOK" \
   "$(payload "awk 'BEGIN{ \"id\" | getline r; print r}'")"
 
 expect_pass \
-  "awk stays blocked even in its innocent form: out of scope for #704" \
+  "bounded NR predicate is a read-only awk filter" \
   "$HOOK" \
   "$(payload "awk 'NR<10' README.md")"
 
@@ -280,7 +280,7 @@ expect_pass \
   "$(payload "sed --in-place 's/a/b/' README.md")"
 
 expect_pass \
-  "awk -i inplace does not require a workspace-wide task gate" \
+  "modeled awk -i inplace uses explicit task-scoped targets" \
   "$HOOK" \
   "$(payload "awk -i inplace '{print}' README.md")"
 
