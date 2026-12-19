@@ -62,7 +62,8 @@ class SedReader(unittest.TestCase):
     def test_existing_numeric_print_grammar_unchanged(self):
         for args in [['-n','1p'],['-n','1,20p','input'],['-n','1,$p','input']]:
             self.assertTrue(reader.sed_ok(args),args)
-        for args in [['-n','1p','-i'],['-n','1p','input','other'],['-n','1p','--follow-symlinks']]:
+        self.assertTrue(reader.sed_ok(['-n','1p','input','other']))
+        for args in [['-n','1p','-i'],['-n','1p','--follow-symlinks']]:
             self.assertFalse(reader.sed_ok(args),args)
 
     def test_actual_available_sed_transforms_and_write_flag_control(self):

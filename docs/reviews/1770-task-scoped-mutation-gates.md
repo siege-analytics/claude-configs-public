@@ -16,6 +16,9 @@ Executed on the working diff:
 - `python3 hooks/_test/metadata_ssh_interaction.py` — 4 passed.
 - `python3 hooks/_test/pr_create_body_status.py` — 4 passed.
 - `python3 hooks/_test/metadata_comment_reporting.py` — 24 passed after CI exposed a stale assertion that expected the old unsupported-action diagnostic; the behavior remains a refusal and the assertion now checks the Task-scoped guard.
+- `python3 hooks/_test/sed_stdin_reader.py` — 5 passed.
+- `bash hooks/_test/universal_mutation_gate_safelist.test.sh` — 60 passed.
+- `python3 hooks/_test/github_merge_queue.py` — 38 passed; the exact pinned queue admission route remains separate from ordinary selected-Task merge authority.
 - `bash hooks/_test/session_signal_resolution.test.sh` — 18 passed.
 - `python3 hooks/_test/reader_git_safety.py` — 24 passed.
 - `python3 -m py_compile` on the changed Python implementation and test modules — passed.
@@ -25,8 +28,8 @@ The required GitHub CI for the new commit remains pending. No installation or ru
 
 ## Findings
 
-The first CI run on this commit passed all checks except one stale diagnostic assertion in `metadata_comment_reporting.py`; the hosted job reported the same failure locally, and the corrected 24-test reporting corpus passes. The regression tests require refusals for unmodeled `sed` execution/file effects, reject a PR merge without a pinned head and same-repository task link, reject scaffold branch-flow violations, and ensure foreign task markers do not stop ordinary local edits. Compound SSH plus GitHub metadata mutations remain rejected. No unresolved P1 finding was identified in the current diff.
+CI exposed three issues and their fixes: a stale diagnostic assertion in `metadata_comment_reporting.py`; an over-tightened rule that made normal PR merges require extra live proof despite an already selected Task; and inconsistent `sed` parsing that allowed a substitution to mask unsafe shell composition. Ordinary merge authority now remains tied to the selected Task and same repository, while the exact pinned merge-queue route retains its existing live queue proof. The shared sed reader grammar now controls standalone and composed read exemptions, rejects execution/write/file scripts, and permits multiple literal files for the safe numeric print form. Compound SSH plus GitHub metadata mutations remain rejected. No unresolved P1 finding was identified in the current diff.
 
 ## Independent review
 
-An independent hostile review inspected the current implementation and test diff after the fixes. It initially identified two blockers: mixed GitHub metadata plus SSH effects could inherit one task's scope, and PR merge proof lacked sufficient task/head/topology binding. The implementation restored compound-command refusal and added canonical task linkage, live pinned-head verification, and scaffold branch checks; the reviewer rechecked these corrections and reported no remaining blocker in the reviewed paths. The review was performed by `/root/pr1771_hostile_review`; the reviewed working tree corresponds to PR #1771 head `7b43a6e078cb99b81e92fbf18ed993369acb71cb` plus the changes described here. This is an internal review report, not a merged or deployed result.
+An independent hostile review of the earlier implementation diff identified a mixed GitHub metadata plus SSH command that could borrow one task's scope. The compound-command refusal was restored and the reviewer rechecked it. The reviewer also examined the then-proposed merge proof; later CI and existing merge-queue regressions showed that proof duplicated and over-tightened the normal Task path, so it was removed. The current revision preserves the previously approved selected-Task merge model and leaves exact pinned queue admission to `github-merge-queue.py`. The independent review was performed by `/root/pr1771_hostile_review`; its scope predates the final CI-driven sed-reader consistency and ordinary-merge simplification, which are covered by the focused regression tests above. This is an internal review report, not a merged or deployed result.

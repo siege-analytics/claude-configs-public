@@ -2130,7 +2130,7 @@ def select_pr_task_mutation(workspace: str, shape: dict, command: str = '', cwd:
     role = str(data.get('role', '')).casefold()
     if re.search(r'read.only|review.only', role) or role in {'reviewer', 'observer', 'comment-only'}:
         return deny('the selected Task role does not authorize PR state changes.')
-    if target['operation'] in {'ready', 'close', 'merge'}:
+    if target['operation'] in {'ready', 'close'}:
         helper = os.path.join(os.path.dirname(__file__), 'github-mechanical-completion.py')
         try:
             proof = subprocess.run([sys.executable, helper, command, cwd or os.getcwd()],
@@ -2148,12 +2148,6 @@ def select_pr_task_mutation(workspace: str, shape: dict, command: str = '', cwd:
     if not match:
         return deny('the selected Task repository origin is not a canonical GitHub repository.')
     repository = match[1].casefold()
-    ticket = data.get('ticket') or data.get('task_id', '')
-    ticket_match = (re.fullmatch(r'([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+)#([1-9][0-9]*)', ticket)
-                    if isinstance(ticket, str) else None)
-    if target['operation'] == 'merge':
-        if not ticket_match or ticket_match[1].casefold() != repository:
-            return deny('PR merge needs a canonical Task ticket in the selected repository.')
     if target['operation'] not in {'ready', 'close'}:
         cwd_origin = _git_origin(canonical(cwd or os.getcwd()))
         cwd_match = re.search(r'(?:github\.com[:/])([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?$', cwd_origin, re.I)

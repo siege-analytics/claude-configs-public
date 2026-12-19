@@ -3388,6 +3388,13 @@ def _action(command: str, cwd: str) -> dict:
                 paths.extend(canonical(value, effective) for value in parsed_sed['targets'])
                 self_managed = False
             else:
+                # The standalone reader has a deliberately smaller grammar
+                # than sed itself. Keep its constraints authoritative for
+                # non-mutating forms and for shell compositions: otherwise a
+                # harmless substitution could make a redirect or companion
+                # mutation look read-only.
+                if released_read_verdict(command) != 0:
+                    raise UnknownShape('sed reader form or shell composition is outside the bounded read grammar')
                 reads = True
         elif args[0] in {'awk', '/usr/bin/awk'}:
             # Unknown awk programs can execute commands and write arbitrary

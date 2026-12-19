@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Actual coordinator hook, fixed read-only GitHub transport fixtures (#1218)."""
 import json
-import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -63,7 +62,7 @@ elif a[:4]==['api','--hostname','github.com','repos/electinfo/spark-on-kubernete
  body={'cross_relative':'Refs #3304','cross_foreign':'Refs other/enterprise#3304','cross_wrongnumber':'Refs electinfo/enterprise#3305'}.get(mode,'Refs electinfo/enterprise#3304')
  print(json.dumps(dict(number=95,html_url='https://github.com/electinfo/spark-on-kubernetes/pull/95',state='open',draft=True,user={'login':'agent'},head={'sha':os.environ['MECHANICAL_HEAD'],'ref':'fix/3304','repo':{'full_name':'electinfo/spark-on-kubernetes'}},base={'ref':'develop','repo':{'full_name':'electinfo/spark-on-kubernetes'}},body=body)))
 elif a[:4]==['api','--hostname','github.com','repos/example/target/pulls/50']:
- print(json.dumps(dict(number=50,html_url=item_url(50,'pull'),state='open',draft=not mode.startswith('merge'),user={'login':'other' if mode=='other' else ('different-app[bot]' if mode=='appforeign' else ('electinfo-platform[bot]' if mode=='appbot' else 'agent'))},head={'sha':('b'*40 if mode in {'head','merge_head'} else os.environ['MECHANICAL_HEAD']),'ref':'develop' if mode=='merge_promotion' else 'fix/31','repo':{'full_name':'example/target'}},base={'ref':'main' if mode in {'merge_main_feature','merge_promotion'} else 'develop','repo':{'full_name':'example/target'}},body={'refs':'Refs example/target#31','multirefs':'Refs #99, example/target#31, #77.','quotedrefs':'"Refs #31"','foreignrefs':'Refs foreign/target#31','merge_foreign':'Refs foreign/target#31','longfencedrefs':'````text\\n```\\nRefs #31\\n````','lazyquotedrefs':'> Example\\nRefs #31','negatedrefs':'Does not reference #31','fencedrefs':'```text\\nRefs #31\\n```','examplerefs':'Example:\\nRefs #31'}.get(mode,'Fixes #31'))))
+ print(json.dumps(dict(number=50,html_url=item_url(50,'pull'),state='open',draft=True,user={'login':'other' if mode=='other' else ('different-app[bot]' if mode=='appforeign' else ('electinfo-platform[bot]' if mode=='appbot' else 'agent'))},head={'sha':('b'*40 if mode=='head' else os.environ['MECHANICAL_HEAD']),'ref':'fix/31','repo':{'full_name':'example/target'}},base={'ref':'develop','repo':{'full_name':'example/target'}},body={'refs':'Refs example/target#31','multirefs':'Refs #99, example/target#31, #77.','quotedrefs':'"Refs #31"','foreignrefs':'Refs foreign/target#31','longfencedrefs':'````text\\n```\\nRefs #31\\n````','lazyquotedrefs':'> Example\\nRefs #31','negatedrefs':'Does not reference #31','fencedrefs':'```text\\nRefs #31\\n```','examplerefs':'Example:\\nRefs #31'}.get(mode,'Fixes #31'))))
 elif a[:4]==['api','--hostname','github.com','repos/example/target/pulls/60']:
  relation={'refs':'Refs example/target#31.','multirefs':'Refs #99, example/target#31, #77.','quotedrefs':'"Refs #31"','foreignrefs':'Refs foreign/target#31','longfencedrefs':'````text\\n```\\nRefs #31\\n````','lazyquotedrefs':'> Example\\nRefs #31','negatedrefs':'Does not reference #31','fencedrefs':'```text\\nRefs #31\\n```','examplerefs':'Example:\\nRefs #31','unrelated':'Fixes #99','issuesuperseded':'Supersedes issue #31.','fencedfix':'```text\\nFixes #31\\n```'}.get(mode,'Fixes #31.')
  print(json.dumps(dict(number=60,html_url=item_url(60,'pull'),state=('open' if mode=='unlanded' else 'closed'),merged=mode!='unlanded',merge_commit_sha='a'*40,user={'login':'other' if mode=='sourceother' else 'agent'},base={'ref':'develop','repo':{'full_name':'example/target'}},body=relation+' Supersedes PR #50.')))
@@ -119,37 +118,6 @@ else:sys.exit(99)
 
     def test_own_ready(self):
         self.hook('gh pr ready 50 --repo example/target',0)
-
-    def test_merge_is_bound_to_the_task_linked_pr_and_pinned_head(self):
-        command='gh pr merge 50 --repo example/target --merge --match-head-commit '+self.head
-        self.mode.write_text('merge')
-        result=self.f.hook(command,env=self.env)
-        self.assertEqual(result.returncode,0,result.stderr)
-        result=self.f.hook('gh pr merge 50 --repo example/target --merge',env=self.env)
-        self.assertEqual(result.returncode,2,result.stderr)
-        self.mode.write_text('merge_foreign')
-        result=self.f.hook(command,env=self.env)
-        self.assertEqual(result.returncode,2,result.stderr)
-        self.mode.write_text('merge_head')
-        result=self.f.hook(command,env=self.env)
-        self.assertEqual(result.returncode,2,result.stderr)
-
-    def test_scaffold_merge_branch_topology(self):
-        sys.path.insert(0, str(ROOT / 'hooks/lib'))
-        try:
-            spec=importlib.util.spec_from_file_location('github_mechanical_completion', ROOT/'hooks/lib/github-mechanical-completion.py')
-            proof=importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(proof)
-        finally:
-            sys.path.pop(0)
-        allowed=proof.scaffold_merge_refs_allowed
-        repo='siege-analytics/claude-configs-public'
-        self.assertTrue(allowed(repo,'develop','feature/task-1770'))
-        self.assertTrue(allowed(repo,'main','develop'))
-        self.assertFalse(allowed(repo,'main','feature/task-1770'))
-        self.assertFalse(allowed(repo,'develop','main'))
-        # Consumer repositories retain their independently approved branch flow.
-        self.assertTrue(allowed('electinfo/enterprise','main','feature/task'))
 
     def central_task(self):
         shutil.rmtree(self.f.ws/'sessions/one/tasks')

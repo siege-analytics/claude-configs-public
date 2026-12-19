@@ -471,7 +471,9 @@ def sed_ok(args):
     # Preserve exactly `sed -n Np [FILE]`, including rejection of late -i.
     if len(args) >= 2 and args[0] == '-n' and re.fullmatch(r"[0-9]+(,[0-9$]+)?p", args[1]) is not None:
         rest = args[2:]
-        return len(rest) <= 1 and not any(a.startswith('-') for a in rest)
+        # Multiple literal input files are still reads; do not confuse them
+        # with late options or script operands.
+        return not any(a.startswith('-') for a in rest)
     return sed_substitution_ok(args)
 
 

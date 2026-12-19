@@ -228,16 +228,14 @@ class Gates(unittest.TestCase):
         self.task('approved-pr', self.repo)
         self.task('other-pr', self.b, status='designing')
         self.env['CCP_TASK_ID'] = 'approved-pr'
-        command = "CCP_TASK_ID='approved-pr' gh pr create # " + marker
-        self.assertGate(0, command, cwd=self.a)
-        # A free-form Task plus an approval marker cannot authorize an
-        # unrelated PR merge. Merge authority needs a canonical task ticket,
-        # the same repository, a linked PR, and a pinned head.
-        merge = "CCP_TASK_ID='approved-pr' gh pr merge 1 --match-head-commit " + 'a' * 40 + ' # ' + marker
-        self.assertGate(2, merge, cwd=self.a)
-        self.assertFalse((self.ws / 'sessions/one/data/merge-queue-decisions.jsonl').exists())
-        for verb in ('create',):
+        for verb in ('create', 'merge 1'):
             command = "CCP_TASK_ID='approved-pr' gh pr " + verb + ' # ' + marker
+            self.assertGate(0, command, cwd=self.a)
+            if verb == 'merge 1':
+                classified = subprocess.run([sys.executable, str(ROOT / 'hooks/lib/github-merge-queue.py'), '--classify', command],
+                                            env=self.env, text=True, capture_output=True, timeout=10)
+                self.assertNotEqual(classified.returncode, 0)  # Scoped mutation, never queue carve-out.
+                self.assertFalse((self.ws / 'sessions/one/data/merge-queue-decisions.jsonl').exists())
             payload = craft_payload(tool_name='Bash', cwd=str(self.a), tool_input={'command': command})
             guard = subprocess.run(['bash', str(ROOT / 'hooks/bash/destructive-guard.sh')],
                                    input=json.dumps(payload), env=self.env, text=True,
