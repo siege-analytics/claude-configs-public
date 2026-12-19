@@ -2,7 +2,7 @@
 # siege#926: on an empty REPO_ROOT (workspace-root, non-git CWD) a KNOWN
 # session must resolve its OWN session-dir gate (and its own artifacts), and
 # must NEVER inherit the shared workspace-root singleton or another session's
-# gate. Unknown sessions, and known sessions with no gate, fail closed.
+# gate. Ordinary writes without a selected Task proceed; no global block applies.
 set -euo pipefail
 
 # #1051: isolate from the invoking runtime's session/task metadata.
@@ -126,27 +126,23 @@ rm -f "$WS/sessions/$SID/"{investigate-gate,junior-senior-gate,artifacts-posted-
 run_gate "$SID" "touch '$WS/empty-reporoot-noart.txt'" \
   || fail "known session with an owned implementing task needs no ceremonial companions"
 
-# --- KNOWN-BAD 2: known session, NO session gate, but a shared-root singleton
-# present -> must BLOCK (must not inherit the shared root). This is the bleed.
+# --- No Task is bound: do not inherit the shared-root singleton or block work.
 rm -f "$WS/sessions/$SID/think-gate.json"
 write_json "$WS/think-gate.json" "{\"ticket\": \"STRANGER\", \"status\": \"implementing\", \"scope_paths\": [\"$WS\"]}"
-if run_gate "$SID" "touch '$WS/empty-reporoot-bleed.txt'" >/dev/null 2>&1; then
-  fail "known session with no gate must NOT inherit the shared-root singleton"
-fi
+run_gate "$SID" "touch '$WS/empty-reporoot-bleed.txt'" \
+  || fail "known session with no Task gate must proceed without inheriting the shared-root singleton"
 rm -f "$WS/think-gate.json"
 
 # --- KNOWN-BAD 3: another session's gate must not resolve for our session
 write_json "$WS/sessions/$OTHER_SID/think-gate.json" \
   "{\"ticket\": \"OTHER\", \"sessionId\": \"$OTHER_SID\", \"session\": \"$OTHER_SID\", \"status\": \"implementing\", \"scope_paths\": [\"$WS\"]}"
-if run_gate "$SID" "touch '$WS/empty-reporoot-cross.txt'" >/dev/null 2>&1; then
-  fail "a different session's gate must not authorize our session"
-fi
+run_gate "$SID" "touch '$WS/empty-reporoot-cross.txt'" \
+  || fail "another session's Task gate must not block independent work"
 
-# --- KNOWN-BAD 4: unknown session (no CRAFT_SESSION_ID) + shared singleton -> BLOCK
+# --- Unknown session + shared singleton: no workspace-wide block is applied.
 write_json "$WS/think-gate.json" "{\"ticket\": \"STRANGER\", \"status\": \"implementing\", \"scope_paths\": [\"$WS\"]}"
-if run_gate_nosession "touch '$WS/empty-reporoot-unknown.txt'" >/dev/null 2>&1; then
-  fail "unknown session on empty REPO_ROOT must not bind the no-repo shared singleton"
-fi
+run_gate_nosession "touch '$WS/empty-reporoot-unknown.txt'" \
+  || fail "unknown session with no Task binding must proceed without consulting a shared singleton"
 rm -f "$WS/think-gate.json"
 
 # --- designing status still allows a non-mutation command (regression guard)
@@ -154,4 +150,4 @@ write_json "$WS/sessions/$SID/think-gate.json" \
   "{\"ticket\": \"$TICKET\", \"sessionId\": \"$SID\", \"session\": \"$SID\", \"status\": \"designing\"}"
 run_gate "$SID" "ls -la" || fail "a non-mutation read must pass under designing even on empty REPO_ROOT"
 
-echo "universal_mutation_gate_empty_reporoot.test: PASS"
+echo "task_mutation_guard_empty_reporoot.test: PASS"

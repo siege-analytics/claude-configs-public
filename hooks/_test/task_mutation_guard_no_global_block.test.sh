@@ -11,8 +11,10 @@ git -C "$T/repo" init -q
 payload() { python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","hook_event_name":"PreToolUse","session_id":"s1","tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$1" "$T/repo"; }
 run_guard() {
     local tree="${2:-$ROOT/hooks}"
+    local task_id="${3:-}"
     printf '%s' "$1" | env -i PATH="$PATH" HOME="$T/home" \
         CRAFT_AGENT_WORKSPACE="$T/ws" CRAFT_SESSION_DIR="$T/ws/sessions/s1" \
+        CCP_TASK_ID="$task_id" \
         bash "$tree/bash/task-mutation-guard.sh" >/dev/null 2>"$T/err"
 }
 expect_pass() {
@@ -29,5 +31,15 @@ echo "--- missing task-check machinery does not block unrelated work ---"
 cp -R "$ROOT/hooks" "$T/no-resolver"
 rm "$T/no-resolver/lib/resolve-think-gate.py"
 expect_pass "missing resolver continues to independent guards" "$(payload 'touch after-resolver-loss')" "$T/no-resolver"
+if run_guard "$(payload 'touch selected-task-edit')" "$T/no-resolver" "example/project#42"; then
+    echo "[FAIL] an explicitly selected Task must not bypass its broken resolver" >&2
+    exit 1
+fi
+grep -q "Task 'example/project#42' is explicitly selected" "$T/err" || {
+    echo "[FAIL] selected-task resolver failure did not name the task-local block" >&2
+    cat "$T/err" >&2
+    exit 1
+}
+echo "  [PASS] a broken resolver blocks only the explicitly selected Task"
 
 echo "Results: no workspace-wide task-mutation stop"

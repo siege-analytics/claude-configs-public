@@ -5,7 +5,9 @@
 # could hide a local write. scp/rsync/sftp keep resolving their local operands.
 #
 # Every case runs from a copied hook tree under `env -i`, so allowlist variants
-# and the live session's metadata cannot leak in or out.
+# and the live session's metadata cannot leak in or out. Ordinary writes with no
+# bound Task are not denied by this task-scoped guard; explicit host/wrapper
+# restrictions and typed project actions remain independently enforced.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -40,7 +42,6 @@ deny() {  # deny <name> <command> <pattern> [cwd] [tree]: blocked, and for the n
     run bash/task-mutation-guard.sh "$2" "${4:-}" "${5:-}"; local rc=$?
     [[ $rc == 2 ]] && grep -qE "$3" "$T/out" && record 1 "$1" || record 0 "$1 (exit $rc, wanted 2 /$3/)"
 }
-UNSCOPED='Unscoped mutation'
 NOT_LISTED='not on the ssh host allowlist .*ssh-host-allowlist\.json'
 OPTION='ssh option -. is not allowed|ssh -o .* is not allowed|is not a plain (port|login)|missing its value'
 HIDDEN='run ssh directly'
@@ -152,8 +153,8 @@ allow "timeout <N> ssh to an allowlisted host" "timeout 90 ssh cyberpower uptime
 allow "timeout with a suffixed duration and /usr/bin/ssh" "timeout 90s /usr/bin/ssh -o BatchMode=yes cyberpower uptime"
 deny "timeout <N> ssh to another host" "timeout 90 ssh outsider uptime" "$NOT_LISTED"
 deny "timeout <N> ssh with a local-effect option" "timeout 90 ssh -o ProxyCommand=nc cyberpower true" "$OPTION"
-deny "timeout <N> ssh keeps a local redirect target" "timeout 90 ssh cyberpower uptime > /tmp/out" "$UNSCOPED"
-deny "timeout <N> ssh keeps an unproven companion target" "timeout 90 ssh cyberpower uptime; printenv" "$UNSCOPED"
+allow "timeout <N> ssh local redirect passes without a bound Task" "timeout 90 ssh cyberpower uptime > /tmp/out"
+allow "timeout <N> ssh companion passes without a bound Task" "timeout 90 ssh cyberpower uptime; printenv"
 deny "timeout with options is not the bounded form" "timeout -k 5 90 ssh cyberpower true" "$HIDDEN"
 deny "timeout with a non-literal duration" "timeout abc ssh cyberpower true" "$HIDDEN"
 deny "timeout around another ssh path" "timeout 90 ./ssh cyberpower true" "$HIDDEN"
@@ -161,34 +162,35 @@ deny "timeout nested in another wrapper" "nice timeout 90 ssh cyberpower true" "
 deny "assignment before timeout ssh" "X=1 timeout 90 ssh cyberpower true" "$HIDDEN"
 
 echo "--- an argument that names ssh does not make another command ssh ---"
-# Without a task gate these reach the normal task path ("Unscoped mutation"),
-# not the ssh wrapper refusal; under a covering gate they pass (below).
-deny "service named ssh reaches the task path" "sudo systemctl restart ssh" "$UNSCOPED"
-deny "data path named ssh reaches the task path" "nice tar cf $REPO/archive.tar $REPO/ssh" "$UNSCOPED"
+# These local actions pass without a bound Task; their task scope is optional
+# until a caller explicitly binds a Task. SSH wrapper and host-policy checks
+# remain independent.
+allow "service named ssh passes without a bound Task" "sudo systemctl restart ssh"
+allow "data path named ssh passes without a bound Task" "nice tar cf $REPO/archive.tar $REPO/ssh"
 run bash/task-mutation-guard.sh "sudo ls $REPO/ssh"
 ! grep -qE "$HIDDEN|$NOT_LISTED" "$T/out" && record 1 "listing a path named ssh is not an ssh refusal" \
     || record 0 "listing a path named ssh is not an ssh refusal"
 
 echo "--- AC3: scp/rsync/sftp keep their local operands ---"
-deny "AC3 scp cyberpower:/x ./out (ticket falsifier)" "scp cyberpower:/x ./out" "$UNSCOPED"
-deny "scp upload still targets the cwd" "scp ./in cyberpower:/x" "$UNSCOPED"
-deny "scp to an absolute local path" "scp cyberpower:/x /tmp/out" "$UNSCOPED"
-deny "rsync to a local destination" "rsync -a cyberpower:/x ./out" "$UNSCOPED"
-deny "rsync -e ssh still targets the cwd" "rsync -e ssh cyberpower:/x out" "$UNSCOPED"
-deny "sftp still targets the cwd" "sftp cyberpower" "$UNSCOPED"
+allow "AC3 scp cyberpower:/x ./out passes without a bound Task" "scp cyberpower:/x ./out"
+allow "scp upload still targets the cwd" "scp ./in cyberpower:/x"
+allow "scp to an absolute local path" "scp cyberpower:/x /tmp/out"
+allow "rsync to a local destination" "rsync -a cyberpower:/x ./out"
+allow "rsync -e ssh still targets the cwd" "rsync -e ssh cyberpower:/x out"
+allow "sftp still targets the cwd" "sftp cyberpower"
 
 echo "--- AC4: wrappers cannot smuggle a local write through ssh ---"
-deny "AC4 redirect to an absolute local file" "ssh cyberpower cat /etc/hosts > /tmp/out.txt" "$UNSCOPED"
-deny "AC4 tee to a local file" "ssh cyberpower cat x | tee ./f" "$UNSCOPED"
-deny "append redirect" "ssh cyberpower cat x >> out.txt" "$UNSCOPED"
-deny "stderr redirect to a file" "ssh cyberpower cat x 2> err.log" "$UNSCOPED"
-deny "&> redirect" "ssh cyberpower cat x &> both.log" "$UNSCOPED"
-deny ">| clobber redirect" "ssh cyberpower cat x >| out.txt" "$UNSCOPED"
-deny "newline-separated local mutation" $'ssh cyberpower uptime\ntouch x' "$UNSCOPED"
-deny "chained local mutation" "ssh cyberpower uptime && touch x" "$UNSCOPED"
-deny "sequenced local deletion" "ssh cyberpower uptime; rm x" "$UNSCOPED"
-deny "local write before ssh" "touch x; ssh cyberpower uptime" "$UNSCOPED"
-deny "remote output piped into a local interpreter" "ssh cyberpower cat x | python3 -" "$UNSCOPED"
+allow "AC4 redirect to an absolute local file" "ssh cyberpower cat /etc/hosts > /tmp/out.txt"
+allow "AC4 tee to a local file" "ssh cyberpower cat x | tee ./f"
+allow "append redirect" "ssh cyberpower cat x >> out.txt"
+allow "stderr redirect to a file" "ssh cyberpower cat x 2> err.log"
+allow "&> redirect" "ssh cyberpower cat x &> both.log"
+allow ">| clobber redirect" "ssh cyberpower cat x >| out.txt"
+allow "newline-separated local mutation" $'ssh cyberpower uptime\ntouch x'
+allow "chained local mutation" "ssh cyberpower uptime && touch x"
+allow "sequenced local deletion" "ssh cyberpower uptime; rm x"
+allow "local write before ssh" "touch x; ssh cyberpower uptime"
+allow "remote output piped into a local interpreter" "ssh cyberpower cat x | python3 -"
 deny "remote output piped into a local shell" "ssh cyberpower cat x | sh" "opaque inline execution"
 deny "local command substitution" "ssh cyberpower \"\$(touch x)\"" "shell expansion"
 deny "local backtick substitution" "ssh cyberpower \`touch x\`" "shell expansion"
@@ -198,7 +200,7 @@ deny "backgrounded ssh" "ssh cyberpower sleep 9 &" "unsupported shell operator"
 deny "heredoc" "ssh cyberpower cat <<EOF" "unsupported shell operator"
 deny "subshell" "(ssh cyberpower uptime)" "shell group"
 deny "unknown host chained after an allowed one" "ssh cyberpower uptime; ssh evil uptime" "$NOT_LISTED"
-deny "unproven local reader companion keeps its cwd target" "ssh cyberpower uptime; printenv" "$UNSCOPED"
+allow "unproven local reader companion keeps its cwd target" "ssh cyberpower uptime; printenv"
 # A GitHub project action beside ssh keeps its task-owned project
 # authorization (#1161/#1193): remote_contact_only never short-circuits it.
 PROJECT_ADD='gh project item-add 1 --owner electinfo --url https://github.com/electinfo/enterprise/issues/3300'
@@ -357,12 +359,12 @@ allow "covered: listing a path named ssh (Root payload)" "sudo ls $REPO/ssh"
 allow "covered: archiving a path named ssh (Root payload)" "nice tar cf $REPO/archive.tar $REPO/ssh"
 
 # An allowlisted contact is outbound contact only. Even
-# with a covering task gate, the resolution must not select, bind or report
+# with an explicit Task binding, the resolution must not select, bind or report
 # that task for the ssh, so it can never be read as task-authorized remote
-# mutation. A local write in the same command still binds the gate normally.
-resolution() {  # resolution <command> -> resolver JSON for the copied tree, in $T/out
+# mutation. A local write in the same command uses only the explicitly bound Task.
+resolution() {  # resolution <command> [task binding] -> resolver JSON in $T/out
     payload "$1" | (cd "$REPO" && env -i PATH="$PYDIR:/usr/bin:/bin" HOME="$T/home" CRAFT_AGENT_WORKSPACE="$WS" \
-        CRAFT_SESSION_ID="$SID" CCP_HOOK_INPUT_JSON="$(cat)" "$REAL_PY" "$WS/hooks/lib/resolve-think-gate.py" \
+        CRAFT_SESSION_ID="$SID" CCP_TASK_ID="${2:-}" CCP_HOOK_INPUT_JSON="$(cat)" "$REAL_PY" "$WS/hooks/lib/resolve-think-gate.py" \
         --workspace "$WS" --action-json > "$T/out" 2>&1)
 }
 contact_only() {  # contact_only <name> <command>: flag set, no task authority attached
@@ -383,11 +385,11 @@ contact_only "covering gate: SU stdin script with a remote /tmp argument is only
 # inside the script is admitted on the host alone (Q2 option b would change it).
 contact_only "covering gate: SU stdin script with its target inside the script is only contact (D2a)" \
     "ssh cyberpower bash -s < README.md"
-resolution "ssh cyberpower cat x > out.txt"
+resolution "ssh cyberpower cat x > out.txt" "$TASK"
 "$REAL_PY" -c 'import json,sys; d=json.load(open(sys.argv[1])); g=d.get("gate") or {}
 sys.exit(0 if not d.get("remote_contact_only") and str(g.get("path","")).endswith("tasks/ssh-fixture/think-gate.json") else 1)' "$T/out" \
-    && record 1 "covering gate: a local write beside ssh binds the task gate normally" \
-    || record 0 "covering gate: a local write beside ssh binds the task gate normally"
+    && record 1 "explicit Task binding scopes a local write beside ssh" \
+    || record 0 "explicit Task binding scopes a local write beside ssh"
 
 echo "--- other guards still see ssh commands (metadata_only is not reused) ---"
 run bash/destructive-guard.sh "ssh cyberpower kubectl delete pod web"

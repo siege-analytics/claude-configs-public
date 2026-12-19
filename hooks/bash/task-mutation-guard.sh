@@ -13,6 +13,11 @@ export CCP_HOOK_LIB="$HOOK_DIR/../lib"
 # Block-event logging (#602): record every block for classification.
 source "$HOOK_DIR/../lib/log-block.sh" 2>/dev/null || true
 _skip_without_task_scope() {
+    if [[ -n "${CCP_TASK_ID:-}" ]]; then
+        echo "BLOCKED by task-mutation-guard: Task '$CCP_TASK_ID' is explicitly selected but its gate could not be evaluated ($1). Repair this Task's binding or resolver, then retry this action." >&2
+        command -v log_block_event >/dev/null 2>&1 && log_block_event "task-mutation-guard" "selected task could not be evaluated: $1" "" 2>/dev/null
+        exit 2
+    fi
     command -v log_block_event >/dev/null 2>&1 && log_block_event "task-mutation-guard" "no task scope evaluated: $1" "" 2>/dev/null
     echo "task-mutation-guard: no task scope evaluated ($1); continuing to independent action guards." >&2
     exit 0

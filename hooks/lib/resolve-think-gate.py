@@ -701,7 +701,7 @@ def select_task(workspace: str, paths: list[str], binding: str = "", session_id:
                 f"target repository is unresolved for {path} (git rev-parse failed while a .git entry or Git directory exists at or above it)."
                 for gate in rejected]
             reason = "Task scope rejected: this action is outside the selected task's scope.\n" if binding else "Unscoped mutation: open a task gate with scope_paths for this action.\n"
-            return {"gate": None, "error": reason + "Unowned target: " + path + ("\n" + "\n".join(diagnostics) if diagnostics else "")}
+            return {"gate": None, "error": reason + "Unowned target: " + path + "\n" + task_bootstrap_help(workspace, session_id) + ("\n" + "\n".join(diagnostics) if diagnostics else "")}
         best = max(s for s, _ in scores)
         winners = [g for score, g in scores if score == best]
         if len(winners) != 1:
