@@ -6,6 +6,20 @@ description: Lean rules for coordinating multiple CraftAgents sessions. Keep one
 
 Use this rule when two or more sessions need to coordinate. Keep one accountable owner per outcome. Add a collaborator only for an independent deliverable, distinct expertise, required independent review, or a real sequencing decision whose benefit exceeds startup, context, supervision, and provider cost. Do not create a coordinator for work one owner can deliver directly.
 
+## Ad-hoc outcome hubs
+
+Create a task-specific hub when coordination materially improves a named
+outcome; create its spokes only for independent, bounded deliverables. The hub
+owns acceptance, sequencing, integration, and return routing for that outcome.
+Create spokes with the host's supported child-session mechanism (`spawn_session`
+in Craft when available), passing the hub's exact session ID as the return
+target. Spokes have one explicit result and return path. Hub and spoke are
+temporary work shapes, not permanent ranks or seats. Do not recreate
+dedicated PTH/FTH/WC/DT/TC/steward sessions simply to preserve a legacy schema.
+Keep one owner working directly when delegation would cost more than it
+contributes. See [skill:stalled-session-recovery] for accepting legacy work,
+child creation, selective handoff, verification, and retirement.
+
 ## Task ownership and threading
 
 The default shape is one outcome owner working directly. A coordinator, hub,
@@ -15,18 +29,20 @@ materially improves delivery. Titles describe responsibilities, not permanent
 seats or authority. Do not respawn a role shell merely to preserve an old
 schema.
 
-Place each implementation worker under the session accountable for its current
+Place each implementation spoke under the session accountable for its current
 deliverable. Parentage records ownership and return routing, not rank or who
 spawned the session. Keep workspace maintenance separate from project delivery
 unless the same session owns both outcomes. Shared work has one parent for the
 current owner; other collaborators receive concise evidence and a return route.
-Keep active WC, DT, TC, steward, and hub/domain-lead peer sessions at workspace
-root. Hub leads coordinate their workers as peers; do not nest them beneath TC,
-WC, DT, or another hub. WC must not parent peers. This placement rule does not
-require creating or retaining a role session when no distinct outcome needs it.
-When repairing an old tree, preserve valid active ownership links, reparent only
-when needed to restore one clear owner, and retire duplicate or empty role
-shells after their unfinished work is accepted elsewhere.
+Keep genuinely independent outcome hubs as peers at workspace root; spokes sit
+under their current outcome hub. WC, DT, TC, and steward labels do not create
+parent authority or require permanent sessions. When repairing an old tree,
+preserve valid active ownership links, reparent only to restore one clear owner,
+and retire duplicate or empty role shells after their unfinished work is
+accepted elsewhere. If the native setter is unavailable, use a supported Craft
+operation that actually creates or changes parentage and verify the edge. A
+drag that only reorders rows is not a parent change; never edit private session
+storage.
 
 ## Responsibilities, not fixed roles
 

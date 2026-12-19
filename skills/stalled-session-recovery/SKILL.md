@@ -265,11 +265,10 @@ For each recovered target, verify the following through supported host controls:
    next action, pending returns, and genuine holds. Confirm these from the
    conversation or accepted handoff, not from a spawn receipt.
 5. Each active outcome has one accountable owner and a working return route.
-   Put each implementation worker under the owner of its current deliverable,
-   as defined by [rule:session-coordination]. Keep existing WC, DT, TC,
-   steward, and hub/domain-lead peer sessions at workspace root; WC must not
-   parent peers, and hub leads must not be nested under another peer or hub.
-   Do not create permanent role sessions just to satisfy a legacy tree shape.
+   Put each spoke under the ad-hoc hub that owns its current deliverable, as
+   defined by [rule:session-coordination]. Keep genuinely independent outcome
+   owners as peers at workspace root. WC, DT, TC, and steward labels do not
+   grant parent authority or require permanent session shells.
 
 Report recovery per session against these checks. If loading or a test turn
 fails, name the observed host/backend failure and keep the task's checkpoint
@@ -429,12 +428,13 @@ Before spawning, identify the current outcome owner and any accepted successor.
 Keep responsibility with the current owner until the successor accepts the
 handoff and takes a useful, non-overlapping action. Transfer acceptance
 criteria, decisions, durable artifacts, unfinished work, and return route.
-Follow [rule:session-coordination] for parentage: implementation workers
-belong under the owner of their current deliverable; existing WC, DT, TC,
-steward, and hub/domain-lead peer sessions remain at workspace root. WC does
-not parent peers, and hub leads are not children of another peer or hub.
-Reparent only unfinished work that the successor accepts and only through
-supported controls. A missing reply does not justify a duplicate owner
+Follow [rule:session-coordination] for parentage: spokes belong under the
+ad-hoc hub that owns their current deliverable; genuinely independent outcome
+owners remain peers at workspace root. WC, DT, TC, and steward labels confer no
+parent authority and do not require permanent shells. Reparent only unfinished
+work that the successor accepts and only through supported controls; where no
+supported reparent exists, spawn a child under the successor and transfer the
+compact durable baton. A missing reply does not justify a duplicate owner
 session: keep the handoff visible and continue independent authorized work.
 
 #### Preserve useful work; retire only completed or superseded sessions
@@ -446,10 +446,11 @@ the spawn/respawn operation rather than later cleanup:
 1. Inventory the predecessor's assigned outcome, active descendants, pending
    returns, artifacts, and peer links. Prefer continuing an existing owner or
    attaching an existing useful worker over spawning duplicates.
-2. Use native spawn options to place the successor under the outcome owner, or
-   at workspace root when it succeeds an existing peer role. Correct an
-   accidental parent through supported controls; do not flatten useful
-   ownership links or preserve a redundant role hierarchy.
+2. Create a successor outcome hub as a peer at workspace root, not under its
+   predecessor. Create its worker spokes under that hub with `spawn_session`
+   and an explicit return target. Correct an accidental parent through
+   supported controls; do not flatten useful ownership links or preserve a
+   redundant role hierarchy.
 3. Transfer only unfinished work that advances the same outcome, preserving
    its state and return route. Confirm one accountable owner for each active
    outcome and a working way to deliver its result.
@@ -492,10 +493,44 @@ specific pending host action without treating it as a blocker for unrelated
 work.
 
 Craft may initially parent a spawned session to its creator. Correct that link
-through native controls when it conflicts with the actual outcome owner. The
-session may continue authorized work while metadata is corrected. Record any
-unresolved placement discrepancy and its practical effect; do not leave the
-session idle over metadata repair.
+through the host's supported parent controls when it conflicts with the actual
+outcome owner. In Craft, prefer creating a true child with `spawn_session` from
+the accountable hub and include that hub's exact session ID as the explicit
+return target. If an already-active root session must transfer, first check for
+a supported native reparent action. A drag that only changes ordering is not a
+parent change; re-read the live tree and verify the exact child, parent, and
+return route. Do not edit private session storage. If no supported control can
+move the existing session, retain its current owner while the new child accepts
+the durable baton and makes useful, non-overlapping progress; then retire the
+predecessor only after the transfer is verified. Continue eligible work while
+metadata is unresolved.
+
+## Ad-hoc outcome hubs and spokes
+
+Use a task-specific hub only when an outcome needs coordination across distinct
+deliverables, sequencing, or required review. A hub owns one named outcome and
+its acceptance criteria; it is not a permanent role seat. Create only the
+spokes needed for independent, bounded deliverables, and parent each spoke to
+the hub that owns its current result and return path. A single owner should work
+directly when delegation would add more startup, context, and supervision than
+delivery value. Do not recreate dedicated PTH, FTH, WC, DT, TC, or steward
+shells merely to preserve an older workspace shape.
+
+When converting a legacy tree, accept unfinished work by exact session/outcome
+ID from its durable task record. Prefer Craft's `spawn_session` from the new
+hub to create each needed spoke under its actual owner; include the hub's exact
+session ID as the child's return target and pass only the compact, accepted
+handoff. Do not create a root session and hope a later drag will parent it.
+Keep the predecessor as owner until the hub has read the handoff, the spawned
+child acknowledges the accepted scope, and useful non-overlapping work is
+visible. If Craft exposes a supported native reparent action, use it only for
+an already-active child whose exact outcome was accepted. If the native action
+is absent, continue through a spawned successor and the durable baton. Preserve
+reviewers as independent sessions and keep completed, held, unrelated, or
+unknown work with its recorded owner. Verify the resulting tree, exact work
+result, and return route before marking a predecessor for deletion. Migration
+does not mean bulk reparenting, transcript import, or recreating the old role
+hierarchy.
 
 When the work uses [skill:drive-while-away]'s bounded checkpoint journal, read it
 alongside the last coherent transcript. Have the coordinator record supersession

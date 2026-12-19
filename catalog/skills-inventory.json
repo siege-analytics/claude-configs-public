@@ -6287,10 +6287,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 18651,
-      "content_sha256": "f9a1d3b444adc0efa7509ee597b751ae1c14de8ab22065502b172b91bd9940f4",
+      "characters": 19598,
+      "content_sha256": "53b5eb8fb1bc5dee00b52f0acd5888c289630e3db6d40039bf238f62da6fe47f",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 4663,
+      "estimated_tokens": 4900,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6326,7 +6326,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 156,
+      "lines": 172,
       "owner": [
         "unknown"
       ],
@@ -12543,10 +12543,10 @@
     },
     {
       "canonical_source": "skills/stalled-session-recovery/SKILL.md",
-      "characters": 44168,
-      "content_sha256": "5046825d9f093cfb96f7ff004eafd2474af06cf0fc576b1791e39763ed920bd9",
+      "characters": 46501,
+      "content_sha256": "1e8c925a7343a18516a75dafc546682d349cb39d7ca2ff8f6b0fe2d9fd1d4441",
       "description": "Diagnose and recover a session that stopped producing useful turns: repeating errors, provider limits, misconfiguration, or a wedged operation. Use for a specific recovery signal, not recurring fleet sweeps. Read the last coherent work, choose the smallest effective repair, and preserve task ownership, useful work, and return paths through any necessary successor.",
-      "estimated_tokens": 11042,
+      "estimated_tokens": 11626,
       "frontmatter_name": "stalled-session-recovery",
       "generated_outputs": [
         "dist/nested/skills/stalled-session-recovery",
@@ -12568,7 +12568,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 541,
+      "lines": 576,
       "owner": [
         "unknown"
       ],
@@ -13283,9 +13283,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2457097,
+    "characters": 2460377,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 614349,
+    "estimated_tokens": 615170,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13306,7 +13306,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1060507
+      "unclassified": 1063787
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13318,7 +13318,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 265167
+      "unclassified": 265988
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,
