@@ -496,11 +496,6 @@ def awk_ok(args):
                 or operand.startswith(('/inet/', '/inet4/', '/inet6/'))):
             return False
     program, tokens, i = args[0], [], 0
-    # A bounded record-number predicate is a read-only filter. Keep this
-    # grammar deliberately small: no variables other than NR, operators other
-    # than '<', and a decimal constant.
-    if re.fullmatch(r"\s*NR\s*<\s*[0-9]+\s*", program):
-        return True
     while i < len(program):
         char = program[i]
         if char in ' \t':

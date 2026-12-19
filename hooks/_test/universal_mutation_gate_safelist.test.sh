@@ -243,8 +243,8 @@ expect_block \
   "$HOOK" \
   "$(payload "awk 'BEGIN{ \"id\" | getline r; print r}'")"
 
-expect_pass \
-  "bounded NR predicate is a read-only awk filter" \
+expect_block \
+  "unsupported awk filter syntax remains outside the read-only grammar" \
   "$HOOK" \
   "$(payload "awk 'NR<10' README.md")"
 
