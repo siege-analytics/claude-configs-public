@@ -320,7 +320,7 @@ hooks/write/branch-guard.sh|hooks/lib/hook-path.sh
 hooks/write/write-guard.sh|hooks/lib/hook-path.sh
 """.strip().splitlines()
 }
-REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "62dd9089162bc74ea8fd043bfb8807177f38e9217cc994f6d4fe007d6a4c6797"
+REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "e3d8aca01fd2367e86bb1059a8d39fbbe049aee02fb25575e08638fdb7dd5838"
 REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "5aa1b553e208e9b8647ee7b3f047796d8b9bb777d84db1f8d46760b507b42d54"
 REQUIRED_HELPER_USE_COUNTS = {
  (source,target):int(count) for source,target,count in (
@@ -595,7 +595,7 @@ def ci_site_problems(overrides:dict[str,str]|None=None)->list[tuple]:
  return problems
 
 # Paired helper calls serve the action/typed-reply consumers and turn metadata/binding.
-REQUIRED_HELPER_INVOCATION_SITE_COUNTS = {("hooks/bash/coordinator-status-guard.sh","hooks/lib/git_command.py"):2, ("hooks/bash/coordinator-status-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/resolver/pipeline-state-guard.sh","hooks/lib/hook_payload.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/github-merge-queue.py"):3, ("hooks/bash/destructive-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/log-block.sh"):2, ("hooks/git/self-review.sh","hooks/lib/github-merge-queue.py"):3}
+REQUIRED_HELPER_INVOCATION_SITE_COUNTS = {("hooks/bash/coordinator-status-guard.sh","hooks/lib/git_command.py"):2, ("hooks/bash/coordinator-status-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/resolver/pipeline-state-guard.sh","hooks/lib/hook_payload.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/github-merge-queue.py"):3, ("hooks/bash/destructive-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/log-block.sh"):3, ("hooks/git/self-review.sh","hooks/lib/github-merge-queue.py"):3}
 
 def verify_dependency_graph()->None:
  source_settings,manifest,generated_settings=entrypoint_surfaces()
