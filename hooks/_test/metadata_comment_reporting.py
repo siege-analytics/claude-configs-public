@@ -227,7 +227,7 @@ class Reporting(unittest.TestCase):
         # PR creation remains its existing ordinary Task mutation, not this lane.
         create = f.hook("CCP_TASK_ID='example/target#31' gh pr create --base develop --title 'source change' --body text")
         self.assertEqual(create.returncode, 2)
-        self.assertIn('Cannot resolve action', create.stderr)  # Unsupported parser action remains refused.
+        self.assertIn('task-mutation-guard', create.stderr)  # Unsupported grammar is refused by the Task-scoped guard.
         settings = json.loads((ROOT / 'hooks/settings-snippet.json').read_text())
         hooks = [ROOT / h['command'].split('/claude-configs-public/', 1)[1]
                  for group in settings['hooks']['PreToolUse'] if group.get('matcher') == 'Bash'

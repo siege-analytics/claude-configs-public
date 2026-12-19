@@ -15,6 +15,7 @@ Executed on the working diff:
 - `python3 hooks/_test/github_project_scope.py` — 18 passed.
 - `python3 hooks/_test/metadata_ssh_interaction.py` — 4 passed.
 - `python3 hooks/_test/pr_create_body_status.py` — 4 passed.
+- `python3 hooks/_test/metadata_comment_reporting.py` — 24 passed after CI exposed a stale assertion that expected the old unsupported-action diagnostic; the behavior remains a refusal and the assertion now checks the Task-scoped guard.
 - `bash hooks/_test/session_signal_resolution.test.sh` — 18 passed.
 - `python3 hooks/_test/reader_git_safety.py` — 24 passed.
 - `python3 -m py_compile` on the changed Python implementation and test modules — passed.
@@ -24,7 +25,7 @@ The required GitHub CI for the new commit remains pending. No installation or ru
 
 ## Findings
 
-The prior CI run identified stale expectations and unsafe parser behavior. The regression tests now require refusals for unmodeled `sed` execution/file effects, reject a PR merge without a pinned head and same-repository task link, reject scaffold branch-flow violations, and ensure foreign task markers do not stop ordinary local edits. Compound SSH plus GitHub metadata mutations remain rejected. No unresolved P1 finding was identified in the current diff.
+The first CI run on this commit passed all checks except one stale diagnostic assertion in `metadata_comment_reporting.py`; the hosted job reported the same failure locally, and the corrected 24-test reporting corpus passes. The regression tests require refusals for unmodeled `sed` execution/file effects, reject a PR merge without a pinned head and same-repository task link, reject scaffold branch-flow violations, and ensure foreign task markers do not stop ordinary local edits. Compound SSH plus GitHub metadata mutations remain rejected. No unresolved P1 finding was identified in the current diff.
 
 ## Independent review
 
