@@ -45,7 +45,7 @@ class GitRedirections(unittest.TestCase):
         for suffix in ['', ' 2>&1']:
             command = self.diff+' > '+q(str(self.output))+suffix
             for path in ['hooks/git/branch-guard.sh', 'hooks/bash/destructive-guard.sh',
-                         'hooks/git/ticket-required.sh', 'hooks/bash/universal-mutation-gate.sh']:
+                         'hooks/git/ticket-required.sh', 'hooks/bash/task-mutation-guard.sh']:
                 self.hook(path, command)
             shape = fixture.r.action(command, str(self.f.repo))
             self.assertFalse(shape['read_only']); self.assertEqual(shape['paths'], [str(self.output)])
@@ -148,7 +148,7 @@ class GitRedirections(unittest.TestCase):
         # Only a synthetic local printf alias ran; no publication command exists.
 
     def test_foreign_output_and_unsupported_dynamic_fd_state_stay_denied(self):
-        self.hook('hooks/bash/universal-mutation-gate.sh', self.diff+' > '+q(str(self.f.b/'foreign.patch')), 2)
+        self.hook('hooks/bash/task-mutation-guard.sh', self.diff+' > '+q(str(self.f.b/'foreign.patch')), 2)
         for command in [self.diff+' > "$OUTPUT"', self.diff+' > '+q(str(self.f.a))+'/*.patch',
                         self.diff+' > '+q(str(self.output))+' &', self.diff+' >& "$FD"',
                         'GIT_INDEX_FILE=/tmp/foreign '+self.diff.removeprefix('CCP_TASK_ID=export-task ')+' > '+q(str(self.output)),

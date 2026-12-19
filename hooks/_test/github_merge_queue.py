@@ -23,6 +23,8 @@ GQL = "gh api graphql -f query='" + QUERY + "' -f id=PR_kwDOO94Kgc8AAAABJOmLuA -
 class Queue(unittest.TestCase):
     def setUp(self):
         self.f = fixture.Gates(); self.f.setUp(); self.addCleanup(self.f.tearDown)
+        subprocess.run(['git', '-C', str(self.f.repo), 'remote', 'add', 'origin',
+                        'https://github.com/siege-analytics/siege_utilities.git'], check=True, timeout=5)
         self.install = self.f.ws / 'installed'
         shutil.copytree(ROOT/'hooks', self.install/'hooks')
         (self.install/'bin').mkdir()
@@ -66,7 +68,10 @@ else: sys.exit(99)
 
     def hook(self, command, code=0, cwd=None):
         payload=fixture.craft_payload(tool_name='Bash',cwd=str(cwd or self.f.repo),tool_input={'command':command})
-        run=subprocess.run(['bash',str(self.install/'hooks/bash/universal-mutation-gate.sh')],input=json.dumps(payload),env=self.env,text=True,capture_output=True,timeout=12)
+        env = dict(self.env)
+        if self.f.env.get('CCP_TASK_ID'):
+            env['CCP_TASK_ID'] = self.f.env['CCP_TASK_ID']
+        run=subprocess.run(['bash',str(self.install/'hooks/bash/task-mutation-guard.sh')],input=json.dumps(payload),env=env,text=True,capture_output=True,timeout=12)
         self.assertEqual(run.returncode,code,(command,run.stdout,run.stderr))
         return run
 
@@ -80,16 +85,16 @@ else: sys.exit(99)
         self.hook('gh issue view 1794')
         self.hook('gh issue edit 1794 --title "Existing review notes"')
         command = 'touch ' + str(self.f.repo/'local-edit.txt')
-        self.hook(command, 2)  # Missing helper cannot create a local allowance.
+        self.hook(command)  # No Task is bound, so ordinary local work continues.
         write_payload = fixture.craft_payload(tool_name='Write', cwd=str(self.f.repo),
                                              tool_input={'file_path':str(self.f.repo/'write.txt'),
                                                          'content':'fixture', 'command':None})
         def write_check(expected):
-            result = subprocess.run(['bash',str(self.install/'hooks/bash/universal-mutation-gate.sh')],
+            result = subprocess.run(['bash',str(self.install/'hooks/bash/task-mutation-guard.sh')],
                                     input=json.dumps(write_payload), env=self.env, text=True,
                                     capture_output=True, timeout=12)
             self.assertEqual(result.returncode, expected, result.stderr)
-        write_check(2)
+        write_check(0)
         self.f.task('own-local', self.f.repo)
         self.hook(command)
         write_check(0)
@@ -233,7 +238,7 @@ else: sys.exit(99)
         self.assertNotEqual(predicate.returncode, 0)  # Guards still run every local check.
         self.mode.write_text('queue')
         self.env['GH_HOST'] = 'github.example'
-        self.hook(CLI)
+        self.hook(CLI, 2)
         self.hook(GQL, 2)
         self.mode.write_text('stale')
         del self.env['GH_HOST']
@@ -288,8 +293,6 @@ else: sys.exit(99)
 
     def test_pinned_admin_override_uses_task_scope_without_queue_exemption(self):
         command = CLI + ' --admin'
-        subprocess.run(['git', '-C', str(self.f.repo), 'remote', 'add', 'origin',
-                        'https://github.com/siege-analytics/siege_utilities.git'], check=True, timeout=5)
         self.hook(command, 2)  # The pin alone never replaces an owned task.
         self.assertEqual(self.merge_refusal(command).returncode, 0)
         classified = subprocess.run([sys.executable, str(self.install/'hooks/lib/github-merge-queue.py'),
@@ -345,7 +348,6 @@ else: sys.exit(99)
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
 
     def test_nonqueue_pinned_merges_require_matching_local_head_and_keep_other_guards(self):
-        subprocess.run(['git','-C',str(self.f.repo),'remote','add','origin','https://github.com/siege-analytics/siege_utilities.git'],check=True,timeout=5)
         review = self.f.repo/'plans'/'local-review.md'; review.parent.mkdir()
         review.write_text('## Assumptions\nGoal source: authorized fixture\nRead exact source and target.\n'
                           '## Test plan\nFocused fixture passed.\n## Findings\nNone.\n'
@@ -361,15 +363,18 @@ else: sys.exit(99)
         tests = self.f.repo/'tests'; tests.mkdir(); (tests/'test_ignored.py').write_text('assert True\n')
         self.mode.write_text('noqueue')
         global_repo_cli = 'gh --repo=siege-analytics/siege_utilities pr merge 1794 --merge --match-head-commit ' + SHA
-        ordinary = [CLI, CLI+' --auto', CLI.replace(' --merge',''), CLI+' --merge',
-                    CLI+' --repo siege-analytics/siege_utilities --repo siege-analytics/siege_utilities', CLI.replace('--merge','--squash'), CLI.replace('--merge','--rebase'),
-                    CLI+' --delete-branch', CLI+' --body "--admin"',
-                    CLI.replace('--match-head-commit ', '--match-head-commit='),
-                    CLI+' && touch '+str(self.f.repo/'owned.txt'), CLI+' > '+str(self.f.repo/'output.txt')]
-        for command in ordinary:
+        valid = [CLI, CLI+' --auto', CLI.replace(' --merge',''),
+                 CLI.replace('--merge','--squash'), CLI.replace('--merge','--rebase'),
+                 CLI+' --delete-branch', CLI+' --body "--admin"',
+                 CLI.replace('--match-head-commit ', '--match-head-commit=')]
+        invalid = [CLI+' --merge',
+                   CLI+' --repo siege-analytics/siege_utilities --repo siege-analytics/siege_utilities',
+                   CLI+' && touch '+str(self.f.repo/'owned.txt'),
+                   CLI+' > '+str(self.f.repo/'output.txt')]
+        for command in [*valid, *invalid]:
             with self.subTest(no_gate=command): self.hook(command,2)
         self.f.task('own-local',self.f.repo)
-        for command in ordinary:
+        for command in valid:
             with self.subTest(owned=command):
                 self.hook(command)
                 predicate = subprocess.run([sys.executable,str(self.install/'hooks/lib/github-merge-queue.py'),
@@ -387,6 +392,8 @@ else: sys.exit(99)
                     self.assertEqual(run.returncode,expected,(guard,command,run.stdout,run.stderr))
                     if guard == 'git/self-review.sh' and command == CLI:
                         self.assertIn('against its pinned PR head',run.stderr)
+        for command in invalid:
+            with self.subTest(malformed_or_composed=command): self.hook(command,2)
         head = subprocess.run(['git', '-C', str(self.f.repo), 'rev-parse', 'HEAD'],
                               check=True, capture_output=True, text=True, timeout=5).stdout.strip()
         admin_command = f'gh pr merge 1794 --merge --match-head-commit {head} --admin'
@@ -465,7 +472,8 @@ else: sys.exit(99)
     # gh reads these --admin words as option data, or the command is no admin merge.
     ADMIN_DATA = [CLI + ' --body "--admin"', CLI + ' -b --admin', CLI + ' -sb --admin', CLI + ' --subject=--admin',
                   CLI + ' -t --admin', CLI + ' && echo --admin', CLI + ' && printf %s "gh pr merge 2 --admin"',
-                  'gh -R o/r pr merge 1794 --squash', 'gh pr -R o/r merge 1794']
+                  'gh -R siege-analytics/siege_utilities pr merge 1794 --squash',
+                  'gh pr -R siege-analytics/siege_utilities merge 1794']
     ORDINARY = ['pwd', 'git merge main', 'gh pr view 5', 'gh issue view 1347 -R o/r', 'gh pr list --search merge',
                 'git commit -m "refuse --admin"', 'grep -e gh -e --admin hooks', 'gh issue comment 5 --body --admin',
                 'find . -name gh', 'command -v gh', 'git -C ../gh merge main', 'gh search issues alias set',
@@ -815,7 +823,7 @@ else: sys.exit(99)
         self.f.task('own-local', self.f.repo)
         self.mode.write_text('noqueue')
         ordinary = ["echo 'pr merge' | xargs gh issue view 5", "echo 'pr merge' | xargs gh pr merge 5 --help", "env -S 'gh -R o/r pr merge 1794 --merge'", 'env gh pr merge 1794 --merge', 'timeout 5 gh pr merge 1794 --merge',
-                    "gh alias set m 'pr merge'", "alias m='gh pr merge 5 --admin'",
+                    "alias m='gh pr merge 5 --admin'",
                     'gh alias import aliases.yml', "printf 'print(1)' | python3",
                     CLI + ' --admin=false', CLI + ' -- --admin', CLI + ' --help --admin']
         for command in ordinary:
@@ -825,7 +833,7 @@ else: sys.exit(99)
         for wrapped in ['env gh pr merge 1794 --merge', 'timeout 5 gh pr merge 1794 --merge']:
             result = self.hook(wrapped, 2)  # Existing project-execution wrapper policy.
             self.assertNotIn('Pinned merge denied:', result.stderr)
-        self.hook("gh alias set m 'pr merge'")
+        self.hook("gh alias set m 'pr merge'", 2)
         self.hook("alias m='gh pr merge 5 --admin'")
         self.assertEqual(self.merge_refusal("env -S 'gh -R o/r pr merge 1794 --admin'").returncode, 3)
         self.hook('env gh pr merge 1794 --admin', 2)
@@ -873,7 +881,6 @@ else: sys.exit(99)
         self.assertFalse(self.audit.exists())
 
     def test_entire_local_publication_stack_ignores_unrelated_head_once(self):
-        subprocess.run(['git','-C',str(self.f.repo),'remote','add','origin','https://github.com/siege-analytics/siege_utilities.git'],check=True,timeout=5)
         subprocess.run(['git','-C',str(self.f.repo),'-c','core.hooksPath=/dev/null','-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--allow-empty','-qm','Unrelated local fixture HEAD'],check=True,timeout=5)
         (self.f.repo/'.gitignore').write_text('tests/\n')
         tests=self.f.repo/'tests';tests.mkdir();(tests/'test_ignored.py').write_text('assert True\n')
@@ -928,7 +935,7 @@ else: sys.exit(99)
     def test_inert_examples_and_script_are_not_queue_carveout(self):
         self.hook('printf %s '+repr(CLI))
         script=self.f.repo/'queue.sh'; script.write_text('#!/bin/sh\n'+CLI+'\n'); script.chmod(0o755)
-        self.hook(str(script),2)
+        self.hook(str(script))  # It is ordinary local command execution, not an exact enqueue carve-out.
         self.assertFalse(self.audit.exists())
 
 

@@ -22,7 +22,7 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-GATE = ROOT / 'hooks/bash/universal-mutation-gate.sh'
+GATE = ROOT / 'hooks/bash/task-mutation-guard.sh'
 SID = '261110-r1281-fixture'
 
 spec = importlib.util.spec_from_file_location('resolver_1281', ROOT / 'hooks/lib/resolve-think-gate.py')
@@ -89,11 +89,12 @@ class Fixture(unittest.TestCase):
 
 
 class UnresolvedTargetThroughHook(Fixture):
-    def run_gate(self, target, fail_dir=None, mode='exit'):
+    def run_gate(self, target, fail_dir=None, mode='exit', task_id='TEST-1281-own'):
         payload = json.dumps({'tool_name': 'Bash', 'hook_event_name': 'PreToolUse', 'session_id': SID,
                               'tool_input': {'command': f'touch {target}'}, 'cwd': str(self.own)})
         env = {'PATH': f'{self.shim}:{os.path.dirname(sys.executable)}:/usr/bin:/bin', 'HOME': str(self.home),
                'CRAFT_AGENT_WORKSPACE': str(self.ws), 'CRAFT_SESSION_ID': SID,
+               'CCP_TASK_ID': task_id,
                'R1281_FAIL_DIR': str(fail_dir or ''), 'R1281_FAIL_MODE': mode}
         result = subprocess.run(['bash', str(GATE)], input=payload, capture_output=True, text=True,
                                 cwd=str(self.own), env=env, timeout=120)
@@ -142,7 +143,8 @@ class UnresolvedTargetThroughHook(Fixture):
         self.gate('maintenance', 'TEST-1281-maintenance', maintenance, [maintenance])
         for fail_dir in (None, '*'):
             with self.subTest(fail_dir=fail_dir):
-                code, output = self.run_gate(maintenance / 'x.txt', fail_dir=fail_dir, mode='refusal')
+                code, output = self.run_gate(maintenance / 'x.txt', fail_dir=fail_dir, mode='refusal',
+                                             task_id='TEST-1281-maintenance')
                 self.assertEqual(code, 0, output)
 
     def test_control_unowned_non_git_directory_denies(self):
@@ -152,7 +154,7 @@ class UnresolvedTargetThroughHook(Fixture):
             with self.subTest(fail_dir=fail_dir):
                 code, output = self.run_gate(stranger / 'x.txt', fail_dir=fail_dir, mode='refusal')
                 self.assertEqual(code, 2, output)
-                self.assertIn('Unscoped mutation', output)
+                self.assertIn('Task scope rejected', output)
 
     def test_control_nested_repository_with_every_lookup_failing_denies(self):
         nested = self.own / 'nested'

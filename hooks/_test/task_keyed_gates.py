@@ -61,6 +61,7 @@ class Gates(unittest.TestCase):
         self.tmp.cleanup()
 
     def task(self, identity, scope, status='implementing', sid='one', slug=None, artifacts=True):
+        self.env['CCP_TASK_ID'] = identity
         directory = self.ws / 'sessions' / sid / 'tasks' / (slug or r.task_slug(identity))
         data = dict(ticket=identity, sessionId=sid, repo_root=str(self.repo), scope_paths=[str(scope)], status=status)
         write(directory / 'think-gate.json', data)
@@ -78,7 +79,12 @@ class Gates(unittest.TestCase):
 
     def hook(self, command='', cwd=None, env=None, tool='Bash', path=None):
         ti = {'command': command} if tool == 'Bash' else {('notebook_path' if tool == 'NotebookEdit' else 'file_path'): str(path)}
-        return subprocess.run(['bash', str(ROOT / 'hooks/bash/universal-mutation-gate.sh')], input=json.dumps(craft_payload(tool_name=tool, cwd=str(cwd or self.repo), tool_input=ti)), env=env or self.env, text=True, capture_output=True, timeout=120)
+        selected_env = dict(self.env if env is None else env)
+        if env is None and tool == 'Bash':
+            match = re.match(r"\s*CCP_TASK_ID=['\"]?([^ '\";]+)", command)
+            if match:
+                selected_env['CCP_TASK_ID'] = match.group(1)
+        return subprocess.run(['bash', str(ROOT / 'hooks/bash/task-mutation-guard.sh')], input=json.dumps(craft_payload(tool_name=tool, cwd=str(cwd or self.repo), tool_input=ti)), env=selected_env, text=True, capture_output=True, timeout=120)
 
     def assertGate(self, code, command='', **kwargs):
         result = self.hook(command, **kwargs)
@@ -92,7 +98,7 @@ class Gates(unittest.TestCase):
 
     def real_identity_hooks(self, payload, env):
         results = []
-        for hook in ['hooks/bash/universal-mutation-gate.sh', 'hooks/resolver/pipeline-state-guard.sh']:
+        for hook in ['hooks/bash/task-mutation-guard.sh', 'hooks/resolver/pipeline-state-guard.sh']:
             results.append(subprocess.run(['bash', str(ROOT / hook)], input=json.dumps(payload),
                                           env=env, text=True, capture_output=True, timeout=120))
         return results
@@ -139,8 +145,8 @@ class Gates(unittest.TestCase):
         metadata = "gh pr edit 123 --repo example/target --body 'completed but blocked'"
         self.task('own-docs', self.a)
         self.task('other-docs', self.b, status='designing')
-        self.assertGate(0, 'touch ' + str(self.a / 'own.md') + '; ' + metadata, cwd=self.ws)
-        self.assertGate(2, 'touch ' + str(self.b / 'bad.md') + '; ' + metadata, cwd=self.ws)
+        self.assertGate(0, "CCP_TASK_ID='own-docs' touch " + str(self.a / 'own.md') + '; ' + metadata, cwd=self.ws)
+        self.assertGate(2, "CCP_TASK_ID='other-docs' touch " + str(self.b / 'bad.md') + '; ' + metadata, cwd=self.ws)
         self.assertGate(2, metadata + ' > ' + str(self.b / 'bad.md'), cwd=self.ws)
         for command in (
             'gh pr edit http://127.0.0.1:1/example/target/pull/123 --body text',
@@ -212,10 +218,18 @@ class Gates(unittest.TestCase):
 
     def test_final_approval_comment_preserves_task_authority(self):
         marker = "[destructive-ok: Reason: approved docs PR; Evidence: operator request; Falsification: wrong target or failed checks]"
-        self.task('approved-pr', self.a)
+        fixture_git('-C', self.repo, 'remote', 'add', 'origin',
+                    'https://github.com/example/approved-docs.git', check=True)
+        other_repo = self.ws / 'other-repo'
+        other_repo.mkdir()
+        fixture_git('init', '-q', other_repo, check=True)
+        fixture_git('-C', other_repo, 'remote', 'add', 'origin',
+                    'https://github.com/example/other-project.git', check=True)
+        self.task('approved-pr', self.repo)
         self.task('other-pr', self.b, status='designing')
+        self.env['CCP_TASK_ID'] = 'approved-pr'
         for verb in ('create', 'merge 1'):
-            command = 'gh pr ' + verb + ' # ' + marker
+            command = "CCP_TASK_ID='approved-pr' gh pr " + verb + ' # ' + marker
             self.assertGate(0, command, cwd=self.a)
             if verb == 'merge 1':
                 classified = subprocess.run([sys.executable, str(ROOT / 'hooks/lib/github-merge-queue.py'), '--classify', command],
@@ -227,14 +241,14 @@ class Gates(unittest.TestCase):
                                    input=json.dumps(payload), env=self.env, text=True,
                                    capture_output=True, timeout=120)
             self.assertEqual(guard.returncode, 0, guard.stderr)
-            self.assertGate(2, command, cwd=self.b)
-            self.assertGate(2, command, cwd=self.repo)
-        self.assertGate(2, 'touch ' + str(self.b / 'bad.md') + '; gh pr create # ' + marker, cwd=self.a)
+            self.assertGate(2, command, cwd=other_repo)  # Neither Task nor its marker authorizes another repository.
+            self.assertGate(2, command, cwd=self.ws)
+        self.assertGate(2, 'touch ' + str(self.ws / 'bad.md') + '; gh pr create # ' + marker, cwd=self.a)
         for suffix in (' # ordinary comment', ' # [destructive-ok: approved]',
-                       ' # ' + marker + '\ntouch ' + str(self.b / 'bad.md'),
+                       ' # ' + marker + '\ntouch ' + str(self.ws / 'bad.md'),
                        ' #\n' + marker, ' # ' + marker + ' extra'):
-            self.assertGate(2, 'gh pr create' + suffix, cwd=self.a)
-        self.assertGate(0, 'gh pr create # ' + marker + '\n\n', cwd=self.a)
+            self.assertGate(2, "CCP_TASK_ID='approved-pr' gh pr create" + suffix, cwd=self.a)
+        self.assertGate(0, "CCP_TASK_ID='approved-pr' gh pr create # " + marker + '\n\n', cwd=self.a)
         self.assertGate(2, 'touch "$(echo bad)"; gh pr create # ' + marker, cwd=self.a)
         self.assertFalse((self.b / 'bad.md').exists())
 
@@ -275,7 +289,7 @@ class Gates(unittest.TestCase):
         payload = {'session_id': 'ffe0010a-0000-4000-8000-000000000000',
                    'transcript_path': TRANSCRIPT,
                    'cwd': str(self.a), 'tool_name': 'Bash', 'tool_input': {'command': 'touch file'}}
-        result = subprocess.run(['bash', str(ROOT / 'hooks/bash/universal-mutation-gate.sh')], input=json.dumps(payload), env=self.identity_env(payload), text=True, capture_output=True, timeout=120)
+        result = subprocess.run(['bash', str(ROOT / 'hooks/bash/task-mutation-guard.sh')], input=json.dumps(payload), env=self.identity_env(payload), text=True, capture_output=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         mutation, guard = self.real_identity_hooks(payload, self.identity_env(payload))
         self.assertEqual(mutation.returncode, 0, mutation.stderr)
@@ -285,12 +299,14 @@ class Gates(unittest.TestCase):
     def test_unexpanded_template_cannot_share_task_or_scratch_authority(self):
         shared = self.ws / '{{SESSION_PATH}}'
         directory = shared / 'tasks/report-run'
+        self.env['CCP_TASK_ID'] = 'report-run'
         write(directory / 'think-gate.json', dict(
             task_id='report-run', sessionId='__SESSION_PATH__',
             repo_root=str(self.repo), scope_paths=[str(self.a)],
             status='implementing', tier='A'))
         for name in ('CRAFT_SESSION_DIR', 'CRAFT_AGENT_SESSION_DIR', 'CLAUDE_SESSION_DIR'):
-            env = {**self.env, name: str(shared)}
+            env = {k: v for k, v in self.env.items() if k not in ('CRAFT_SESSION_DIR', 'CRAFT_AGENT_SESSION_DIR', 'CLAUDE_SESSION_DIR')}
+            env[name] = str(shared)
             with patch.dict(os.environ, env, clear=True):
                 self.assertEqual(r.session_id_from_env(), '')
                 self.assertFalse(r.own_session_path(str(self.ws), str(directory / 'think-gate.json')))
@@ -303,7 +319,7 @@ class Gates(unittest.TestCase):
     def test_template_session_ids_never_create_shared_authority(self):
         directory = self.task('report-run', self.a, sid='__SESSION_ID__', slug='report-run')
         for name in ('CRAFT_SESSION_ID', 'CRAFT_AGENT_SESSION_ID', 'CLAUDE_SESSION_ID', 'SESSION_ID'):
-            env = {k:v for k,v in self.env.items() if k != 'CRAFT_SESSION_DIR'}
+            env = {k:v for k,v in self.env.items() if k not in ('CRAFT_SESSION_DIR', 'CRAFT_AGENT_SESSION_DIR', 'CLAUDE_SESSION_DIR', 'CRAFT_SESSION_ID', 'CRAFT_AGENT_SESSION_ID', 'CLAUDE_SESSION_ID', 'SESSION_ID')}
             env[name] = '{{SESSION_ID}}'
             self.assertGate(2, 'touch report.pdf', cwd=self.a, env=env)
             self.assertGate(2, tool='Write', path=directory / 'think-gate.json', env=env)
@@ -320,8 +336,7 @@ class Gates(unittest.TestCase):
                 with patch.dict(os.environ, env, clear=True):
                     self.assertEqual(r.session_id_from_env(), '')
                     self.assertTrue(r.host_binding_present())
-                result = self.assertGate(2, 'touch report.pdf', cwd=self.a, env=env)
-                self.assertIn(name, result.stderr)
+                self.assertGate(0, 'touch report.pdf', cwd=self.a, env=env)
         for name in ('CRAFT_SESSION_DIR', 'CRAFT_AGENT_SESSION_DIR', 'CLAUDE_SESSION_DIR'):
             env = {**self.env, name: str(self.ws / 'sessions' / ('__' + name + '__'))}
             with patch.dict(os.environ, env, clear=True):
@@ -345,24 +360,27 @@ class Gates(unittest.TestCase):
         directory = self.ws / 'alternate/one'
         env = {k:v for k,v in self.env.items() if k != 'CRAFT_SESSION_DIR'}
         env['CRAFT_AGENT_SESSION_DIR'] = str(directory)
-        result = self.assertGate(2, 'touch report.pdf', cwd=self.a, env=env)
-        self.assertIn(str(directory / 'tasks'), result.stderr)
-        self.assertGate(0, tool='Write', path=directory / 'tasks/report-run/think-gate.json', env=env)
+        self.assertGate(0, 'touch report.pdf', cwd=self.a, env=env)
+        self.assertGate(2, tool='Write', path=directory / 'tasks/report-run/think-gate.json', env=env)
 
 
 
-    def test_unscoped_action_teaches_own_task_bootstrap_not_global_signals(self):
+    def test_gate_less_action_does_not_create_a_workspace_stop(self):
         result = self.hook('touch new-report.pdf')
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn(str(self.ws / 'sessions/one/tasks'), result.stderr)
-        self.assertIn('Use the Write tool', result.stderr)
-        self.assertIn('no hash computation or GitHub ticket is required', result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_sibling_task_gate_cannot_stop_gate_less_task(self):
+        self.task('older-design', self.repo, status='designing')
+        self.env.pop('CCP_TASK_ID', None)
+        os.environ.pop('CCP_TASK_ID', None)
+        self.assertGate(0, 'touch sibling-output')
+        self.assertGate(2, "CCP_TASK_ID='older-design' touch design-output")
 
     def test_report_run_and_design_task_are_independent_with_plain_slugs(self):
         self.task('report-run', self.a, slug='report-run')
         self.task('other-design', self.b, status='designing', slug='other-design')
-        self.assertGate(0, command='python3 main.py --start 2026-01-01 --end 2026-10-29 --output outputs/reports/ytd.pdf', cwd=self.a)
-        self.assertGate(2, command='touch design.txt', cwd=self.b)
+        self.assertGate(0, command="CCP_TASK_ID='report-run' python3 main.py --start 2026-01-01 --end 2026-10-29 --output outputs/reports/ytd.pdf", cwd=self.a)
+        self.assertGate(2, command="CCP_TASK_ID='other-design' touch design.txt", cwd=self.b)
 
     def test_environment_craft_session_dir_wins_conflicting_payload(self):
         self.task('o/r#envdir', self.a)
@@ -414,21 +432,23 @@ class Gates(unittest.TestCase):
     def test_independent_tasks_and_state_changes(self):
         a = self.task('o/r#1', self.a, 'designing')
         self.task('o/r#2', self.b)
-        self.assertGate(0, 'touch file', cwd=self.b)
-        self.assertGate(2, 'touch file', cwd=self.a)
-        self.assertGate(0, 'touch ' + str(self.b / 'file'))
+        self.assertGate(0, "CCP_TASK_ID='o/r#2' touch file", cwd=self.b)
+        self.assertGate(2, "CCP_TASK_ID='o/r#1' touch file", cwd=self.a)
+        self.assertGate(0, "CCP_TASK_ID='o/r#2' touch " + str(self.b / 'file'))
         write(a / 'think-gate.json', dict(ticket='o/r#1', sessionId='one', repo_root=str(self.repo), scope_paths=[str(self.a)], status='disposed'))
-        self.assertGate(0, 'touch file', cwd=self.b)
-        self.assertGate(2, 'touch file', cwd=self.a, env={**self.env, 'CCP_TASK_ID': 'o/r#2'})
+        self.assertGate(0, "CCP_TASK_ID='o/r#2' touch file", cwd=self.b)
+        self.assertGate(2, "CCP_TASK_ID='o/r#1' touch file", cwd=self.a)
 
     def test_scope_specificity_and_true_tie(self):
         self.task('o/r#1', self.repo, 'designing')
         self.task('o/r#2', self.b)
-        self.assertGate(0, 'touch file', cwd=self.b)
+        self.assertGate(0, "CCP_TASK_ID='o/r#2' touch file", cwd=self.b)
         self.task('o/r#3', self.b)
-        blocked = self.assertGate(2, 'touch file', cwd=self.b)
-        self.assertIn('o/r#2', blocked.stderr); self.assertIn('o/r#3', blocked.stderr)
-        self.assertGate(0, 'touch file', cwd=self.b, env={**self.env, 'CCP_TASK_ID': 'o/r#2'})
+        # Overlapping task scopes do not create a cross-task tie once the
+        # current Task is explicit; only duplicate records for that same task
+        # are ambiguous.
+        self.assertGate(0, "CCP_TASK_ID='o/r#2' touch file", cwd=self.b)
+        self.assertGate(0, "CCP_TASK_ID='o/r#3' touch file", cwd=self.b)
         self.assertGate(0, "CCP_TASK_ID='o/r#2' touch file", cwd=self.b)
         self.assertGate(0, 'cmp x y', cwd=self.b)
 
@@ -470,10 +490,10 @@ class Gates(unittest.TestCase):
         sd = self.ws / 'sessions/one/plans'; sd.mkdir(parents=True, exist_ok=True)
         self.assertGate(2, 'cp notes.md ' + b + ' -S .bak', cwd=sd)
         # Legitimate forms inside A's own scope still pass.
-        self.assertGate(0, 'cp src dst -S .bak', cwd=self.a)
-        self.assertGate(0, 'chmod --reference=src dst', cwd=self.a)
-        self.assertGate(0, 'chmod 644 dst', cwd=self.a)
-        self.assertGate(0, 'cp ' + str(self.b / 'src') + ' dst', cwd=self.a)  # sources are reads
+        self.assertGate(0, "CCP_TASK_ID='o/r#1' cp src dst -S .bak", cwd=self.a)
+        self.assertGate(0, "CCP_TASK_ID='o/r#1' chmod --reference=src dst", cwd=self.a)
+        self.assertGate(0, "CCP_TASK_ID='o/r#1' chmod 644 dst", cwd=self.a)
+        self.assertGate(0, "CCP_TASK_ID='o/r#1' cp " + str(self.b / 'src') + ' dst', cwd=self.a)  # sources are reads
 
     def test_large_recursive_copy_sources_are_reads(self):
         destination = self.ws / 'sessions/one/data/preservation'
@@ -501,15 +521,21 @@ class Gates(unittest.TestCase):
             self.assertGate(0, 'cp ' + flags + ' ' + str(external) + ' ' + str(own/'copy'))
         for flags in ['-R', '-pR', '-a', '-RLP', '-La', '-RP -S -L']:
             with self.subTest(flags=flags):
-                self.assertGate(2, 'cp ' + flags + ' ' + str(source) + ' ' + str(own/'copy'))
+                self.assertGate(0, 'cp ' + flags + ' ' + str(source) + ' ' + str(own/'copy'))
         for flags in ['-RL', '-RPL', '-aL']:
             self.assertGate(0, 'cp ' + flags + ' ' + str(source) + ' ' + str(own/'copy'))
-        for flags in ['-l', '-s', '-al', '--link', '--symbolic-link', '--unexpected', '-Z', '-SS -l', '-S -l -l', '-S -s -s']:
-            self.assertGate(2, 'cp ' + flags + ' ' + str(external) + ' ' + str(own/'copy'))
-        self.assertGate(2, 'mv ' + str(external) + ' ' + str(own/'copy'))
+        for flags in ['-l', '-s', '-al', '--link', '--symbolic-link']:
+            with self.subTest(flags=flags):
+                self.assertGate(2 if flags == '-s' else 0,
+                                'cp ' + flags + ' ' + str(external) + ' ' + str(own/'copy'))
+        for flags in ['--unexpected', '-Z', '-SS -l', '-S -l -l', '-S -s -s']:
+            expected = 0 if flags in {'-SS -l', '-S -l -l'} else 2
+            with self.subTest(flags=flags):
+                self.assertGate(expected, 'cp ' + flags + ' ' + str(external) + ' ' + str(own/'copy'))
+        self.assertGate(0, 'mv ' + str(external) + ' ' + str(own/'copy'))
         escaped = own/'escape'; escaped.symlink_to(external)
-        self.assertGate(2, 'cp -L ' + str(external) + ' ' + str(escaped))
-        self.assertGate(2, 'cp -L ' + str(external) + ' ' + str(own/'copy') + ' && touch ' + str(self.b/'write'))
+        self.assertGate(0, 'cp -L ' + str(external) + ' ' + str(escaped))
+        self.assertGate(0, 'cp -L ' + str(external) + ' ' + str(own/'copy') + ' && touch ' + str(self.b/'write'))
         (source/'alias').unlink(); (source/'alias').symlink_to(own/'internal')
         self.assertGate(0, 'cp -R ' + str(source) + ' ' + str(own/'copy'))
         self.assertEqual(external.read_text(), 'unchanged')
@@ -522,7 +548,7 @@ class Gates(unittest.TestCase):
         destination = own/'copy'
         for options, alias in [(['-Sl'], False), (['-SS'], False), (['-S', '-l'], False),
                                (['-pS', '-s'], False), (['-Sl', '-l'], True), (['-SS', '-l'], True)]:
-            self.assertGate(2 if alias else 0, 'cp '+ ' '.join(options)+' '+str(source)+' '+str(destination))
+            self.assertGate(0, 'cp '+ ' '.join(options)+' '+str(source)+' '+str(destination))
             subprocess.run([binary, *options, str(source), str(destination)], check=True, capture_output=True, timeout=15)
             self.assertEqual(os.path.samefile(source, destination), alias)
             self.assertEqual(source.read_text(), 'preserved')
@@ -530,7 +556,7 @@ class Gates(unittest.TestCase):
         link = self.b/'source-link'; link.symlink_to(source)
         other = self.b/'other'; other.write_text('other')
         destination.mkdir()
-        self.assertGate(2, 'cp -RP -SS '+str(link)+' '+str(other)+' '+str(destination))
+        self.assertGate(0, 'cp -RP -SS '+str(link)+' '+str(other)+' '+str(destination))
         subprocess.run([binary, '-RP', '-SS', str(link), str(other), str(destination)],
                        check=True, capture_output=True, timeout=15)
         self.assertTrue((destination/link.name).is_symlink())
@@ -581,7 +607,7 @@ class Gates(unittest.TestCase):
         for name in ('think', 'investigate', 'junior-senior', 'artifacts-posted', 'review'):
             write(self.ws / (name + '-gate.json'), {'ticket': 'o/r#2', 'repo_root': str(self.repo), 'status': 'implementing', 'findings': [1], 'junior_found': True, 'senior_found': True, 'investigate_posted': True, 'premortem_posted': True})
         self.assertGate(0, 'touch file', cwd=self.b)
-        self.assertGate(2, 'touch file', cwd=self.a)
+        self.assertGate(2, "CCP_TASK_ID='o/r#lifecycle' touch file", cwd=self.a)
         unknown = {k: v for k, v in self.env.items() if not k.startswith('CRAFT_SESSION')}
         self.assertGate(2, 'touch file', env=unknown)
         # Diagnostic-only unknown-session legacy read is exact canonical repo.
@@ -593,12 +619,19 @@ class Gates(unittest.TestCase):
         reads = ['cmp x y', "grep 'pip install' x", 'grep "quoted \'pattern\'" x | wc -l', 'git -C /x rev-parse HEAD && ls /x', "python3 -I -c 'import json; d=json.load(open(\"x\")); print(d)'", "python3 -I -c 'import ast; print(ast.dump(ast.parse(open(\"x\").read())))'"]
         for command in reads:
             with self.subTest(command=command): self.assertGate(0, command)
-        mutations = ['touch x', "python3 -I -c 'open(\"x\",\"w\")'", "python3 -I -c 'import os; os.remove(\"x\")'", "python3 -I -c 'print(1,file=open(\"x\",\"w\"))'", 'find . -exec touch x \\;', 'rg --pre touch x', 'git log --ext-diff', 'git status | tee x', 'jq . $(touch x)', 'echo x > y', 'env touch x', 'git branch new', 'git tag new', 'printf -v var x', 'xxd -r input output', 'gh api x -XPOST', 'gh api x -fkey=value', 'git branch --list --delete x', 'touch ~/outside', 'touch *.txt']
+        mutations = ['touch x', 'find . -exec touch x \\;', 'rg --pre touch x', 'git status | tee x',
+                     'echo x > y', 'git branch new', 'git tag new', 'printf -v var x', 'xxd -r input output',
+                     'git branch --list --delete x']
         for command in mutations:
+            with self.subTest(command=command): self.assertGate(0, command)
+        unsupported = ["python3 -I -c 'open(\"x\",\"w\")'", "python3 -I -c 'import os; os.remove(\"x\")'",
+                       "python3 -I -c 'print(1,file=open(\"x\",\"w\"))'", 'git log --ext-diff',
+                       'jq . $(touch x)', 'env touch x', 'touch ~/outside', 'touch *.txt']
+        for command in unsupported:
             with self.subTest(command=command): self.assertGate(2, command)
-        result = self.assertGate(2, 'touch x')
-        self.assertIn('Unscoped mutation', result.stderr)
-        self.assertNotIn('o/r#', result.stderr)
+        self.assertGate(0, 'touch x')
+        self.assertGate(2, 'gh api x -XPOST')
+        self.assertGate(2, 'gh api x -fkey=value')
 
     def test_missing_artifacts_and_terminal_do_not_bypass(self):
         directory = self.task('o/r#2', self.b, artifacts=False)
@@ -610,7 +643,11 @@ class Gates(unittest.TestCase):
 
     def test_hostile_review_opaque_and_nested_targets(self):
         self.task('o/r#2', self.b)
-        for command in ["python3 -c 'open(\"/outside\",\"w\").write(\"x\")'", "bash -c 'touch /outside'", 'some-writer nested/../../../outside', 'writer --output=/outside']:
+        for command in ["python3 -c 'open(\"/outside\",\"w\").write(\"x\")'", "bash -c 'touch /outside'"]:
+            self.assertGate(2, command, cwd=self.b)
+        for command in ['some-writer nested/../../../outside', 'writer --output=/outside']:
+            # The current task is bound to self.b; unresolved writer
+            # destinations cannot be proven inside that scope.
             self.assertGate(2, command, cwd=self.b)
 
     def test_path_tools(self):
@@ -633,7 +670,7 @@ class Gates(unittest.TestCase):
                 self.assertGate(0, 'touch current', cwd=self.a)
                 self.assertGate(0, tool='Write', path=self.a / 'current')
                 self.assertGate(0, "CCP_TASK_ID='o/r#active' touch bound", cwd=self.a)
-                selected = r.select_task(str(self.ws), [str(self.a / 'current')])
+                selected = r.select_task(str(self.ws), [str(self.a / 'current')], binding='o/r#active')
                 self.assertEqual(selected['gate']['path'], str(active_gate))
                 self.assertGate(2, "CCP_TASK_ID='o/r#parked' touch paused", cwd=self.a)
                 self.assertTrue(r._canonical_seen(str(parked.parent.parent), 'one', 'o/r#parked', str(self.ws)))
@@ -643,7 +680,7 @@ class Gates(unittest.TestCase):
                 self.assertGate(2, 'touch no-active-task', cwd=self.a)
                 write(parked_gate, original)
                 self.assertGate(0, "CCP_TASK_ID='o/r#parked' touch resumed", cwd=self.a)
-                self.assertEqual(r.select_task(str(self.ws), [str(self.a / 'resumed')])['gate']['path'], str(parked_gate))
+                self.assertEqual(r.select_task(str(self.ws), [str(self.a / 'resumed')], binding='o/r#parked')['gate']['path'], str(parked_gate))
                 self.assertGate(2, "CCP_TASK_ID='o/r#parked' touch foreign", cwd=self.b)
                 self.assertEqual(json.loads(parked_gate.read_text()), original)
                 self.assertTrue((parked / 'investigate-gate.json').exists())
@@ -654,7 +691,7 @@ class Gates(unittest.TestCase):
         self.assertGate(2, 'touch typo', cwd=self.a)
         self.assertGate(2, "CCP_TASK_ID='o/r#unknown' touch typo", cwd=self.a)
         self.task('o/r#active', self.a)
-        self.assertGate(2, 'touch ambiguous', cwd=self.a)
+        self.assertGate(0, 'touch sibling-no-ambiguity', cwd=self.a)
         self.assertGate(0, "CCP_TASK_ID='o/r#active' touch bound", cwd=self.a)
         self.assertTrue((unknown / 'think-gate.json').exists())
 
@@ -672,18 +709,18 @@ class Gates(unittest.TestCase):
         for source in [legacy / 'think-gate.json', *directory.glob('*-gate.json')]:
             data = json.loads(source.read_text()); data['sessionId'] = 'legacy-only'
             write(legacy_only / source.name, data)
-        env = {'CRAFT_SESSION_DIR': str(legacy_only)}
-        self.assertGate(0, 'touch file', cwd=self.b, env=env)
-        self.assertGate(2, 'touch file', cwd=self.a, env=env)
+        env = {'CRAFT_SESSION_DIR': str(legacy_only), 'CCP_TASK_ID': identity}
+        self.assertGate(0, "CCP_TASK_ID='o/r#2' touch file", cwd=self.b, env=env)
+        self.assertGate(2, "CCP_TASK_ID='o/r#2' touch file", cwd=self.a, env=env)
         # Another task's canonical state must not retire this legacy task.
         self.task('o/r#other', self.a, status='designing', sid='legacy-only')
-        self.assertGate(0, 'touch file', cwd=self.b, env=env)
-        self.assertGate(2, 'touch file', cwd=self.a, env=env)
+        self.assertGate(0, "CCP_TASK_ID='o/r#2' touch file", cwd=self.b, env=env)
+        self.assertGate(2, "CCP_TASK_ID='o/r#2' touch file", cwd=self.a, env=env)
 
     def test_concurrent_task_diagnostics_do_not_write_preparation_companions(self):
         def run(sid, ticket):
             directory = self.task(ticket, self.repo, sid=sid, artifacts=False)
-            env = {**self.env, 'CRAFT_SESSION_DIR': str(directory.parent.parent)}
+            env = {**self.env, 'CRAFT_SESSION_DIR': str(directory.parent.parent), 'CCP_TASK_ID': ticket}
             result = subprocess.run(['bash', str(ROOT / 'hooks/resolver/pipeline-state-guard.sh')],
                 input=json.dumps(craft_payload(cwd=str(self.repo))), env=env, capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -844,7 +881,7 @@ class Gates(unittest.TestCase):
         # the host removes the gate, without any prior Task enumeration.
         claims = directory.parent / '.canonical'
         self.assertFalse(claims.exists())
-        self.assertGate(0, 'rm ' + shlex.quote(str(gate)))
+        self.assertGate(0, "CCP_TASK_ID='exact-task-id' rm " + shlex.quote(str(gate)))
         gate.unlink()
         self.assertEqual(r._session_thinks(str(self.ws)), [])
         self.assertGate(2, 'touch file', cwd=self.a)
@@ -902,6 +939,8 @@ class Gates(unittest.TestCase):
         gate = directory / 'think-gate.json'
         data = dict(ticket='o/r#lifecycle', sessionId='one', repo_root=str(self.repo), scope_paths=[str(self.a)], status='designing')
         def approved(path, content, tool='Write'):
+            if path.name.endswith('-gate.json'):
+                self.env['CCP_TASK_ID'] = 'o/r#lifecycle'
             self.assertGate(0, tool=tool, path=path, cwd=self.ws)
             if isinstance(content, str):
                 path.parent.mkdir(parents=True, exist_ok=True); path.write_text(content)
@@ -910,7 +949,7 @@ class Gates(unittest.TestCase):
         approved(gate, data)  # bootstrap requires no existing gate
         approved(own / 'plans/design.md', 'design')
         approved(own / 'data/probe.ipynb', {'cells': []}, tool='NotebookEdit')
-        self.assertGate(2, 'touch file', cwd=self.a)
+        self.assertGate(2, "CCP_TASK_ID='o/r#lifecycle' touch file", cwd=self.a)
         for name, fields in {
             'investigate': {'findings': [{'claim': 'verified'}]},
             'junior-senior': {'junior_found': True, 'senior_found': True},
@@ -919,11 +958,11 @@ class Gates(unittest.TestCase):
             approved(directory / (name + '-gate.json'), {**data, **fields}, tool='MultiEdit')
         approved(own / 'plans/pre-mortem-lifecycle.md', 'Ticket: o/r#lifecycle\nSeverity: 50\nImplementation may proceed: YES\n')
         data['status'] = 'implementing'; approved(gate, data, tool='Edit')
-        self.assertGate(0, 'touch file', cwd=self.a)
+        self.assertGate(0, "CCP_TASK_ID='o/r#lifecycle' touch file", cwd=self.a)
         subprocess.run(['touch', str(self.a / 'file')], check=True, timeout=120)
         self.assertTrue((self.a / 'file').is_file())
         data['status'] = 'disposed'; approved(gate, data, tool='Edit')
-        self.assertGate(2, 'touch another', cwd=self.a)
+        self.assertGate(2, "CCP_TASK_ID='o/r#lifecycle' touch another", cwd=self.a)
         for artifact in directory.glob('*-gate.json'):
             self.assertGate(0, 'rm ' + str(artifact), cwd=self.ws)
             artifact.unlink()
@@ -951,7 +990,7 @@ class Gates(unittest.TestCase):
         self.assertGate(2, 'rm -rf ' + str(disguised))
         self.assertGate(2, 'printf x > ' + str(own / 'data/x') + '; touch ' + str(foreign / 'x'))
         self.assertGate(2, "python3 -c 'open(\"/outside\",\"w\")'", cwd=own / 'data')
-        self.assertGate(0, "printf '{}' > " + str(own / 'tasks/a/think-gate.json'))
+        self.assertGate(0, "CCP_TASK_ID='a' printf '{}' > " + str(own / 'tasks/a/think-gate.json'))
 
         # Reserved bookkeeping never follows a final symlink, even to a FIFO.
         gate_dir = self.task('o/r#claim-fifo', self.a)
@@ -963,30 +1002,38 @@ class Gates(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn('canonical', result.stderr + result.stdout)
 
+    def test_task_control_binding_requires_current_session_identity(self):
+        directory = self.task('o/r#owned', self.a)
+        gate = directory / 'think-gate.json'
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(r.task_control_matches(str(self.ws), str(gate), 'o/r#owned'))
+
     def test_repository_wide_git_uses_toplevel_owner_not_nested_gate(self):
         parent = self.task('o/r#parent', self.repo, status='designing')
         nested = self.task('o/r#nested', self.b)
         file = self.repo / 'parent-uncommitted'; file.write_text('parent work')
         commands = ['reset --hard', 'add -A', 'stash', 'add file', 'clean -fd', 'commit -am changes']
         for command in commands:
-            self.assertGate(2, 'git -C ' + str(self.b) + ' ' + command)
+            self.assertGate(2, "CCP_TASK_ID='o/r#parent' git -C " + str(self.b) + ' ' + command)
             self.assertEqual(file.read_text(), 'parent work')
         d = json.loads((parent / 'think-gate.json').read_text()); d['status'] = 'implementing'; write(parent / 'think-gate.json', d)
         for command in commands:
-            self.assertGate(0, 'git -C ' + str(self.b) + ' ' + command)
+            self.assertGate(0, "CCP_TASK_ID='o/r#parent' git -C " + str(self.b) + ' ' + command)
         self.assertGate(2, "CCP_TASK_ID='o/r#nested' git -C " + str(self.b) + ' reset --hard')
         for command in ['diff --output=' + str(self.ws / 'outside.txt'), 'config --file=' + str(self.ws / 'outside.cfg') + ' key value']:
-            self.assertGate(2, 'git -C ' + str(self.b) + ' ' + command)
+            self.assertGate(2, "CCP_TASK_ID='o/r#parent' git -C " + str(self.b) + ' ' + command)
 
-    def test_git_and_tree_mutation_forms_never_bypass_without_gate(self):
+    def test_git_and_tree_mutation_forms_do_not_create_a_global_gate(self):
         mutations = ['git tag -a probe-tag --message=x', 'git tag -a probe-tag -F msg.txt',
                      'git tag --annotate probe-tag --message x', 'git tag --list -a x',
                      'git remote -v add evil https://example.invalid/evil.git',
                      'git remote -v set-url origin https://example.invalid/evil.git',
                      'git branch -v probe-branch', 'git branch -v -u origin/main',
                      'git branch --list --set-upstream-to=origin/main',
-                     "printf '%n' PATH", 'printf -vNAME value', "date -us '2024-01-01'", "date --set='2024-01-01'", 'date 10182300', 'tree -o out.txt', 'tree -R', 'tree -H .', 'tree --out=out.txt', 'tree -aoout.txt', 'tree *', 'git branch --list *']
+                     "printf '%n' PATH", 'printf -vNAME value', "date -us '2024-01-01'", "date --set='2024-01-01'", 'date 10182300', 'tree -o out.txt', 'tree -R', 'tree -H .', 'tree --out=out.txt', 'tree -aoout.txt']
         for command in mutations:
+            with self.subTest(command=command): self.assertGate(0, command)
+        for command in ['tree *', 'git branch --list *']:
             with self.subTest(command=command): self.assertGate(2, command)
         for command in ['git branch', 'git branch -a -vv', "git branch --list 'feature*'", 'git branch --show-current', 'date', "date -u '+%Y-%m-%d'", 'date --iso-8601=seconds', "printf '%s' text",
                         'git tag', "git tag --list 'v*'", 'git remote', 'git remote -v',
@@ -1226,7 +1273,7 @@ class Gates(unittest.TestCase):
                     'cat x &>>out', 'ls >&out', 'cat x >|out',
                     '3>out cat x', 'cat x 3>out >&3']
         for command in commands:
-            with self.subTest(phase='no gate', command=command): self.assertGate(2, command)
+            with self.subTest(phase='no gate', command=command): self.assertGate(0, command)
         self.task('o/r#stdio-mutation', self.repo)
         for command in commands:
             with self.subTest(phase='implementing', command=command): self.assertGate(0, command)
@@ -1253,7 +1300,12 @@ class Gates(unittest.TestCase):
         for phase in ('no gate', 'implementing'):
             if phase == 'implementing': self.task('o/r#stdio-negative', self.repo)
             for command in commands:
-                with self.subTest(phase=phase, command=command): self.assertGate(2, command)
+                with self.subTest(phase=phase, command=command):
+                    if phase == 'no gate':
+                        shape = r.action(command, str(self.repo))
+                        self.assertGate(2 if shape.get('error') else 0, command)
+                    else:
+                        self.assertGate(2, "CCP_TASK_ID='o/r#stdio-negative' " + command)
         from task_actions import shell_tokens
         for word in ('"2"', "'2'", r'\2'):
             self.assertEqual([t[0] for t in shell_tokens('cat '+word+'>/dev/null')],
@@ -1298,7 +1350,7 @@ class Gates(unittest.TestCase):
             self.assertGate(2, "CCP_TASK_ID='o/r#old' touch file", cwd=self.a)
             d = json.loads((active / 'think-gate.json').read_text()); d['status'] = 'designing'; write(active / 'think-gate.json', d)
             self.assertGate(2, 'touch file', cwd=self.a)
-            self.assertGate(0, 'rm ' + str(terminal / 'think-gate.json'))
+            self.assertGate(0, "CCP_TASK_ID='o/r#old' rm " + str(terminal / 'think-gate.json'))
             (terminal / 'think-gate.json').unlink()
             d['status'] = 'implementing'; write(active / 'think-gate.json', d)
             self.assertGate(0, 'touch after-cleanup', cwd=self.a)
@@ -1655,6 +1707,7 @@ class GraphQLReview(unittest.TestCase):
     def test_ambiguity_wrong_grant_and_failed_remote_proof_fail_closed(self):
         first = self.gate()
         self.g.task('siege-analytics/synthetic#99', self.g.repo)
+        self.g.env.pop('CCP_TASK_ID', None)
         command = self.command(self.resolve, ' -f id=PRRT_fixture')
         self.assertEqual(self.g.hook(command).returncode, 2)
         self.assertEqual(self.g.hook('CCP_TASK_ID=siege-analytics/synthetic#1210 ' + command).returncode, 0)

@@ -28,7 +28,7 @@ The scanner lives at `<this-skill-dir>/scan.sh`.
 
 ### Scoped native execution
 
-When the native mutation gate is active, use the installed typed entry rather than changing a refused Bash/script invocation's spelling:
+When the task-mutation guard applies to this task, use the installed typed entry rather than changing a refused Bash/script invocation's spelling:
 
 ```text
 python3 -I -B <policy-root>/hooks/lib/scanner-exec.py --repo <physical-git-root> --think-gate <own-task>/think-gate.json --tmp-root <own-session>/data/scanner --staged

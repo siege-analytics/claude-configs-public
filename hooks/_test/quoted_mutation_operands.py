@@ -54,7 +54,8 @@ class QuotedOperands(unittest.TestCase):
         self.f.assertGate(0, r'python3 -m pytest tests/test_demo.py::test_case\[param\]')
 
     def test_no_gate_designing_and_narrow_scope_still_deny(self):
-        self.f.assertGate(2, self.command)
+        # No selected Task means the task gate does not impose a workspace stop.
+        self.f.assertGate(0, self.command)
         gate = self.task(status='designing')
         self.f.assertGate(2, self.command)
         data = json.loads((gate / 'think-gate.json').read_text())
@@ -96,7 +97,7 @@ class QuotedOperands(unittest.TestCase):
 
     def test_env_literal_selector_is_owned_mutation_not_wrapper_permission(self):
         command = "env pytest 'tests/test_demo.py::test_case[param]'"
-        self.f.assertGate(2, command)
+        self.f.assertGate(0, command)
         gate = self.task(status='designing')
         self.f.assertGate(2, command)
         data = json.loads((gate / 'think-gate.json').read_text())
@@ -126,7 +127,7 @@ class QuotedOperands(unittest.TestCase):
     def test_literal_filesystem_operand_scope_and_real_effect(self):
         target = self.f.a / '[literal].txt'
         command = 'touch ' + shlex.quote(str(target))
-        self.f.assertGate(2, command)
+        self.f.assertGate(0, command)
         self.f.task('file-literal', self.f.a)
         self.f.assertGate(0, command)
         subprocess.run(['touch', str(target)], check=True, timeout=10)

@@ -459,7 +459,7 @@ fi
 
 # Allow develop-role heads (canonical promote) and release/promote/hotfix shapes.
 # `release-backport/*` is also a valid main PR proposal shape. The universal
-# mutation gate still requires the exact current-Task source authorization;
+# task mutation guard still requires the exact current-Task source authorization;
 # this branch-name check grants no publication, review or merge authority.
 case "$HEAD_BRANCH" in
     develop|dev|development|next|integration|staging|develop-next)

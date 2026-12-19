@@ -21,12 +21,14 @@ Never derive a path from an unset session variable or write to the workspace roo
 One session can have multiple tasks in the same repo. Declare absolute
 `scope_paths` for each task (prefer isolated clone/worktree roots; optional
 subdirectories/extra paths are supported). `repo_root` alone is the legacy
-scope default. Canonical path-component containment, including symlinks,
-selects the most-specific task; equal scopes fail closed with task names.
-Use a leading in-command marker, `CCP_TASK_ID='<task-identity>' command ...`,
-to disambiguate a Bash tie. Agent-shell exports do not reach the Craft hook
-process; Write/Edit/MultiEdit/NotebookEdit require unambiguous path ownership
-and have no in-command binding channel. Binding never expands scope. Git
+scope default. An explicit current-task `CCP_TASK_ID` binding is required to
+activate a task gate; path similarity alone must never let an older task pause
+a sibling. The host turn context supplies the binding for Write/Edit/MultiEdit/
+NotebookEdit; Bash can also use a leading in-command marker,
+`CCP_TASK_ID='<task-identity>' command ...`. Agent-shell exports do not reach
+the Craft hook process. Once bound, canonical path-component containment,
+including symlinks, checks the action against that task's scope. Binding never
+expands scope. Git
 mutations belong to the repository toplevel's owner, not a nested path's task.
 Split actions spanning multiple tasks; prefer isolated worktrees for independent
 Git activity. Paused and terminal gates are excluded from active ownership;
@@ -163,9 +165,12 @@ and Git fetch) are also allowed without artifacts during designing/reviewing.
 They are an explicit investigation allowance, not proof of no side effects:
 tests execute project code and tools may write caches/metadata. Arbitrary
 scripts, clones, source-fixing/output-file flags and opaque execution are not
-investigation exceptions. Unknown shapes are not assumed read-only.
-Unscoped mutations fail closed: open a scoped task gate,
-never borrow another task's implementing state. In a non-git CWD, use an
+investigation exceptions. Unknown shapes are not assumed read-only. Task gates
+are opt-in constraints on their own bound task; they do not create a
+workspace-wide mutation stop. When a task gate has a current binding, enforce
+its scope and lifecycle. When no gate applies, continue under the user's
+standing task authorization and independent action-specific guards. Never
+borrow another task's implementing state. In a non-git CWD, use an
 in-command `cd`, `git -C`, an explicit target path, or a declared scope path.
 
 The `lastUpdated` field (ISO 8601) is consumed by the temporal decay

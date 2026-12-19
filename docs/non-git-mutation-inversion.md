@@ -13,7 +13,7 @@ This is not a ban on non-git work. It is a routing rule: if a mutation changes s
 The repository has already grown most of the primitives that #128 proposed:
 
 - `hooks/write/branch-guard.sh` blocks repo-path writes on protected branches at write time.
-- `hooks/bash/universal-mutation-gate.sh` fail-closes known Bash mutation shapes unless the pipeline state is implementing and required artifacts exist.
+- `hooks/bash/task-mutation-guard.sh` applies only an explicit matching task's own scope and lifecycle; no universal mutation gate pauses unrelated tasks.
 - `hooks/bash/destructive-guard.sh` catches high-risk destructive command shapes.
 - `hooks/resolver/pipeline-state-guard.sh` pushes investigation, pre-mortem, and self-review artifacts into the same enforcement path.
 - Coordinator/status and spawn guards make ticket-visible external updates part of the workflow rather than invisible chat state.
@@ -50,7 +50,7 @@ Self-authorization is not an escape hatch. A marker like `mutation-acknowledged`
 Status: shipped in current hooks.
 
 - Write-time branch guard for repo paths.
-- Universal Bash mutation gate with pipeline-state artifacts.
+- Task-scoped Bash guard; a task constraint cannot become a workspace-wide gate.
 - Destructive Bash deny patterns.
 
 ### Phase 2 - External tool surfaces
@@ -88,7 +88,7 @@ Target behavior:
 
 - Write tool to repo paths gated: covered by write-time branch guard.
 - Write to repo paths off-branch carries evidence: covered at commit/push and by pipeline-state mutation gates for non-trivial changes; future work may add line/file-count write-time thresholds.
-- Network mutations blocked outside approved channels: covered for Bash patterns by universal mutation gate; source-specific coverage remains Phase 2.
+- Network mutations are handled by their source-specific authorization guards; a task's local scope gate does not create a universal network or workspace gate.
 - External-state MCP writes require ticket/self-review evidence: target model documented; source-specific hookability remains Phase 2.
 - Browser mutation confirmation: target model documented; implementation remains Phase 3.
 

@@ -34,7 +34,7 @@ echo "== log_block_event writes UTC and flags advisories"
     export CRAFT_AGENT_WORKSPACE="$WS"
     # shellcheck disable=SC1091
     . "$WS/hooks/lib/log-block.sh"
-    log_block_event "universal-mutation-gate" "unscoped or ambiguous mutation" "touch x"
+    log_block_event "task-mutation-guard" "unscoped or ambiguous mutation" "touch x"
     log_block_event "pre-action-guard" "protected branch 'main' (advisory)" "UserPromptSubmit"
 )
 ts=$(field 1 timestamp)
@@ -49,8 +49,8 @@ old_local=$(python3 -c 'from datetime import datetime,timedelta; print((datetime
 cat >> "$LOG" <<EOF
 {"timestamp": "$now_local", "gate_id": "destructive-guard", "invariant": "legacy naive block", "command": "rm -rf x", "classified": false}
 {"timestamp": "$now_local", "gate_id": "branch-state-guard", "invariant": "protected branch 'develop' (advisory)", "command": "UserPromptSubmit", "classified": false}
-{"timestamp": "$old_utc", "gate_id": "universal-mutation-gate", "invariant": "old aware block", "command": "touch y", "classified": false}
-{"timestamp": "$old_local", "gate_id": "universal-mutation-gate", "invariant": "old naive block", "command": "touch z", "classified": false}
+{"timestamp": "$old_utc", "gate_id": "task-mutation-guard", "invariant": "old aware block", "command": "touch y", "classified": false}
+{"timestamp": "$old_local", "gate_id": "task-mutation-guard", "invariant": "old naive block", "command": "touch z", "classified": false}
 EOF
 out=$(cd "$TMP" && env -i PATH="$PATH" HOME="$TMP" CRAFT_AGENT_WORKSPACE="$WS" bash "$WS/hooks/resolver/block-classifier-guard.sh" < /dev/null 2>&1)
 n=$(printf '%s\n' "$out" | sed -n 's/^\([0-9]*\) recent enforcement block(s) lack an optional diagnostic label.*/\1/p')
@@ -71,7 +71,7 @@ n=$(printf '%s\n' "$out" | sed -n 's/^\([0-9]*\) recent enforcement block(s) lac
 [[ $n == 2 ]] && r=yes || r=no; check "two real blocks still reported after malformed lines (got '${n:-none}')" "$r"
 
 echo "== a classified block is no longer reported"
-bid="universal-mutation-gate:$ts"
+bid="task-mutation-guard:$ts"
 printf '{"classifications":[{"block_id":"%s","classification":"normal","class":null,"evidence":""}]}\n' "$bid" > "$WS/block-classification.json"
 out=$(cd "$TMP" && env -i PATH="$PATH" HOME="$TMP" CRAFT_AGENT_WORKSPACE="$WS" bash "$WS/hooks/resolver/block-classifier-guard.sh" < /dev/null 2>&1)
 n=$(printf '%s\n' "$out" | sed -n 's/^\([0-9]*\) recent enforcement block(s) lack an optional diagnostic label.*/\1/p')

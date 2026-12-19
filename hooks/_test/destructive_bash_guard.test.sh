@@ -1,9 +1,9 @@
 #!/bin/bash
 # Test: hooks/bash/destructive-guard.sh
 #
-# Exercises prod-destructive blocks, shared-resource and general-mutation
-# blocks (v2), evidence-chain override, allow-list escape, trailer escape,
-# env-var escape, and false-positive shapes.
+# Exercises narrow prod-destructive blocks, task-scoped mutation handoff,
+# evidence-chain override, allow-list escape, trailer escape, env-var escape,
+# and false-positive shapes.
 
 set -uo pipefail
 
@@ -48,27 +48,27 @@ expect_pass "(h) git push origin feature/x (no --force)" "$HOOK" "$(make_payload
 expect_pass "(i) psql -h localhost -c DELETE  (localhost carve-out)" "$HOOK" "$(make_payload 'psql -h localhost -c \"DELETE FROM users WHERE id=1\"')"
 expect_pass "(j) rm -rf /tmp/scratch (not root/home)" "$HOOK" "$(make_payload 'rm -rf /tmp/scratch')"
 
-# --- v2 promoted tiers: shared-resource and general-mutation now block ---
+# --- routine mutations are governed by the selected Task, not this guard ---
 
 printf 'follow-up evidence\n' > "$TMP_REPO/body.md"
 expect_pass "(k0) gh issue create with title and body-file is governance reporting" "$HOOK" "$(make_payload 'gh issue create --repo siege-analytics/claude-configs-public --title followup --body-file body.md')"
 expect_pass "(k1) gh issue comment with target and body-file is governance reporting" "$HOOK" "$(make_payload 'gh issue comment 123 --body-file body.md')"
-expect_block "(k) gh issue create without body is shared-resource write" "$HOOK" "$(make_payload 'gh issue create --title test')"
-expect_block "(k-close) gh issue close remains shared-resource write" "$HOOK" "$(make_payload 'gh issue close 123')"
-expect_block "(k-edit-label) issue metadata topology still guarded" "$HOOK" "$(make_payload 'gh issue edit 123 --add-label done')"
-expect_block "(k-edit-base) PR base topology still guarded" "$HOOK" "$(make_payload 'gh pr edit 123 --base main')"
+expect_pass "(k) incomplete issue create reaches task-specific authorization" "$HOOK" "$(make_payload 'gh issue create --title test')"
+expect_pass "(k-close) issue close reaches task-specific authorization" "$HOOK" "$(make_payload 'gh issue close 123')"
+expect_pass "(k-edit-label) issue metadata reaches task-specific authorization" "$HOOK" "$(make_payload 'gh issue edit 123 --add-label done')"
+expect_pass "(k-edit-base) PR topology reaches task-specific authorization" "$HOOK" "$(make_payload 'gh pr edit 123 --base main')"
 expect_pass "(k-edit) existing issue title maintenance passes" "$HOOK" "$(make_payload 'gh issue edit 123 --title changed')"
-expect_block "(k-chain) gh issue create with shell chain is not report-only" "$HOOK" "$(make_payload 'gh issue create --title followup --body-file body.md; touch x')"
+expect_pass "(k-chain) issue create shell chain reaches task-specific authorization" "$HOOK" "$(make_payload 'gh issue create --title followup --body-file body.md; touch x')"
 expect_pass "(k-label) literal issue-creation labels retain Task authority in UMG" "$HOOK" "$(make_payload 'gh issue create --title followup --body-file body.md --label bug')"
-expect_block "(k-project) issue creation with unmodeled project assignment remains guarded" "$HOOK" "$(make_payload 'gh issue create --title followup --body-file body.md --project board')"
-expect_block "(k-dup) gh issue create with duplicate body flags is not inspectable" "$HOOK" "$(make_payload 'gh issue create --title followup --body safe --body-file body.md')"
-expect_block "(k-stdin) gh issue create with stdin body-file is not inspectable" "$HOOK" "$(make_payload 'gh issue create --title followup --body-file -')"
+expect_pass "(k-project) project assignment reaches task-specific authorization" "$HOOK" "$(make_payload 'gh issue create --title followup --body-file body.md --project board')"
+expect_pass "(k-dup) duplicate body flags reach task-specific authorization" "$HOOK" "$(make_payload 'gh issue create --title followup --body safe --body-file body.md')"
+expect_pass "(k-stdin) stdin body-file reaches task-specific authorization" "$HOOK" "$(make_payload 'gh issue create --title followup --body-file -')"
 expect_pass "(k-comment-edit) existing last comment text maintenance passes" "$HOOK" "$(make_payload 'gh issue comment 123 --body-file body.md --edit-last')"
-expect_block "(k-pr-create) gh pr create remains shared-resource write" "$HOOK" "$(make_payload 'gh pr create --title pr --body body')"
-expect_block "(k-pr-merge) gh pr merge remains shared-resource write" "$HOOK" "$(make_payload 'gh pr merge 123')"
-expect_block "(l) curl -X POST (general-mutation, blocks)" "$HOOK" "$(make_payload 'curl -X POST https://example.com/api')"
+expect_pass "(k-pr-create) PR creation reaches task-specific authorization" "$HOOK" "$(make_payload 'gh pr create --title pr --body body')"
+expect_pass "(k-pr-merge) PR merge reaches task-specific authorization" "$HOOK" "$(make_payload 'gh pr merge 123')"
+expect_pass "(l) curl POST reaches task-specific authorization" "$HOOK" "$(make_payload 'curl -X POST https://example.com/api')"
 
-# --- evidence-chain override escapes v2 blocks ---
+# --- narrow destructive override compatibility ---
 
 expect_pass "(k2) gh issue create with evidence-chain override" "$HOOK" "$(make_payload 'gh issue create --title test [destructive-ok: Reason: posting artifact; Evidence: pipeline requires it; Falsification: if manual posting works, this is unnecessary]')"
 expect_pass "(l2) curl -X POST with evidence-chain override" "$HOOK" "$(make_payload 'curl -X POST https://example.com/api [destructive-ok: Reason: webhook test; Evidence: endpoint is staging; Falsification: if prod URL, should not call]')"

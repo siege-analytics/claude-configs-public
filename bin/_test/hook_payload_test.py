@@ -120,15 +120,17 @@ class Payload(unittest.TestCase):
         g = fixture.Gates(methodName='runTest'); g.setUp()
         self.addCleanup(g.tearDown)
         g.task('own', g.a); g.task('other', g.b, status='designing')
+        # The assertions below target this specific task's file scope.
+        g.env['CCP_TASK_ID'] = 'own'
         env = dict(g.env, AMBIENT_PADDING='p' * 100000)
         value = fixture.craft_payload(tool_name='MultiEdit', cwd=str(g.a), tool_input={
             'file_path': str(g.a / 'file.txt'), 'edits': [{'old_string': 'a' * 4000, 'new_string': 'b' * 4000}] * 100})
         def run(hook):
             return subprocess.run(['bash', str(ROOT / hook)], input=json.dumps(value), env=env, text=True, capture_output=True, timeout=60)
-        result = run('hooks/bash/universal-mutation-gate.sh')
+        result = run('hooks/bash/task-mutation-guard.sh')
         self.assertEqual(result.returncode, 0, result.stderr)
         value['tool_input']['file_path'] = str(g.b / 'file.txt')
-        result = run('hooks/bash/universal-mutation-gate.sh')
+        result = run('hooks/bash/task-mutation-guard.sh')
         self.assertEqual(result.returncode, 2, result.stderr)
         for name in ('investigate-gate-guard', 'think-gate-guard', 'standing-order-guard', 'skill-enforcement-gate', 'review-gate-guard', 'pipeline-state-guard'):
             result = run('hooks/resolver/' + name + '.sh')

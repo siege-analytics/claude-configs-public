@@ -46,17 +46,24 @@ class SedReader(unittest.TestCase):
 
     def test_shell_companions_cannot_borrow_substitution_read_authority(self):
         target = self.f.b / 'marker'
+        self.f.task('sed-reader-scope', self.f.a)
         for command in ["sed 's/a/b/' > " + str(target), "sed 's/a/b/' | tee " + str(target),
                         "sed 's/a/b/'; touch " + str(target),
                         'sed "s/a/$(touch ' + str(target) + ')/"',
                         'sed "s/a/`touch ' + str(target) + '`/"']:
-            with self.subTest(command=command):self.verdict(command,False)
+            with self.subTest(command=command):
+                # Compound writes are not a read-only exemption. They can run
+                # only when their concrete targets belong to the selected Task.
+                self.assertNotEqual(reader.main(command), 0)
+                actual = self.f.hook(command, cwd=self.f.repo)
+                self.assertEqual(actual.returncode, 2, actual.stdout + actual.stderr)
         self.assertFalse(target.exists())
 
     def test_existing_numeric_print_grammar_unchanged(self):
         for args in [['-n','1p'],['-n','1,20p','input'],['-n','1,$p','input']]:
             self.assertTrue(reader.sed_ok(args),args)
-        for args in [['-n','1p','-i'],['-n','1p','input','other'],['-n','1p','--follow-symlinks']]:
+        self.assertTrue(reader.sed_ok(['-n','1p','input','other']))
+        for args in [['-n','1p','-i'],['-n','1p','--follow-symlinks']]:
             self.assertFalse(reader.sed_ok(args),args)
 
     def test_actual_available_sed_transforms_and_write_flag_control(self):

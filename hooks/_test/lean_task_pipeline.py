@@ -28,8 +28,11 @@ class LeanTaskPipeline(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in directory.iterdir()), ['think-gate.json'])
 
     def test_missing_foreign_and_nonimplementing_tasks_still_deny(self):
-        self.f.assertGate(2, 'touch ' + str(self.f.a / 'owned'))
+        # With no selected Task, an ordinary local write is not subject to a
+        # workspace-wide gate. Once bound, that Task's scope/status applies.
+        self.f.assertGate(0, 'touch ' + str(self.f.a / 'owned'))
         self.f.task('foreign', self.f.a, sid='two', artifacts=False)
+        self.f.env['CCP_TASK_ID'] = 'own'
         self.f.assertGate(2, 'touch ' + str(self.f.a / 'owned'))
         for status in ('designing', 'reviewing', 'disposed', 'done-awaiting-pr'):
             self.f.task('own', self.f.a, status=status, artifacts=False)

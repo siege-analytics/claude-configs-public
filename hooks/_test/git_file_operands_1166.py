@@ -141,7 +141,7 @@ class GitFileOperands(unittest.TestCase):
                 self.assertEqual({name:r.returncode for name,r in results.items()}, {h.name:0 for h in hooks},
                                  {name:r.stdout+r.stderr for name,r in results.items()if r.returncode})
             else:
-                self.assertEqual(results['universal-mutation-gate.sh'].returncode,2)
+                self.assertEqual(results['task-mutation-guard.sh'].returncode,2)
 
 
 if __name__ == '__main__':

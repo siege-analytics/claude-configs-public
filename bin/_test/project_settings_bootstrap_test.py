@@ -176,7 +176,7 @@ class Bootstrap(unittest.TestCase):
                          (ROOT / '.claude/settings.authoring.json').read_bytes())
 
     def test_broken_candidate_does_not_brick_owned_repair_but_real_holds_remain(self):
-        result = subprocess.run(['bash', str(self.repo / 'hooks/bash/universal-mutation-gate.sh')],
+        result = subprocess.run(['bash', str(self.repo / 'hooks/bash/task-mutation-guard.sh')],
                                 input=self.payload(), capture_output=True, env=self.env, timeout=20)
         self.assertEqual(result.returncode, 2, 'red control must reproduce candidate syntax self-brick')
         self.assertEqual(self.callback(self.payload())[0], 0)
@@ -347,7 +347,7 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
         actual = json.loads(destination.read_text())
         self.assertIn(operator, actual['hooks']['PreToolUse'])
-        self.assertTrue(any(hook.get('command') == 'hooks/bash/universal-mutation-gate.sh'
+        self.assertTrue(any(hook.get('command') == 'hooks/bash/task-mutation-guard.sh'
                             for group in actual['hooks']['PreToolUse'] for hook in group['hooks']))
         self.assertTrue(b.profile_problems(actual), 'explicit consumer installation must retain normal hooks')
         actual = b.profile()
@@ -424,7 +424,7 @@ class Bootstrap(unittest.TestCase):
                 self.assertEqual(sum('siege-project-bootstrap/v1' in command for command in commands),
                                  4 if name in {'own', 'linked'} else 0)
                 if name not in {'own', 'linked'}:
-                    self.assertIn(str(source / 'hooks/bash/universal-mutation-gate.sh'), commands)
+                    self.assertIn(str(source / 'hooks/bash/task-mutation-guard.sh'), commands)
         configured = subprocess.check_output(['git', '-C', str(foreign), 'config', '--get', 'core.hooksPath'],
                                             env=env, text=True, timeout=20).strip()
         self.assertEqual(configured, str(source / '.githooks'))
