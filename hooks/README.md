@@ -1,8 +1,9 @@
 # Hooks
 
 Claude Code and native Git hooks that enforce the rules described in the skills.
-Skills are advisory — they tell the agent what to do. Hooks are
-mandatory — they block the agent when it tries to break a rule.
+Hooks are narrow control points: a task-scoped hook may constrain only the
+matching task, while branch, destructive-action and other guards enforce their
+own specific boundaries. No workspace-wide mutation gate may stop unrelated work.
 
 ## Relationship to Skills
 
@@ -22,7 +23,8 @@ behavior; the skill explains the correct behavior.
 | `git/detect-ai-fingerprints.sh` | `skills/meta/detect-ai-fingerprints/SKILL.md` at push time (v1: commit-body only) | `git push`, `gh pr create`, `gh pr merge` when `scan.sh --message-file` on the latest commit body returns non-zero. Catches em-dashes (U+2014), en-dashes (U+2013), banned adverbs, structured `Why:` / `How to apply:` blocks, headers/bullets in commit bodies, history references, and countable-claim trailers. v1 scope is commit body only; staged-diff / PR-diff scanning would surface historical violations and needs a separate phasing decision. Closes the gap where the scanner existed but no hook called it (#120). |
 | `git/decomposition-guard.sh` | `skills/ticket-decomposition/SKILL.md`, `skills/testing-frameworks/SKILL.md` (testing.layers `source:` globs) | **Warns** (V1 non-blocking, always exit 0) on `git push`, `gh pr create`/`merge`, `glab mr create`/`merge` when the pushed diff's touched source files span more than one architectural layer per the project's `testing.layers` `source:` globs in PROJECT.md. Each file maps to exactly one layer (longest-literal-prefix wins); files matching no `source:` glob (tests, docs, config) are layer-neutral and never counted. Override: `[multi-layer-ok: <reason>]` trailer in the latest commit body. Silent no-op when the project declares no `source:` globs. Mechanical backstop for the one-ticket/PR-per-layer doctrine; promotes to a block after the false-positive rate is observed. |
 | `write/branch-guard.sh` | git-workflow/develop-guard at write time (not just commit time) | `Write` tool calls to files in a git repo on `main`/`master`/`develop`/`staging`, or in detached HEAD. Carve-outs: session-managed `plans/` and `data/` dirs, `~/.claude/`, `~/.craft-agent/`, files outside any git repo. Composes with `write/write-guard.sh` (path-pattern-based). Closes the git-perimeter coverage gap for silent file mutations that bypass push-time hooks. |
-| `bash/destructive-guard.sh` | destructive Bash patterns at PreToolUse (v1: `prod-destructive` tier only; v2 layers `shared-resource` and `general-mutation`) | `Bash` commands matching a tier-tagged deny-list of obvious-destructive shapes: `rm -rf /`, force-push to `main`/`master`/`develop`/`staging`, `--no-verify` / `--no-gpg-sign` hook bypasses, `chmod -R 777`, `psql` mutation against non-localhost, `aws s3 rm/mv` (allow-list dev buckets), `kubectl apply/delete/patch` (allow-list dev contexts). Localhost carve-out built in. Escapes (in preference order): (1) `Authorized: <reason>` trailer on latest commit (one-shot, expires on next commit), (2) allow-list file at `<repo>/.claude/destructive-bash-allowlist.txt` or `~/.claude/destructive-bash-allowlist.txt`, (3) `CLAUDE_DESTRUCTIVE_BASH=allow` env var (discouraged). v2-deferred tiers log `[v2-deferred:<tier>]` to stderr without blocking, so firing logs over coming sessions inform whether broader gates are justified. Closes #127 v1. |
+| `bash/destructive-guard.sh` | narrow destructive Bash patterns at PreToolUse | Blocks independently dangerous shapes such as recursive deletion of root/home, force-push to protected branches, hook/signature bypass, world-writable recursion, non-local SQL writes, cloud object deletion, and Kubernetes changes. Routine GitHub/HTTP/resource mutations are not globally denied here; task and action-specific hooks decide them. |
+| `bash/task-mutation-guard.sh` | a selected Task's own `think-gate.json` lifecycle and path scope | Enforces only the explicitly bound Task: implementing status, current-session ownership, and that Task's declared scope. No selected Task gate means no workspace-wide stop; unrelated Task gates cannot stop the action. A malformed selected binding fails closed only for that Task. Missing hook context without a selected Task is logged and passed to independent action-specific guards. |
 | `bash/coordinator-status-guard.sh` | coordinator status evidence gate (#609) | Blocks `gh issue`, `gh pr`, and matching `gh api` status-transition comments/issue closes without required evidence. Verified own draft review requests and landed mechanical closes can replace invented owner wording (#1218); applicable merge/branch and deploy/UAT/rollout evidence remains required. Also blocks completion claims that still name unresolved blockers, blocked-state updates without an explicit failure reason, future-plan gate comments that substitute promises for evidence, and uninspectable status bodies from stdin, shell expansion, unreadable body files, API payload files, or editor/web-supplied bodies. |
 | `agent-comms/spawn-guard.sh` | child-session rule binding and worktree gate (#609, #248, #1724) | Blocks `mcp__session__spawn_session` calls that rely on inherited defaults or omit the child rule contract. Requires explicit allow-all permission, model, `llmConnection`, thinking level, enabled source list, and RULES_BUNDLE/RESOLVER/session-coordination binding in prompt or attachments. Review/security/bypass sessions require high-or-higher reasoning and non-weak reasoning-capable models. Write-capable child sessions in a Git repo must target a separate registered linked worktree, verified from Git metadata rather than prompt phrases or directory naming. Prepare it before spawning and pass its explicit absolute workingDirectory; sibling paths are valid. Explicit read-only review and existing non-Git work directories retain their existing routes. |
 | `write/ticket-propagation-guard.sh` | artifact-to-ticket propagation (#251) | `Write`/`Edit` to `plans/*.md` or `docs/investigations/*.md` when the body contains org-qualified ticket references (`siege-analytics/repo#N`, `electinfo/repo#N`, or full GitHub URLs) but the YAML frontmatter lacks `ticket_refs:` (with entries) or `propagation-deferred: <reason>` (non-empty, non-boolean). Escapes: `scratch-*` filename prefix for exploratory drafts; `propagation-deferred:` with a real reason for workspace-only artifacts. First content-aware Write guard in the stack. |
@@ -147,13 +149,13 @@ requires the current GitHub actor. Issue fixes must also be reachable from the r
 branch. PR supersession requires the same actual base. Network/proof failures
 deny with the missing evidence class and a repair instruction.
 
-This proof replaces invented owner wording only. The mutation gate, existing
+This proof replaces invented owner wording only. The task-scoped mutation guard, existing
 role boundaries, explicit holds, required delivery verification, merge/queue
 policy and protection controls continue to apply. Unsupported command shapes
 retain the existing evidence path; no live settings are changed. From a native
 session directory, use the supported literal prefix `cd /absolute/task/worktree
 && gh ...` (one line), which selects the bound task worktree for the existing
-mutation gate. Extra commands, expansions and arbitrary wrappers cannot ride
+task scope. Extra commands, expansions and arbitrary wrappers cannot ride
 that proof. A `--repo` selector alone does not grant unrelated cwd file scope.
 Canonical relationships inside code fences, quoted examples or hypothetical
 sections are not evidence.
@@ -178,7 +180,8 @@ Positively recognized read-only shell commands/pipelines bypass gate lookup,
 including cmp, quoted grep and restricted `python3 -I -c` JSON/AST reads.
 The classifier never executes Python; unsupported AST/shell syntax remains
 mutation-gated. Shell substitutions/groups are rejected when targets cannot be
-resolved. Unscoped mutations fail closed without consulting any foreign task.
+resolved. A task gate constrains only a matching task and declared scope;
+an unrelated or gate-less task does not inherit a global mutation stop.
 Write/Edit/MultiEdit/NotebookEdit targets use the same task authority. Git
 mutations use the repository toplevel's owner, never a nested directory's gate;
 explicit output paths are also checked. Terminal `disposed`, `complete`, and

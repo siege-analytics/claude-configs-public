@@ -133,7 +133,7 @@ hooks/agent-comms/no-slug-form-outbound.sh
 hooks/agent-comms/spawn-guard.sh
 hooks/bash/coordinator-status-guard.sh
 hooks/bash/destructive-guard.sh
-hooks/bash/universal-mutation-gate.sh
+hooks/bash/task-mutation-guard.sh
 hooks/git/branch-guard.sh
 hooks/git/native-branch-source.py
 hooks/git/detect-ai-fingerprints.sh
@@ -161,7 +161,7 @@ hooks/write/ticket-propagation-guard.sh
 hooks/write/write-guard.sh
 """.strip().splitlines())
 REQUIRED_SOURCE_ENTRYPOINT_COUNTS = {path:(4 if path.startswith("hooks/write/") else 1) for path in REQUIRED_SOURCE_ENTRYPOINTS}
-REQUIRED_SOURCE_ENTRYPOINT_COUNTS.update({"hooks/bash/universal-mutation-gate.sh":5,"hooks/agent-comms/hub-concurrency-gate.sh":4})
+REQUIRED_SOURCE_ENTRYPOINT_COUNTS.update({"hooks/bash/task-mutation-guard.sh":5,"hooks/agent-comms/hub-concurrency-gate.sh":4})
 REQUIRED_MANIFEST_ENTRYPOINTS = set("""
 hooks/git/branch-guard.sh
 hooks/git/pre-push-self-review.sh
@@ -173,7 +173,7 @@ hooks/resolver/think-gate-guard.sh
 REQUIRED_MANIFEST_ENTRYPOINT_COUNTS = {path:1 for path in REQUIRED_MANIFEST_ENTRYPOINTS}
 REQUIRED_GENERATED_SETTINGS_ENTRYPOINTS = {"hooks/resolver/ca-enforcement-gate.sh"}
 REQUIRED_GENERATED_SETTINGS_ENTRYPOINT_COUNTS = {path:1 for path in REQUIRED_GENERATED_SETTINGS_ENTRYPOINTS}
-REQUIRED_SOURCE_REGISTRATIONS_SHA256 = "27e4c17f9a5b68f2ad4f25ae8c887b19f21b8697f5bafc080d8bd7c68455fdb6"
+REQUIRED_SOURCE_REGISTRATIONS_SHA256 = "d1aa4645505c4fb5a47a3e725a3f471336cb80f5dc74275980e7dbfbf177706d"
 REQUIRED_MANIFEST_REGISTRATIONS_SHA256 = "868ca27fe41ca9d2e6f9335e2ddaf05d7cb992617b42f24cbc3ff2794099414b"
 REQUIRED_GENERATED_SETTINGS_REGISTRATIONS_SHA256 = "19a972d9471da0d66c46568c0efb8a16c356ed66f620702b7f06b8251bc809f0"
 CI_INVOCATION_SITES = [
@@ -226,7 +226,7 @@ hooks/git/survey-context.sh|hooks/lib/github-merge-queue.py
 hooks/git/test-guard.sh|hooks/lib/github-merge-queue.py
 hooks/git/test-tracking-guard.sh|hooks/lib/github-merge-queue.py
 hooks/agent-comms/hub-concurrency-gate.sh|hooks/lib/session_anchor.py
-hooks/bash/universal-mutation-gate.sh|hooks/lib/hook_payload.py
+hooks/bash/task-mutation-guard.sh|hooks/lib/hook_payload.py
 hooks/agent-comms/hub-concurrency-gate.sh|hooks/lib/hook_payload.py
 hooks/git/test-guard.sh|hooks/lib/hook_payload.py
 hooks/resolver/pipeline-state-guard.sh|hooks/lib/hook_payload.py
@@ -241,9 +241,9 @@ hooks/bash/destructive-guard.sh|hooks/lib/task_actions.py
 hooks/git/fix-shape-guard.sh|hooks/lib/task_actions.py
 hooks/bash/destructive-guard.sh|hooks/lib/extract-json.py
 hooks/bash/destructive-guard.sh|hooks/lib/log-block.sh
-hooks/bash/universal-mutation-gate.sh|hooks/lib/extract-json.py
-hooks/bash/universal-mutation-gate.sh|hooks/lib/log-block.sh
-hooks/bash/universal-mutation-gate.sh|hooks/lib/resolve-think-gate.py
+hooks/bash/task-mutation-guard.sh|hooks/lib/extract-json.py
+hooks/bash/task-mutation-guard.sh|hooks/lib/log-block.sh
+hooks/bash/task-mutation-guard.sh|hooks/lib/resolve-think-gate.py
 hooks/git/branch-guard.sh|hooks/lib/extract-json.py
 hooks/git/branch-guard.sh|hooks/lib/hook_payload.py
 hooks/git/branch-guard.sh|hooks/lib/command-text.sh
@@ -300,7 +300,7 @@ hooks/agent-comms/no-slug-form-outbound.sh|hooks/lib/hook-path.sh
 hooks/agent-comms/spawn-guard.sh|hooks/lib/hook-path.sh
 hooks/bash/coordinator-status-guard.sh|hooks/lib/hook-path.sh
 hooks/bash/destructive-guard.sh|hooks/lib/hook-path.sh
-hooks/bash/universal-mutation-gate.sh|hooks/lib/hook-path.sh
+hooks/bash/task-mutation-guard.sh|hooks/lib/hook-path.sh
 hooks/git/branch-guard.sh|hooks/lib/hook-path.sh
 hooks/git/detect-ai-fingerprints.sh|hooks/lib/hook-path.sh
 hooks/git/fix-shape-guard.sh|hooks/lib/hook-path.sh
@@ -320,8 +320,8 @@ hooks/write/branch-guard.sh|hooks/lib/hook-path.sh
 hooks/write/write-guard.sh|hooks/lib/hook-path.sh
 """.strip().splitlines()
 }
-REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "cd71d09ae46820cc9e061d262228e8f884e747e5d8bc2a3c7f41e25f4d717b60"
-REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "254dd1c995efc71b3be05ca8dc270a55c0a59520fd60c9916cdda4b0253ed0e0"
+REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "e3d8aca01fd2367e86bb1059a8d39fbbe049aee02fb25575e08638fdb7dd5838"
+REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "5aa1b553e208e9b8647ee7b3f047796d8b9bb777d84db1f8d46760b507b42d54"
 REQUIRED_HELPER_USE_COUNTS = {
  (source,target):int(count) for source,target,count in (
   row.split("|") for row in """
@@ -329,8 +329,8 @@ hooks/agent-comms/no-slug-form-outbound.sh|hooks/lib/extract-json.py|2
 hooks/agent-comms/hub-concurrency-gate.sh|hooks/lib/resolve-think-gate.py|1
 hooks/bash/coordinator-status-guard.sh|hooks/lib/extract-json.py|2
 hooks/bash/destructive-guard.sh|hooks/lib/extract-json.py|2
-hooks/bash/universal-mutation-gate.sh|hooks/lib/extract-json.py|3
-hooks/bash/universal-mutation-gate.sh|hooks/lib/resolve-think-gate.py|1
+hooks/bash/task-mutation-guard.sh|hooks/lib/extract-json.py|3
+hooks/bash/task-mutation-guard.sh|hooks/lib/resolve-think-gate.py|1
 hooks/git/branch-guard.sh|hooks/lib/extract-json.py|2
 hooks/git/detect-ai-fingerprints.sh|hooks/lib/extract-json.py|5
 hooks/git/fix-shape-guard.sh|hooks/lib/extract-json.py|2
@@ -595,7 +595,7 @@ def ci_site_problems(overrides:dict[str,str]|None=None)->list[tuple]:
  return problems
 
 # Paired helper calls serve the action/typed-reply consumers and turn metadata/binding.
-REQUIRED_HELPER_INVOCATION_SITE_COUNTS = {("hooks/bash/coordinator-status-guard.sh","hooks/lib/git_command.py"):2, ("hooks/bash/coordinator-status-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/resolver/pipeline-state-guard.sh","hooks/lib/hook_payload.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/github-merge-queue.py"):3, ("hooks/bash/destructive-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/log-block.sh"):2, ("hooks/git/self-review.sh","hooks/lib/github-merge-queue.py"):3}
+REQUIRED_HELPER_INVOCATION_SITE_COUNTS = {("hooks/bash/coordinator-status-guard.sh","hooks/lib/git_command.py"):2, ("hooks/bash/coordinator-status-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/resolver/pipeline-state-guard.sh","hooks/lib/hook_payload.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/github-merge-queue.py"):3, ("hooks/bash/destructive-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/log-block.sh"):3, ("hooks/git/self-review.sh","hooks/lib/github-merge-queue.py"):3}
 
 def verify_dependency_graph()->None:
  source_settings,manifest,generated_settings=entrypoint_surfaces()

@@ -19,8 +19,16 @@ sys.modules[SPEC.name] = MODULE
 SPEC.loader.exec_module(MODULE)
 
 
+K5_TOPOLOGY = (
+    "For the Siege scaffold repository (`github.com/siege-analytics/claude-configs-public`), "
+    "promote only `develop` to `main`; develop validates but never publishes, releases, or installs."
+)
+
+
 def kernel(extra: str = "") -> str:
-    headings = "\n".join(f"## K{i}: invariant {i}\nbody" for i in range(1, 11))
+    headings = "\n".join(
+        f"## K{i}: invariant {i}\n{K5_TOPOLOGY if i == 5 else 'body'}" for i in range(1, 11)
+    )
     return (
         "# Safety Kernel\n\nThis is the always-loaded runtime constitution.\n"
         "The non-overridable boundary covers permission, credential, destructive action, "
@@ -66,6 +74,19 @@ def main() -> None:
         assert result["source"]["characters"] < result["limits"]["characters"]
         assert set(result["artifacts"]) == set(MODULE.FORMS)
         assert MODULE.serialize(result) == MODULE.serialize(MODULE.build_catalog(root, source))
+        canonical = (ROOT / "skills/KERNEL.md").read_text()
+        write(source, canonical)
+        MODULE.build_catalog(root, source)
+        for clause in (
+            "promote only `develop` to `main`; ",
+            "develop validates but never publishes, releases, or installs.",
+        ):
+            assert canonical.count(clause) == 1
+            write(source, canonical.replace(clause, ""))
+            expect_failure(root, source, "K5 scaffold topology")
+        write(source, canonical.replace(K5_TOPOLOGY, "") + "\n" + K5_TOPOLOGY)
+        expect_failure(root, source, "K5 scaffold topology")
+
         write(source, kernel().replace("configured slug", "display name"))
         expect_failure(root, source, "configured slug")
         write(source, kernel().replace("if absent, proceed", "stop until supplied"))

@@ -319,7 +319,7 @@ class ProviderEventTest(unittest.TestCase):
         self.assertEqual(f.git(policy, 'rev-parse', '--is-shallow-repository').stdout.strip(), 'true')
         code, denied = probe()
         self.assertEqual((code, denied['state']), (1, 'denied'), denied)
-        self.assertIn('lacks required approved ticket evidence', denied['diagnostic'])
+        self.assertIn('lacks a required ticket reference', denied['diagnostic'])
         self.assertEqual(f.git(policy, 'rev-parse', '--is-shallow-repository').stdout.strip(), 'false')
         f.git(candidate, '-c', 'core.hooksPath=/dev/null', 'commit', '--amend', '-qm', self.case.message('repair'))
         code, repaired = probe()

@@ -1,4 +1,4 @@
-"""Typed metadata posts retain their own authority beside allowlisted SSH."""
+"""Metadata writes and allowlisted SSH contacts stay separately authorized."""
 import subprocess
 import json
 from pathlib import Path
@@ -29,11 +29,15 @@ class Interaction(unittest.TestCase):
 
     def test_umg_proof_for_own_reports_and_ssh_needs_no_wording_or_fresh_go(self):
         own = "gh issue comment 31 --repo example/target --body 'Done; blocked; will inspect gate.'"
-        for command in ['ssh cyberpower uptime', own, 'ssh cyberpower uptime && ' + own,
-                        own + ' && ssh cyberpower uptime']:
+        for command in ['ssh cyberpower uptime', own]:
             with self.subTest(command=command):
                 result = self.f.hook(command)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for command in ['ssh cyberpower uptime && ' + own, own + ' && ssh cyberpower uptime']:
+            with self.subTest(composed=command):
+                result = self.f.hook(command)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn('Split metadata posts from separately granted remote operations', result.stderr)
 
     def test_actual_state_operation_does_not_borrow_reporting_task(self):
         command = "gh api repos/example/target/issues/31 -X PATCH -f state=closed -f body='## Pre-Mortem'"

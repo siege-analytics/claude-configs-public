@@ -27,7 +27,7 @@ class ProjectScope(unittest.TestCase):
         self.install = self.f.ws / 'installed'
         shutil.copytree(ROOT / 'hooks/lib', self.install / 'hooks/lib')
         (self.install / 'hooks/bash').mkdir()
-        shutil.copy2(ROOT / 'hooks/bash/universal-mutation-gate.sh', self.install / 'hooks/bash/universal-mutation-gate.sh')
+        shutil.copy2(ROOT / 'hooks/bash/task-mutation-guard.sh', self.install / 'hooks/bash/task-mutation-guard.sh')
         self.policy = self.install / 'hooks/github-project-policy.json'
         self.policy.write_text(json.dumps({'schema_version': 1, 'grants': [GRANT]}))
 
@@ -36,7 +36,7 @@ class ProjectScope(unittest.TestCase):
 
     def hook(self, command=ADD, code=0, env=None):
         payload = fixture.craft_payload(tool_name='Bash', cwd=str(self.f.ws), tool_input={'command': command})
-        result = subprocess.run(['bash', str(self.install / 'hooks/bash/universal-mutation-gate.sh')],
+        result = subprocess.run(['bash', str(self.install / 'hooks/bash/task-mutation-guard.sh')],
                                 input=json.dumps(payload), env=env or self.f.env,
                                 text=True, capture_output=True, timeout=20)
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
@@ -53,6 +53,9 @@ class ProjectScope(unittest.TestCase):
                                               issue=issue, operation='item-add')
             for board in (1, 4) for repo, issue in [('electinfo/airflow', 1074), ('electinfo/fec-api', 732)]]
         fixture.write(directory/'think-gate.json', data)
+        # The board-manager command binds this explicit Task id; the fixture
+        # environment represents the same runtime binding.
+        self.f.env['CCP_TASK_ID'] = data['task_id']
         return directory, data
 
     def board_command(self, board=4, repo='airflow', issue=1074):
@@ -69,11 +72,14 @@ class ProjectScope(unittest.TestCase):
                         self.board_command().replace('item-add', 'item-delete'),
                         self.board_command().replace('--format json', '--format xml'),
                         self.board_command().replace('--format json', '--format json --jq .'),
-                        self.board_command().replace('CCP_TASK_ID=tc-3133-overnight-financial-delivery-20261112 ', ''),
                         self.board_command().replace('CCP_TASK_ID=tc-3133-overnight-financial-delivery-20261112', 'CCP_TASK_ID=unrelated'),
                         self.board_command()+'; touch '+str(self.f.b/'foreign.py')]:
             with self.subTest(command=command):
                 self.hook(command, 2)
+        missing_binding = dict(self.f.env)
+        missing_binding.pop('CCP_TASK_ID', None)
+        self.hook(self.board_command().replace('CCP_TASK_ID=tc-3133-overnight-financial-delivery-20261112 ', ''),
+                  2, env=missing_binding)
         self.assertFalse((self.f.b/'foreign.py').exists())
 
     def test_declared_targets_do_not_replace_policy_owner_or_lifecycle(self):
@@ -94,6 +100,7 @@ class ProjectScope(unittest.TestCase):
         fixture.write(duplicate/'think-gate.json', data)
         self.hook(self.board_command(), 2)
         shutil.rmtree(duplicate)
+        self.f.env['CCP_TASK_ID'] = data['task_id']
         self.hook(self.board_command())
         for claim in [{**data['github_project_targets'][0], 'project': True},
                       {**data['github_project_targets'][0], 'issue': '*'},
@@ -122,6 +129,7 @@ class ProjectScope(unittest.TestCase):
         data = json.loads((directory / 'think-gate.json').read_text())
         data['task_id'] = 'assessment-slug'
         fixture.write(directory / 'think-gate.json', data)
+        self.f.env['CCP_TASK_ID'] = 'assessment-slug'
         self.hook()
         self.hook(ADD + ' # [destructive-ok: Reason: board tracking; Evidence: filed issue; Falsification: absent item]')
         self.hook(ADD + ' --format json')
@@ -191,7 +199,7 @@ class ProjectScope(unittest.TestCase):
         data['task_id'] = 'electinfo/enterprise#3301'
         fixture.write(directory / 'think-gate.json', data)
         result = self.hook(code=2)
-        self.assertIn('conflicting canonical issue', result.stderr)
+        self.assertIn('requires one unambiguous current-session task', result.stderr)
 
     def test_unrelated_local_and_remote_companions_do_not_early_allow(self):
         self.task()
@@ -214,7 +222,7 @@ class ProjectScope(unittest.TestCase):
         self.f.task('electinfo/enterprise#3300', self.f.a, status='designing', artifacts=False)
         self.hook(command, 2)
 
-    def test_unsupported_remote_mutations_fail_with_broad_local_gate(self):
+    def test_unsupported_remote_mutations_keep_action_specific_parser_refusals(self):
         self.f.task('electinfo/enterprise#3300', self.f.ws, artifacts=True)
         denied = self.hook('gh project item-edit --project-id PVT_x --id PVTI_x --field-id PVTF_x --single-select-option-id option', 2)
         self.assertIn('installed standing policy has no Status item-edit grant', denied.stderr)
@@ -239,9 +247,12 @@ class ProjectScope(unittest.TestCase):
                         '/usr/bin/gh project delete 1 --owner electinfo']:
             with self.subTest(command=command):
                 result = self.hook(command, 2)
-                # Unsupported API mutations still fail before local gate authority;
-                # unrelated GraphQL is no longer mislabeled as a queue enqueue.
-                self.assertIn('Cannot resolve mutation targets', result.stderr)
+                # Unsupported external writes are refused either by the
+                # command parser or by the Task-route resolver; neither path
+                # can borrow a local task's file scope.
+                self.assertTrue('Cannot resolve action' in result.stderr or
+                                'GitHub mutation requires a supported Task-scoped route' in result.stderr,
+                                result.stderr)
 
     def test_wrapped_remote_mutations_cannot_borrow_a_broad_local_gate(self):
         self.f.task('electinfo/enterprise#3300', self.f.ws, artifacts=True)
@@ -256,8 +267,8 @@ class ProjectScope(unittest.TestCase):
                                             capture_output=True, text=True, timeout=10)
                     result = self.hook(command, 2)
                     self.assertNotEqual(reader.returncode,0)
-                    self.assertTrue(shape.get('error'),shape)
-                    self.assertIn('Wrapped GitHub',result.stderr)
+                    self.assertTrue(shape.get('unmodeled_github_mutations'),shape)
+                    self.assertIn('GitHub mutation requires a supported Task-scoped route',result.stderr)
         self.hook(ADD)
         self.hook('timeout 5 gh project list --owner electinfo')
         self.hook('nice gh project view 1 --owner electinfo')

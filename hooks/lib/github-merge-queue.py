@@ -405,15 +405,19 @@ if __name__ == '__main__':
     import sys
     if len(sys.argv) == 4 and sys.argv[1] == '--admin-checkout':
         # This proves only the literal admin command shape and repository
-        # identity. The mutation gate still requires the ordinary task scope,
+        # identity. The task mutation guard still requires the ordinary task scope,
         # exact pinned PR head, review evidence, and publication checks.
         try:
             target = parse_admin_override(sys.argv[2])
-            if not target or not verify_admin_checkout(target, sys.argv[3]):
-                sys.exit(1)
         except BaseException:  # noqa: B036 - uncertainty never means safe
             sys.exit(4)
-        sys.exit(0)
+        if not target:
+            sys.exit(1)
+        try:
+            verified = verify_admin_checkout(target, sys.argv[3])
+        except BaseException:  # noqa: B036 - uncertainty never means safe
+            sys.exit(4)
+        sys.exit(0 if verified else 3)
     if len(sys.argv) == 3 and sys.argv[1] == '--merge-refusal':
         # destructive-guard protocol: 0 = clear, 3 = refuse. Any other status
         # (an import failure before this line exits 1; a predicate fault

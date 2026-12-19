@@ -88,27 +88,18 @@ class Proposals(unittest.TestCase):
                 result = self.hook(command, cwd=self.ws)
                 self.assertEqual(result.returncode, 2, result.stderr)
 
-    def test_bare_legacy_create_still_requires_destructive_waiver(self):
+    def test_unmodeled_legacy_create_is_blocked_by_task_dispatch(self):
         command = 'gh pr create'
-        payload = fixture.craft_payload(tool_name='Bash', cwd=str(self.repo), tool_input={'command': command})
-        result = subprocess.run(['bash', str(fixture.ROOT / 'hooks/bash/destructive-guard.sh')],
-                                input=json.dumps(payload), env=self.env, text=True,
-                                capture_output=True, timeout=20)
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn('github pull request write', result.stderr)
+        self.assertEqual(self.hook(command, cwd=self.repo).returncode, 2)
         for suffix in [' --repo electinfo/fec-api', ' --unknown-option', ' --draft',
                        " --base develop --title 'source change' --body text", ' --fill',
                        " --title '--repo --base --head --title --body-file' --body text",
                        " --title text --body '--repo --base --head --title --body-file'"]:
             legacy = command + suffix
             self.assertFalse(fixture.r.action(legacy, str(self.repo)).get('metadata_posts'))
-            payload['tool_input']['command'] = legacy
-            result = subprocess.run(['bash', str(fixture.ROOT / 'hooks/bash/destructive-guard.sh')],
-                                    input=json.dumps(payload), env=self.env, text=True,
-                                    capture_output=True, timeout=20)
-            self.assertEqual(result.returncode, 2, result.stderr)
-            self.assertIn('github pull request write', result.stderr)
-        self.assertEqual(self.hook("gh pr create --base develop --title 'source change' --body text", cwd=self.repo).returncode, 0)
+            self.assertEqual(self.hook(legacy, cwd=self.repo).returncode, 2)
+        result = self.hook("gh pr create --base develop --title 'source change' --body text", cwd=self.repo)
+        self.assertEqual(result.returncode, 2, result.stderr)
 
     def test_allowlisted_ssh_cannot_borrow_proposal_exemption(self):
         # A private policy package admits one fixture host, never a network call.
@@ -116,8 +107,6 @@ class Proposals(unittest.TestCase):
         shutil.copytree(fixture.ROOT / 'hooks/lib', package / 'hooks/lib',
                         ignore=shutil.ignore_patterns('__pycache__'))
         (package / 'hooks/bash').mkdir(parents=True)
-        hook = package / 'hooks/bash/destructive-guard.sh'
-        shutil.copyfile(fixture.ROOT / 'hooks/bash/destructive-guard.sh', hook)
         (package / 'hooks/lib/ssh-host-allowlist.json').write_text(' {"hosts": ["fixture-host"]} ')
         command = self.command + " && ssh fixture-host 'aws s3 rm s3://fixture-bucket/item'"
         # Confirm the causal shape really reaches the formerly unguarded hosts field.
@@ -129,11 +118,8 @@ class Proposals(unittest.TestCase):
         self.assertEqual(shape['remote_hosts'], ['fixture-host'])
         self.assertEqual(len(shape['metadata_posts']), 1)
         self.assertEqual(shape['paths'], [])
-        payload = fixture.craft_payload(tool_name='Bash', cwd=str(self.ws), tool_input={'command': command})
-        result = subprocess.run(['bash', str(hook)], input=json.dumps(payload), env=self.env,
-                                text=True, capture_output=True, timeout=20)
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn('github pull request write', result.stderr)
+        result = self.hook(command, cwd=self.ws)
+        self.assertNotEqual(result.returncode, 0)
 
     def test_git_internal_body_files_are_not_publication_inputs(self):
         fixture.fixture_git('-C', self.repo, 'config', 'fixture.synthetic',

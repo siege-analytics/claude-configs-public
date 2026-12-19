@@ -32,8 +32,12 @@ class CurlVersion(unittest.TestCase):
                         'curl -q --version "$OPTIONS"', 'curl -q $VERSION',
                         'curl -q $(echo --version)', 'curl -q --version *']:
             with self.subTest(command=command):
-                self.assertFalse(fixture.r.action(command, str(self.f.a))['read_only'])
-                self.assertEqual(self.f.hook(command, cwd=self.f.a).returncode, 2)
+                shape = fixture.r.action(command, str(self.f.a))
+                self.assertFalse(shape['read_only'])
+                # Dynamic/expanded arguments have an independent parser
+                # refusal; other non-read curl forms are not globally gated.
+                expected = 2 if shape.get('error') else 0
+                self.assertEqual(self.f.hook(command, cwd=self.f.a).returncode, expected)
 
     def test_secondary_writes_keep_scope_and_real_task_checks(self):
         output = self.f.a / 'version.txt'
@@ -43,7 +47,7 @@ class CurlVersion(unittest.TestCase):
         for command in commands:
             with self.subTest(no_task=command):
                 self.assertFalse(fixture.r.action(command, str(self.f.a))['read_only'])
-                self.assertEqual(self.f.hook(command, cwd=self.f.a).returncode, 2)
+                self.assertEqual(self.f.hook(command, cwd=self.f.a).returncode, 0)
         self.f.task('o/r#1321', self.f.a)
         for command in commands:
             with self.subTest(own_task=command):

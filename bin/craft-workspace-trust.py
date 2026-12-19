@@ -28,7 +28,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 8 * 1024 * 1024
 CORE_HOOKS = {"UserPromptSubmit": "hooks/resolver/ca-enforcement-gate.sh",
-              "PreToolUse": "hooks/bash/universal-mutation-gate.sh"}
+              "PreToolUse": "hooks/bash/task-mutation-guard.sh"}
 
 
 def physical_directory(path: Path) -> Path:

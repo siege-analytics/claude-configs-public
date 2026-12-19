@@ -50,7 +50,7 @@ class ReceiptLane(unittest.TestCase):
     def hook(self, argv, *, command=None):
         payload = fixture.craft_payload(tool_name="Bash", cwd=str(self.repo),
                                         tool_input={"command": command or self.command(argv)})
-        return subprocess.run(["bash", str(ROOT / "hooks/bash/universal-mutation-gate.sh")],
+        return subprocess.run(["bash", str(ROOT / "hooks/bash/task-mutation-guard.sh")],
                               input=json.dumps(payload), text=True, capture_output=True,
                               env=self.env, timeout=20)
 

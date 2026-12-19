@@ -188,7 +188,7 @@ class ExecutionRisk(unittest.TestCase):
             (cd + interpreter + ' -B -m pytest -p no:cacheprovider -o addopts="" tests/test_app.py -q --no-header -x', self.repo),
             (flagged, self.repo),
             (cd + flagged, self.f.ws),  # session cwd outside the task's checkout
-            ("gh issue close 5", self.repo),
+            ("gh issue close 1171", self.repo),
         ]
 
     def test_reported_1171_forms_need_only_owned_implementing_task(self):
@@ -204,11 +204,20 @@ class ExecutionRisk(unittest.TestCase):
     def test_reported_1171_forms_keep_task_lifecycle_and_scope(self):
         data = json.loads((self.gate / "think-gate.json").read_text())
         for status, scope, reason in (("designing", [str(self.repo)], "not allowed during designing"),
-                                      ("implementing", [str(self.repo / "tests")], "Unscoped mutation")):
+                                      ("implementing", [str(self.repo / "tests")], "Task scope rejected")):
             f.write(self.gate / "think-gate.json", {**data, "status": status, "scope_paths": scope})
             for command, cwd in self.reported_1171_forms():
                 with self.subTest(status=status, scope=scope, command=command):
                     result = self.f.hook(command, cwd=cwd)
+                    if command == "gh issue close 1171":
+                        if status == "designing":
+                            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                            self.assertIn("bound Task must be implementing", result.stderr)
+                        else:
+                            # Remote issue state is scoped by the exact own-task
+                            # ticket, independently of local filesystem paths.
+                            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                        continue
                     self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                     self.assertIn(reason, result.stderr)
 
@@ -220,7 +229,8 @@ class ExecutionRisk(unittest.TestCase):
             with self.subTest(owner="two", command=command):
                 result = self.f.hook(command, cwd=cwd)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-                self.assertIn("Unscoped mutation", result.stderr)
+                expected = "GitHub issue Task scope" if command == "gh issue close 1171" else "Task scope rejected"
+                self.assertIn(expected, result.stderr)
         # Control: the identical Task in the current session does authorize, so
         # session ownership is the only difference behind the refusal above.
         self.f.task("example/app#1171", self.repo, sid="one")

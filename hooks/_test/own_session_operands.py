@@ -82,7 +82,8 @@ class OwnOperands(unittest.TestCase):
     def test_commit_message_file_is_read_but_git_still_needs_its_owner(self):
         message = self.data / 'msg.txt'; message.write_text('fix: scratch input\n\nRefs #1166\n')
         command = self.command('git', '-C', self.f.repo, 'commit', '-F', message)
-        self.f.assertGate(2, command)
+        # Taskless ordinary mutations no longer inherit a workspace-wide gate.
+        self.f.assertGate(0, command)
         self.f.task('o/r#1166', self.f.repo, artifacts=True)
         self.f.assertGate(0, command)
         self.f.assertGate(0, self.command('git', '-C', self.f.repo, 'commit', '--file=' + str(message)))

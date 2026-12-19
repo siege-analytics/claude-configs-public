@@ -3,16 +3,25 @@
 from __future__ import annotations
 
 import json
+import importlib.util
 import os
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = Path("scripts/ci/protected-policy-range.py")
+POLICY_RANGE_SPEC = importlib.util.spec_from_file_location(
+    "protected_policy_range_test_target", ROOT / SCRIPT,
+)
+assert POLICY_RANGE_SPEC is not None and POLICY_RANGE_SPEC.loader is not None
+POLICY_RANGE = importlib.util.module_from_spec(POLICY_RANGE_SPEC)
+POLICY_RANGE_SPEC.loader.exec_module(POLICY_RANGE)
 
 
 def run(*command: str, cwd: Path, check: bool = True, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -89,6 +98,20 @@ class ProtectedPolicyPilotTest(unittest.TestCase):
         if configure_hook:
             git(repo, "config", "core.hooksPath", ".githooks")
         return repo, git(repo, "rev-parse", "HEAD").stdout.strip()
+
+    def test_candidate_json_propagates_git_errors_but_maps_absent_entry_to_none(self):
+        repo = self.temp / "trusted"
+        with patch.object(POLICY_RANGE, "git", return_value=b""):
+            self.assertIsNone(POLICY_RANGE.candidate_json(repo, "head", Path("receipt.json"), json.loads))
+
+        git_error = subprocess.CalledProcessError(128, ["git", "show"])
+        with patch.object(POLICY_RANGE, "git", side_effect=git_error):
+            with self.assertRaises(subprocess.CalledProcessError):
+                POLICY_RANGE.candidate_json(repo, "head", Path("receipt.json"), json.loads)
+
+        with patch.object(POLICY_RANGE, "git", side_effect=[b"100644 blob abc\treceipt.json\0", git_error]):
+            with self.assertRaises(subprocess.CalledProcessError):
+                POLICY_RANGE.candidate_json(repo, "head", Path("receipt.json"), json.loads)
 
     def message(self, subject: str, *, ticket: bool = True) -> str:
         suffix = " #1002" if ticket else ""
@@ -191,6 +214,138 @@ class ProtectedPolicyPilotTest(unittest.TestCase):
         )
         self.assertEqual((code, denied["state"]), (1, "denied"))
 
+    def test_ticketed_commit_does_not_depend_on_merge_tree(self):
+        repo, base = self.make_repo()
+        self.change(repo, "ticketed", self.message("ordinary ticketed commit"))
+        marker = self.temp / "ticketed-merge-tree-called"
+        real_git = shutil.which("git")
+        self.assertIsNotNone(real_git)
+        wrapper_dir = self.temp / "slow-git"
+        wrapper_dir.mkdir()
+        wrapper = wrapper_dir / "git"
+        wrapper.write_text(
+            "#!/bin/sh\n"
+            f"case \"$*\" in *merge-tree*) : > {shlex.quote(str(marker))}; exit 124;; esac\n"
+            f"exec {shlex.quote(real_git or 'git')} \"$@\"\n",
+            encoding="utf-8",
+        )
+        wrapper.chmod(0o755)
+
+        with patch.dict(os.environ, {"PATH": f"{wrapper_dir}:{os.environ.get('PATH', '')}"}):
+            code, receipt = self.evaluate(repo, base, "develop")
+
+        self.assertEqual((code, receipt["state"]), (0, "eligible"))
+        self.assertFalse(marker.exists(), "ticketed commits must not invoke merge-tree")
+
+    def test_exact_target_base_sync_merge_needs_no_ticket_but_manual_changes_do(self):
+        repo, original_base = self.make_repo()
+        git(repo, "switch", "-c", "develop")
+        self.change(repo, "develop-work", self.message("develop work"))
+        git(repo, "switch", "-c", "main", original_base)
+        self.change(repo, "main-work", self.message("main work"))
+        current_main = git(repo, "rev-parse", "HEAD").stdout.strip()
+        git(repo, "switch", "develop")
+        git(repo, "-c", "core.hooksPath=/dev/null", "merge", "--no-ff", "-m", "Merge branch 'main' into develop", "main")
+
+        code, receipt = self.evaluate(repo, current_main, "main", head_branch="develop")
+        self.assertEqual((code, receipt["state"]), (0, "eligible"), receipt)
+        sync_commit = receipt["candidate"]["commits"][-1]
+        self.assertEqual(sync_commit["parents"][1], current_main)
+        self.assertEqual(sync_commit["ticket_policy"], "exact-base-sync-merge")
+
+        edited, original_base = self.make_repo()
+        git(edited, "switch", "-c", "develop")
+        self.change(edited, "develop-work", self.message("develop work"))
+        git(edited, "switch", "-c", "main", original_base)
+        self.change(edited, "main-work", self.message("main work"))
+        current_main = git(edited, "rev-parse", "HEAD").stdout.strip()
+        git(edited, "switch", "develop")
+        git(edited, "-c", "core.hooksPath=/dev/null", "merge", "--no-ff", "--no-commit", "main")
+        (edited / "manual-resolution.md").write_text("# Extra unreviewed change\n", encoding="utf-8")
+        git(edited, "add", "manual-resolution.md")
+        git(edited, "-c", "core.hooksPath=/dev/null", "commit", "-m", "Merge branch 'main' into develop")
+
+        code, denied = self.evaluate(edited, current_main, "main", head_branch="develop")
+        self.assertEqual((code, denied["state"]), (1, "denied"))
+        self.assertIn("lacks a required ticket reference", denied["diagnostic"])
+
+    def test_ticketless_base_sync_exception_rejects_duplicate_parents(self):
+        repo, base = self.make_repo()
+        git(repo, "switch", "-c", "main", base)
+        git(repo, "switch", "-c", "develop", base)
+        tree = git(repo, "show", "-s", "--format=%T", base).stdout.strip()
+        duplicate = git(
+            repo, "commit-tree", tree, "-p", base, "-p", base,
+            "-m", "synthetic duplicate-parent commit",
+        ).stdout.strip()
+        git(repo, "update-ref", "refs/heads/develop", duplicate)
+
+        code, denied = self.evaluate(repo, base, "main", head_branch="develop")
+        self.assertEqual((code, denied["state"]), (1, "denied"), denied)
+        self.assertIn("lacks a required ticket reference", denied["diagnostic"])
+
+    def test_ticketless_base_sync_exception_rejects_already_included_base(self):
+        repo, base = self.make_repo()
+        git(repo, "switch", "-c", "main", base)
+        git(repo, "switch", "-c", "develop", base)
+        self.change(repo, "develop-work", self.message("develop work"))
+        first_parent = git(repo, "rev-parse", "HEAD").stdout.strip()
+        tree = git(repo, "show", "-s", "--format=%T", first_parent).stdout.strip()
+        redundant = git(
+            repo, "commit-tree", tree, "-p", first_parent, "-p", base,
+            "-m", "synthetic redundant base merge",
+        ).stdout.strip()
+        git(repo, "update-ref", "refs/heads/develop", redundant)
+
+        code, denied = self.evaluate(repo, base, "main", head_branch="develop")
+        self.assertEqual((code, denied["state"]), (1, "denied"), denied)
+        self.assertIn("lacks a required ticket reference", denied["diagnostic"])
+
+    def test_later_gitattributes_cannot_reclassify_manual_merge_as_clean(self):
+        repo, original_base = self.make_repo()
+        git(repo, "switch", "-c", "develop")
+        target = repo / "conflicted.txt"
+        target.write_text("base\n", encoding="utf-8")
+        git(repo, "add", "conflicted.txt")
+        git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "add base content #1002")
+
+        git(repo, "switch", "-c", "main", original_base)
+        target.write_text("main side\n", encoding="utf-8")
+        git(repo, "add", "conflicted.txt")
+        git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "main content #1002")
+        current_main = git(repo, "rev-parse", "HEAD").stdout.strip()
+
+        git(repo, "switch", "develop")
+        target.write_text("develop side\n", encoding="utf-8")
+        git(repo, "add", "conflicted.txt")
+        git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "develop content #1002")
+        merge = git(repo, "merge", "--no-ff", "--no-commit", "main", check=False)
+        self.assertNotEqual(merge.returncode, 0, "the pre-merge attributes must leave a content conflict")
+        target.write_text("develop side\nmain side\n", encoding="utf-8")
+        git(repo, "add", "conflicted.txt")
+        git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "manual conflict resolution")
+        manual_merge = git(repo, "rev-parse", "HEAD").stdout.strip()
+
+        # The final candidate checkout now declares the built-in union driver.
+        # A validator that reads attributes from HEAD instead of the merge inputs
+        # would misclassify the earlier manually resolved merge as automatic.
+        (repo / ".gitattributes").write_text("conflicted.txt merge=union\n", encoding="utf-8")
+        git(repo, "add", ".gitattributes")
+        git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "add later merge attribute #1002")
+
+        parents = git(repo, "show", "-s", "--format=%P", manual_merge).stdout.split()
+        unbound = run(
+            "git", "-C", str(repo), "merge-tree", "--write-tree", *parents,
+            cwd=repo, check=False,
+        )
+        recorded_tree = git(repo, "show", "-s", "--format=%T", manual_merge).stdout.strip()
+        self.assertEqual(unbound.returncode, 0, unbound.stderr)
+        self.assertEqual(unbound.stdout.splitlines()[0].strip(), recorded_tree)
+        self.assertFalse(POLICY_RANGE.exact_base_sync_merge(repo, manual_merge, current_main))
+        code, denied = self.evaluate(repo, current_main, "main", head_branch="develop")
+        self.assertEqual((code, denied["state"]), (1, "denied"))
+        self.assertIn("lacks a required ticket reference", denied["diagnostic"])
+
     def test_both_profiles_follow_develop_with_distinct_policy_provenance(self):
         strict, strict_base = self.make_repo("strict-release")
         trunk, trunk_base = self.make_repo("synthetic-trunk")
@@ -227,7 +382,7 @@ class ProtectedPolicyPilotTest(unittest.TestCase):
         self.change(repo, "valid-head", self.message("valid head"))
         code, receipt = self.evaluate(repo, base, "develop")
         self.assertEqual((code, receipt["state"]), (1, "denied"))
-        self.assertIn("lacks required", receipt["diagnostic"])
+        self.assertIn("lacks a required ticket reference", receipt["diagnostic"])
 
     def test_missing_or_inert_local_hook_does_not_become_protected_evidence(self):
         absent, absent_base = self.make_repo(configure_hook=False)
@@ -295,7 +450,7 @@ class ProtectedPolicyPilotTest(unittest.TestCase):
         self.change(repo, 'missing-ticket', self.message('Candidate without ticket', ticket=False), no_verify=True)
         code, denied = self.evaluate(repo, base, 'develop')
         self.assertEqual((code, denied['state']), (1, 'denied'))
-        self.assertIn('lacks required approved ticket evidence', denied['diagnostic'])
+        self.assertIn('lacks a required ticket reference', denied['diagnostic'])
 
     def test_installed_bytes_and_recomputed_digests_fail_closed(self):
         mutations = ("stale", "mixed", "missing", "resident", "parent-digest", "effective-digest")
@@ -416,7 +571,7 @@ class ProtectedPolicyPilotTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn('"state":"denied"', result.stdout)
-        self.assertIn("lacks required approved ticket evidence", result.stdout)
+        self.assertIn("lacks a required ticket reference", result.stdout)
 
     def test_executed_default_workflow_identity_is_distinct_and_fail_closed(self):
         repo, base = self.make_repo()
