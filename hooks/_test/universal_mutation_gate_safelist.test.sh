@@ -213,23 +213,23 @@ expect_block \
   "$(payload "git -C /repo diff --output=/tmp/pwn HEAD~1")"
 
 # --- Historic examples: generic command shapes no longer invoke a global gate
-expect_pass \
-  "sed -n with w command does not require a workspace-wide task gate: it writes a file" \
+expect_block \
+  "sed -n with w command is refused because it writes outside modeled targets" \
   "$HOOK" \
   "$(payload "sed -n '1w /tmp/e704_probe_w' README.md")"
 
-expect_pass \
-  "sed -n with e command does not require a workspace-wide task gate: GNU sed executes shell" \
+expect_block \
+  "sed -n with e command is refused because GNU sed executes shell" \
   "$HOOK" \
   "$(payload "sed -n '1e id' README.md")"
 
-expect_pass \
-  "sed -n with s///w does not require a workspace-wide task gate" \
+expect_block \
+  "sed -n with s///w is refused because it writes outside modeled targets" \
   "$HOOK" \
   "$(payload "sed -n 's/a/b/w /tmp/e704_probe_sw' README.md")"
 
-expect_pass \
-  "sed -n with r command does not require a workspace-wide task gate" \
+expect_block \
+  "sed -n with r command is refused because it reads an unmodeled file" \
   "$HOOK" \
   "$(payload "sed -n '1r /etc/passwd' README.md")"
 

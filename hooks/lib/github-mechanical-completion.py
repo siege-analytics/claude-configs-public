@@ -8,10 +8,11 @@ import shlex
 import subprocess
 import sys
 import time
-from task_actions import shell_tokens, github_ticket_reference as reference
+from task_actions import shell_tokens, github_ticket_reference as reference, github_pr_task_mutation
 
 REPO = r'[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*'
 SHA = r'[0-9a-f]{40}'
+BRANCH = r'[A-Za-z0-9_./-]+'
 _DEADLINE = 0
 
 
@@ -63,6 +64,14 @@ def item_url_matches(value, repo, resource, number):
                 and match[3] == resource and match[4] == str(number))
 
 
+def scaffold_merge_refs_allowed(repo, base, head):
+    """The scaffold promotes develop to main; feature work merges to develop."""
+    if repo.casefold() != 'siege-analytics/claude-configs-public':
+        return True
+    return ((base == 'develop' and head != 'main')
+            or (base == 'main' and head == 'develop'))
+
+
 def github_origin_repo(cwd):
     """Return the canonical owner/repo only for a literal github.com origin."""
     origin = git(cwd, 'config', '--get', 'remote.origin.url')
@@ -78,7 +87,7 @@ def github_origin_repo(cwd):
 
 def verify(command, cwd, body):
     """Return False outside the exact grammar; proof failures are diagnostic."""
-    if not re.match(r'^\s*(?:gh\s+(?:pr\s+ready|(?:issue|pr)\s+close)\s|cd\s|CCP_TASK_ID=)', command):
+    if not re.match(r'^\s*(?:gh\s+(?:pr\s+(?:ready|merge)|(?:issue|pr)\s+close)\s|cd\s|CCP_TASK_ID=)', command):
         return False
     global _DEADLINE
     _DEADLINE = time.monotonic() + 8.0
@@ -96,27 +105,33 @@ def verify(command, cwd, body):
         tokens = tokens[1:]
     require(not any(op or glob for _, op, glob in tokens), 'split mechanical transitions into one literal gh command')
     args = [word for word, _, _ in tokens]
-    if args[:3] not in (['gh', 'pr', 'ready'], ['gh', 'issue', 'close'], ['gh', 'pr', 'close']):
-        return False
-    require(len(args) >= 4 and re.fullmatch(r'[1-9][0-9]*', args[3]), 'use an explicit numeric item selector')
-    kind, action, number = args[1], args[2], int(args[3])
-    flags = {}; i = 4
-    while i < len(args):
-        flag, equal, value = args[i].partition('=')
-        flag = {'-R': '--repo', '-c': '--comment'}.get(flag, flag)
-        require(flag in {'--repo', '--comment', '--reason'} and flag not in flags, 'unsupported or duplicate mechanical transition option')
-        if not equal:
-            i += 1
-            require(i < len(args), 'missing mechanical transition option value')
-            value = args[i]
-        flags[flag] = value; i += 1
-    if '--repo' in flags:
-        repo = flags['--repo']
-        require(re.fullmatch(REPO, repo), 'supply one literal --repo owner/repository')
+    merge_target = github_pr_task_mutation(args) if args[:3] == ['gh', 'pr', 'merge'] else None
+    if merge_target is not None:
+        kind, action, number = 'pr', 'merge', merge_target['issue']
+        repo = merge_target.get('repository') or github_origin_repo(prefix_root or cwd)
+        flags = {'--repo': repo}
+    elif args[:3] in (['gh', 'pr', 'ready'], ['gh', 'issue', 'close'], ['gh', 'pr', 'close']):
+        require(len(args) >= 4 and re.fullmatch(r'[1-9][0-9]*', args[3]), 'use an explicit numeric item selector')
+        kind, action, number = args[1], args[2], int(args[3])
+        flags = {}; i = 4
+        while i < len(args):
+            flag, equal, value = args[i].partition('=')
+            flag = {'-R': '--repo', '-c': '--comment'}.get(flag, flag)
+            require(flag in {'--repo', '--comment', '--reason'} and flag not in flags, 'unsupported or duplicate mechanical transition option')
+            if not equal:
+                i += 1
+                require(i < len(args), 'missing mechanical transition option value')
+                value = args[i]
+            flags[flag] = value; i += 1
+        if '--repo' in flags:
+            repo = flags['--repo']
+            require(re.fullmatch(REPO, repo), 'supply one literal --repo owner/repository')
+        else:
+            # gh defaults to the checkout's origin. Preserve that normal form while
+            # still binding it to the task repo below; no ambient GH_REPO inference.
+            repo = github_origin_repo(prefix_root or cwd)
     else:
-        # gh defaults to the checkout's origin. Preserve that normal form while
-        # still binding it to the task repo below; no ambient GH_REPO inference.
-        repo = github_origin_repo(prefix_root or cwd)
+        return False
     body = flags.get('--comment', '')
     require((os.environ.get('GH_HOST') or 'github.com') == 'github.com', 'only github.com proof is supported')
     require(not os.environ.get('GH_REPO') or os.environ['GH_REPO'].lower() == repo.lower(), 'conflicting ambient repository')
@@ -172,7 +187,7 @@ def verify(command, cwd, body):
     labels = metadata.get('labels', [])
     require(isinstance(labels, list) and not set(labels) & {'role::reviewer', 'role::observer'}, 'review-only session role cannot ready or close items')
     viewer = None
-    if kind == 'pr':
+    if kind == 'pr' and action in {'ready', 'close'}:
         # Installation tokens cannot read REST /user. The fixed GraphQL
         # viewer read proves the same existing actor without changing tokens.
         identity = read(['graphql', '-f', 'query=query { viewer { login } }'])
@@ -196,6 +211,26 @@ def verify(command, cwd, body):
         require(head.get('repo', {}).get('full_name', '').lower() == repo.lower(), 'own PR must originate in the selected PR repository')
         require(head.get('ref') == git(task_root, 'branch', '--show-current') and head.get('sha') == git(task_root, 'rev-parse', 'HEAD'), 'PR head does not match this task worktree branch and commit')
         require(reference(value.get('body'), task_number, ticket_repo, source_repo=repo) or reference(value.get('body'), task_number, ticket_repo, 'reference', source_repo=repo), 'PR body lacks a Refs/Fixes declaration for the own-task ticket')
+        return True
+
+    if action == 'merge':
+        require(merge_target is not None, 'PR merge target could not be resolved')
+        require(merge_target.get('head'), 'PR merge must pin --match-head-commit to the reviewed head')
+        value = pr(number)
+        require(value.get('state') == 'open' and value.get('draft') is False, 'PR must be open and ready to merge')
+        require(value.get('head', {}).get('sha') == merge_target['head'], 'PR head moved from --match-head-commit')
+        base_ref = value.get('base', {}).get('ref')
+        head_ref = value.get('head', {}).get('ref')
+        require(isinstance(base_ref, str) and re.fullmatch(BRANCH, base_ref)
+                and '..' not in base_ref and '@{' not in base_ref
+                and isinstance(head_ref, str) and re.fullmatch(BRANCH, head_ref)
+                and '..' not in head_ref and '@{' not in head_ref,
+                'PR merge branch refs are missing or malformed')
+        require(scaffold_merge_refs_allowed(repo, base_ref, head_ref),
+                'scaffold merge topology requires feature work into develop and develop into main')
+        require(reference(value.get('body'), task_number, ticket_repo, source_repo=repo)
+                or reference(value.get('body'), task_number, ticket_repo, 'reference', source_repo=repo),
+                'PR body lacks a Refs/Fixes declaration for the selected Task ticket')
         return True
 
     nomination = re.fullmatch(r'(fixed|superseded) by PR #([1-9][0-9]*)[.!]?', body.strip().splitlines()[0] if body.strip() else '', re.I)

@@ -247,9 +247,12 @@ class ProjectScope(unittest.TestCase):
                         '/usr/bin/gh project delete 1 --owner electinfo']:
             with self.subTest(command=command):
                 result = self.hook(command, 2)
-                # Unsupported API mutations still fail before local gate authority;
-                # unrelated GraphQL is no longer mislabeled as a queue enqueue.
-                self.assertIn('Cannot resolve action', result.stderr)
+                # Unsupported external writes are refused either by the
+                # command parser or by the Task-route resolver; neither path
+                # can borrow a local task's file scope.
+                self.assertTrue('Cannot resolve action' in result.stderr or
+                                'GitHub mutation requires a supported Task-scoped route' in result.stderr,
+                                result.stderr)
 
     def test_wrapped_remote_mutations_cannot_borrow_a_broad_local_gate(self):
         self.f.task('electinfo/enterprise#3300', self.f.ws, artifacts=True)
@@ -264,8 +267,8 @@ class ProjectScope(unittest.TestCase):
                                             capture_output=True, text=True, timeout=10)
                     result = self.hook(command, 2)
                     self.assertNotEqual(reader.returncode,0)
-                    self.assertTrue(shape.get('error'),shape)
-                    self.assertIn('Cannot resolve action',result.stderr)
+                    self.assertTrue(shape.get('unmodeled_github_mutations'),shape)
+                    self.assertIn('GitHub mutation requires a supported Task-scoped route',result.stderr)
         self.hook(ADD)
         self.hook('timeout 5 gh project list --owner electinfo')
         self.hook('nice gh project view 1 --owner electinfo')

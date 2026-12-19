@@ -1280,6 +1280,91 @@ def ssh_invocation(args: list[str]):
                                "or as `timeout <N> ssh ...` (#1160)")
 
 
+def sed_program_is_bounded(program: str) -> bool:
+    """Admit only simple substitution or line-address programs.
+
+    Sed's e/w/r commands can execute processes or reach files that are not
+    represented by its positional operands. This deliberately small grammar
+    keeps those effects outside the ordinary reader and task-scope model.
+    """
+    if not program or any(char in program for char in "\r\n;"):
+        return False
+    if re.fullmatch(r"(?:[0-9]+|\$)?(?:,(?:[0-9]+|\$))?[pdq=]", program):
+        return True
+    match = re.match(r"^(?:(?:[0-9]+|\$)(?:,(?:[0-9]+|\$))?)?s([^A-Za-z0-9\\\s])", program)
+    if not match:
+        return False
+    delimiter = match[1]
+    index = match.end()
+    fields = []
+    for _ in range(2):
+        start = index
+        while index < len(program):
+            if program[index] == "\\":
+                index += 2
+                continue
+            if program[index] == delimiter:
+                break
+            index += 1
+        if index >= len(program):
+            return False
+        fields.append(program[start:index])
+        index += 1
+    # Only output/regexp flags are accepted. In particular e and w are denied.
+    return bool(re.fullmatch(r"[gIp]*", program[index:]))
+
+
+def sed_invocation(args: list[str]):
+    """Parse a constrained sed reader or in-place edit; return None otherwise."""
+    if not args or args[0] not in {"sed", "/usr/bin/sed"}:
+        return None
+    scripts = []
+    targets = []
+    in_place = False
+    flags = {"-n", "--quiet", "--silent", "-E", "-r", "--regexp-extended",
+             "-s", "--separate", "-u", "--unbuffered", "-z", "--null-data"}
+    index = 1
+    literal_targets = False
+    while index < len(args):
+        token = args[index]
+        if literal_targets:
+            targets.append(token)
+        elif token == "--":
+            literal_targets = True
+        elif token in flags:
+            pass
+        elif token in {"-i", "--in-place"}:
+            in_place = True
+            if index + 1 < len(args) and args[index + 1] == "":
+                index += 1  # BSD sed's explicit empty backup suffix.
+        elif token.startswith("--in-place=") or token.startswith("-i") and token != "-i":
+            suffix = token.split("=", 1)[1] if token.startswith("--in-place=") else token[2:]
+            if suffix:
+                return None  # Backups need an independently modeled output path.
+            in_place = True
+        elif token in {"-e", "--expression"}:
+            index += 1
+            if index >= len(args):
+                return None
+            scripts.append(args[index])
+        elif token.startswith("--expression="):
+            scripts.append(token.split("=", 1)[1])
+        elif token in {"-f", "--file"} or token.startswith("--file="):
+            return None  # Script files can hide unbounded commands.
+        elif token.startswith("-"):
+            return None
+        elif not scripts:
+            scripts.append(token)
+        else:
+            targets.append(token)
+        index += 1
+    if len(scripts) != 1 or not sed_program_is_bounded(scripts[0]):
+        return None
+    if (in_place and not targets) or any(not item or item.startswith("-") for item in targets):
+        return None
+    return {"in_place": in_place, "targets": targets}
+
+
 def reader(args: list[str]) -> bool:
     if not args:
         return False
@@ -3287,12 +3372,23 @@ def _action(command: str, cwd: str) -> dict:
             paths.extend(canonical(value, effective) for value in args[4:])
             self_managed = False
         elif args[0] in {'sed', '/usr/bin/sed'}:
-            # sed's e and w commands can execute arbitrary processes or write
-            # arbitrary files. Admit only the bounded stdin reader grammar;
-            # a missing Task must not turn these unbounded forms into local
-            # fallback mutations.
-            if released_read_verdict(shlex.join(args)) != 0:
+            # Bound sed's program before trusting its positional operands.
+            # e/w/r can escape the visible target list, so refuse them even
+            # when no Task gate applies. Simple in-place edits are ordinary
+            # explicit-path mutations and remain subject to the selected
+            # Task's scope, or to independent guards when no Task is bound.
+            parsed_sed = sed_invocation(args)
+            if parsed_sed is None:
                 raise UnknownShape('unsupported sed program may execute or write outside modeled targets')
+            if parsed_sed['in_place']:
+                if any(arg_globs):
+                    raise UnknownShape('expanded sed in-place targets require explicit concrete paths')
+                reads = False
+                mutation_commands += 1
+                paths.extend(canonical(value, effective) for value in parsed_sed['targets'])
+                self_managed = False
+            else:
+                reads = True
         elif args[0] in {'awk', '/usr/bin/awk'}:
             # Unknown awk programs can execute commands and write arbitrary
             # paths through the language itself. Keep this parser refusal

@@ -185,19 +185,19 @@ cat >"$TMP/think-gate.json" <<JSON
 JSON
 out=$(printf '%s' "$mutation_payload" | CRAFT_AGENT_WORKSPACE="$TMP" CRAFT_AGENT_SESSION_ID=session-brand-new bash "$TMP_MUTATION" 2>&1)
 code=$?
-if [[ "$code" -eq 2 ]] && echo "$out" | grep -q "Unscoped mutation" && ! echo "$out" | grep -q "#foreign-root"; then
+if [[ "$code" -eq 0 && -z "$out" ]]; then
   _HARNESS_PASS=$((_HARNESS_PASS + 1))
-  printf '  [PASS] mutation gate does not use foreign workspace-root gate as current task\n'
+  printf '  [PASS] task mutation guard ignores foreign workspace-root gate for ordinary local work\n'
 else
   _HARNESS_FAIL=$((_HARNESS_FAIL + 1))
-  _HARNESS_FAILED_NAMES+=("mutation gate does not use foreign workspace-root gate as current task")
-  printf '  [FAIL] mutation gate used or reported foreign gate unexpectedly (exit %s)\n' "$code"
+  _HARNESS_FAILED_NAMES+=("task mutation guard ignores foreign workspace-root gate for ordinary local work")
+  printf '  [FAIL] task mutation guard stopped ordinary local work (exit %s)\n' "$code"
   printf '         output: %s\n' "${out:0:400}"
 fi
 
 # Same repo but foreign session is the sharper task-scoping case. A local
 # .think-gate.json from another session must not be revived after resolver
-# rejection by prompt gates or mutation gates.
+# rejection. With no current Task binding, ordinary local work continues.
 rm -f "$TMP/think-gate.json"
 cat >"$TMP/repo/.think-gate.json" <<JSON
 {"ticket":"#same-repo-foreign-session","repo_root":"$TMP/repo","session":"session-other","status":"implementing"}
@@ -226,13 +226,13 @@ fi
 
 out=$(printf '%s' "$mutation_payload" | CRAFT_AGENT_WORKSPACE="$TMP" CRAFT_AGENT_SESSION_ID=session-brand-new bash "$TMP_MUTATION" 2>&1)
 code=$?
-if [[ "$code" -eq 2 ]] && echo "$out" | grep -q "Unscoped mutation" && ! echo "$out" | grep -q "#same-repo-foreign-session"; then
+if [[ "$code" -eq 0 && -z "$out" ]]; then
   _HARNESS_PASS=$((_HARNESS_PASS + 1))
-  printf '  [PASS] mutation gate ignores same-repo foreign-session local gate\n'
+  printf '  [PASS] task mutation guard ignores foreign-session gate for ordinary local work\n'
 else
   _HARNESS_FAIL=$((_HARNESS_FAIL + 1))
-  _HARNESS_FAILED_NAMES+=("mutation gate ignores same-repo foreign-session local gate")
-  printf '  [FAIL] mutation gate used same-repo foreign-session local gate (exit %s)\n' "$code"
+  _HARNESS_FAILED_NAMES+=("task mutation guard ignores foreign-session gate for ordinary local work")
+  printf '  [FAIL] task mutation guard stopped ordinary local work (exit %s)\n' "$code"
   printf '         output: %s\n' "${out:0:400}"
 fi
 
@@ -250,9 +250,8 @@ else
   printf '         output: %s\n' "${out:0:300}"
 fi
 
-# Terminal-status gates without artifacts are closed-out markers, not active
-# implementation gates. They must not block read/exploration commands, but they
-# also must not grant mutation ability.
+# Terminal-status gates are not active Task bindings. They neither block nor
+# authorize ordinary local work; independent action-specific guards still run.
 cat >"$TMP/sessions/session-brand-new/tasks/current/think-gate.json" <<JSON
 {"ticket":"#closed-no-artifacts","repo_root":"$TMP/repo","session":"session-brand-new","status":"complete"}
 JSON
@@ -271,14 +270,15 @@ fi
 
 out=$(printf '%s' "$mutation_payload" | CRAFT_AGENT_WORKSPACE="$TMP" CRAFT_AGENT_SESSION_ID=session-brand-new bash "$TMP_MUTATION" 2>&1)
 code=$?
-# Terminal records are excluded from ownership, not merely missing artifacts.
-if [[ "$code" -eq 2 ]] && echo "$out" | grep -q "Unscoped mutation"; then
+# Terminal records are excluded from ownership and are never a shared-root
+# gate. The ordinary local action proceeds through its other configured guards.
+if [[ "$code" -eq 0 && -z "$out" ]]; then
   _HARNESS_PASS=$((_HARNESS_PASS + 1))
-  printf '  [PASS] terminal gate without artifacts does not authorize mutation\n'
+  printf '  [PASS] terminal gate without artifacts does not block ordinary local work\n'
 else
   _HARNESS_FAIL=$((_HARNESS_FAIL + 1))
-  _HARNESS_FAILED_NAMES+=("terminal gate without artifacts does not authorize mutation")
-  printf '  [FAIL] terminal gate without artifacts mutation behavior wrong (exit %s)\n' "$code"
+  _HARNESS_FAILED_NAMES+=("terminal gate without artifacts does not block ordinary local work")
+  printf '  [FAIL] terminal gate without artifacts blocked local work (exit %s)\n' "$code"
   printf '         output: %s\n' "${out:0:400}"
 fi
 
