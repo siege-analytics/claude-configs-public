@@ -2177,6 +2177,119 @@ def github_issue_task_mutation(args):
             'repository': repository.casefold()}
 
 
+def github_pr_task_mutation(args):
+    """Model literal PR lifecycle/merge commands for explicit Task routing."""
+    args = list(args)
+    prefix_repo = ''
+    if len(args) >= 3 and args[0] == 'gh' and (
+            args[1].startswith('--repo=') or args[1].startswith('-R=')
+            or args[1].startswith('-R') and args[1] != '-R'):
+        prefix_repo = args[1].split('=', 1)[1] if '=' in args[1] else args[1][2:]
+        args = ['gh', *args[2:]]
+    if len(args) >= 4 and args[0] == 'gh' and args[1] in {'--repo', '-R'}:
+        prefix_repo = args[2]
+        args = ['gh', *args[3:]]
+    if len(args) >= 4 and args[:2] == ['gh', 'pr'] and args[2] in {'--repo', '-R'}:
+        if prefix_repo:
+            raise UnknownShape('conflicting pull request repository selectors')
+        prefix_repo = args[3]
+        args = ['gh', 'pr', *args[4:]]
+    elif len(args) >= 3 and args[:2] == ['gh', 'pr'] and args[2].startswith('-R') and args[2] != '-R':
+        if prefix_repo:
+            raise UnknownShape('conflicting pull request repository selectors')
+        prefix_repo = args[2][2:]
+        args = ['gh', 'pr', *args[3:]]
+    if args[:2] != ['gh', 'pr'] or args[2:3] not in (
+            ['ready'], ['close'], ['reopen'], ['merge']):
+        return None
+    operation = args[2]
+    number = ''
+    repository = prefix_repo
+    seen = set()
+    common = {'--repo': 'text', '-R': 'text'}
+    allowed = {
+        'ready': {**common, '--undo': 'bool'},
+        'close': {**common, '-c': 'text', '--comment': 'text', '-d': 'bool', '--delete-branch': 'bool'},
+        'reopen': {**common, '-c': 'text', '--comment': 'text'},
+        # Merge notes are inline text in the supported grammar. File-backed
+        # inputs stay unsupported so a read path cannot disappear
+        # when this external mutation is routed through its Task scope.
+        'merge': {**{key: value for key, value in _GH_FLAG_KINDS[('pr', 'merge')].items()
+                    if key not in {'-F', '--body-file'}}, '--repo': 'text', '-R': 'text'},
+    }[operation]
+    normalized, index = args[:3], 3
+    while index < len(args):
+        word = args[index]
+        if word.startswith('-') and not word.startswith('--') and len(word) > 2:
+            cluster = word[1:]
+            offset = 0
+            while offset < len(cluster):
+                flag = '-' + cluster[offset]
+                kind = allowed.get(flag)
+                if kind is None:
+                    raise UnknownShape('unsupported or duplicate pull request mutation option')
+                if kind == 'bool':
+                    normalized.append(flag)
+                    offset += 1
+                    continue
+                value = cluster[offset + 1:]
+                if value.startswith('='):
+                    value = value[1:]
+                if not value:
+                    index += 1
+                    if index >= len(args):
+                        raise UnknownShape('pull request mutation option requires a literal value')
+                    value = args[index]
+                normalized.extend([flag, value])
+                break
+        else:
+            normalized.append(word)
+        index += 1
+    args = normalized
+    i = 3
+    while i < len(args):
+        word = args[i]
+        flag, equal, value = word.partition('=')
+        if flag.startswith('-R') and flag != '-R':
+            flag, equal, value = '-R', '=', flag[2:]
+        if word.startswith('-'):
+            kind = allowed.get(flag)
+            if kind is None or flag in seen:
+                raise UnknownShape('unsupported or duplicate pull request mutation option')
+            seen.add(flag)
+            if kind == 'bool':
+                if equal:
+                    raise UnknownShape('boolean pull request option cannot take a value')
+            else:
+                if not equal:
+                    i += 1
+                    if i >= len(args):
+                        raise UnknownShape('pull request mutation option requires a literal value')
+                    value = args[i]
+                if flag in {'--repo', '-R'}:
+                    if repository and repository.casefold() != value.casefold():
+                        raise UnknownShape('conflicting pull request repository selectors')
+                    repository = value
+        elif not number and re.fullmatch(r'[1-9][0-9]*', word):
+            number = word
+        else:
+            raise UnknownShape('pull request mutation requires one literal numeric selector')
+        i += 1
+    if not number:
+        raise UnknownShape('pull request mutation requires one literal numeric selector')
+    if repository and (not _GH_REPO_SELECTOR.fullmatch(repository)
+                       or any(part in {'.', '..'} for part in repository.split('/'))):
+        raise UnknownShape('pull request mutation requires an exact owner/repository selector')
+    head = ''
+    for i, word in enumerate(args):
+        if word == '--match-head-commit' and i + 1 < len(args):
+            head = args[i + 1]
+        elif word.startswith('--match-head-commit='):
+            head = word.split('=', 1)[1]
+    return {'resource': 'pr', 'operation': operation, 'issue': int(number),
+            'repository': repository.casefold(), 'head': head}
+
+
 def github_project_action(args):
     """Literal typed project mutations; unsupported remote writes never become cwd writes."""
     if os.path.basename(args[0]) in {'timeout', 'nice', 'time'} and any(os.path.basename(word) == 'gh' for word in args[1:]):
@@ -3058,6 +3171,7 @@ def _action(command: str, cwd: str) -> dict:
     remote_repos = []
     remote_actions = []
     task_mutations = []
+    unmodeled_github_mutations = []
     review_actions = []
     metadata_posts = []
     remote_hosts = []  # allowlisted ssh destinations (#1160)
@@ -3071,7 +3185,7 @@ def _action(command: str, cwd: str) -> dict:
     pipelined_directory = False
 
     def finish(*, pipeline=False):
-        nonlocal args, arg_globs, effective, reads, binding, diagnostic, self_managed, mutation_commands, commit_commands, pipelined_directory
+        nonlocal args, arg_globs, effective, reads, binding, diagnostic, self_managed, mutation_commands, commit_commands, pipelined_directory, unmodeled_github_mutations
         if not args:
             return
         while args and args[0].startswith("CCP_TASK_ID="):
@@ -3172,6 +3286,13 @@ def _action(command: str, cwd: str) -> dict:
             mutation_commands += 1
             paths.extend(canonical(value, effective) for value in args[4:])
             self_managed = False
+        elif args[0] in {'sed', '/usr/bin/sed'}:
+            # sed's e and w commands can execute arbitrary processes or write
+            # arbitrary files. Admit only the bounded stdin reader grammar;
+            # a missing Task must not turn these unbounded forms into local
+            # fallback mutations.
+            if released_read_verdict(shlex.join(args)) != 0:
+                raise UnknownShape('unsupported sed program may execute or write outside modeled targets')
         elif args[0] in {'awk', '/usr/bin/awk'}:
             # Unknown awk programs can execute commands and write arbitrary
             # paths through the language itself. Keep this parser refusal
@@ -3191,13 +3312,27 @@ def _action(command: str, cwd: str) -> dict:
                 self_managed = False
                 args, arg_globs = [], []
                 return
-            project = github_project_action(args)
+            try:
+                project = github_project_action(args)
+            except UnknownShape as error:
+                # Retain operand diagnostics while tagging this one external
+                # write for resolver denial; never reclassify it as a read.
+                project = None
+                unmodeled_github_mutations.append(str(error))
             if project is not None:
                 remote_actions.append(project)
                 self_managed = False
                 args, arg_globs = [], []
                 return
-            task_mutation = github_issue_task_mutation(args)
+            try:
+                task_mutation = github_issue_task_mutation(args)
+                if task_mutation is None:
+                    task_mutation = github_pr_task_mutation(args)
+            except UnknownShape as error:
+                # Keep the generic path scan for diagnostics; the resolver
+                # blocks the tagged GitHub mutation independently of path scope.
+                task_mutation = None
+                unmodeled_github_mutations.append(str(error))
             if task_mutation is not None:
                 task_mutations.append(task_mutation)
                 self_managed = False
@@ -3228,7 +3363,7 @@ def _action(command: str, cwd: str) -> dict:
             if args[0] == 'gh' and not re.search(
                     r"\[destructive-ok:[ \t]+Reason:[^\]\r\n]+;[ \t]*Evidence:[^\]\r\n]+;[ \t]*Falsification:[^\]\r\n]+\]"
                     r"[ \t]*(?:\n[ \t]*)*$", command):
-                raise UnknownShape('unsupported GitHub mutation needs a modeled task route or the direct operator authorization marker')
+                unmodeled_github_mutations.append('unsupported GitHub mutation needs a modeled task route or the direct operator authorization marker')
             # ssh names no local target; its destination is checked instead
             # (#1160). This precedes the operand pass below, which would read
             # remote text such as 'cat /etc/x' as local paths.
@@ -3493,7 +3628,8 @@ def _action(command: str, cwd: str) -> dict:
     # A project or review action beside ssh keeps its task-owned authorization:
     # remote_contact_only never short-circuits remote_actions or review_actions.
     remote_only = not paths and not diagnostic
-    return {"read_only": reads and not diagnostic and bool(tokens), "investigation": reads and diagnostic,
+    return {"read_only": reads and not diagnostic and bool(tokens) and not unmodeled_github_mutations,
+            "investigation": reads and diagnostic,
             "self_managed_shape": self_managed and not diagnostic, "directory_paths": [p for p in directory_paths if p not in file_paths], "directory_removals": directory_removals,
             # A path only removed, never also written in the same command (#1100).
             "file_removals": [p for p in file_removals if paths.count(p) == file_removals.count(p)],
@@ -3502,6 +3638,7 @@ def _action(command: str, cwd: str) -> dict:
             "fallback_paths": list(dict.fromkeys(fallback_paths + ([] if paths else [effective]))),
             "remote_repos": list(dict.fromkeys(remote_repos)),
             "remote_actions": remote_actions, "task_mutations": task_mutations,
+            "unmodeled_github_mutations": unmodeled_github_mutations,
             "review_actions": review_actions, "metadata_posts": metadata_posts,
             "remote_hosts": list(dict.fromkeys(remote_hosts)),
             "metadata_only": bool(remote_repos) and not remote_actions and not task_mutations and not review_actions and not metadata_posts and not remote_hosts and remote_only,

@@ -218,6 +218,13 @@ class Gates(unittest.TestCase):
 
     def test_final_approval_comment_preserves_task_authority(self):
         marker = "[destructive-ok: Reason: approved docs PR; Evidence: operator request; Falsification: wrong target or failed checks]"
+        fixture_git('-C', self.repo, 'remote', 'add', 'origin',
+                    'https://github.com/example/approved-docs.git', check=True)
+        other_repo = self.ws / 'other-repo'
+        other_repo.mkdir()
+        fixture_git('init', '-q', other_repo, check=True)
+        fixture_git('-C', other_repo, 'remote', 'add', 'origin',
+                    'https://github.com/example/other-project.git', check=True)
         self.task('approved-pr', self.repo)
         self.task('other-pr', self.b, status='designing')
         self.env['CCP_TASK_ID'] = 'approved-pr'
@@ -234,7 +241,7 @@ class Gates(unittest.TestCase):
                                    input=json.dumps(payload), env=self.env, text=True,
                                    capture_output=True, timeout=120)
             self.assertEqual(guard.returncode, 0, guard.stderr)
-            self.assertGate(0, command, cwd=self.b)
+            self.assertGate(2, command, cwd=other_repo)  # Neither Task nor its marker authorizes another repository.
             self.assertGate(2, command, cwd=self.ws)
         self.assertGate(2, 'touch ' + str(self.ws / 'bad.md') + '; gh pr create # ' + marker, cwd=self.a)
         for suffix in (' # ordinary comment', ' # [destructive-ok: approved]',
@@ -663,7 +670,7 @@ class Gates(unittest.TestCase):
                 self.assertGate(0, 'touch current', cwd=self.a)
                 self.assertGate(0, tool='Write', path=self.a / 'current')
                 self.assertGate(0, "CCP_TASK_ID='o/r#active' touch bound", cwd=self.a)
-                selected = r.select_task(str(self.ws), [str(self.a / 'current')])
+                selected = r.select_task(str(self.ws), [str(self.a / 'current')], binding='o/r#active')
                 self.assertEqual(selected['gate']['path'], str(active_gate))
                 self.assertGate(2, "CCP_TASK_ID='o/r#parked' touch paused", cwd=self.a)
                 self.assertTrue(r._canonical_seen(str(parked.parent.parent), 'one', 'o/r#parked', str(self.ws)))
@@ -673,7 +680,7 @@ class Gates(unittest.TestCase):
                 self.assertGate(2, 'touch no-active-task', cwd=self.a)
                 write(parked_gate, original)
                 self.assertGate(0, "CCP_TASK_ID='o/r#parked' touch resumed", cwd=self.a)
-                self.assertEqual(r.select_task(str(self.ws), [str(self.a / 'resumed')])['gate']['path'], str(parked_gate))
+                self.assertEqual(r.select_task(str(self.ws), [str(self.a / 'resumed')], binding='o/r#parked')['gate']['path'], str(parked_gate))
                 self.assertGate(2, "CCP_TASK_ID='o/r#parked' touch foreign", cwd=self.b)
                 self.assertEqual(json.loads(parked_gate.read_text()), original)
                 self.assertTrue((parked / 'investigate-gate.json').exists())

@@ -63,6 +63,17 @@ def item_url_matches(value, repo, resource, number):
                 and match[3] == resource and match[4] == str(number))
 
 
+def github_origin_repo(cwd):
+    """Return the canonical owner/repo only for a literal github.com origin."""
+    origin = git(cwd, 'config', '--get', 'remote.origin.url')
+    match = re.fullmatch(
+        r'(?:https://github\.com/|git@github\.com:)([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*?)(?:\.git)?',
+        origin,
+    )
+    require(match, 'without --repo, run from a checkout with a canonical github.com origin')
+    return match[1]
+
+
 
 
 def verify(command, cwd, body):
@@ -99,9 +110,13 @@ def verify(command, cwd, body):
             require(i < len(args), 'missing mechanical transition option value')
             value = args[i]
         flags[flag] = value; i += 1
-    repos = [flags['--repo']] if '--repo' in flags else []
-    require(len(repos) == 1 and re.fullmatch(REPO, repos[0]), 'supply one literal --repo owner/repository')
-    repo = repos[0]
+    if '--repo' in flags:
+        repo = flags['--repo']
+        require(re.fullmatch(REPO, repo), 'supply one literal --repo owner/repository')
+    else:
+        # gh defaults to the checkout's origin. Preserve that normal form while
+        # still binding it to the task repo below; no ambient GH_REPO inference.
+        repo = github_origin_repo(prefix_root or cwd)
     body = flags.get('--comment', '')
     require((os.environ.get('GH_HOST') or 'github.com') == 'github.com', 'only github.com proof is supported')
     require(not os.environ.get('GH_REPO') or os.environ['GH_REPO'].lower() == repo.lower(), 'conflicting ambient repository')

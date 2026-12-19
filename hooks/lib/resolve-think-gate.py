@@ -1090,6 +1090,9 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
         if not _latest_user_ssh_hosts_command(workspace, host_policy_request):
             return {**shape, "gate": None, "error": "Host-list changes need a matching direct operator command as the latest user message: /ssh-hosts add HOST, /ssh-hosts remove HOST, or /ssh-hosts replace [HOST ...]."}
         return {**shape, "gate": None, "error": "", "operator_host_policy_authorized": True}
+    if shape.get('unmodeled_github_mutations'):
+        return {**shape, 'gate': None,
+                'error': 'GitHub mutation requires a supported Task-scoped route or an explicit direct-operator authorization marker.'}
     if not shape.get("metadata_posts") and (shape["read_only"] or shape.get('investigation') or shape.get("metadata_only") or shape.get("remote_contact_only")):
         return shape  # No gate lookup for recognized reads/approved diagnostics/allowlisted ssh (#1160).
     if shape.get('task_mutations'):
@@ -1098,6 +1101,8 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
                 or shape.get('metadata_posts') or shape.get('remote_repos')):
             return {**shape, 'gate': None,
                     'error': 'Split issue state changes from local or other remote mutations.'}
+        if shape['task_mutations'][0].get('resource') == 'pr':
+            return {**shape, **select_pr_task_mutation(workspace, shape, command, cwd)}
         return {**shape, **select_issue_task_mutation(workspace, shape)}
     if shape.get("error"):
         # Unknown/ambiguous command forms are an action-specific parser
@@ -1106,7 +1111,8 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
         return {**shape, "gate": None, "error": "Cannot resolve action: " + shape["error"]}
     post_selected = None
     if shape.get('metadata_posts'):
-        if shape.get('remote_actions') or shape.get('review_actions'):
+        if (shape.get('remote_actions') or shape.get('review_actions')
+                or shape.get('remote_hosts') or shape.get('task_mutations')):
             return {**shape, 'gate': None, 'error': 'Split metadata posts from separately granted remote operations.'}
         bodies = {canonical(target['body_path']) for target in shape['metadata_posts']
                   if target.get('resource') == 'pr' and target.get('operation') == 'create'}
@@ -1171,9 +1177,12 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
         # Without an explicit Task binding, no task-level gate is applicable.
         # Keep other action-specific guards in force; one Task must never
         # authorize or block unrelated work in the session.
-        if shape.get('remote_repos') and not shape.get('metadata_only') and not binding:
+        if ((shape.get('remote_repos') and not shape.get('metadata_only'))
+                or shape.get('remote_actions') or shape.get('task_mutations')
+                or shape.get('review_actions') or shape.get('metadata_posts')
+                or shape.get('test_receipt_output')) and not binding:
             return {**shape, 'gate': None,
-                    'error': 'Split existing GitHub metadata edits from local or unverified companion actions; the mixed action requires an explicit task binding.'}
+                    'error': 'This external mutation requires an explicit task binding and its task-specific authorization.'}
         if not binding and any(task_control_path(workspace, path) for path in shape['paths']):
             return {**shape, 'gate': None,
                     'error': 'Task control files require a valid current session and explicit Task identity.'}
@@ -2090,6 +2099,65 @@ def select_issue_task_mutation(workspace: str, shape: dict) -> dict:
         return deny('the bound Task role does not authorize issue state changes.')
     return {'gate': gate, 'error': '', 'remote_only_authorized': True,
             'task_mutation': {'repository': match[1].casefold(), 'issue': target['issue'],
+                              'operation': target['operation']}}
+
+
+def select_pr_task_mutation(workspace: str, shape: dict, command: str = '', cwd: str = '') -> dict:
+    """Route PR lifecycle and merge writes through the selected Task."""
+    def deny(message):
+        return {'gate': None, 'error': 'GitHub PR Task scope: ' + message}
+    if not session_id_from_env():
+        return deny('verified current-session identity required.')
+    binding = shape.get('binding') or task_binding()
+    if not binding:
+        return deny('select the exact Task before changing a pull request.')
+    if shape.get('binding') and task_binding() and shape['binding'] != task_binding():
+        return deny('conflicting explicit Task bindings.')
+    if (os.environ.get('GH_HOST') or 'github.com').casefold() != 'github.com' or os.environ.get('GH_REPO'):
+        return deny('ambient GH_HOST/GH_REPO overrides are unsupported.')
+    mutations = shape.get('task_mutations', [])
+    if len(mutations) != 1:
+        return deny('one literal PR operation is required.')
+    target = mutations[0]
+    owners = [gate for gate in _session_thinks(workspace)
+              if task_identity(gate['data']) == binding]
+    if len(owners) != 1:
+        return deny('one unambiguous current-session Task is required.')
+    gate = owners[0]
+    data = gate['data']
+    if data.get('status') != 'implementing':
+        return deny('the selected Task must be implementing.')
+    role = str(data.get('role', '')).casefold()
+    if re.search(r'read.only|review.only', role) or role in {'reviewer', 'observer', 'comment-only'}:
+        return deny('the selected Task role does not authorize PR state changes.')
+    if target['operation'] in {'ready', 'close'}:
+        helper = os.path.join(os.path.dirname(__file__), 'github-mechanical-completion.py')
+        try:
+            proof = subprocess.run([sys.executable, helper, command, cwd or os.getcwd()],
+                                   capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError) as error:
+            return deny('mechanical PR relationship proof could not run: ' + str(error))
+        if proof.returncode:
+            reason = (proof.stderr or proof.stdout or 'mechanical PR relationship proof failed').strip()
+            return deny(reason[:800])
+    root = data.get('repo_root')
+    if not isinstance(root, str) or not os.path.isabs(root):
+        return deny('the selected Task needs its exact repository root.')
+    origin = _git_origin(canonical(root))
+    match = re.search(r'(?:github\.com[:/])([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?$', origin, re.I)
+    if not match:
+        return deny('the selected Task repository origin is not a canonical GitHub repository.')
+    repository = match[1].casefold()
+    if target['operation'] not in {'ready', 'close'}:
+        cwd_origin = _git_origin(canonical(cwd or os.getcwd()))
+        cwd_match = re.search(r'(?:github\.com[:/])([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?$', cwd_origin, re.I)
+        if not cwd_match or cwd_match[1].casefold() != repository:
+            return deny('the current checkout does not resolve to the selected Task repository.')
+    if (target['operation'] not in {'ready', 'close'}
+            and target.get('repository') and target['repository'].casefold() != repository):
+        return deny('the PR repository does not match the selected Task repository.')
+    return {'gate': gate, 'error': '', 'remote_only_authorized': True,
+            'task_mutation': {'repository': repository, 'issue': target['issue'],
                               'operation': target['operation']}}
 
 

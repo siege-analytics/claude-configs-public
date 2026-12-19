@@ -40,10 +40,20 @@ CWD=$(printf '%s' "$INPUT" | python3 "$EXTRACT" cwd 2>/dev/null || true)
 # An admin path or ordinary data words cannot become a publication solely
 # because the helper is unavailable.
 if [[ -n "$COMMAND" ]]; then
-    if python3 "$HOOK_DIR/../lib/github-merge-queue.py" --admin-checkout "$COMMAND" "$CWD" >/dev/null 2>&1; then
+    python3 "$HOOK_DIR/../lib/github-merge-queue.py" --admin-checkout "$COMMAND" "$CWD" >/dev/null 2>&1
+    ADMIN_CHECKOUT_STATUS=$?
+    if [[ "$ADMIN_CHECKOUT_STATUS" -eq 0 ]]; then
         # UMG independently admits this exact operation under its ordinary
         # task gate; this guard must not reintroduce the universal admin ban.
         exit 0
+    fi
+    if [[ "$ADMIN_CHECKOUT_STATUS" -eq 3 ]]; then
+        echo "BLOCKED: pinned merge queue: exact admin merge requires a verified matching checkout" >&2
+        source "$HOOK_DIR/../lib/log-block.sh" 2>/dev/null || true
+        if declare -F log_block_event >/dev/null; then
+            log_block_event "destructive-guard" "admin merge checkout mismatch" "$COMMAND"
+        fi
+        exit 2
     fi
     ADMIN_REFUSAL=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --merge-refusal "$COMMAND" 2>/dev/null)
     ADMIN_STATUS=$?

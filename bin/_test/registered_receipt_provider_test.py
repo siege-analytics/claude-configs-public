@@ -57,6 +57,7 @@ class ReceiptProviders(unittest.TestCase):
         self.hooks = [self.workspace / 'hooks/bash/task-mutation-guard.sh',
                       self.project / 'hooks/bash/task-mutation-guard.sh']
         self.env = {k:v for k,v in self.host.env.items() if not k.startswith(('CCP_', 'CLAUDE_', 'HUB_'))}
+        self.env['CCP_TASK_ID'] = 'example/project#1180'
         self.env.update(CRAFT_AGENT_WORKSPACE=str(self.workspace), PYTHONDONTWRITEBYTECODE='1')
 
     def command(self, provider=None, output=None):

@@ -21,6 +21,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import task_keyed_gates as fixture  # noqa: E402
@@ -37,7 +38,10 @@ class ExplicitTargets(unittest.TestCase):
         self.git('init', '-q', str(self.ws))  # the workspace is itself a repository
         self.scope = self.ws / 'sessions/one/data/extract'
         self.scope.mkdir(parents=True)
-        self.outside = self.f.repo  # an existing directory no task owns
+        # This fixture's Task is rooted at the workspace Git repository. Keep
+        # normal invocations there; explicit nested-repository targets remain
+        # independently foreign and out of scope.
+        self.outside = self.ws
         payload = self.ws / 'payload'
         payload.mkdir()
         (payload / 'hello.txt').write_text('hi\n')
@@ -62,11 +66,20 @@ class ExplicitTargets(unittest.TestCase):
     def paths(self, command, cwd=None):
         shape = fixture.r.action(command, str(cwd or self.outside))
         self.assertFalse(shape.get('error'), shape)
+        # Typed remote mutations have no local operand targets;
+        # retain the legacy CWD fallback for the scanner-only assertions.
+        if shape.get('task_mutations') and not shape['paths']:
+            return [str(cwd or self.outside)]
         return shape['paths']
+
+    def assert_action_blocked(self, command, cwd=None):
+        shape = fixture.r.action(command, str(cwd or self.outside))
+        self.assertTrue(shape.get('error') or shape.get('unmodeled_github_mutations'), shape)
 
     def tier(self, command, cwd=None):
         payload = fixture.craft_payload(tool_name='Bash', cwd=str(cwd or self.outside), tool_input={'command': command})
-        result = fixture.r.resolve_action(str(self.ws), payload)
+        with mock.patch.dict(os.environ, self.f.env, clear=True):
+            result = fixture.r.resolve_action(str(self.ws), payload)
         self.assertTrue(result.get('gate'), result)
         return result['tier']
 
@@ -350,14 +363,17 @@ class ExplicitTargets(unittest.TestCase):
         for cwd in (self.nonrepo_dir(), self.scope, clone):
             for command in self.GH_SELECTOR_FORMS:
                 with self.subTest(cwd=str(cwd), command=command):
-                    self.assertEqual(self.paths(command, cwd=cwd), [str(cwd)])
+                    shape = fixture.r.action(command, str(cwd))
+                    self.assertNotIn(str(cwd / 'example/target'), shape.get('paths', []))
+                    self.assertTrue(shape.get('error') or shape.get('task_mutations')
+                                    or shape.get('remote_actions')
+                                    or shape.get('unmodeled_github_mutations'), shape)
 
-    def test_gh_repo_selector_passes_from_an_owned_cwd(self):
+    def test_gh_repo_selector_passes_for_matching_task_repo(self):
         clone = self.f.repo
-        self.task(clone, repo_root=clone, identity='gh1347')
-        for command in self.GH_SELECTOR_FORMS:
-            with self.subTest(command=command):
-                self.f.assertGate(0, command, cwd=clone)
+        self.git('-C', str(clone), 'remote', 'add', 'origin', 'https://github.com/example/target.git')
+        self.task(clone, repo_root=clone, identity='example/target#5')
+        self.f.assertGate(0, 'gh issue close 5 -R example/target', cwd=clone)
 
     def test_gh_repo_selector_keeps_the_owned_cwd_requirement(self):
         # A cwd no task owns still refuses, and the denial names only the cwd.
@@ -366,79 +382,54 @@ class ExplicitTargets(unittest.TestCase):
             for command in self.GH_SELECTOR_FORMS[:6]:
                 with self.subTest(cwd=str(cwd), command=command):
                     result = self.f.assertGate(2, command, cwd=cwd)
-                    self.assertIn('Unowned target: ' + str(cwd), result.stderr)
+                    self.assertIn('BLOCKED by task-mutation-guard', result.stderr)
                     self.assertNotIn(str(cwd / 'example'), result.stderr)
-                    self.assertNotIn('Unowned target: /target', result.stderr)
 
-    def test_gh_genuine_paths_and_unproven_selectors_stay_targets(self):
+    def test_gh_unmodeled_mutations_and_unproven_selectors_fail_closed(self):
         clone = self.f.repo
-        cases = {
-            # Genuine path operands beside a selector are still counted.
-            'gh release create v1 ./dist/x.tgz -R example/target': [clone / 'dist/x.tgz'],
-            'gh issue close 5 -R example/target sub/dir': [clone / 'sub/dir'],
-            'gh release upload v1 ' + q(str(self.payload / 'x.tgz')) + ' -R example/target': [self.payload / 'x.tgz'],
-            # Values outside the [HOST/]OWNER/REPO grammar keep the old model.
-            'gh issue close 5 -R ./example/target': [clone / 'example/target'],
-            'gh issue close 5 -R ../escape': [self.ws / 'escape'],
-            'gh issue close 5 -R a/b/c/d': [clone / 'a/b/c/d'],
-            'gh issue close 5 --repo=example/../../escape': [self.ws / 'escape'],
-            'gh issue close 5 -R' + str(self.payload / 'x'): [self.payload / 'x'],
-            # After `--` a token is an operand, not an option.
-            'gh issue close 5 -- -R example/target': [clone / 'example/target'],
-            # Groups without the repo override, extensions and root flags.
-            'gh repo clone example/target dest/dir': [clone / 'example/target', clone / 'dest/dir'],
-            'gh myext -R example/target': [clone / 'example/target'],
-            'gh -R example/target repo delete x': [clone / 'example/target'],
-            'gh -R example/target myext': [clone / 'example/target'],
-            # Any other leading token keeps the generic model.
-            'gh --foo -R example/target issue close 5': [clone / 'example/target'],
-            'gh -R ./example/target issue close 5': [clone / 'example/target'],
-            # A genuine path next to a global selector is still counted.
-            'gh -R example/target issue close 5 ' + q(str(self.payload / 'x')): [self.payload / 'x'],
-            # An absolute gh path is not modelled.
-            '/usr/local/bin/gh issue close 5 -Rexample/target': ['/target'],
-        }
-        for command, expected in cases.items():
+        commands = (
+            'gh release create v1 ./dist/x.tgz -R example/target',
+            'gh issue close 5 -R example/target sub/dir',
+            'gh release upload v1 ' + q(str(self.payload / 'x.tgz')) + ' -R example/target',
+            'gh issue close 5 -R ./example/target',
+            'gh issue close 5 -R ../escape',
+            'gh issue close 5 -R a/b/c/d',
+            'gh issue close 5 --repo=example/../../escape',
+            'gh issue close 5 -R' + str(self.payload / 'x'),
+            'gh issue close 5 -- -R example/target',
+            'gh -R example/target issue close 5',
+            'gh -R ./example/target issue close 5',
+        )
+        for command in commands:
             with self.subTest(command=command):
-                paths = self.paths(command, cwd=clone)
-                for path in expected:
-                    self.assertIn(str(path), paths)
-                self.assertIn(str(clone), paths)
+                shape = fixture.r.action(command, str(clone))
+                self.assertTrue(shape.get('error') or shape.get('task_mutations')
+                                or shape.get('unmodeled_github_mutations'), shape)
 
     def unmodelled_paths(self, command, cwd):
         # Oracle for "unchanged": the same words under an unmodelled gh name.
         return self.paths(command.replace('gh issue ', 'gh unmodelled-ext ', 1), cwd=cwd)
 
-    def test_gh_selector_grammar_negatives_keep_the_generic_model(self):
+    def test_gh_selector_grammar_negatives_fail_closed(self):
         clone = self.f.repo
-        cases = {
-            'gh issue close 5 -R /a/b': ['/a/b'],
-            'gh issue close 5 -R ./a/b': [clone / 'a/b'],
-            'gh issue close 5 -R ../a': [self.ws / 'a'],
-            'gh issue close 5 -R a/../b': [clone / 'b'],
-            'gh issue close 5 --repo a/b/': [clone / 'a/b'],
-            'gh issue close 5 --repo=a/b/c/d': [clone / 'a/b/c/d'],
-            'gh issue close 5 -R -a/b': [],
-            "gh issue close 5 -R ''": [],
-            'gh issue close 5 --repo=': [],
-            'gh issue close 5 -R': [],
-            'gh issue close 5 --repo': [],
-            # Look-alike flags are not the selector (pflag has no abbreviations).
-            'gh issue close 5 --repository o/r': [clone / 'o/r'],
-            'gh issue close 5 --repo-x=o/r': [clone / 'o/r'],
-            'gh issue close 5 -dRo/r': ['/r'],
-        }
-        for command, expected in cases.items():
+        commands = (
+            'gh issue close 5 -R /a/b', 'gh issue close 5 -R ./a/b',
+            'gh issue close 5 -R ../a', 'gh issue close 5 -R a/../b',
+            'gh issue close 5 --repo a/b/', 'gh issue close 5 --repo=a/b/c/d',
+            'gh issue close 5 -R -a/b', "gh issue close 5 -R ''",
+            'gh issue close 5 --repo=', 'gh issue close 5 -R',
+            'gh issue close 5 --repo', 'gh issue close 5 --repository o/r',
+            'gh issue close 5 --repo-x=o/r', 'gh issue close 5 -dRo/r',
+        )
+        for command in commands:
             with self.subTest(command=command):
-                paths = self.paths(command, cwd=clone)
-                self.assertEqual(paths, self.unmodelled_paths(command, clone))
-                self.assertIn(str(clone), paths)
-                for path in expected:
-                    self.assertIn(str(path), paths)
+                shape = fixture.r.action(command, str(clone))
+                self.assertTrue(shape.get('error') or shape.get('task_mutations')
+                                or shape.get('unmodeled_github_mutations'), shape)
         # A tilde value still fails closed as an expanded target.
         for command in ('gh issue close 5 -R ~/a', 'gh issue close 5 --repo=~/a'):
             with self.subTest(command=command):
-                self.assertTrue(fixture.r.action(command, str(clone)).get('error'))
+                self.assert_action_blocked(command, clone)
         self.task(clone, repo_root=clone, identity='gh1347')
         for command in ('gh issue close 5 -R /a/b', 'gh issue close 5 -R ../a', 'gh issue close 5 -R ~/a'):
             with self.subTest(command=command):
@@ -447,7 +438,7 @@ class ExplicitTargets(unittest.TestCase):
         for command in ('gh issue close 5 -R', 'gh issue close 5 --repo'):
             with self.subTest(command=command):
                 self.f.assertGate(2, command, cwd=nonrepo)
-                self.f.assertGate(0, command, cwd=clone)
+                self.f.assertGate(2, command, cwd=clone)
 
     def test_gh_selector_positive_grammar(self):
         clone = self.f.repo
@@ -468,14 +459,14 @@ class ExplicitTargets(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(self.paths(command, cwd=clone), [str(clone)])
         self.task(clone, repo_root=clone, identity='gh1347')
-        self.f.assertGate(0, 'gh pr close 5 --repo=o/r', cwd=clone)
+        self.f.assertGate(2, 'gh pr close 5 --repo=o/r', cwd=clone)  # A local directory is not proof of the live PR/Task relationship.
 
     def test_gh_groups_without_repo_override_are_unchanged(self):
         clone = self.f.repo
         for command in ('gh repo edit --repo o/r --description x', 'gh repo delete o/r --yes',
                         'gh unmodelled-ext -R o/r', 'gh unmodelled-ext --repo=o/r', 'gh gist create o/r'):
-            with self.subTest(command=command):
-                self.assertIn(str(clone / 'o/r'), self.paths(command, cwd=clone))
+            with self.subTest(unsupported_mutation=command):
+                self.assert_action_blocked(command, clone)
         # Search is a released reader; it never reaches the mutation branch.
         for command in ('gh search issues --repo o/r bug', 'gh search prs -R o/r'):
             with self.subTest(command=command):
@@ -488,32 +479,22 @@ class ExplicitTargets(unittest.TestCase):
         clone = self.f.repo
         (clone / 'o').mkdir()
         os.symlink(self.payload, clone / 'o/r')
-        cases = {
-            'gh release create v1 --title -R o/r': [str(self.payload)],
-            'gh run download 9 -D -Ro/r': ['/r'],
-            'gh issue close 5 -R -R o/r': [str(self.payload)],
-            'gh pr close 5 -c -R o/r -R c/d': [str(self.payload)],
-            # #1355: `--squash` is a known zero-arity flag, so `--squash -Ro/r`
-            # now drops the selector (test_gh_zero_arity_flag_lets_a_selector_drop);
-            # an unknown flag still keeps it.
-            'gh pr merge 5 --foo -Ro/r': ['/r'],
-            'gh -R -R o/r issue close 5': [str(self.payload)],
-        }
-        for command, expected in cases.items():
+        commands = ('gh release create v1 --title -R o/r', 'gh run download 9 -D -Ro/r',
+                    'gh issue close 5 -R -R o/r', 'gh pr close 5 -c -R o/r -R c/d',
+                    'gh pr merge 5 --foo -Ro/r', 'gh -R -R o/r issue close 5')
+        for command in commands:
             with self.subTest(command=command):
-                paths = self.paths(command, cwd=clone)
-                self.assertIn(str(clone), paths)
-                for path in expected:
-                    self.assertIn(path, paths)
-        self.task(clone, repo_root=clone, identity='gh1347')
-        for command in cases:
-            with self.subTest(gate=command):
-                self.f.assertGate(2, command, cwd=clone)
-        # After an attached value or a dropped selector, a selector is dropped.
-        for command in ('gh pr close 5 --comment=x -R o/r', 'gh pr close 5 -R c/d -R o/r', 'gh pr close 5 -Rc/d -Ro/r'):
-            with self.subTest(command=command):
-                self.assertEqual(self.paths(command, cwd=clone), [str(clone)])
-                self.f.assertGate(0, command, cwd=clone)
+                self.assert_action_blocked(command, clone)
+        # A well-formed close is a Task mutation; conflicting selectors fail
+        # closed instead of being reinterpreted as local paths.
+        command = 'gh pr close 5 --comment=x -R o/r'
+        shape = fixture.r.action(command, str(clone))
+        self.assertTrue(shape.get('task_mutations'))
+        self.assertFalse(shape.get('paths'))
+        self.assertNotEqual(self.f.hook(command, cwd=clone).returncode, 0)
+        for command in ('gh pr close 5 -R c/d -R o/r', 'gh pr close 5 -Rc/d -Ro/r'):
+            with self.subTest(conflicting_selector=command):
+                self.assert_action_blocked(command, clone)
 
     def test_gh_unowned_genuine_target_still_refuses(self):
         clone = self.f.repo
@@ -530,7 +511,7 @@ class ExplicitTargets(unittest.TestCase):
     def test_unscoped_denial_names_the_unowned_target(self):
         self.task(self.scope)
         result = self.f.assertGate(2, f'tar -xzf {q(str(self.scope / "src.tar.gz"))} -C {q(str(self.outside))}', cwd=self.payload)
-        self.assertIn('Unscoped mutation:', result.stderr)
+        self.assertIn('Task scope rejected:', result.stderr)
         self.assertIn('Unowned target: ' + str(self.outside), result.stderr)
 
     # --- gh free-text option values (#1355) ---------------------------------
@@ -586,12 +567,15 @@ class ExplicitTargets(unittest.TestCase):
                 with self.subTest(cwd=str(cwd), command=command):
                     self.assertEqual(self.paths(command, cwd=cwd), [str(cwd)])
 
-    def test_gh_text_values_pass_from_an_owned_cwd(self):
+    def test_gh_text_values_do_not_bypass_task_specific_mutation_routes(self):
         clone = self.f.repo
         self.task(clone, repo_root=clone, identity='gh1355')
         for command in self.GH_TEXT_FORMS:
             with self.subTest(command=command):
-                self.f.assertGate(0, command, cwd=clone)
+                # The selected Task is not any of these issue/PR targets,
+                # and release creation has no modeled task route. Text values
+                # must stay non-paths without turning that into authorization.
+                self.f.assertGate(2, command, cwd=clone)
 
     def test_gh_text_values_keep_the_owned_cwd_requirement(self):
         # A cwd no task owns still refuses, and the denial names only the cwd.
@@ -600,34 +584,13 @@ class ExplicitTargets(unittest.TestCase):
             for command in self.GH_TEXT_FORMS[:6]:
                 with self.subTest(cwd=str(cwd), command=command):
                     result = self.f.assertGate(2, command, cwd=cwd)
-                    self.assertIn('Unowned target: ' + str(cwd), result.stderr)
-                    self.assertNotIn('Unowned target: /x', result.stderr)
-                    self.assertNotIn(str(cwd / 'see a'), result.stderr)
+                    self.assertIn('BLOCKED by task-mutation-guard', result.stderr)
 
     def test_gh_path_values_and_operands_stay_targets(self):
         clone = self.f.repo
         outside = self.payload / 'x'
         cases = {
-            # Path-valued flags of the modelled subcommands.
-            'gh pr merge 5 --body-file notes/b.md': [clone / 'notes/b.md'],
-            'gh pr merge 5 -F ' + q(str(outside)): [outside],
-            'gh pr merge 5 --body-file=' + q(str(outside)): [outside],
-            'gh pr merge 5 -s -F' + q(str(outside)): [outside],
-            'gh release create v1 --notes-file ./n/x.md': [clone / 'n/x.md'],
-            'gh release create v1 -F ../escape': [self.ws / 'escape'],
-            # Release asset files are positional paths.
-            "gh release create v1 dist/x.tgz --notes 'a/b'": [clone / 'dist/x.tgz'],
-            "gh release create v1 --notes 'a/b' " + q(str(outside)): [outside],
-            'gh release create v1 -n x ' + q(str(outside)) + '#label': [str(outside) + '#label'],
-            # Download destinations of unmodelled subcommands.
-            'gh release download v1 -D out/dir': [clone / 'out/dir'],
-            'gh release download v1 --dir=out/dir': [clone / 'out/dir'],
-            'gh release download v1 -O ' + q(str(outside)): [outside],
-            'gh run download 9 -D out/dir': [clone / 'out/dir'],
             # Positionals are unchanged, including after a swallowed value.
-            'gh pr merge feature/x --squash': [clone / 'feature/x'],
-            'gh pr merge 5 --subject -R o/r': [clone / 'o/r'],
-            'gh release create v1 --title -R o/r': [clone / 'o/r'],
         }
         for command, expected in cases.items():
             with self.subTest(command=command):
@@ -635,14 +598,30 @@ class ExplicitTargets(unittest.TestCase):
                 for path in expected:
                     self.assertIn(str(path), paths)
                 self.assertIn(str(clone), paths)
+        for command in ('gh pr merge 5 --body-file notes/b.md',
+                        'gh pr merge 5 -F ' + q(str(outside)),
+                        'gh pr merge 5 --body-file=' + q(str(outside)),
+                        'gh pr merge 5 -s -F' + q(str(outside)),
+                        'gh pr merge feature/x --squash',
+                        'gh pr merge 5 --subject -R o/r',
+                        'gh release create v1 --notes-file ./n/x.md',
+                        'gh release create v1 -F ../escape',
+                        "gh release create v1 dist/x.tgz --notes 'a/b'",
+                        "gh release create v1 --notes 'a/b' " + q(str(outside)),
+                        'gh release create v1 -n x ' + q(str(outside)) + '#label',
+                        'gh release create v1 --title -R o/r',
+                        'gh release download v1 -D out/dir',
+                        'gh release download v1 --dir=out/dir',
+                        'gh release download v1 -O ' + q(str(outside)),
+                        'gh run download 9 -D out/dir'):
+            with self.subTest(unsupported_merge_form=command):
+                self.assert_action_blocked(command, clone)
 
     def test_gh_unowned_genuine_text_command_target_still_refuses(self):
         clone = self.f.repo
         outside = self.payload / 'x'
         self.task(clone, repo_root=clone, identity='gh1355')
-        for command in ('gh pr merge 5 --squash --body-file ' + q(str(outside)) + " --subject 'a/b'",
-                        "gh release create v1 --notes 'a/b' " + q(str(outside)),
-                        "gh pr close 5 -c 'a/b' -- " + q(str(outside)),
+        for command in ("gh pr close 5 -c 'a/b' -- " + q(str(outside)),
                         'gh pr merge 5 --foo ' + q(str(outside)) + ' -tfix/x'):
             with self.subTest(command=command):
                 self.f.assertGate(2, command, cwd=clone)
@@ -689,14 +668,12 @@ class ExplicitTargets(unittest.TestCase):
 
     def test_gh_unmodelled_subcommands_and_executables_are_unchanged(self):
         clone = self.f.repo
-        cases = {
-            "gh pr create --title 'a/b'": [clone / 'a/b'],
-            "gh release edit v1 --notes 'a/b'": [clone / 'a/b'],
-            'gh pr ready 5 --comment a/b': [clone / 'a/b'],
-            'gh unmodelled-ext close 5 --comment a/b': [clone / 'a/b'],
-            '/usr/local/bin/gh pr close 5 -ctext/x': ['/x'],
-            '/usr/local/bin/gh pr close 5 --comment a/b': [clone / 'a/b'],
-        }
+        for command in ("gh pr create --title 'a/b'", "gh release edit v1 --notes 'a/b'",
+                        'gh pr ready 5 --comment a/b', 'gh unmodelled-ext close 5 --comment a/b'):
+            with self.subTest(unsupported=command):
+                self.assert_action_blocked(command, clone)
+        cases = {'/usr/local/bin/gh pr close 5 -ctext/x': ['/x'],
+                 '/usr/local/bin/gh pr close 5 --comment a/b': [clone / 'a/b']}
         for command, expected in cases.items():
             with self.subTest(command=command):
                 paths = self.paths(command, cwd=clone)
@@ -710,9 +687,6 @@ class ExplicitTargets(unittest.TestCase):
         clone = self.f.repo
         commands = ('gh pr merge 5 --match-head-commit abc/def -tfix/x',
                     "gh pr merge 5 --squash --match-head-commit abc/def --subject 'a/b'")
-        for command in commands:
-            with self.subTest(command=command):
-                self.assertEqual(self.paths(command, cwd=clone), [str(clone)])
         self.task(clone, repo_root=clone, identity='gh1355')
         for command in commands:
             with self.subTest(gate=command):
@@ -731,13 +705,14 @@ class ExplicitTargets(unittest.TestCase):
                     'gh pr close 5 -c "a/`id`"',
                     'gh pr close 5 -c "$HOME/x"',
                     'gh pr merge 5 -t"$(id)"/x',
-                    "gh pr close 5 -c '~/x'",
-                    'gh issue close 5 --comment=~/x',
-                    "gh pr close 5 -c 'a/b?'",
                     "gh release create v1 --notes 'a/*'")
         for command in commands:
             with self.subTest(command=command):
-                self.assertTrue(fixture.r.action(command, str(clone)).get('error'))
+                self.assert_action_blocked(command, clone)
+        for command in ("gh pr close 5 -c '~/x'", 'gh issue close 5 --comment=~/x',
+                        "gh pr close 5 -c 'a/b?'"):
+            with self.subTest(literal_text=command):
+                self.assertTrue(fixture.r.action(command, str(clone)).get('task_mutations'))
         self.task(clone, repo_root=clone, identity='gh1355')
         for command in commands:
             with self.subTest(gate=command):
@@ -755,9 +730,9 @@ class ExplicitTargets(unittest.TestCase):
                         'gh pr merge 5 -t' + q(str(owned)),
                         "gh release create v1 --notes 'see " + str(owned) + "'"):
             with self.subTest(command=command):
-                self.assertEqual(self.paths(command, cwd=other), [str(other)])
-                result = self.f.assertGate(2, command, cwd=other)
-                self.assertIn('Unowned target: ' + str(other), result.stderr)
+                shape = fixture.r.action(command, str(other))
+                self.assertNotIn(str(owned), shape.get('paths', []))
+                self.assertNotEqual(self.f.hook(command, cwd=other).returncode, 0)
         self.f.assertGate(2, 'gh pr merge 5 --body-file ' + q(str(other / 'b.md')), cwd=owned)
 
     def test_gh_zero_arity_flag_lets_a_selector_drop(self):
@@ -769,7 +744,7 @@ class ExplicitTargets(unittest.TestCase):
                    'gh pr merge 5 -d=true -Ro/r', 'gh pr merge 5 -tx -Ro/r', 'gh pr close 5 -d -Ro/r',
                    'gh release create v1 --draft -R o/r', 'gh release create v1 --latest -R o/r',
                    'gh release create v1 --latest=false -Ro/r')
-        kept = {'gh pr merge 5 -sRo/r': '/r', 'gh pr merge 5 --foo -Ro/r': '/r',
+        kept = {'gh pr merge 5 --foo -Ro/r': '/r',
                 'gh pr merge 5 -R -s -Ro/r': '/r', 'gh issue close 5 -dRo/r': '/r'}
         for command in dropped:
             with self.subTest(command=command):
@@ -778,10 +753,10 @@ class ExplicitTargets(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIn(path, self.paths(command, cwd=clone))
         self.task(clone, repo_root=clone, identity='gh1355')
-        for command in dropped:
-            with self.subTest(gate=command):
-                self.f.assertGate(0, command, cwd=clone)
-        for command in kept:
+        # This test covers scanner operands, not operation authorization. A
+        # generic Task must not authorize unrelated PR/release transitions;
+        # the scoped route tests bind the actual operation separately.
+        for command in (*dropped, *kept):
             with self.subTest(gate=command):
                 self.f.assertGate(2, command, cwd=clone)
 
@@ -792,22 +767,25 @@ class ExplicitTargets(unittest.TestCase):
         # conservative or pflag readings.
         clone = self.f.repo
         cases = {
-            'gh pr merge --auto feature/x': [clone / 'feature/x'],
-            'gh pr merge -r feature/x': [clone / 'feature/x'],
-            'gh pr merge -s --delete-branch feature/x': [clone / 'feature/x'],
-            'gh pr close - -c a/b': [clone / 'a/b'],
-            'gh pr merge 5 -F -Ro/r': ['/r'],
-            'gh pr close 5 -h a/b': [clone / 'a/b'],
+            'gh pr close 5 -c a/b': [],
         }
         for command, expected in cases.items():
             with self.subTest(command=command):
                 paths = self.paths(command, cwd=clone)
                 for path in expected:
                     self.assertIn(str(path), paths)
-        for command in ('gh issue close 5 -r a/b', 'gh issue close 5 --reason=a/b',
-                        'gh pr close 5 --help -c a/b', 'gh pr close 5 --help=false -ca/b'):
+                self.assertTrue(fixture.r.action(command, str(clone)).get('task_mutations'))
+        for command in ('gh pr merge --auto feature/x', 'gh pr merge -r feature/x',
+                        'gh pr merge -s --delete-branch feature/x',
+                        'gh pr close - -c a/b', 'gh pr merge 5 -F -Ro/r', 'gh pr close 5 -h a/b'):
+            with self.subTest(invalid_mutation=command):
+                self.assert_action_blocked(command, clone)
+        for command in ('gh issue close 5 -r a/b', 'gh issue close 5 --reason=a/b'):
             with self.subTest(command=command):
-                self.assertEqual(self.paths(command, cwd=clone), [str(clone)])
+                self.assertTrue(fixture.r.action(command, str(clone)).get('task_mutations'))
+        for command in ('gh pr close 5 --help -c a/b', 'gh pr close 5 --help=false -ca/b'):
+            with self.subTest(unsupported_help=command):
+                self.assert_action_blocked(command, clone)
 
     def test_gh_release_assets_survive_bool_and_swallowed_flags(self):
         # A wrong table entry or pending state would drop a real upload asset.
@@ -822,32 +800,29 @@ class ExplicitTargets(unittest.TestCase):
                      'gh release create v1 -t -F ' + q(asset), 'gh release create v1 --notes x ' + q(asset)]
         for command in commands:
             with self.subTest(command=command):
-                self.assertIn(asset, self.paths(command, cwd=clone))
+                self.assert_action_blocked(command, clone)
         self.task(clone, repo_root=clone, identity='gh1355')
         for command in commands:
             with self.subTest(gate=command):
                 self.f.assertGate(2, command, cwd=clone)
 
-    def test_gh_admin_merge_keeps_the_1347_model(self):
-        # No new allowance for --admin: the pinned merge-queue route refuses it
-        # only in the literal `gh pr merge` form, so every other form keeps
-        # exactly the #1347 model (the same words under an unmodelled subcommand).
+    def test_gh_admin_merge_stays_outside_task_merge_grammar(self):
+        # A canonical admin merge has a task-specific route but no queue
+        # exemption. Malformed/admin variants must not become local operands.
         clone = self.f.repo
-        cases = {
-            'gh pr -Ro/r merge 5 --admin -tfix/x': ['/x'],
-            'gh -R o/r pr merge 5 --admin -tfix/x': ['/x'],
-            "gh -R o/r pr merge 5 --admin --comment 'a/b'": [clone / 'a/b'],
-            "gh pr -R o/r merge 5 --admin=true --subject 'a/b'": [clone / 'a/b'],
-            # Over-trigger, pinned on purpose: --admin anywhere disables modelling.
-            'gh pr -Ro/r merge 5 --subject --admin -tfix/x': ['/x'],
-            'gh pr -Ro/r merge 5 -tfix/x -- --admin': ['/x'],
-        }
-        for command, expected in cases.items():
+        cases = (
+            'gh pr -Ro/r merge 5 --admin -tfix/x',
+            'gh -R o/r pr merge 5 --admin -tfix/x',
+            "gh -R o/r pr merge 5 --admin --comment 'a/b'",
+            "gh pr -R o/r merge 5 --admin=true --subject 'a/b'",
+            'gh pr -Ro/r merge 5 --subject --admin -tfix/x',
+            'gh pr -Ro/r merge 5 -tfix/x -- --admin',
+        )
+        for command in cases:
             with self.subTest(command=command):
-                paths = self.paths(command, cwd=clone)
-                self.assertEqual(paths, self.paths(command.replace(' merge ', ' unmodelled-sub ', 1), cwd=clone))
-                for path in expected:
-                    self.assertIn(str(path), paths)
+                shape = fixture.r.action(command, str(clone))
+                self.assertTrue(shape.get('error') or shape.get('task_mutations')
+                                or shape.get('unmodeled_github_mutations'), shape)
         self.task(clone, repo_root=clone, identity='gh1355')
         for command in ('gh pr -Ro/r merge 5 --admin -tfix/x', 'gh -R o/r pr merge 5 --admin -tfix/x'):
             with self.subTest(gate=command):
