@@ -125,10 +125,10 @@ class Payload(unittest.TestCase):
             'file_path': str(g.a / 'file.txt'), 'edits': [{'old_string': 'a' * 4000, 'new_string': 'b' * 4000}] * 100})
         def run(hook):
             return subprocess.run(['bash', str(ROOT / hook)], input=json.dumps(value), env=env, text=True, capture_output=True, timeout=60)
-        result = run('hooks/bash/universal-mutation-gate.sh')
+        result = run('hooks/bash/task-mutation-guard.sh')
         self.assertEqual(result.returncode, 0, result.stderr)
         value['tool_input']['file_path'] = str(g.b / 'file.txt')
-        result = run('hooks/bash/universal-mutation-gate.sh')
+        result = run('hooks/bash/task-mutation-guard.sh')
         self.assertEqual(result.returncode, 2, result.stderr)
         for name in ('investigate-gate-guard', 'think-gate-guard', 'standing-order-guard', 'skill-enforcement-gate', 'review-gate-guard', 'pipeline-state-guard'):
             result = run('hooks/resolver/' + name + '.sh')

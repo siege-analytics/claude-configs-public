@@ -27,7 +27,7 @@ class ProjectScope(unittest.TestCase):
         self.install = self.f.ws / 'installed'
         shutil.copytree(ROOT / 'hooks/lib', self.install / 'hooks/lib')
         (self.install / 'hooks/bash').mkdir()
-        shutil.copy2(ROOT / 'hooks/bash/universal-mutation-gate.sh', self.install / 'hooks/bash/universal-mutation-gate.sh')
+        shutil.copy2(ROOT / 'hooks/bash/task-mutation-guard.sh', self.install / 'hooks/bash/task-mutation-guard.sh')
         self.policy = self.install / 'hooks/github-project-policy.json'
         self.policy.write_text(json.dumps({'schema_version': 1, 'grants': [GRANT]}))
 
@@ -36,7 +36,7 @@ class ProjectScope(unittest.TestCase):
 
     def hook(self, command=ADD, code=0, env=None):
         payload = fixture.craft_payload(tool_name='Bash', cwd=str(self.f.ws), tool_input={'command': command})
-        result = subprocess.run(['bash', str(self.install / 'hooks/bash/universal-mutation-gate.sh')],
+        result = subprocess.run(['bash', str(self.install / 'hooks/bash/task-mutation-guard.sh')],
                                 input=json.dumps(payload), env=env or self.f.env,
                                 text=True, capture_output=True, timeout=20)
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)

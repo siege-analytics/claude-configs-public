@@ -18,11 +18,11 @@ mkdir -p "$TMP/hooks/resolver" "$TMP/hooks/bash"
 cp "$STANDING" "$TMP/hooks/resolver/standing-order-guard.sh"
 cp "$ROOT/hooks/resolver/investigate-gate-guard.sh" "$TMP/hooks/resolver/investigate-gate-guard.sh"
 cp "$ROOT/hooks/resolver/pipeline-state-guard.sh" "$TMP/hooks/resolver/pipeline-state-guard.sh"
-cp "$ROOT/hooks/bash/universal-mutation-gate.sh" "$TMP/hooks/bash/universal-mutation-gate.sh"
+cp "$ROOT/hooks/bash/task-mutation-guard.sh" "$TMP/hooks/bash/task-mutation-guard.sh"
 TMP_STANDING="$TMP/hooks/resolver/standing-order-guard.sh"
 TMP_INVESTIGATE="$TMP/hooks/resolver/investigate-gate-guard.sh"
 TMP_PIPELINE="$TMP/hooks/resolver/pipeline-state-guard.sh"
-TMP_MUTATION="$TMP/hooks/bash/universal-mutation-gate.sh"
+TMP_MUTATION="$TMP/hooks/bash/task-mutation-guard.sh"
 
 git -C "$TMP/repo" init -q -b main
 git -C "$TMP/repo" config user.email "t@example.test"

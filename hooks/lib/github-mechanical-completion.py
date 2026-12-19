@@ -138,7 +138,7 @@ def verify(command, cwd, body):
     selected = resolver.select_task(workspace, [task_root], binding=resolver.task_identity(candidates[0]['data']))
     require(selected.get('gate'), selected.get('error') or 'select the own bound task')
     task = selected['gate']['data']
-    # The universal mutation gate owns lifecycle authority. Do not introduce
+    # The task mutation guard owns lifecycle authority. Do not introduce
     # another phase gate here (verification/closure may have its own task).
     role = str(task.get('role', '')).lower()
     require(not re.search(r'read.only|review.only', role) and role not in {'reviewer', 'observer', 'comment-only'}, 'existing read-only/review-only/comment-only task does not authorize state transitions')

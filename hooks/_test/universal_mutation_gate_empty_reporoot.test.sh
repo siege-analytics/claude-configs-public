@@ -10,7 +10,7 @@ unset CRAFT_SESSION_ID CRAFT_AGENT_SESSION_ID CLAUDE_SESSION_ID SESSION_ID
 unset CRAFT_SESSION_DIR CLAUDE_SIGNAL_DIR CRAFT_SIGNAL_DIR CRAFT_AGENT_SIGNAL_DIR CRAFT_AGENT_SESSION_DIR CLAUDE_SESSION_DIR CCP_HOOK_INPUT_JSON CCP_TASK_ID
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-HOOK="$ROOT/hooks/bash/universal-mutation-gate.sh"
+HOOK="$ROOT/hooks/bash/task-mutation-guard.sh"
 RESOLVER="$ROOT/hooks/lib/resolve-think-gate.py"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT

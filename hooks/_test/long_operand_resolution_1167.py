@@ -20,9 +20,9 @@ from unittest import mock
 import importlib.util
 
 ROOT = Path(__file__).resolve().parents[2]
-GATE = ROOT / 'hooks/bash/universal-mutation-gate.sh'
+GATE = ROOT / 'hooks/bash/task-mutation-guard.sh'
 SID = '261110-r1167-fixture'
-HOOK_TIMEOUT = 10  # hooks/settings-snippet.json universal-mutation-gate timeout
+HOOK_TIMEOUT = 10  # hooks/settings-snippet.json task-mutation-guard timeout
 BUDGET = HOOK_TIMEOUT / 2  # AC1: at most half the hook timeout
 
 spec = importlib.util.spec_from_file_location('resolver_1167', ROOT / 'hooks/lib/resolve-think-gate.py')

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test: hooks/bash/universal-mutation-gate.sh
+# Test: hooks/bash/task-mutation-guard.sh
 #
 # Regression coverage for enterprise#2572 (Class-2, #591-shape false
 # positive): the unanchored 'tee ' mutation indicator substring-matches
@@ -13,7 +13,7 @@ set -uo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd "$SCRIPT_DIR/../.." && pwd)
-HOOK="$REPO_ROOT/hooks/bash/universal-mutation-gate.sh"
+HOOK="$REPO_ROOT/hooks/bash/task-mutation-guard.sh"
 
 # shellcheck source=./run_scenarios.sh
 source "$SCRIPT_DIR/run_scenarios.sh"
@@ -35,11 +35,11 @@ expect_pass "(b) cat committee-list.txt (safelisted cat, 'committee' word)" "$HO
 expect_pass "(c) echo committee spending report (safelisted echo)" "$HOOK" "$(make_payload 'echo committee spending report')"
 expect_pass "(d) git log --grep=committee (safelisted git log)" "$HOOK" "$(make_payload 'git log --grep=committee')"
 
-# --- True-positive preservation: real `tee` usage must still block ---
+# --- Gate-less ordinary local writes do not create a workspace-wide stop ---
 
-expect_block "(e) echo x | tee /tmp/out.txt (real tee, piped)" "$HOOK" "$(make_payload 'echo x | tee /tmp/out.txt')"
-expect_block "(f) tee /tmp/out.txt < input (real tee, command position)" "$HOOK" "$(make_payload 'tee /tmp/out.txt < input')"
-expect_block "(g) ls; tee /tmp/out.txt (real tee, after semicolon)" "$HOOK" "$(make_payload 'ls; tee /tmp/out.txt')"
+expect_pass "(e) echo x | tee /tmp/out.txt (ordinary local write)" "$HOOK" "$(make_payload 'echo x | tee /tmp/out.txt')"
+expect_pass "(f) tee /tmp/out.txt < input (ordinary local write)" "$HOOK" "$(make_payload 'tee /tmp/out.txt < input')"
+expect_pass "(g) ls; tee /tmp/out.txt (ordinary local write)" "$HOOK" "$(make_payload 'ls; tee /tmp/out.txt')"
 
 # --- Boundary sanity: substrings that look similar but aren't "tee " ---
 
@@ -52,7 +52,7 @@ expect_pass "(h) cat attendee-list.txt ('tee' mid-word, no following space match
 # tee/committee bug above.
 
 expect_pass "(i) grep \"a->b\" data.txt (arrow in grep pattern)" "$HOOK" "$(make_payload 'grep \"a->b\" data.txt')"
-expect_block "(j) grep flow->next app.log (unquoted > is a real redirect)" "$HOOK" "$(make_payload 'grep flow->next app.log')"
+expect_pass "(j) grep flow->next app.log (ordinary local redirection)" "$HOOK" "$(make_payload 'grep flow->next app.log')"
 expect_pass "(k) echo \"migrate 2026->2027\" (arrow in echo string)" "$HOOK" "$(make_payload 'echo \"migrate 2026->2027\"')"
 expect_pass "(l) grep \"cat .* >\" report.txt (literal redirect op in grep pattern)" "$HOOK" "$(make_payload 'grep \"cat .* >\" report.txt')"
 expect_pass "(m) grep \"append >> file\" report.txt (literal >> in grep pattern)" "$HOOK" "$(make_payload 'grep \"append >> file\" report.txt')"
@@ -77,10 +77,10 @@ expect_block "(n12) edit-last with create-if-none is not text-only maintenance" 
 
 # --- True-positive preservation: real redirects must still block ---
 
-expect_block "(n) echo hi > /tmp/out.txt (real redirect, spaced)" "$HOOK" "$(make_payload 'echo hi > /tmp/out.txt')"
-expect_block "(o) cat a.txt > b.txt (real redirect via cat)" "$HOOK" "$(make_payload 'cat a.txt > b.txt')"
-expect_block "(p) echo \"safe text\" > realfile.txt (redirect OUTSIDE quotes, quoted content present)" "$HOOK" "$(make_payload 'echo \"safe text\" > realfile.txt')"
-expect_block "(q) echo x >> /tmp/out.txt (real append redirect)" "$HOOK" "$(make_payload 'echo x >> /tmp/out.txt')"
-expect_block "(r) bash -c \"echo x > /tmp/out\" (eval-wrapper: quoted redirect IS executed)" "$HOOK" "$(make_payload 'bash -c \"echo x > /tmp/out\"')"
+expect_pass "(n) echo hi > /tmp/out.txt (ordinary local redirection)" "$HOOK" "$(make_payload 'echo hi > /tmp/out.txt')"
+expect_pass "(o) cat a.txt > b.txt (ordinary local redirection)" "$HOOK" "$(make_payload 'cat a.txt > b.txt')"
+expect_pass "(p) echo \"safe text\" > realfile.txt (ordinary local redirection)" "$HOOK" "$(make_payload 'echo \"safe text\" > realfile.txt')"
+expect_pass "(q) echo x >> /tmp/out.txt (ordinary local append)" "$HOOK" "$(make_payload 'echo x >> /tmp/out.txt')"
+expect_block "(r) bash -c \"echo x > /tmp/out\" (opaque execution remains an action-specific refusal)" "$HOOK" "$(make_payload 'bash -c \"echo x > /tmp/out\"')"
 
 report

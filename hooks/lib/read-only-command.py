@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Positive read-only classifier for the electinfo mutation gate.
+"""Positive read-only classifier used by the task mutation guard.
 
 Exit 0 when every simple command in argv[1] is a known read with read-safe
 arguments. Exit 3 (veto) when a known verb is used in a way that writes or runs

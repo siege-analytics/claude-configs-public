@@ -54,8 +54,8 @@ class ReceiptProviders(unittest.TestCase):
         plan = self.project / 'plans/pre-mortem-fixture.md'; plan.parent.mkdir()
         plan.write_text('Ticket: example/project#1180\nSeverity: 50\nImplementation may proceed: YES\n')
         self.provider = self.workspace / 'hooks/lib/test-evidence.py'
-        self.hooks = [self.workspace / 'hooks/bash/universal-mutation-gate.sh',
-                      self.project / 'hooks/bash/universal-mutation-gate.sh']
+        self.hooks = [self.workspace / 'hooks/bash/task-mutation-guard.sh',
+                      self.project / 'hooks/bash/task-mutation-guard.sh']
         self.env = {k:v for k,v in self.host.env.items() if not k.startswith(('CCP_', 'CLAUDE_', 'HUB_'))}
         self.env.update(CRAFT_AGENT_WORKSPACE=str(self.workspace), PYTHONDONTWRITEBYTECODE='1')
 
@@ -154,7 +154,7 @@ class ReceiptProviders(unittest.TestCase):
         # This policy file exists on legitimate direct-hook/headless installs;
         # it is not evidence of external router enrollment.
         self.assertTrue(self.host.policy_path.exists())
-        self.hooks = [self.workspace / 'hooks/bash/universal-mutation-gate.sh']
+        self.hooks = [self.workspace / 'hooks/bash/task-mutation-guard.sh']
         self.both()
 
     def test_unregistered_native_classifier_keeps_local_generation(self):

@@ -133,7 +133,7 @@ hooks/agent-comms/no-slug-form-outbound.sh
 hooks/agent-comms/spawn-guard.sh
 hooks/bash/coordinator-status-guard.sh
 hooks/bash/destructive-guard.sh
-hooks/bash/universal-mutation-gate.sh
+hooks/bash/task-mutation-guard.sh
 hooks/git/branch-guard.sh
 hooks/git/native-branch-source.py
 hooks/git/detect-ai-fingerprints.sh
@@ -161,7 +161,7 @@ hooks/write/ticket-propagation-guard.sh
 hooks/write/write-guard.sh
 """.strip().splitlines())
 REQUIRED_SOURCE_ENTRYPOINT_COUNTS = {path:(4 if path.startswith("hooks/write/") else 1) for path in REQUIRED_SOURCE_ENTRYPOINTS}
-REQUIRED_SOURCE_ENTRYPOINT_COUNTS.update({"hooks/bash/universal-mutation-gate.sh":5,"hooks/agent-comms/hub-concurrency-gate.sh":4})
+REQUIRED_SOURCE_ENTRYPOINT_COUNTS.update({"hooks/bash/task-mutation-guard.sh":5,"hooks/agent-comms/hub-concurrency-gate.sh":4})
 REQUIRED_MANIFEST_ENTRYPOINTS = set("""
 hooks/git/branch-guard.sh
 hooks/git/pre-push-self-review.sh
@@ -226,7 +226,7 @@ hooks/git/survey-context.sh|hooks/lib/github-merge-queue.py
 hooks/git/test-guard.sh|hooks/lib/github-merge-queue.py
 hooks/git/test-tracking-guard.sh|hooks/lib/github-merge-queue.py
 hooks/agent-comms/hub-concurrency-gate.sh|hooks/lib/session_anchor.py
-hooks/bash/universal-mutation-gate.sh|hooks/lib/hook_payload.py
+hooks/bash/task-mutation-guard.sh|hooks/lib/hook_payload.py
 hooks/agent-comms/hub-concurrency-gate.sh|hooks/lib/hook_payload.py
 hooks/git/test-guard.sh|hooks/lib/hook_payload.py
 hooks/resolver/pipeline-state-guard.sh|hooks/lib/hook_payload.py
@@ -241,9 +241,9 @@ hooks/bash/destructive-guard.sh|hooks/lib/task_actions.py
 hooks/git/fix-shape-guard.sh|hooks/lib/task_actions.py
 hooks/bash/destructive-guard.sh|hooks/lib/extract-json.py
 hooks/bash/destructive-guard.sh|hooks/lib/log-block.sh
-hooks/bash/universal-mutation-gate.sh|hooks/lib/extract-json.py
-hooks/bash/universal-mutation-gate.sh|hooks/lib/log-block.sh
-hooks/bash/universal-mutation-gate.sh|hooks/lib/resolve-think-gate.py
+hooks/bash/task-mutation-guard.sh|hooks/lib/extract-json.py
+hooks/bash/task-mutation-guard.sh|hooks/lib/log-block.sh
+hooks/bash/task-mutation-guard.sh|hooks/lib/resolve-think-gate.py
 hooks/git/branch-guard.sh|hooks/lib/extract-json.py
 hooks/git/branch-guard.sh|hooks/lib/hook_payload.py
 hooks/git/branch-guard.sh|hooks/lib/command-text.sh
@@ -300,7 +300,7 @@ hooks/agent-comms/no-slug-form-outbound.sh|hooks/lib/hook-path.sh
 hooks/agent-comms/spawn-guard.sh|hooks/lib/hook-path.sh
 hooks/bash/coordinator-status-guard.sh|hooks/lib/hook-path.sh
 hooks/bash/destructive-guard.sh|hooks/lib/hook-path.sh
-hooks/bash/universal-mutation-gate.sh|hooks/lib/hook-path.sh
+hooks/bash/task-mutation-guard.sh|hooks/lib/hook-path.sh
 hooks/git/branch-guard.sh|hooks/lib/hook-path.sh
 hooks/git/detect-ai-fingerprints.sh|hooks/lib/hook-path.sh
 hooks/git/fix-shape-guard.sh|hooks/lib/hook-path.sh
@@ -329,8 +329,8 @@ hooks/agent-comms/no-slug-form-outbound.sh|hooks/lib/extract-json.py|2
 hooks/agent-comms/hub-concurrency-gate.sh|hooks/lib/resolve-think-gate.py|1
 hooks/bash/coordinator-status-guard.sh|hooks/lib/extract-json.py|2
 hooks/bash/destructive-guard.sh|hooks/lib/extract-json.py|2
-hooks/bash/universal-mutation-gate.sh|hooks/lib/extract-json.py|3
-hooks/bash/universal-mutation-gate.sh|hooks/lib/resolve-think-gate.py|1
+hooks/bash/task-mutation-guard.sh|hooks/lib/extract-json.py|3
+hooks/bash/task-mutation-guard.sh|hooks/lib/resolve-think-gate.py|1
 hooks/git/branch-guard.sh|hooks/lib/extract-json.py|2
 hooks/git/detect-ai-fingerprints.sh|hooks/lib/extract-json.py|5
 hooks/git/fix-shape-guard.sh|hooks/lib/extract-json.py|2

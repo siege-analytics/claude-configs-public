@@ -22,7 +22,7 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-GATE = ROOT / 'hooks/bash/universal-mutation-gate.sh'
+GATE = ROOT / 'hooks/bash/task-mutation-guard.sh'
 SID = '261110-r1281-fixture'
 
 spec = importlib.util.spec_from_file_location('resolver_1281', ROOT / 'hooks/lib/resolve-think-gate.py')

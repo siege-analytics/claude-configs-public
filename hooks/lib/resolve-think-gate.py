@@ -642,7 +642,12 @@ def task_bootstrap_help(workspace: str, session_id: str = "") -> str:
 
 def select_task(workspace: str, paths: list[str], binding: str = "", session_id: str = "",
                 *, git_environment: Optional[dict] = None) -> dict:
-    """Resolve all targets to one owner. Explicit binding disambiguates, not expands scope."""
+    """Resolve targets against only an applicable task gate.
+
+    Resolve the selected task for readers and for bound mutations.
+    Mutation dispatch decides separately whether the current action has a task
+    binding; read-only callers may still discover a unique task by target.
+    """
     if not (session_id or session_id_from_env()):
         return {"gate": None, "error": session_unresolved_message()}
     candidates = _session_thinks(workspace, session_id)
@@ -695,13 +700,16 @@ def select_task(workspace: str, paths: list[str], binding: str = "", session_id:
                 f"Task gate scope rejected: {gate['path']} declares repo_root={gate['data'].get('repo_root', '')}; "
                 f"target repository is unresolved for {path} (git rev-parse failed while a .git entry or Git directory exists at or above it)."
                 for gate in rejected]
-            return {"gate": None, "error": "Unscoped mutation: open a task gate with scope_paths for this action.\n" + "Unowned target: " + path + "\n" + task_bootstrap_help(workspace, session_id) + ("\n" + "\n".join(diagnostics) if diagnostics else "")}
+            reason = "Task scope rejected: this action is outside the selected task's scope.\n" if binding else "Unscoped mutation: open a task gate with scope_paths for this action.\n"
+            return {"gate": None, "error": reason + "Unowned target: " + path + ("\n" + "\n".join(diagnostics) if diagnostics else "")}
         best = max(s for s, _ in scores)
         winners = [g for score, g in scores if score == best]
         if len(winners) != 1:
             return {"gate": None, "error": "Ambiguous task ownership: " + ", ".join(sorted(task_identity(g["data"]) for g in winners))}
         selected.append(winners[0])
-    if not selected or len({canonical(g["path"]) for g in selected}) != 1:
+    if not selected:
+        return {"gate": None, "error": "Unscoped mutation: open a task gate with scope_paths for this action.\n" + task_bootstrap_help(workspace, session_id)}
+    if len({canonical(g["path"]) for g in selected}) != 1:
         return {"gate": None, "error": "Mutation spans multiple tasks; split the action into task-scoped calls."}
     return {"gate": selected[0], "error": ""}
 
@@ -909,8 +917,42 @@ def own_session_path(workspace: str, path: str, directory: bool = False, removal
     return len(parts) >= 3 and not os.path.isdir(target) and bool(re.fullmatch(r'[A-Za-z0-9_.-]+-gate\.json', parts[-1]))
 
 
+def task_control_path(workspace: str, path: str) -> bool:
+    """Whether a path targets per-task control metadata under a session tree."""
+    parts = os.path.relpath(canonical(path), canonical(workspace)).split(os.sep)
+    return (parts[-1].endswith('-gate.json')
+            and ('tasks' in parts or len(parts) == 1))
+
+
+def task_control_matches(workspace: str, path: str, binding: str, session_id: str = '') -> bool:
+    """Bind task lifecycle-file writes to the task named by the current turn."""
+    sid = session_id or session_id_from_env()
+    if not binding or not sid or not _safe_session_id(sid):
+        return False
+    session_directory = own_session_directory(workspace, sid)
+    if not session_directory:
+        return False
+    session_root = canonical(session_directory)
+    target = canonical(path)
+    if (session_root == canonical(workspace) or os.path.basename(session_root) != sid
+            or not _within(target, session_root)):
+        return False
+    if os.path.isfile(path):
+        with open(path, encoding='utf-8') as stream:
+            identity = task_identity(json.load(stream))
+        return identity == binding
+    slug = os.path.basename(os.path.dirname(path))
+    return slug in {binding, task_slug(binding)}
+
+
+def session_tree_path(workspace: str, path: str) -> bool:
+    """Whether a target is inside a Craft session tree, not ordinary project data."""
+    parts = os.path.relpath(canonical(path), canonical(workspace)).split(os.sep)
+    return len(parts) > 1 and parts[0] == 'sessions'
+
+
 def _admits(result: dict) -> bool:
-    """Whether universal-mutation-gate.sh would allow this resolution (its lines 99-108).
+    """Whether task-mutation-guard.sh would allow this resolution (its lines 99-108).
 
     Like the shell, an `error` does not cancel read_only, an early-allow flag
     or a gate: only admitting results matter here.
@@ -1051,7 +1093,10 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
     if not shape.get("metadata_posts") and (shape["read_only"] or shape.get('investigation') or shape.get("metadata_only") or shape.get("remote_contact_only")):
         return shape  # No gate lookup for recognized reads/approved diagnostics/allowlisted ssh (#1160).
     if shape.get("error"):
-        return {**shape, "gate": None, "error": "Cannot resolve mutation targets: " + shape["error"]}
+        # Unknown/ambiguous command forms are an action-specific parser
+        # refusal, not a task gate. They remain contained to this invocation;
+        # a task's scope is consulted only after the action shape is modeled.
+        return {**shape, "gate": None, "error": "Cannot resolve action: " + shape["error"]}
     post_selected = None
     if shape.get('metadata_posts'):
         if shape.get('remote_actions') or shape.get('review_actions'):
@@ -1088,6 +1133,13 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
         local = select_task(workspace, shape['paths'], shape.get('binding') or task_binding())
         if not local.get('gate') or canonical(local['gate']['path']) != canonical(remote['gate']['path']):
             return {**shape, 'gate': None, 'error': local.get('error') or 'Local and remote mutations belong to different tasks; split the action.'}
+    binding = shape.get("binding") or task_binding()
+    if shape.get("binding") and task_binding() and shape["binding"] != task_binding():
+        return {**shape, "gate": None, "error": "Conflicting explicit task bindings."}
+    control_targets = [path for path in shape['paths'] if task_control_path(workspace, path)]
+    if any(not task_control_matches(workspace, path, binding, session_id_from_env()) for path in control_targets):
+        return {**shape, 'gate': None,
+                'error': 'Task control files require the matching explicit Task identity and valid session.'}
     managed_shape = shape.get('self_managed_shape', not command)
     if managed_shape:
         directories = shape.get('directory_paths', [])
@@ -1099,9 +1151,6 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
                 return {**shape, 'gate': None, 'error': 'Cannot preserve per-task canonical retirement: ' + str(exc)}
             return {**shape, 'self_management': True}
         shape['paths'] = remaining
-    binding = shape.get("binding") or task_binding()
-    if shape.get("binding") and task_binding() and shape["binding"] != task_binding():
-        return {**shape, "gate": None, "error": "Conflicting explicit task bindings."}
     if shape.get('scanner_execution'):
         # This named diagnostic selects data through exact repo_root binding;
         # its bounded Git metadata effects are not repository-wide edit grants.
@@ -1112,6 +1161,23 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
         selected = {'gate': candidates[0], 'error': ''} if len(candidates) == 1 else {
             'gate': None, 'error': 'Scanner requires its exact existing own-session Task and binding.'}
     else:
+        # Ordinary local actions without an explicit task binding have no
+        # task gate to consult. They continue to the independent, action-
+        # specific guards. Metadata, remote, review, and scanner operations
+        # have already taken their own typed authorization paths above.
+        if shape.get('remote_repos') and not shape.get('metadata_only') and not binding:
+            return {**shape, 'gate': None,
+                    'error': 'Split existing GitHub metadata edits from local or unverified companion actions; the mixed action requires an explicit task binding.'}
+        if not binding and any(task_control_path(workspace, path) for path in shape['paths']):
+            return {**shape, 'gate': None,
+                    'error': 'Task control files require a valid current session and explicit Task identity.'}
+        if not binding and any(session_tree_path(workspace, path)
+                               and not own_session_path(workspace, path)
+                               for path in shape['paths']):
+            return {**shape, 'gate': None,
+                    'error': 'Cross-session paths require the owning session and Task binding.'}
+        if not binding and not post_selected:
+            return {**shape, 'gate': None, 'error': '', 'task_gate_absent': True}
         selected = post_selected or select_task(workspace, shape['paths'], binding)
     result = {**shape, **selected}
     if result["gate"]:

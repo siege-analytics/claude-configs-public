@@ -405,7 +405,7 @@ if __name__ == '__main__':
     import sys
     if len(sys.argv) == 4 and sys.argv[1] == '--admin-checkout':
         # This proves only the literal admin command shape and repository
-        # identity. The mutation gate still requires the ordinary task scope,
+        # identity. The task mutation guard still requires the ordinary task scope,
         # exact pinned PR head, review evidence, and publication checks.
         try:
             target = parse_admin_override(sys.argv[2])

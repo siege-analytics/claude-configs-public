@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Read-only safelist scenarios for universal-mutation-gate (#704).
+# Read-only safelist scenarios for task-mutation-guard (#704).
 #
 # The gate blocked read-only jq, diff, comm and sed line-range paging while
 # allowing head, so it blocked the commands needed to diagnose it. Class 4
@@ -14,7 +14,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/hooks/_test/run_scenarios.sh"
-HOOK="$ROOT/hooks/bash/universal-mutation-gate.sh"
+HOOK="$ROOT/hooks/bash/task-mutation-guard.sh"
 
 # --- Isolation: no think-gate may resolve for any scenario ---------------
 TMPROOT=$(mktemp -d)
@@ -58,7 +58,7 @@ expect_block \
 expect_pass \
   "sed line-range print passes" \
   "$HOOK" \
-  "$(payload "sed -n '1,140p' hooks/bash/universal-mutation-gate.sh")"
+  "$(payload "sed -n '1,140p' hooks/bash/task-mutation-guard.sh")"
 
 expect_pass \
   "sed single-line print passes" \

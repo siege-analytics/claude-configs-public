@@ -2,7 +2,7 @@
 
 Pure readers and explicitly approved diagnostics have separate early-allow
 flags. Candidate commands are never executed; Git ownership uses a bounded
-read-only toplevel query. Unknown syntax remains mutation-gated or fails closed.
+read-only toplevel query. Unknown syntax remains an action-specific refusal.
 Substitutions, subshells, eval and executable reader options are not pure reads.
 Only bounded pure-reader/pytest grammars admit pathname globs, with a literal
 non-option prefix or a genuine -- terminator; quoted patterns do not expand.
@@ -3155,6 +3155,10 @@ def _action(command: str, cwd: str) -> dict:
                 self_managed = False
                 args, arg_globs = [], []
                 return
+            if args[0] == 'gh' and not re.search(
+                    r"\[destructive-ok:[ \t]+Reason:[^\]\r\n]+;[ \t]*Evidence:[^\]\r\n]+;[ \t]*Falsification:[^\]\r\n]+\]"
+                    r"[ \t]*(?:\n[ \t]*)*$", command):
+                raise UnknownShape('unsupported GitHub mutation needs a modeled task route or the direct operator authorization marker')
             # ssh names no local target; its destination is checked instead
             # (#1160). This precedes the operand pass below, which would read
             # remote text such as 'cat /etc/x' as local paths.

@@ -66,7 +66,7 @@ else: sys.exit(99)
 
     def hook(self, command, code=0, cwd=None):
         payload=fixture.craft_payload(tool_name='Bash',cwd=str(cwd or self.f.repo),tool_input={'command':command})
-        run=subprocess.run(['bash',str(self.install/'hooks/bash/universal-mutation-gate.sh')],input=json.dumps(payload),env=self.env,text=True,capture_output=True,timeout=12)
+        run=subprocess.run(['bash',str(self.install/'hooks/bash/task-mutation-guard.sh')],input=json.dumps(payload),env=self.env,text=True,capture_output=True,timeout=12)
         self.assertEqual(run.returncode,code,(command,run.stdout,run.stderr))
         return run
 
@@ -85,7 +85,7 @@ else: sys.exit(99)
                                              tool_input={'file_path':str(self.f.repo/'write.txt'),
                                                          'content':'fixture', 'command':None})
         def write_check(expected):
-            result = subprocess.run(['bash',str(self.install/'hooks/bash/universal-mutation-gate.sh')],
+            result = subprocess.run(['bash',str(self.install/'hooks/bash/task-mutation-guard.sh')],
                                     input=json.dumps(write_payload), env=self.env, text=True,
                                     capture_output=True, timeout=12)
             self.assertEqual(result.returncode, expected, result.stderr)

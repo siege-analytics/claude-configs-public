@@ -1,7 +1,8 @@
 #!/bin/bash
-# Hook: universal-mutation-gate — task-owned mutations only (#1051).
-# Positively classified reads bypass ALL gate lookup. Unknown actions remain
-# fail-closed and must resolve one owned implementing Task and its actual scope.
+# Hook: task-mutation-guard, an opt-in constraint on the matching task only.
+# It is not a workspace-wide mutation gate. No applicable task gate means this
+# hook has no authority to stop the action; narrow branch/destructive/credential
+# guards remain independent.
 set -uo pipefail
 source "$(f="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/hook-path.sh"; [[ -f "$f" ]] && printf '%s' "$f" || printf /dev/null)"
 
@@ -11,18 +12,14 @@ EXTRACT="$HOOK_DIR/../lib/extract-json.py"
 export CCP_HOOK_LIB="$HOOK_DIR/../lib"
 # Block-event logging (#602): record every block for classification.
 source "$HOOK_DIR/../lib/log-block.sh" 2>/dev/null || true
-_fail_closed() {
-    command -v log_block_event >/dev/null 2>&1 && log_block_event "universal-mutation-gate" "$1" "" 2>/dev/null
-    echo "BLOCKED by universal-mutation-gate: $1; failing closed." >&2
-    exit 2
+_skip_without_task_scope() {
+    command -v log_block_event >/dev/null 2>&1 && log_block_event "task-mutation-guard" "no task scope evaluated: $1" "" 2>/dev/null
+    echo "task-mutation-guard: no task scope evaluated ($1); continuing to independent action guards." >&2
+    exit 0
 }
 
-# Fail CLOSED when the gate cannot read its own input (#1097). An empty command
-# below means "nothing to check", so every way extraction can break used to
-# allow every command. extract-json.py exits 0 for a missing key, {}, malformed
-# JSON and empty stdin alike, so its result cannot be trusted on its own.
-[[ -f "$EXTRACT" && -r "$EXTRACT" ]] || _fail_closed "cannot read its JSON extractor at $EXTRACT"
-command -v python3 >/dev/null 2>&1 || _fail_closed "python3 is not on PATH, so the payload cannot be read"
+[[ -f "$EXTRACT" && -r "$EXTRACT" ]] || _skip_without_task_scope "JSON extractor unavailable"
+command -v python3 >/dev/null 2>&1 || _skip_without_task_scope "python3 unavailable"
 [[ -z "$INPUT" ]] && exit 0   # no event at all: nothing to decide
 
 # One probe parses the payload and returns, NUL-separated: a status, the three
@@ -80,31 +77,35 @@ _STATUS=""; COMMAND=""; CWD=""; TOOL_NAME=""; _SLIM=""
     < <(printf '%s' "$INPUT" | python3 -c "$_PROBE_PY" 2>/dev/null)
 case "$_STATUS" in
     ok) ;;
-    large) _fail_closed "the command or its payload is too large to check (over 64 KiB / 96 KiB)" ;;
-    unreadable) _fail_closed "the command cannot be read as text" ;;
-    *) _fail_closed "input is not a JSON hook payload" ;;
+    large) _skip_without_task_scope "command or payload exceeds the task-check bound" ;;
+    unreadable) _skip_without_task_scope "command text is unreadable" ;;
+    *) _skip_without_task_scope "input is not a JSON hook payload" ;;
 esac
 export CCP_HOOK_INPUT_JSON="$_SLIM"
 if [[ -z "$COMMAND" && ! "$TOOL_NAME" =~ ^(Write|Edit|MultiEdit|NotebookEdit)$ ]]; then exit 0; fi
 
 # No emergency disable. To disable the gate, comment out the hook in
-# settings.json — that produces an auditable change. (#477)
+# settings.json; that produces an auditable change. (#477)
 
 # Every new remote post reaches typed Task/target resolution below. A second
 # legacy reporting shortcut must not authorize shapes the shared parser declines.
 RESOLVE_TG="$HOOK_DIR/../lib/resolve-think-gate.py"
 WORKSPACE_CANDIDATE="$(dirname "$(dirname "$HOOK_DIR")")"
 WORKSPACE_FOR_RESOLVE="${CRAFT_AGENT_WORKSPACE:-$WORKSPACE_CANDIDATE}"
-RESOLUTION=$(python3 "$RESOLVE_TG" --workspace "$WORKSPACE_FOR_RESOLVE" --action-json || true)
+[[ -f "$RESOLVE_TG" && -r "$RESOLVE_TG" ]] || _skip_without_task_scope "task resolver unavailable"
+RESOLUTION=$(python3 "$RESOLVE_TG" --workspace "$WORKSPACE_FOR_RESOLVE" --action-json 2>/dev/null || true)
+if ! printf '%s' "$RESOLUTION" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d,dict)' >/dev/null 2>&1; then
+    _skip_without_task_scope "task resolver returned no usable decision"
+fi
 READ_ONLY=$(printf '%s' "$RESOLUTION" | python3 "$EXTRACT" read_only 2>/dev/null || true)
 [[ "$READ_ONLY" == "True" || "$READ_ONLY" == "true" ]] && exit 0
-EARLY_ALLOW=$(printf '%s' "$RESOLUTION" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(bool(((d.get("metadata_only") or d.get("remote_contact_only") or d.get("investigation")) and not d.get("metadata_posts")) or d.get("self_management") or d.get("remote_only_authorized") or d.get("scanner_execution_authorized") or d.get("operator_host_policy_authorized")))' 2>/dev/null || true)
+EARLY_ALLOW=$(printf '%s' "$RESOLUTION" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(bool(d.get("task_gate_absent") or ((d.get("metadata_only") or d.get("remote_contact_only") or d.get("investigation")) and not d.get("metadata_posts")) or d.get("self_management") or d.get("remote_only_authorized") or d.get("scanner_execution_authorized") or d.get("operator_host_policy_authorized")))' 2>/dev/null || true)
 [[ "$EARLY_ALLOW" == "True" ]] && exit 0
 THINK_GATE=$(printf '%s' "$RESOLUTION" | python3 "$EXTRACT" gate.path 2>/dev/null || true)
 if [[ -z "$THINK_GATE" ]]; then
     REASON=$(printf '%s' "$RESOLUTION" | python3 "$EXTRACT" error 2>/dev/null || true)
-    echo "BLOCKED by universal-mutation-gate: ${REASON:-Task/action resolution failed closed; open a scoped task gate.}" >&2
-    log_block_event "universal-mutation-gate" "unscoped or ambiguous mutation" "$COMMAND"
+    echo "BLOCKED by task-mutation-guard: ${REASON:-Task/action resolution failed closed; open a scoped task gate.}" >&2
+    log_block_event "task-mutation-guard" "unscoped or ambiguous mutation" "$COMMAND"
     exit 2
 fi
 if [[ -n "$THINK_GATE" ]]; then
@@ -125,7 +126,7 @@ except Exception:
             CMD_SHORT_DESIGN="${CMD_SHORT_DESIGN}..."
         fi
         cat >&2 <<DESIGNEOF
-BLOCKED by universal-mutation-gate (#574): mutations not allowed during designing/reviewing
+BLOCKED by task-mutation-guard (#574): mutations not allowed during designing/reviewing
 
 Command: $CMD_SHORT_DESIGN
 
@@ -139,7 +140,7 @@ To proceed:
   2. Confirm the action is within this Task's existing grant and scope
   3. Retry only when its actual prerequisites are satisfied
 DESIGNEOF
-        log_block_event "universal-mutation-gate" "mutations require implementing status" "$COMMAND"
+        log_block_event "task-mutation-guard" "mutations require implementing status" "$COMMAND"
         exit 2
     fi
 
@@ -153,6 +154,6 @@ DESIGNEOF
 fi
 
 # Invalid/non-implementation task statuses cannot grant mutation authority.
-echo "BLOCKED by universal-mutation-gate: selected task status '${TG_STATUS:-unknown}' cannot authorize mutation; use the truthful Task state within its existing grant." >&2
-log_block_event "universal-mutation-gate" "task status cannot authorize mutation" "$COMMAND"
+echo "BLOCKED by task-mutation-guard: selected task status '${TG_STATUS:-unknown}' cannot authorize mutation; use the truthful Task state within its existing grant." >&2
+log_block_event "task-mutation-guard" "task status cannot authorize mutation" "$COMMAND"
 exit 2

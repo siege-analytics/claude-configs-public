@@ -31,7 +31,7 @@ EXTRACT="$HOOK_DIR/../lib/extract-json.py"
 COMMAND=$(printf '%s' "$INPUT" | python3 "$EXTRACT" tool_input.command 2>/dev/null || true)
 CWD=$(printf '%s' "$INPUT" | python3 "$EXTRACT" cwd 2>/dev/null || true)
 # Only the exact pinned admin CLI form with a checkout-resolved repository may
-# pass this guard. This is shape/routing recognition only; the mutation gate
+# pass this guard. This is shape/routing recognition only; the task guard
 # still requires the own-task scope and review/publication evidence. All other
 # admin spellings remain refused before queue exemptions and waivers.
 # Helper protocol: 0 = clear, 3 = refuse. Any other status (a missing, broken

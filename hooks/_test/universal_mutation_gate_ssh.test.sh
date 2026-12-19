@@ -34,10 +34,10 @@ record() {  # record <ok> <name>
     else FAIL=$((FAIL + 1)); FAILED+=("$2"); printf '  [FAIL] %s\n         output: %s\n' "$2" "$(head -c 300 "$T/out")"; fi
 }
 allow() {  # allow <name> <command> [cwd] [tree]
-    run bash/universal-mutation-gate.sh "$2" "${3:-}" "${4:-}"; [[ $? == 0 ]] && record 1 "$1" || record 0 "$1"
+    run bash/task-mutation-guard.sh "$2" "${3:-}" "${4:-}"; [[ $? == 0 ]] && record 1 "$1" || record 0 "$1"
 }
 deny() {  # deny <name> <command> <pattern> [cwd] [tree]: blocked, and for the named reason
-    run bash/universal-mutation-gate.sh "$2" "${4:-}" "${5:-}"; local rc=$?
+    run bash/task-mutation-guard.sh "$2" "${4:-}" "${5:-}"; local rc=$?
     [[ $rc == 2 ]] && grep -qE "$3" "$T/out" && record 1 "$1" || record 0 "$1 (exit $rc, wanted 2 /$3/)"
 }
 UNSCOPED='Unscoped mutation'
@@ -165,7 +165,7 @@ echo "--- an argument that names ssh does not make another command ssh ---"
 # not the ssh wrapper refusal; under a covering gate they pass (below).
 deny "service named ssh reaches the task path" "sudo systemctl restart ssh" "$UNSCOPED"
 deny "data path named ssh reaches the task path" "nice tar cf $REPO/archive.tar $REPO/ssh" "$UNSCOPED"
-run bash/universal-mutation-gate.sh "sudo ls $REPO/ssh"
+run bash/task-mutation-guard.sh "sudo ls $REPO/ssh"
 ! grep -qE "$HIDDEN|$NOT_LISTED" "$T/out" && record 1 "listing a path named ssh is not an ssh refusal" \
     || record 0 "listing a path named ssh is not an ssh refusal"
 
@@ -202,7 +202,7 @@ deny "unproven local reader companion keeps its cwd target" "ssh cyberpower upti
 # A GitHub project action beside ssh keeps its task-owned project
 # authorization (#1161/#1193): remote_contact_only never short-circuits it.
 PROJECT_ADD='gh project item-add 1 --owner electinfo --url https://github.com/electinfo/enterprise/issues/3300'
-run bash/universal-mutation-gate.sh "$PROJECT_ADD && ssh cyberpower uptime"
+run bash/task-mutation-guard.sh "$PROJECT_ADD && ssh cyberpower uptime"
 [[ $? == 2 ]] && record 1 "project action beside ssh still needs its project task" \
     || record 0 "project action beside ssh still needs its project task"
 shape="$(cd "$REPO" && "$REAL_PY" -c 'import sys,json; sys.path.insert(0, sys.argv[1]); import task_actions as t
@@ -214,7 +214,7 @@ printf '%s' "$shape" > "$T/out"
 # A review-thread resolution beside ssh keeps its task-owned review
 # authorization the same way: remote_contact_only never short-circuits it.
 REVIEW_RESOLVE="gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: \"PRRT_kwDOabc\"}) { thread { id } } }'"
-run bash/universal-mutation-gate.sh "$REVIEW_RESOLVE && ssh cyberpower uptime"
+run bash/task-mutation-guard.sh "$REVIEW_RESOLVE && ssh cyberpower uptime"
 [[ $? == 2 ]] && record 1 "review action beside ssh still needs its review task" \
     || record 0 "review action beside ssh still needs its review task"
 shape="$(cd "$REPO" && "$REAL_PY" -c 'import sys,json; sys.path.insert(0, sys.argv[1]); import task_actions as t
@@ -288,7 +288,7 @@ tree, payload, repo, pydir, home, ws, sid = sys.argv[1:]
 env = {"PATH": pydir + ":/usr/bin:/bin", "HOME": home, "CRAFT_AGENT_WORKSPACE": ws, "CRAFT_SESSION_ID": sid}
 try:
     with open(payload) as stdin:
-        done = subprocess.run(["bash", tree + "/bash/universal-mutation-gate.sh"], stdin=stdin,
+        done = subprocess.run(["bash", tree + "/bash/task-mutation-guard.sh"], stdin=stdin,
                               capture_output=True, text=True, cwd=repo, env=env, timeout=10)
     sys.stdout.write(done.stdout + done.stderr)
     sys.exit(done.returncode)

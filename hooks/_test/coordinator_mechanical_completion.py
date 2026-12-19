@@ -174,7 +174,7 @@ else:sys.exit(99)
                 self.env['CCP_TASK_ID']='example/target#32'
                 outcomes=chain(selected)
                 self.assertEqual(outcomes['coordinator-status-guard.sh'],2)
-                self.assertEqual(outcomes['universal-mutation-gate.sh'],2)
+                self.assertEqual(outcomes['task-mutation-guard.sh'],2)
                 self.env.pop('CCP_TASK_ID')
 
     def cross_ready_chain(self, binding='', cwd=None):
@@ -195,7 +195,7 @@ else:sys.exit(99)
     def test_cross_ready_binding_full_guard_chain_and_ambiguity(self):
         self.central_task()
         self.f.task('electinfo/enterprise#3305',self.f.repo)
-        self.assertEqual(self.cross_ready_chain()['universal-mutation-gate.sh'],2)
+        self.assertEqual(self.cross_ready_chain()['task-mutation-guard.sh'],2)
         self.assertTrue(all(code==0 for code in self.cross_ready_chain("CCP_TASK_ID='electinfo/enterprise#3304' ").values()))
 
     def test_cross_ready_lifecycle_and_scope_stay_with_actual_mutation_guard(self):
@@ -204,10 +204,10 @@ else:sys.exit(99)
         fixture.write(path,{**data,'status':'reviewing'})
         outcomes=self.cross_ready_chain()
         self.assertEqual(outcomes['coordinator-status-guard.sh'],0)  # No new phase gate here.
-        self.assertEqual(outcomes['universal-mutation-gate.sh'],2)
+        self.assertEqual(outcomes['task-mutation-guard.sh'],2)
         for fields in [{'status':'disposed'},{'scope_paths':[str(self.f.b)]}]:
             fixture.write(path,{**data,**fields})
-            self.assertEqual(self.cross_ready_chain()['universal-mutation-gate.sh'],2)
+            self.assertEqual(self.cross_ready_chain()['task-mutation-guard.sh'],2)
 
     def test_ready_binding_is_literal_conflict_checked_and_not_an_env_wrapper(self):
         self.central_task()

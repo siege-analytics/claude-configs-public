@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# universal-mutation-gate: proven reads pass without a task gate; anything the
+# task-mutation-guard: proven reads pass without a task gate; anything the
 # positive allowlist (hooks/lib/read-only-command.py) does not prove falls
 # through to the gate. Every reproducer from the hostile reviews of the
 # electinfo port (electinfo/electinfo_claude_skills#349) is a must-block case
@@ -15,7 +15,7 @@ gate() {  # gate <cwd> <command> -> allow|block
     local pl
     pl=$(python3 -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2],"session_id":"s1"}))' "$2" "$1")
     printf '%s' "$pl" | env -i PATH=/usr/bin:/bin HOME="$T/home" CRAFT_AGENT_WORKSPACE="$T/ws" CRAFT_SESSION_DIR="$SD" \
-        bash "$T/ws/hooks/bash/universal-mutation-gate.sh" >/dev/null 2>&1
+        bash "$T/ws/hooks/bash/task-mutation-guard.sh" >/dev/null 2>&1
     [[ $? -eq 2 ]] && echo block || echo allow
 }
 expect() {  # expect <allow|block> <cwd> <command>

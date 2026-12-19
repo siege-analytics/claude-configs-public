@@ -171,13 +171,13 @@ class Reporting(unittest.TestCase):
         aliases = ['05', "'#5'", '+005', "'#+5'"]
         for selector in aliases:
             with self.subTest(no_task=selector):
-                self.assertEqual(chain('gh issue comment ' + selector + ' --repo other/repo --body x')['universal-mutation-gate.sh'], 2)
+                self.assertEqual(chain('gh issue comment ' + selector + ' --repo other/repo --body x')['task-mutation-guard.sh'], 2)
         f.task('own-task', f.repo)
         for selector in aliases:
             with self.subTest(own_task=selector):
                 result = chain('gh issue comment ' + selector + ' --repo example/target --body x')
                 self.assertTrue(all(code == 0 for code in result.values()), result)
-                self.assertEqual(chain('gh issue comment ' + selector + ' --repo other/repo --body x')['universal-mutation-gate.sh'], 2)
+                self.assertEqual(chain('gh issue comment ' + selector + ' --repo other/repo --body x')['task-mutation-guard.sh'], 2)
         for command in ['gh issue comment 05 --repo github.com/example/target --body x',
                         'gh issue comment https://github.com/example/target/issues/005 --body x']:
             result = chain(command); self.assertTrue(all(code == 0 for code in result.values()), result)
@@ -252,24 +252,24 @@ class Reporting(unittest.TestCase):
         ]:
             with self.subTest(foreign_target=command):
                 outcomes = chain(command)
-                self.assertEqual(outcomes['universal-mutation-gate.sh'][0], 2, outcomes)
+                self.assertEqual(outcomes['task-mutation-guard.sh'][0], 2, outcomes)
         conflict = "CCP_TASK_ID='example/target#31' gh issue comment https://github.com/example/target/issues/99 --repo other/repo --body x"
-        self.assertEqual(chain(conflict)['universal-mutation-gate.sh'][0], 2)
+        self.assertEqual(chain(conflict)['task-mutation-guard.sh'][0], 2)
         f.env['GH_REPO'] = 'other/repo'
         self.assertTrue(all(code == 0 for code, _ in chain(commands[0]).values()))
-        self.assertEqual(chain('gh issue comment 31 --body x')['universal-mutation-gate.sh'][0], 2)
+        self.assertEqual(chain('gh issue comment 31 --body x')['task-mutation-guard.sh'][0], 2)
         del f.env['GH_REPO']
         f.task('example/target#32', f.repo)
-        self.assertEqual(chain('gh pr comment 50 --repo example/target --body x')['universal-mutation-gate.sh'][0], 2)
+        self.assertEqual(chain('gh pr comment 50 --repo example/target --body x')['task-mutation-guard.sh'][0], 2)
         self.assertTrue(all(code == 0 for code, _ in chain(commands[0]).values()))
         shutil.rmtree(f.ws / 'sessions/one/tasks')
         f.task('governance/tickets#31', f.b)
         cross = "CCP_TASK_ID='governance/tickets#31' gh issue comment 31 --repo governance/tickets --body 'report pending; done with current check'"
         self.assertTrue(all(code == 0 for code, _ in chain(cross).values()))
         shutil.rmtree(f.ws / 'sessions/one/tasks')
-        self.assertEqual(chain('gh issue comment 31 --repo example/target --body x')['universal-mutation-gate.sh'][0], 2)
+        self.assertEqual(chain('gh issue comment 31 --repo example/target --body x')['task-mutation-guard.sh'][0], 2)
         outcomes = chain(commands[0])
-        self.assertEqual(outcomes['universal-mutation-gate.sh'][0], 2, outcomes)
+        self.assertEqual(outcomes['task-mutation-guard.sh'][0], 2, outcomes)
         self.assertEqual(outcomes['destructive-guard.sh'][0], 0, outcomes)
         # Reporting does not require fictional write scope over the whole repo.
         f.task('example/target#31', f.b)
@@ -283,7 +283,7 @@ class Reporting(unittest.TestCase):
                         'https://github.com/other/allowed.git'], check=True, timeout=15)
         f.task('example/target#31', other)
         outcomes = chain(commands[1])  # A PR is not this task's canonical issue.
-        self.assertEqual(outcomes['universal-mutation-gate.sh'][0], 2, outcomes)
+        self.assertEqual(outcomes['task-mutation-guard.sh'][0], 2, outcomes)
         self.assertEqual(outcomes['destructive-guard.sh'][0], 0, outcomes)
 
     def git_scope_fixture(self):
@@ -331,9 +331,9 @@ class Reporting(unittest.TestCase):
                 own_results = chain(own, environment)
                 self.assertTrue(all(p.returncode == 0 for p in own_results.values()),
                                 {n: p.stderr for n, p in own_results.items()})
-                self.assertEqual(chain(other, environment)['universal-mutation-gate.sh'].returncode, 2)
+                self.assertEqual(chain(other, environment)['task-mutation-guard.sh'].returncode, 2)
         self.assertTrue(all(p.returncode == 0 for p in chain(implicit, f.env).values()))
-        denied = chain(implicit, redirected)['universal-mutation-gate.sh']
+        denied = chain(implicit, redirected)['task-mutation-guard.sh']
         self.assertEqual(denied.returncode, 2); self.assertIn('literal --repo', denied.stderr)
 
     def test_metadata_git_config_injection_keeps_explicit_continuation(self):
@@ -416,7 +416,7 @@ class Reporting(unittest.TestCase):
                 self.assertTrue(all(p.returncode == 0 for p in outcomes.values()),
                                 {n: p.stderr for n, p in outcomes.items()})
             else:
-                self.assertEqual(outcomes['universal-mutation-gate.sh'].returncode, 2)
+                self.assertEqual(outcomes['task-mutation-guard.sh'].returncode, 2)
         for environment in [f.env, *environments]:
             self.assertEqual(f.hook(own, cwd=f.repo, env=environment).returncode, 0)
             for command in ['gh issue comment 50 --repo other/foreign --body report',
