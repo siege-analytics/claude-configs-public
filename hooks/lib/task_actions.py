@@ -3504,7 +3504,7 @@ def _action(command: str, cwd: str) -> dict:
             "remote_actions": remote_actions, "task_mutations": task_mutations,
             "review_actions": review_actions, "metadata_posts": metadata_posts,
             "remote_hosts": list(dict.fromkeys(remote_hosts)),
-            "metadata_only": bool(remote_repos) and not remote_actions and not review_actions and not metadata_posts and not remote_hosts and remote_only,
+            "metadata_only": bool(remote_repos) and not remote_actions and not task_mutations and not review_actions and not metadata_posts and not remote_hosts and remote_only,
             "remote_contact_only": bool(remote_hosts) and not remote_actions and not review_actions and not metadata_posts and remote_only, "binding": binding}
 
 

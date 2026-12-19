@@ -68,6 +68,10 @@ cp "$WS/sessions/$SESSION_ID/think-gate.json" "$TASK_DIR/think-gate.json"
 write_stale_session_artifacts
 write_current_task_artifacts
 
+# Task gates are opt-in: bind this scenario to the task whose artifacts and
+# repository scope the test is exercising.
+export CCP_TASK_ID="$TICKET"
+
 known="$(CRAFT_SESSION_ID="$SESSION_ID" python3 "$RESOLVER" --workspace "$WS" --session-known)"
 if [[ "$known" != "1" ]]; then
   echo "FAIL: --session-known should return 1 with CRAFT_SESSION_ID" >&2
