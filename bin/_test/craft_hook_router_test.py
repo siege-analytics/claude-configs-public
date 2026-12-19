@@ -596,6 +596,13 @@ class Router(unittest.TestCase):
         self.assertEqual(self.route(env=env)[0], 0)
         self.assertEqual(self.route(self.payload(command="touch must-not-exist"), env=env)[0], 2)
 
+    def test_unbound_bash_helpers_import_sibling_modules(self):
+        self.activate()
+        (self.session / "session.jsonl").write_text(json.dumps({"id": "one"}) + "\n")
+        graphql = "gh api graphql -f query='query{viewer{login}}'"
+        self.assertEqual(self.route(self.payload(command=graphql))[0], 0)
+        self.assertEqual(self.route(self.payload(command="git add ."))[0], 2)
+
     def test_unique_header_identity_corrects_stale_env_without_turn_anchor(self):
         self.activate()
         other = self.workspace / "sessions/two"

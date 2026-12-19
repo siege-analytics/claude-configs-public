@@ -634,16 +634,24 @@ def route(raw: bytes, event: str, workspace: Path, environment=None):
             return 0, {"hookSpecificOutput": {"hookEventName": event, "additionalContext": note}}, ""
         permitted_without_identity = payload.get("tool_name") in {"Read", "Glob", "Grep", "LS"}
         if payload.get("tool_name") == "Bash":
-            spec = importlib.util.spec_from_file_location("siege_verified_read_classifier", workspace / "hooks/lib/read-only-command.py")
-            classifier = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(classifier)
-            command = payload.get("tool_input", {}).get("command")
-            permitted_without_identity = isinstance(command, str) and classifier.main(command) == 0
-            if isinstance(command, str) and not permitted_without_identity:
-                spec = importlib.util.spec_from_file_location("siege_verified_task_actions", workspace / "hooks/lib/task_actions.py")
-                actions = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(actions)
-                permitted_without_identity = actions.action(command, payload.get("cwd") or str(workspace)).get("metadata_only", False)
+            helper_path = str(workspace / "hooks/lib")
+            added_helper_path = helper_path not in sys.path
+            if added_helper_path:
+                sys.path.insert(0, helper_path)
+            try:
+                spec = importlib.util.spec_from_file_location("siege_verified_read_classifier", workspace / "hooks/lib/read-only-command.py")
+                classifier = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(classifier)
+                command = payload.get("tool_input", {}).get("command")
+                permitted_without_identity = isinstance(command, str) and classifier.main(command) == 0
+                if isinstance(command, str) and not permitted_without_identity:
+                    spec = importlib.util.spec_from_file_location("siege_verified_task_actions", workspace / "hooks/lib/task_actions.py")
+                    actions = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(actions)
+                    permitted_without_identity = actions.action(command, payload.get("cwd") or str(workspace)).get("metadata_only", False)
+            finally:
+                if added_helper_path:
+                    sys.path.remove(helper_path)
         if not permitted_without_identity:
             return aggregate(event, [(2, "", note)])
     outputs, deadline, output_bytes = [], time.monotonic() + TOTAL_SECONDS, 0
