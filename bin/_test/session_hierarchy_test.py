@@ -15,15 +15,14 @@ class SessionHierarchyTest(unittest.TestCase):
         self.assertIn("a coordinator, hub,", coordination)
         self.assertIn("role is optional", coordination)
         self.assertIn("parentage records ownership and return routing", coordination)
-        self.assertIn("wc, dt, tc, steward, and hub/domain-lead peer sessions at workspace", coordination)
-        self.assertIn("hub leads coordinate their workers as peers", coordination)
-        self.assertIn("do not nest them beneath tc,", coordination)
-        self.assertIn("wc must not parent peers", coordination)
+        self.assertIn("keep genuinely independent outcome hubs as peers at workspace root; spokes sit", coordination)
+        self.assertIn("spokes sit\nunder their current outcome hub", coordination)
+        self.assertIn("wc, dt, tc, and steward labels do not create", coordination)
         self.assertNotIn("compare transcript size/density against comparable healthy sessions", recovery)
-        self.assertIn("implementation workers\nbelong under the owner of their current deliverable", recovery)
-        self.assertIn("steward, and hub/domain-lead peer sessions at workspace root", recovery)
-        self.assertIn("hub leads must not be nested under another peer or hub", recovery)
-        self.assertIn("do not flatten useful\n   ownership links", recovery)
+        self.assertIn("put each spoke under the ad-hoc hub that owns its current deliverable", recovery)
+        self.assertIn("genuinely independent outcome\nowners remain peers at workspace root", recovery)
+        self.assertIn("wc, dt, tc, and steward labels confer no\nparent authority and do not require permanent shells", recovery)
+        self.assertIn("do not flatten useful ownership links", recovery)
         self.assertIn("keep peer roles at workspace root", kernel)
         self.assertIn("wc must not parent peers", kernel)
 
@@ -36,6 +35,17 @@ class SessionHierarchyTest(unittest.TestCase):
         for phrase in contradictions:
             with self.subTest(contradiction=phrase):
                 self.assertNotIn(phrase, coordination + recovery + kernel)
+
+    def test_metadata_dispatch_bootstraps_the_acting_sessions_own_task(self):
+        update_ticket = (ROOT / "skills/update-ticket/SKILL.md").read_text().lower()
+        coordination = (ROOT / "skills/_session-coordination-rules.md").read_text().lower()
+
+        self.assertIn("read [task evidence and lifecycle](../think/task-evidence.md)", update_ticket)
+        self.assertIn("create its own signal", update_ticket)
+        self.assertIn("verify the resolver selects that exact task", update_ticket)
+        self.assertIn("the acting session reads [task evidence and lifecycle](think/task-evidence.md)", coordination)
+        self.assertIn("a parent cannot create or lend a child session's gate", coordination)
+        self.assertIn("do not create a task solely for an action that does not require one", coordination)
 
     def test_automatic_rotation_is_bounded_without_pausing_the_mission(self):
         coordination = (ROOT / "skills/_session-coordination-rules.md").read_text().lower()
