@@ -117,6 +117,8 @@ class EnvProjectExecution(unittest.TestCase):
         self.f.assertGate(2, 'cd -- "$PWD/.claude"; printf x > ssh-host-allowlist.json', cwd=self.f.ws)
         self.f.assertGate(2, 'cd -P "$PWD/.claude"; printf x > ssh-host-allowlist.json', cwd=self.f.ws)
         self.f.assertGate(2, 'pushd "$PWD/.claude"; printf x > ssh-host-allowlist.json', cwd=self.f.ws)
+        self.f.assertGate(2, "sed -i 's/foo/bar/' .claude/ssh-host-allowlist.json", cwd=self.f.ws)
+        self.f.assertGate(0, "sed -i 's/foo/bar/' ordinary.txt", cwd=self.f.ws)
 
         # Shell line continuations join executable names before protected
         # command inspection; quoted literal backslash-newlines stay data.

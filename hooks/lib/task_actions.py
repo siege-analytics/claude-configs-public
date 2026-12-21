@@ -2986,6 +2986,10 @@ def protected_action_hint(command, inspect_path, depth=0, path_variables=None):
         if name in {'cp', 'mv', 'install'}:
             operands = [word for word in args[1:] if not word.startswith('-')]
             return bool(operands and inspect_effective_path(operands[-1]))
+        if name in {'sed', '/usr/bin/sed'}:
+            parsed = sed_invocation(args)
+            return bool(parsed and parsed['in_place'] and any(
+                inspect_effective_path(target) for target in parsed['targets']))
         return False
     def split_env_string(tokens):
         if not tokens or os.path.basename(tokens[0]) != 'env':
