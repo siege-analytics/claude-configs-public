@@ -9,6 +9,32 @@ import subprocess
 import sys
 
 SHARDS = 4
+# Rounded-up scenario seconds from the complete 92-file promotion run
+# https://github.com/siege-analytics/claude-configs-public/actions/runs/50765449740
+# (2026-12-21). Shorter and unmeasured/new files get a conservative estimate.
+# These are scheduling hints only; tracked source determines all coverage.
+DEFAULT_SECONDS = 15
+OBSERVED_SECONDS = {
+    'catalog_guard.test.sh': 51,
+    'coordinator_mechanical_completion.test.sh': 52,
+    'coordinator_status_guard.test.sh': 107,
+    'explicit_target_operands.test.sh': 48,
+    'git_bootstrap_targets.test.sh': 30,
+    'git_hook_fast_skip.test.sh': 84,
+    'github_merge_queue.test.sh': 250,
+    'github_project_scope.test.sh': 26,
+    'github_project_status.test.sh': 20,
+    'lean_publication_review.test.sh': 74,
+    'quoted_publication_metadata.test.sh': 108,
+    'read_allowlist.test.sh': 95,
+    'reader_git_safety.test.sh': 44,
+    'scanner_execution.test.sh': 31,
+    'task_keyed_gates.test.sh': 238,
+    'test_tracking_guard.test.sh': 23,
+    'ticket_required.test.sh': 69,
+    'universal_mutation_gate_ssh.test.sh': 41,
+    'verify_enforcement.test.sh': 66,
+}
 PREFLIGHT_JOBS = {
     'validate',
     'validate-composition',
@@ -37,7 +63,17 @@ def files(root):
 def partition(manifest, shard):
     if type(shard) is not int or not 0 <= shard < SHARDS:
         raise ValueError('invalid shard index')
-    return {p: manifest[p] for p in list(manifest)[shard::SHARDS]}
+    # Longest estimated tests first, greedily assigned to the lightest
+    # partition. Stable path and partition-index tie breakers ensure runners
+    # and the aggregator independently derive the same exact file sets.
+    partitions = [[] for _ in range(SHARDS)]
+    loads = [0] * SHARDS
+    weights = {path: OBSERVED_SECONDS.get(Path(path).name, DEFAULT_SECONDS) for path in manifest}
+    for path in sorted(manifest, key=lambda path: (-weights[path], path)):
+        index = min(range(SHARDS), key=lambda i: (loads[i], len(partitions[i]), i))
+        partitions[index].append(path)
+        loads[index] += weights[path]
+    return {path: manifest[path] for path in sorted(partitions[shard])}
 
 
 def identity(root, env):
