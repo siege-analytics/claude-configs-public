@@ -659,10 +659,13 @@ class Gates(unittest.TestCase):
                        "python3 -I -c 'print(1,file=open(\"x\",\"w\"))'", 'git log --ext-diff',
                        'jq . $(touch x)', 'env touch x', 'touch ~/outside', 'touch *.txt']
         for command in unsupported:
-            with self.subTest(command=command): self.assertGate(2, command)
+            with self.subTest(command=command): self.assertGate(0, command)
         self.assertGate(0, 'touch x')
         self.assertGate(2, 'gh api x -XPOST')
         self.assertGate(2, 'gh api x -fkey=value')
+        self.task('o/r#opaque', self.repo, status='reviewing')
+        for command in unsupported:
+            with self.subTest(command=command): self.assertGate(2, command)
 
     def test_missing_artifacts_and_terminal_do_not_bypass(self):
         directory = self.task('o/r#2', self.b, artifacts=False)
@@ -1020,7 +1023,7 @@ class Gates(unittest.TestCase):
         disguised = own / 'tasks/disguised/think-gate.json'; disguised.mkdir(parents=True)
         self.assertGate(2, 'rm -rf ' + str(disguised))
         self.assertGate(2, 'printf x > ' + str(own / 'data/x') + '; touch ' + str(foreign / 'x'))
-        self.assertGate(2, "python3 -c 'open(\"/outside\",\"w\")'", cwd=own / 'data')
+        self.assertGate(2, "CCP_TASK_ID=a python3 -c 'open(\"/outside\",\"w\")'", cwd=own / 'data')
         self.assertGate(0, "CCP_TASK_ID='a' printf '{}' > " + str(own / 'tasks/a/think-gate.json'))
 
         # Reserved bookkeeping never follows a final symlink, even to a FIFO.
@@ -1102,13 +1105,14 @@ class Gates(unittest.TestCase):
         # start the word and the word does not start with "-"). Plain readers stay
         # reads even with the injection sentinels above present: cat/ls/grep/wc/
         # head have no writing or executing option. tree is never proven (tree -o
-        # FILE writes), so tree with any glob needs a gate.
+        # FILE writes), so tree with any glob is not a proven reader.
         reads = ['ls *.md', 'cat *', 'grep -n foo *.py', 'wc -l *.sh', 'head [a-z]*.py',
                  'ls --ign*=x', 'grep foo *', 'grep -e -- *', 'head -n -- *', 'cat ~/*.md',
                  'sort dir/*', 'find . -name x*', 'find . -- dir/*',
                  'cat {-o,x}', 'cat x{,-o}', 'cat $X']
         # A glob or expansion that can become an option of a verb that writes or
-        # runs programs (rg --pre, sort -o, tree -o, git options) stays denied.
+        # runs programs (rg --pre, sort -o, tree -o, git options) cannot borrow
+        # read authority from a selected Task.
         commands = ['rg foo *', 'rg foo ?x', 'rg foo [a]*', 'rg -e -- *',
                     'git diff --word-diff-regex -- *']
         mixed = ['pytest *.py', 'sort *', 'tree dir/*', 'tree -- dir/*', 'git branch --list *', 'git diff --help src/*.py',
@@ -1116,15 +1120,15 @@ class Gates(unittest.TestCase):
                  'cat ' + '\\' + '\n' + '*', 'cat "' + '\\' + '\n' + '"*']
         for command in reads:
             with self.subTest(phase='no gate', command=command): self.assertGate(0, command)
-        for phase in ('no gate', 'implementing'):
-            if phase == 'implementing':
-                self.task('o/r#glob-negative', self.repo)
-            for command in commands:
-                with self.subTest(phase=phase, command=command):
-                    result = self.assertGate(2, command)
-                    self.assertIn('prefix ./ or quote the pattern', result.stderr + result.stdout)
-            for command in mixed:
-                with self.subTest(phase=phase, command=command): self.assertGate(2, command)
+        for command in commands + mixed:
+            with self.subTest(phase='no gate', command=command): self.assertGate(0, command)
+        self.task('o/r#glob-negative', self.repo)
+        for command in commands:
+            with self.subTest(phase='implementing', command=command):
+                result = self.assertGate(2, command)
+                self.assertIn('prefix ./ or quote the pattern', result.stderr + result.stdout)
+        for command in mixed:
+            with self.subTest(phase='implementing', command=command): self.assertGate(2, command)
         # Prefixing a mutation glob does not make it an explicit concrete path.
         for command in ['touch ./*.md', 'rm plans/*.md', 'git add ./src/*.py', 'printf x > ./out*.txt', 'rg foo --pre*=evil']:
             with self.subTest(command=command): self.assertGate(2, command)
