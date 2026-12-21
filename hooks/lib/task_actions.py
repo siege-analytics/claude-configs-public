@@ -2946,6 +2946,7 @@ def protected_action_hint(command, inspect_path, depth=0, path_variables=None):
     spec = importlib.util.spec_from_file_location('task_error_inspection', Path(__file__).with_name('classify-catalog-command.py'))
     catalog = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(catalog)
+    command = catalog._remove_line_continuations(command)
     cleaned, documents, _ = catalog._extract_heredocs(command)
     masked, substitutions, processes, _ = catalog._mask_substitutions(cleaned)
     for body, expands in documents.values():
@@ -2956,10 +2957,56 @@ def protected_action_hint(command, inspect_path, depth=0, path_variables=None):
     # arbitrary environment secrets. Literal standalone assignments may name
     # a protected path later in the same command list.
     variables = {'HOME': str(Path.home()), 'PWD': os.getcwd()} if path_variables is None else dict(path_variables)
+    current_dir = canonical(variables.get('PWD') or os.getcwd())
+    variables['PWD'] = current_dir
     variable = re.compile(r'\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))')
     def expand_path(word):
         expanded = variable.sub(lambda match: variables.get(match.group(1) or match.group(2), match.group()), word)
         return os.path.expanduser(expanded) if expanded.startswith('~/') else expanded
+    def inspect_effective_path(word):
+        if not word or word.startswith('-'):
+            return False
+        expanded = expand_path(word)
+        if any(marker in expanded for marker in ('$','`','*','?','[','__CATALOG_GUARD_')):
+            return False
+        target = expanded if os.path.isabs(expanded) else os.path.join(current_dir, expanded)
+        return inspect_path(target)
+    def inspect_write_targets(tokens):
+        # Protected paths are an authorization concern when a command writes
+        # them. Printing a path as ordinary data must remain taskless-safe.
+        for index, word in enumerate(tokens[:-1]):
+            if word in {'>', '>>', '>|', '&>', '&>>'} and inspect_effective_path(tokens[index + 1]):
+                return True
+        args = catalog._unwrap(tokens)
+        if not args:
+            return False
+        name = os.path.basename(args[0])
+        if name in {'touch', 'rm', 'mkdir', 'rmdir', 'truncate', 'chmod', 'chown', 'chgrp', 'ln', 'mkfifo', 'mknod', 'tee'}:
+            return any(inspect_effective_path(word) for word in args[1:] if not word.startswith('-'))
+        if name in {'cp', 'mv', 'install'}:
+            operands = [word for word in args[1:] if not word.startswith('-')]
+            return bool(operands and inspect_effective_path(operands[-1]))
+        if name in {'sed', '/usr/bin/sed'}:
+            parsed = sed_invocation(args)
+            return bool(parsed and parsed['in_place'] and any(
+                inspect_effective_path(target) for target in parsed['targets']))
+        return False
+    def split_env_string(tokens):
+        if not tokens or os.path.basename(tokens[0]) != 'env':
+            return None
+        for index, word in enumerate(tokens[1:], 1):
+            if word in {'-S', '--split-string'}:
+                if index + 1 >= len(tokens):
+                    return None
+                decoded = _env_split_string(tokens[index + 1])
+                return None if decoded is None else tokens[:index] + decoded + tokens[index + 2:]
+            if word.startswith('--split-string='):
+                decoded = _env_split_string(word.partition('=')[2])
+                return None if decoded is None else tokens[:index] + decoded + tokens[index + 1:]
+            if word.startswith('-S') and len(word) > 2:
+                decoded = _env_split_string(word[2:])
+                return None if decoded is None else tokens[:index] + decoded + tokens[index + 1:]
+        return None
     recurse = lambda payload: protected_action_hint(payload, inspect_path, depth+1, variables)
     if any(recurse(payload) for payload in substitutions + processes):
         return True
@@ -2970,6 +3017,28 @@ def protected_action_hint(command, inspect_path, depth=0, path_variables=None):
             tokens = catalog._shell_tokens(segment)
         except ValueError:
             continue
+        if tokens and tokens[0] in {'cd', 'pushd'}:
+            args = tokens[1:]
+            if tokens[0] == 'cd' and args == ['-']:
+                args = [variables.get('OLDPWD', '')]
+            else:
+                args = list(args)
+                while args and args[0] in {'-L', '-P', '-LP', '-PL', '--'}:
+                    args.pop(0)
+            if tokens[0] == 'pushd' and args == ['-']:
+                args = [variables.get('OLDPWD', '')]
+            if len(args) == 1 and args[0] and not args[0].startswith('-'):
+                destination = expand_path(args[0])
+            else:
+                destination = ''
+            if not any(marker in destination for marker in ('$','`','*','?','[','__CATALOG_GUARD_')):
+                if destination:
+                    destination = canonical(destination, current_dir)
+                    if os.path.isdir(destination):
+                        variables['OLDPWD'] = current_dir
+                        current_dir = destination
+                        variables['PWD'] = destination
+                        continue
         # Explicit command-side Task assignments survive a parser failure.
         # Prefix assignments and env wrappers are actual invocation positions.
         for value in tokens:
@@ -2990,7 +3059,30 @@ def protected_action_hint(command, inspect_path, depth=0, path_variables=None):
         incoming = prior_outputs if connector in {'|', '|&'} else []
         # Positively identify a protected literal program supplied via shell
         # stdin or a command substitution. Never infer unknown input as code.
+        original_tokens = tokens
         tokens = catalog._expand_known_substitution_tokens(tokens, substitutions, documents, depth, input_payloads=incoming)
+        # A shell with no script operand reads stdin as code. Inspect only
+        # known here-string/heredoc payloads in that position; ordinary
+        # consumers such as `cat <<< ...` keep their input as data.
+        effective = catalog._unwrap(tokens)
+        shell_index = next((index for index, word in enumerate(original_tokens)
+                            if effective and os.path.basename(word) == os.path.basename(effective[0])), None)
+        if (effective and os.path.basename(effective[0]) in {'sh', 'bash', 'zsh', 'dash', 'ksh', 'ash'}
+                and shell_index is not None
+                and catalog._shell_reads_stdin_code(original_tokens[shell_index + 1:])
+                and catalog._stdin_source_type(original_tokens, documents) == 'payload'):
+            for payload in catalog._payloads_for(original_tokens, documents):
+                match = re.fullmatch(r'__CATALOG_GUARD_SUBSTITUTION_(\d+)__', payload)
+                if match and int(match.group(1)) < len(substitutions):
+                    known_payloads = catalog._literal_outputs_for_command(
+                        substitutions[int(match.group(1))],
+                        inherited_documents=documents,
+                        depth=depth + 1,
+                    )
+                else:
+                    known_payloads = [payload]
+                if any(recurse(known) for known in known_payloads):
+                    return True
         # The existing argv wrapper parser also covers watch/flock/script
         # command-string forms, which the catalog unwrapping grammar omits.
         wrapped = list(tokens)
@@ -3009,6 +3101,16 @@ def protected_action_hint(command, inspect_path, depth=0, path_variables=None):
         prior_outputs = catalog._pipeline_output_payloads(tokens, documents, incoming, depth=depth)
         if not args:
             continue
+        decoded_env = split_env_string(tokens) or split_env_string(args)
+        if decoded_env:
+            if any(word.startswith('CCP_TASK_ID=') for word in decoded_env[1:]):
+                return True
+            decoded_command = decoded_env[1:] if os.path.basename(decoded_env[0]) == 'env' else decoded_env
+            if decoded_command and recurse(shlex.join(decoded_command)):
+                return True
+        if os.path.basename(args[0]) in {'env', 'sudo'} and any(
+                word.startswith('CCP_TASK_ID=') for word in args[1:]):
+            return True
         name = os.path.basename(args[0])
         if name in {'gh', 'glab'}:
             # A fully literal, independently proven remote reader does not
@@ -3041,7 +3143,7 @@ def protected_action_hint(command, inspect_path, depth=0, path_variables=None):
             return True
         # Keep literal control-file and foreign-session path protections, even
         # when a dynamic expression prevented full operand classification.
-        if any(inspect_path(expand_path(word)) for word in tokens[1:]):
+        if inspect_write_targets(tokens):
             return True
     return False
 
