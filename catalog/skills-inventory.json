@@ -12249,6 +12249,7 @@
         "hooks/_test/git_hook_fast_skip.test.sh",
         "hooks/_test/github_merge_queue.py",
         "hooks/_test/lean_publication_review.py",
+        "hooks/_test/pr_base_guard.test.sh",
         "hooks/_test/progressive_loading.test.sh",
         "hooks/_test/quoted_publication_metadata.py",
         "hooks/_test/review_risk_policy.test.sh",
