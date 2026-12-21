@@ -188,11 +188,17 @@ def install_files(home, expected, owned, revision, verify_source, before):
     verify_source()
     result = {'schema_version': 1, 'source_revision': revision,
               'installed_at': datetime.now(timezone.utc).isoformat(), 'files': accepted,
+              'state': 'partial' if conflicts else 'verified',
               'skills_installed': sorted(name.split('/')[1] for name in accepted
                   if name.startswith('skills/') and name.count('/') == 2 and name.endswith('/SKILL.md')),
               'preserved_conflicts': conflicts,
               'kernel_sha256': accepted['AGENTS.md']['sha256']}
-    trust.publish_bytes(receipt, before, json.dumps(result, indent=2, sort_keys=True).encode() + b'\n')
+    # A stable, complete repeated install needs no receipt rewrite.
+    existing_receipt = trust.document(before)
+    if {k:v for k,v in result.items() if k != 'installed_at'} == {k:v for k,v in existing_receipt.items() if k != 'installed_at'}:
+        result = existing_receipt
+    else:
+        trust.publish_bytes(receipt, before, json.dumps(result, indent=2, sort_keys=True).encode() + b'\n')
     if trust.document(trust.snapshot(receipt)) != result:
         raise ValueError('Codex installation receipt changed after publication')
     return result
@@ -230,7 +236,7 @@ def retire_file(home, name, saved):
 
 def install(home, repo=ROOT):
     if not home.is_absolute() or home.resolve() != home:
-        raise ValueError('Codex home must be an absolute physical path')
+        raise ValueError('Codex home must be an absolute physical path; use its resolved directory')
     for prohibited in (repo, Path.home(), Path.home()/'.craft-agent', Path.home()/'.claude', Path.home()/'.agents'):
         if home == prohibited or prohibited != Path.home() and (home in prohibited.parents or prohibited in home.parents):
             raise ValueError('select an independent Codex home, outside source and other host profiles')
@@ -278,7 +284,7 @@ def main():
     except (OSError, ValueError, KeyError, subprocess.SubprocessError, build.BuildError) as error:
         print(f'Codex installation failed: {error}', file=sys.stderr)
         return 1
-    print(f"Installed Core {result['source_revision']} into {args.codex_home}: {len(result['files'])} verified managed files")
+    print(f"Core {result['source_revision']} at {args.codex_home}: {len(result['files'])} verified managed files ({result['state']})")
     if result['preserved_conflicts']:
         print(f"Preserved {len(result['preserved_conflicts'])} conflicting operator paths; see {args.codex_home / RECEIPT}")
         return 1

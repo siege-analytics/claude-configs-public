@@ -15,7 +15,6 @@ spec = importlib.util.spec_from_file_location('native_codex_installer', ROOT/'bi
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 REVISION = 'a' * 40
-OLD = 'b' * 40
 
 
 class CodexInstall(unittest.TestCase):
@@ -48,6 +47,7 @@ class CodexInstall(unittest.TestCase):
         plugin = self.file('skills/.system/tool/SKILL.md', b'system managed')
         result = self.apply()
         self.assertEqual(result['files'], installer.records(self.expected))
+        self.assertEqual(result['state'], 'verified')
         for name, (data, executable) in self.expected.items():
             path = self.home/name
             self.assertEqual(path.read_bytes(), data)
@@ -76,6 +76,7 @@ class CodexInstall(unittest.TestCase):
         self.assertEqual(operator.read_bytes(), b'private skill')
         self.assertFalse((self.home/'skills/demo/script.py').exists())
         self.assertIn('skills/demo/SKILL.md', result['preserved_conflicts'])
+        self.assertEqual(result['state'], 'partial')
 
     def test_operator_global_kernel_conflict_fails_before_mutation(self):
         operator = self.file('AGENTS.md', b'private instructions')
