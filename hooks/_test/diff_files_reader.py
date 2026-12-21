@@ -41,7 +41,8 @@ class DiffFilesReader(unittest.TestCase):
             command = 'git diff-files ' + tail
             with self.subTest(command=command):
                 self.assertNotEqual(reader.main(command), 0)
-                self.f.assertGate(2, command)
+                shape = task_actions.action(command, str(self.f.repo))
+                self.f.assertGate(2 if shape.get('error') else 0, command)
         for command in ('git -c diff.external=evil diff-files --quiet',
                         'git --config-env=diff.external=EVIL diff-files --quiet',
                         'git diff-files $OPTIONS', 'git diff-files "${OPTIONS}"',
@@ -49,7 +50,8 @@ class DiffFilesReader(unittest.TestCase):
                         self.probe + '; touch outside', self.probe + ' && bash evil.sh'):
             with self.subTest(command=command):
                 self.assertNotEqual(reader.main(command), 0)
-                self.f.assertGate(2, command)
+                shape = task_actions.action(command, str(self.f.repo))
+                self.f.assertGate(2 if shape.get('error') else 0, command)
         self.assertEqual(reader.main('git diff-files --quiet --ext-diff'), 3)
         self.assertEqual(reader.main('git diff-files --quiet --textconv'), 3)
         self.assertEqual(reader.main('git diff-files --quiet --output=outside'), 3)
@@ -57,6 +59,8 @@ class DiffFilesReader(unittest.TestCase):
     def test_companion_mutations_keep_exact_task_and_file_scope(self):
         self.f.task('active', self.f.a)
         self.f.task('design', self.f.b, status='designing', artifacts=False)
+        # Select the Task whose scope this test asserts.
+        self.f.env['CCP_TASK_ID'] = 'active'
         allowed = self.probe + ' && touch ' + shlex.quote(str(self.f.a / 'owned'))
         result = task_actions.action(allowed, str(self.f.repo))
         self.assertFalse(result['read_only'])

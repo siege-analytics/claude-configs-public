@@ -58,7 +58,11 @@ class NonGitOwnDataFloor(unittest.TestCase):
 
     def tier(self, command, cwd):
         payload = fixture.craft_payload(tool_name='Bash', cwd=str(cwd), tool_input={'command': command})
-        result = fixture.r.resolve_action(str(self.ws), payload)
+        selected_env = {**self.f.env, **os.environ}
+        if self.f.env.get('CCP_TASK_ID'):
+            selected_env['CCP_TASK_ID'] = self.f.env['CCP_TASK_ID']
+        with patch.dict(os.environ, selected_env):
+            result = fixture.r.resolve_action(str(self.ws), payload)
         self.assertTrue(result.get('gate'), result)
         return result['tier']
 
@@ -235,7 +239,11 @@ class NonGitOwnDataFloor(unittest.TestCase):
         self.task(self.data)
         self.data.mkdir(parents=True)
         payload = fixture.craft_payload(tool_name='Bash', cwd=str(self.data), tool_input={'command': 'tar -xzf src.tar.gz'})
-        selection = fixture.r.resolve_action(str(self.ws), payload)
+        selected_env = {**self.f.env, **os.environ}
+        if self.f.env.get('CCP_TASK_ID'):
+            selected_env['CCP_TASK_ID'] = self.f.env['CCP_TASK_ID']
+        with patch.dict(os.environ, selected_env):
+            selection = fixture.r.resolve_action(str(self.ws), payload)
         gate = selection['gate']
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(fixture.r.own_session_data_root(str(self.ws)), '')

@@ -5,7 +5,7 @@ operation contract, standalone comment bodies are descriptive metadata; old
 word-based expected exits do not define authority or require a fresh owner GO.
 B2: pipeline_state.py must count only comments by the task's own actor or an
 owner-granted role, that declare no other ticket, outside HTML code/quote
-containers; the unchanged universal-mutation-gate then refuses (exit 2).
+containers; the unchanged task-mutation-guard then refuses (exit 2).
 Every payload and fixture from the review harness is ported, open and closed.
 """
 import json
@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 GUARD = ROOT / 'hooks/bash/coordinator-status-guard.sh'
 LIB = ROOT / 'hooks/lib'
-GATE = ROOT / 'hooks/bash/universal-mutation-gate.sh'
+GATE = ROOT / 'hooks/bash/task-mutation-guard.sh'
 ENV = {k: v for k, v in os.environ.items()
        if not k.startswith(('CRAFT', 'CLAUDE', 'CCP', 'CODEX')) and k != 'SESSION_ID'}
 

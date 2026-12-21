@@ -16,6 +16,22 @@ See [skill:lessons-learned] for the format spec and [skill:rules-audit] for the 
 
 ## Entries
 
+## 2026-12-16 -- Workspace diagnosis displaced the requested live repair
+
+- **Source:** Follow-up to issue [#1750](https://github.com/siege-analytics/claude-configs-public/issues/1750). After being asked whether Local and ElectInfo had been restructured and restarted, the agent answered no, then diverted into SSH-side session-store exploration. That snapshot was stale compared with the live EI tree, and the detour did not change or restart any session. The operator identified this as the same stoppage pattern, not useful progress.
+- **Rule (draft):** Keep diagnosis subordinate to delivery: use the smallest probe needed to select the next safe action, record adjacent causes for later, and resume the assigned live operation as soon as the path is clear.
+- **Why:** More diagnosis can feel like progress while leaving the acceptance outcome untouched. Evidence collection is useful only when it informs an action in the current task or is itself required by acceptance criteria.
+- **Recurrence:** 1
+- **Promotion-requested:** Dheeraj (explicit request to investigate this behavior and write it into the configs)
+
+## 2026-12-16 -- Status challenge still ended an active mission after the continuation rule shipped
+
+- **Source:** Operator observed this session after PR [#1748](https://github.com/siege-analytics/claude-configs-public/pull/1748) had already merged the same-turn continuation rule. When asked why work had stopped, the agent explained the mistake, corrected a pending EI promotion description, checked its still-pending CI, then finalized with EI deployment and an independent config repair unfinished. The operator had to prompt again. On resumption, the agent completed the EI merge and canonical deploy; this confirms the message was steering, not cancellation.
+- **Rule gap:** Existing policy stated the desired behavior but did not make the response-boundary procedure salient for a direct challenge about a prior stop. The Craft event set has no verified turn-end hook, so prose cannot mechanically prevent finalization or wake a finished session.
+- **Rule:** On a status challenge about stoppage, answer in one sentence and immediately execute the next eligible tool action in the same turn. Never end with an apology, promise or pending-check report while an authorized action remains. Do not represent the operator's next prompt as a background wake mechanism. Claim runtime enforcement only when an end-of-turn hook or equivalent host control is verified.
+- **Recurrence:** 1 direct recurrence after #1748; treat as a release-evaluation case, not proof that wording alone enforces behavior.
+- **Promoted:** Pending this focused change and a behavioral evaluation case.
+
 ## 2026-06-09 -- Conditional instructions ("do X when Y") read as unconditional ("do X now"); literature-confirmed; promoted to two new Tier-3 rules
 
 - **Source:** Operator-observed across multiple sessions and agents (Dheeraj's framing 2026-06-09T05:17Z: "It's not just you two, other agents do this, too. 'When this work has been completed, merge it.' becomes heard as 'Merge it now.'"). Originating local incident: pour-now/pour-now-claude-configs 2026-06-09 engagement where five PRs (#32, #33, #34, #35) shipped under a standing approval that read "merge whatever pieces become ready to merge whenever they pass review." The agent (smooth-gold session `260603-windy-bronze`) interpreted this as "merge when ready" with "ready" parsed as substance-complete + CI-green; the asymmetric-expertise counterpart's pre-merge hostile review was skipped; spot-checks came after merge. Substance survived under post-hoc review; process was violated. Operator's correction at 05:01Z + burgers analogy at 05:06Z ("this is like saying 'please remove burgers from the stove when ready' and getting uncooked meat") triggered a literature-grounded diagnosis (see `docs/diagnoses/2026-06-09-conditional-as-unconditional.md`) which confirmed the failure mode is named, benchmarked, and multi-paper across 2025–2026 LLM literature.

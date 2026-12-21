@@ -135,6 +135,9 @@ class GitBootstrap(unittest.TestCase):
     def test_missing_gate_foreign_task_wrong_scope_and_nonimplementing_deny(self):
         target = self.ws / 'denied'
         command = shlex.join(['git', 'init', str(target)])
+        # A selected but absent Task is an action-specific failure; no Task
+        # selected is covered by the taskless mutation contract elsewhere.
+        self.f.env['CCP_TASK_ID'] = 'missing-bootstrap'
         self.f.assertGate(2, command, cwd=self.ws)
         self.task(target, sid='two'); self.f.assertGate(2, command, cwd=self.ws)
         self.task(target, status='designing'); self.f.assertGate(2, command, cwd=self.ws)
@@ -224,6 +227,7 @@ class GitBootstrap(unittest.TestCase):
 
     def test_safe_remote_shapes_still_need_destination_task_no_transport_execution(self):
         target=self.ws/'network'
+        self.task(target, status='designing')
         for source in ('https://github.com/example/repo.git','ssh://git@example.invalid/repo','git@example.invalid:repo.git'):
             args=['git','clone','--no-checkout',source,str(target)]
             self.assertEqual(self.shape(args)['paths'],[str(target)])
@@ -809,8 +813,9 @@ class GitBootstrap(unittest.TestCase):
         args = self.helper_removed_clone(target)
         inherited = self.helper_environment()
         self.f.env.update(inherited)
+        self.task(target, status='designing')
         with patch.dict(os.environ, inherited):
-            self.f.assertGate(2, shlex.join(args), cwd=self.ws)  # no Task
+            self.f.assertGate(2, shlex.join(args), cwd=self.ws)  # selected Task is not implementing
             for changed in [args[:1] + ['-i'] + args[1:], args[:3] + args[5:],
                             args[:7] + ['sh', '-c', 'git clone anything'],
                             args[:7] + ['git', 'init', str(target)],

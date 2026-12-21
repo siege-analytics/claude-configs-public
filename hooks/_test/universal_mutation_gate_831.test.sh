@@ -6,7 +6,7 @@ unset CRAFT_SESSION_ID CRAFT_AGENT_SESSION_ID CLAUDE_SESSION_ID SESSION_ID
 unset CRAFT_SESSION_DIR CLAUDE_SIGNAL_DIR CRAFT_SIGNAL_DIR CRAFT_AGENT_SIGNAL_DIR CRAFT_AGENT_SESSION_DIR CLAUDE_SESSION_DIR CCP_HOOK_INPUT_JSON CCP_TASK_ID
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-HOOK="$ROOT/hooks/bash/universal-mutation-gate.sh"
+HOOK="$ROOT/hooks/bash/task-mutation-guard.sh"
 RESOLVER="$ROOT/hooks/lib/resolve-think-gate.py"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -67,6 +67,10 @@ write_json "$WS/sessions/$SESSION_ID/think-gate.json" "{\"ticket\": \"$TICKET\",
 cp "$WS/sessions/$SESSION_ID/think-gate.json" "$TASK_DIR/think-gate.json"
 write_stale_session_artifacts
 write_current_task_artifacts
+
+# Task gates are opt-in: bind this scenario to the task whose artifacts and
+# repository scope the test is exercising.
+export CCP_TASK_ID="$TICKET"
 
 known="$(CRAFT_SESSION_ID="$SESSION_ID" python3 "$RESOLVER" --workspace "$WS" --session-known)"
 if [[ "$known" != "1" ]]; then

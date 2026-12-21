@@ -24,6 +24,8 @@ Report or reason about these independently:
 
 Knowing one does not prove the others. Craft can host different backends; a Claude-compatible SDK, connection label, or environment marker does not prove the actual upstream model. Tool availability proves only that the listed tool can be called, not which model is behind it.
 
+An installed or running Craft Agents app does not make a CLI Codex session a Craft session, and it does not grant that session Craft's agent-scoped controls. Use session operations only when the current runtime exposes them through a supported tool or documented operator API; do not inherit a capability from another session, a screenshot, or the app's presence on the machine.
+
 ## Establish identity with evidence
 
 Prefer, in order: explicit system/runtime declaration; the host's current session metadata or supported status control; an exact host process/workspace signal corroborated by the host; then mark the field **unknown**. Use only the smallest check needed. Workspace names, transcript wording, model dropdown contents, `CLAUDE_*`/`CRAFT_*` variable names by themselves, and an agent's self-description are clues, not proof.

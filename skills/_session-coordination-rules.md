@@ -6,6 +6,20 @@ description: Lean rules for coordinating multiple CraftAgents sessions. Keep one
 
 Use this rule when two or more sessions need to coordinate. Keep one accountable owner per outcome. Add a collaborator only for an independent deliverable, distinct expertise, required independent review, or a real sequencing decision whose benefit exceeds startup, context, supervision, and provider cost. Do not create a coordinator for work one owner can deliver directly.
 
+## Ad-hoc outcome hubs
+
+Create a task-specific hub when coordination materially improves a named
+outcome; create its spokes only for independent, bounded deliverables. The hub
+owns acceptance, sequencing, integration, and return routing for that outcome.
+Create spokes with the host's supported child-session mechanism (`spawn_session`
+in Craft when available), passing the hub's exact session ID as the return
+target. Spokes have one explicit result and return path. Hub and spoke are
+temporary work shapes, not permanent ranks or seats. Do not recreate
+dedicated PTH/FTH/WC/DT/TC/steward sessions simply to preserve a legacy schema.
+Keep one owner working directly when delegation would cost more than it
+contributes. See [skill:stalled-session-recovery] for accepting legacy work,
+child creation, selective handoff, verification, and retirement.
+
 ## Task ownership and threading
 
 The default shape is one outcome owner working directly. A coordinator, hub,
@@ -15,18 +29,20 @@ materially improves delivery. Titles describe responsibilities, not permanent
 seats or authority. Do not respawn a role shell merely to preserve an old
 schema.
 
-Place each implementation worker under the session accountable for its current
+Place each implementation spoke under the session accountable for its current
 deliverable. Parentage records ownership and return routing, not rank or who
 spawned the session. Keep workspace maintenance separate from project delivery
 unless the same session owns both outcomes. Shared work has one parent for the
 current owner; other collaborators receive concise evidence and a return route.
-Keep active WC, DT, TC, steward, and hub/domain-lead peer sessions at workspace
-root. Hub leads coordinate their workers as peers; do not nest them beneath TC,
-WC, DT, or another hub. WC must not parent peers. This placement rule does not
-require creating or retaining a role session when no distinct outcome needs it.
-When repairing an old tree, preserve valid active ownership links, reparent only
-when needed to restore one clear owner, and retire duplicate or empty role
-shells after their unfinished work is accepted elsewhere.
+Keep genuinely independent outcome hubs as peers at workspace root; spokes sit
+under their current outcome hub. WC, DT, TC, and steward labels do not create
+parent authority or require permanent sessions. When repairing an old tree,
+preserve valid active ownership links, reparent only to restore one clear owner,
+and retire duplicate or empty role shells after their unfinished work is
+accepted elsewhere. If the native setter is unavailable, use a supported Craft
+operation that actually creates or changes parentage and verify the edge. A
+drag that only reorders rows is not a parent change; never edit private session
+storage.
 
 ## Responsibilities, not fixed roles
 
@@ -41,6 +57,14 @@ mission. Process it, communicate any material reroute, and resume the next
 eligible acceptance step. One task's hold or failure does not pause independent
 work. A handoff changes ownership only when the successor has the current task
 record, a working return route, and has started useful work.
+
+Lifecycle markers belong to the session's own settled outcome. If a session
+becomes the current owner of unfinished work, remove any stale retirement
+marker before assigning that work; never carry a predecessor's Delete Me state
+onto an active successor. If a stale marker is discovered after handoff, clear
+only that session's marker through an authorized control, verify the session is
+still unarchived, and continue its accepted work. A marker alone does not prove
+that retirement is safe.
 
 ## Durable project memory
 
@@ -112,6 +136,19 @@ For any automatic per-outcome age checkpoint **D**, apply the full bounded-renew
 ## Thread and session lifecycle
 
 **session-coordination:8. Retire sessions after their work and handoff are complete.** Keep one discoverable current owner for each active outcome. Do not maintain duplicate or spare owner sessions. Retire a predecessor only after its successor accepts the outcome and active children, durable state, and return routes transfer. Durable state includes files the predecessor owns: transfer and verify the required contents in the successor's session or a durable project location; references to an ancestor path do not transfer data. Keep the source until the copy is validated, and never copy credentials into a handoff. Archive a session only after confirming it owns no active work, unmerged change, unresolved return, required evidence, or live operation. Preserve its useful handoff first and use supported host controls; never infer disposability from title, age, label, or status alone. Follow `[skill:stalled-session-recovery]` for the copy manifest and validation steps.
+
+After those retirement checks pass, apply the host's deletion marker (Craft's
+`delete-me`) and archive the exact retired session through supported controls.
+Read back both the marker and archive state. The marker records cleanup intent;
+it never substitutes for handoff, child, worktree, or live-operation checks.
+Do not mark an active owner or a predecessor whose unfinished work has not been
+accepted elsewhere.
+
+For a bounded run with a task board, set and verify a supported terminal status
+for that run before archiving. If the host has no supported terminal value,
+record the run's outcome in its durable receipt. This status closes only the
+bounded run; it does not close the monitored mission or replace acceptance
+evidence.
 
 When converting a legacy tree, classify sessions by active outcome, live
 operation, and return route. Keep useful owners and workers; reparent only to

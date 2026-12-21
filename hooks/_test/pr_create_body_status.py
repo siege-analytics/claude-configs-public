@@ -74,14 +74,16 @@ class PRDescription(unittest.TestCase):
         self.assertIsNone(metadata_comment(self.command(), str(self.f.repo)))
         self.assertFalse(fixture.r.action(self.command(), str(self.f.repo)).get('metadata_only'))
         shutil.rmtree(self.f.ws / 'sessions/one/tasks')
-        self.assertEqual(self.chain(self.command())['universal-mutation-gate.sh'].returncode, 2)
+        self.assertEqual(self.chain(self.command())['task-mutation-guard.sh'].returncode, 2)
 
-    def test_wrong_scope_and_missing_marker_still_fail_proper_guards(self):
+    def test_wrong_scope_and_unmodeled_inline_creation_stay_task_scoped(self):
         data = json.loads((self.gate / 'think-gate.json').read_text())
-        data['scope_paths'] = [str(self.f.a)]
+        fixture.write(self.gate / 'think-gate.json', {**data, 'scope_paths': [str(self.f.a)]})
+        self.assertEqual(self.chain(self.command())['task-mutation-guard.sh'].returncode, 2)
         fixture.write(self.gate / 'think-gate.json', data)
-        self.assertEqual(self.chain(self.command())['universal-mutation-gate.sh'].returncode, 2)
-        self.assertEqual(self.chain(self.command(marker=False))['destructive-guard.sh'].returncode, 2)
+        outcomes = self.chain(self.command(marker=False))
+        self.assertEqual(outcomes['task-mutation-guard.sh'].returncode, 2)
+        self.assertEqual(outcomes['destructive-guard.sh'].returncode, 0)
 
     def test_state_actions_and_composition_do_not_borrow_description_exemption(self):
         for command in ['gh pr close 1 --comment ' + shlex.quote(BODY),

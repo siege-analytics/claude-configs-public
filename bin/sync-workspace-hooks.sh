@@ -5,13 +5,16 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORKSPACE="$HOME/.craft-agent/workspaces/my-workspace"
 YES=0
+INCLUDE_GLOBAL_PREFERENCES=0
 
 usage() {
   cat <<'USAGE'
-Usage: bash bin/sync-workspace-hooks.sh --yes [--workspace <path>]
+Usage: bash bin/sync-workspace-hooks.sh --yes [--workspace <path>] [--include-global-preferences]
 
 Defaults to ~/.craft-agent/workspaces/my-workspace, but --yes is required
 because this command mutates the workspace hook deployment.
+User-wide Craft preferences remain unchanged unless --include-global-preferences
+is explicitly supplied.
 USAGE
 }
 
@@ -22,6 +25,8 @@ while [[ $# -gt 0 ]]; do
       WORKSPACE="$2"; shift 2 ;;
     --yes)
       YES=1; shift ;;
+    --include-global-preferences)
+      INCLUDE_GLOBAL_PREFERENCES=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "ERROR: unknown arg: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -63,10 +68,14 @@ python3 "$REPO_ROOT/bin/wire-enforcement.py" --workspace "$WORKSPACE" --settings
 bash "$REPO_ROOT/bin/verify-enforcement.sh" --target "$WORKSPACE" --mode craft-agent --settings-file "$SETTINGS_FILE"
 python3 "$REPO_ROOT/bin/check-deploy-drift.py" --repo-root "$REPO_ROOT" --workspace "$WORKSPACE" --scope hooks --verbose
 
-# Install the cross-provider note only after workspace checks pass. Craft
-# injects user preferences independently of each session's working directory.
-python3 "$REPO_ROOT/bin/install-craft-preferences.py" --apply
-python3 "$REPO_ROOT/bin/install-craft-preferences.py" --check
+# Craft preferences are user-wide and shared by workspaces. Do not mutate them
+# as a side effect of syncing one workspace unless the operator opts in.
+if [[ "$INCLUDE_GLOBAL_PREFERENCES" -eq 1 ]]; then
+  python3 "$REPO_ROOT/bin/install-craft-preferences.py" --apply
+  python3 "$REPO_ROOT/bin/install-craft-preferences.py" --check
+else
+  echo "Leaving user-wide Craft preferences unchanged (opt in with --include-global-preferences)."
+fi
 
 # Register the scoped bridge only after all local policy/drift checks pass.
 python3 "$ROUTER_INSTALLER" --workspace "$WORKSPACE" --apply

@@ -388,7 +388,7 @@ def cli_binding(repo, workspace=None):
 def require_core_profile(definition, settings, event, payload):
     if definition.get('adapter') != 'siege-compatibility' or definition.get('settings_source') != 'hooks/settings-snippet.json':
         raise ValueError('Core authoring requires the verified Siege-compatibility enforcement profile; an independent prompt-only profile does not supply its guards')
-    required = ('hooks/bash/universal-mutation-gate.sh' if event == 'PreToolUse' and payload.get('tool_name') in
+    required = ('hooks/bash/task-mutation-guard.sh' if event == 'PreToolUse' and payload.get('tool_name') in
                 {'Bash', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit'} else
                 'hooks/resolver/inject-resolver.sh' if event == 'UserPromptSubmit' else None)
     if required is not None:

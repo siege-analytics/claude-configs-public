@@ -28,6 +28,10 @@ REQUIRED_BOUNDARY_TERMS = (
     "exact-main deployment",
     "evidence",
 )
+K5_SCAFFOLD_TOPOLOGY = (
+    "For the Siege scaffold repository (`github.com/siege-analytics/claude-configs-public`), "
+    "promote only `develop` to `main`; develop validates but never publishes, releases, or installs."
+)
 PROHIBITED_SHELF_LOAD_MARKERS = ("[skill:shelves", "skills/shelves/")
 CRAFT_SOURCE_GUIDE_MARKERS = ("configured slug", "sources/<slug>/guide.md", "if absent, proceed")
 SHELF_GLOBALIZATION = re.compile(
@@ -62,6 +66,9 @@ def validate_text(text: str) -> list[str]:
     missing = [term for term in REQUIRED_BOUNDARY_TERMS if term not in lowered]
     if missing:
         raise ValueError(f"kernel non-overridable boundary is incomplete: {missing}")
+    k5 = re.search(r"^## K5:[^\n]*\n(.*?)(?=^## )", text, flags=re.MULTILINE | re.DOTALL)
+    if not k5 or K5_SCAFFOLD_TOPOLOGY not in " ".join(k5[1].split()):
+        raise ValueError("kernel K5 scaffold topology and publication clause is missing or changed")
     prohibited = [marker for marker in PROHIBITED_SHELF_LOAD_MARKERS if marker in lowered]
     if prohibited or SHELF_GLOBALIZATION.search(text):
         raise ValueError(f"kernel must not load or embed shelf sources: {prohibited or ['global shelf instruction']}")

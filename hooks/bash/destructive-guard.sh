@@ -1,10 +1,11 @@
 #!/bin/bash
-# Hook: bash/destructive-guard (v2, all tiers enforced)
-# Enforces: discipline against destructive Bash commands at PreToolUse time.
+# Hook: bash/destructive-guard (specific high-impact actions only)
+# Enforces: narrow production, data-loss and bypass boundaries at PreToolUse time.
 # Trigger: PreToolUse on Bash
 #
-# Closes claude-configs-public#127 v1 (prod-destructive tier) and #582 v2
-# (shared-resource, general-mutation tiers promoted to mechanical).
+# Closes claude-configs-public#127 v1 (prod-destructive tier). Routine
+# mutations and shared-resource changes are governed by their selected Task,
+# not by a workspace-wide shared-resource/general-mutation deny tier.
 #
 # Logic:
 #   - For each (tier, pattern, reason) in DENY_PATTERNS, regex-match command.
@@ -31,7 +32,7 @@ EXTRACT="$HOOK_DIR/../lib/extract-json.py"
 COMMAND=$(printf '%s' "$INPUT" | python3 "$EXTRACT" tool_input.command 2>/dev/null || true)
 CWD=$(printf '%s' "$INPUT" | python3 "$EXTRACT" cwd 2>/dev/null || true)
 # Only the exact pinned admin CLI form with a checkout-resolved repository may
-# pass this guard. This is shape/routing recognition only; the mutation gate
+# pass this guard. This is shape/routing recognition only; the task guard
 # still requires the own-task scope and review/publication evidence. All other
 # admin spellings remain refused before queue exemptions and waivers.
 # Helper protocol: 0 = clear, 3 = refuse. Any other status (a missing, broken
@@ -39,10 +40,20 @@ CWD=$(printf '%s' "$INPUT" | python3 "$EXTRACT" cwd 2>/dev/null || true)
 # An admin path or ordinary data words cannot become a publication solely
 # because the helper is unavailable.
 if [[ -n "$COMMAND" ]]; then
-    if python3 "$HOOK_DIR/../lib/github-merge-queue.py" --admin-checkout "$COMMAND" "$CWD" >/dev/null 2>&1; then
+    python3 "$HOOK_DIR/../lib/github-merge-queue.py" --admin-checkout "$COMMAND" "$CWD" >/dev/null 2>&1
+    ADMIN_CHECKOUT_STATUS=$?
+    if [[ "$ADMIN_CHECKOUT_STATUS" -eq 0 ]]; then
         # UMG independently admits this exact operation under its ordinary
         # task gate; this guard must not reintroduce the universal admin ban.
         exit 0
+    fi
+    if [[ "$ADMIN_CHECKOUT_STATUS" -eq 3 ]]; then
+        echo "BLOCKED: pinned merge queue: exact admin merge requires a verified matching checkout" >&2
+        source "$HOOK_DIR/../lib/log-block.sh" 2>/dev/null || true
+        if declare -F log_block_event >/dev/null; then
+            log_block_event "destructive-guard" "admin merge checkout mismatch" "$COMMAND"
+        fi
+        exit 2
     fi
     ADMIN_REFUSAL=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --merge-refusal "$COMMAND" 2>/dev/null)
     ADMIN_STATUS=$?
@@ -118,8 +129,8 @@ if [[ "${CLAUDE_DESTRUCTIVE_BASH:-}" == "allow" ]]; then
     exit 0
 fi
 
-# Tier-tagged deny-list. Format: "tier|extended-regex|reason"
-# v1 prod-destructive: narrow, obvious-destructive shapes only. FP rate
+# Action-specific deny-list. Format: "tier|extended-regex|reason"
+# Narrow, obvious high-impact shapes only. FP rate
 # matters more than FN rate at v1 because operators will disable a noisy
 # hook before it provides v2 evidence.
 DENY_PATTERNS=(
@@ -142,14 +153,6 @@ DENY_PATTERNS=(
     # kubectl writes (caller can allow-list dev contexts)
     "prod-destructive|kubectl[[:space:]]+(apply|delete|replace|patch|edit|scale|rollout)[[:space:]]|kubectl mutation"
 
-    # shared-resource tier: commands that affect shared state (GitHub issues, releases).
-    # Promoted from v2-deferred to mechanical in #582.
-    "shared-resource|gh[[:space:]]+issue[[:space:]]+(create|comment|edit|close|delete|reopen|label)|github issue write"
-    "shared-resource|gh[[:space:]]+pr[[:space:]]+(create|merge|close|edit|comment|review)|github pull request write"
-    "shared-resource|gh[[:space:]]+release[[:space:]]+create|github release create"
-    # general-mutation tier: network mutations via curl.
-    # Promoted from v2-deferred to mechanical in #582.
-    "general-mutation|curl[[:space:]]+.*-X[[:space:]]+(POST|PUT|PATCH|DELETE)|network mutation via curl"
 )
 
 # Retained governance issue-create/reporting route. The shared typed metadata
@@ -306,7 +309,7 @@ if [[ "$GIT_STATUS" -ne 0 ]]; then
     exit 2
 fi
 
-# Walk deny-list, dispatch per tier.
+# Walk the narrow action-specific deny-list.
 MATCHED_BLOCKS=()
 for entry in "${DENY_PATTERNS[@]}"; do
     tier="${entry%%|*}"; rest="${entry#*|}"

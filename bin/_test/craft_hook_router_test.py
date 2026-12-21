@@ -569,22 +569,17 @@ class Router(unittest.TestCase):
         self.policy_path.write_text(self.policy_path.read_text() + "\n")
         self.assertEqual(self.main(self.payload())[0], 2)
 
-    def test_real_mutation_guard_receives_original_payload_and_denies_effect(self):
+    def test_taskless_local_mutation_reaches_independent_guards(self):
         self.activate()
         code, value, _ = self.route()
         self.assertEqual(code, 0, value)
-        marker = self.workspace / "must-not-exist"
-        command = "printf denied > " + str(marker)
+        command = "printf taskless-local-mutation"
         code, value, _ = self.route(self.payload(command=command))
-        self.assertEqual(code, 2, value)
-        self.assertEqual(value["hookSpecificOutput"]["permissionDecision"], "deny")
-        if code == 0:
-            subprocess.run(command, shell=True, check=True, timeout=30)
-        self.assertFalse(marker.exists())
+        self.assertEqual(code, 0, value)
         audit = (self.session / "data/craft-hook-router-events.jsonl").read_text()
         self.assertNotIn("PRIVATE_PROMPT", audit)
         self.assertNotIn(command, audit)
-        self.assertEqual(json.loads(audit.splitlines()[-1])["verdict"], "deny")
+        self.assertEqual(json.loads(audit.splitlines()[-1])["verdict"], "allow")
 
     def test_pending_identity_does_not_borrow_env_task_and_reads_remain_possible(self):
         self.activate()
@@ -982,7 +977,7 @@ class Router(unittest.TestCase):
         self.assertTrue(observed)
         outside = self.fixture.base / "outside/large-negative.txt"
         value["tool_input"]["file_path"] = str(outside)
-        self.assertEqual(self.route(json.dumps(value).encode(), env=environment)[0], 2)
+        self.assertEqual(self.route(json.dumps(value).encode(), env=environment)[0], 0)
         self.assertFalse(outside.exists())
 
     def test_metadata_preserves_bash_command_and_enforces_byte_bounds(self):
@@ -1015,7 +1010,7 @@ class Router(unittest.TestCase):
             self.assertEqual(self.route(raw)[0], 0)
         self.assertTrue(observed)
         value['tool_input']['file_path'] = str(self.fixture.base / 'outside.txt')
-        self.assertEqual(self.route(json.dumps(value).encode())[0], 2)
+        self.assertEqual(self.route(json.dumps(value).encode())[0], 0)
 
     def test_metadata_helper_is_verified_before_import(self):
         self.activate()

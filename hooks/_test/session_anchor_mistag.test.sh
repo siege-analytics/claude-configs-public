@@ -39,11 +39,11 @@ task_gate() {  # task_gate <session> <ticket>: an implementing gate with every a
 PASS=0; FAIL=0
 # Stock macOS has no timeout(1); run unbounded there (#1109).
 _tmo() { if command -v timeout >/dev/null 2>&1; then timeout "$@"; else shift; "$@"; fi; }
-expect() {  # expect allow|block <label> <CRAFT_SESSION_DIR leaf> <payload uuid>
+expect() {  # expect allow|block <label> <CRAFT_SESSION_DIR leaf> <payload uuid> <Task identity>
     python3 -c 'import json,sys
-print(json.dumps({"session_id":sys.argv[1],"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"sed -i s/a/b/ "+sys.argv[2]+"/x.py"},"cwd":sys.argv[2]}))' "$4" "$REPO" > "$T/p.json"
+print(json.dumps({"session_id":sys.argv[1],"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"CCP_TASK_ID="+sys.argv[3]+" sed -i s/a/b/ "+sys.argv[2]+"/x.py"},"cwd":sys.argv[2]}))' "$4" "$REPO" "$5" > "$T/p.json"
     _tmo 30 env -i PATH="$PATH" HOME="$T" CRAFT_SESSION_DIR="$WS/sessions/$3" CRAFT_AGENT_WORKSPACE="$WS" \
-        bash "$WS/hooks/bash/universal-mutation-gate.sh" < "$T/p.json" >/dev/null 2>"$T/err"
+        bash "$WS/hooks/bash/task-mutation-guard.sh" < "$T/p.json" >/dev/null 2>"$T/err"
     local rc=$? got; got=$([[ $rc -eq 0 ]] && echo allow || echo block)
     if [[ "$got" == "$1" ]]; then PASS=$((PASS + 1)); printf '  ok    %s\n' "$2"
     else FAIL=$((FAIL + 1)); printf '  FAIL  %s (wanted %s, got %s rc=%s)\n' "$2" "$1" "$got" "$rc"; fi
@@ -53,42 +53,42 @@ task_gate B '#100'
 mkdir -p "$WS/sessions/A"
 
 echo "== no anchors anywhere: today's behaviour =="
-expect allow "B's dir, any payload id: the env dir is trusted" B "$UA"
-expect block "A's dir, no gate" A "$UA"
+expect allow "B's selected Task uses its own session" B "$UB" '#100'
+expect block "A's selected Task has no gate" A "$UA" '#200'
 
 anchor A "$UA"; anchor B "$UB"
 echo "== anchors present =="
-expect allow "control: B tagged as itself" B "$UB"
-expect block "control: A tagged as itself, no gate" A "$UA"
-expect block "mis-tag: A's turn handed B's dir" B "$UA"
-expect block "mis-tag to a session no anchor names" B "$UC"
+expect allow "control: B tagged as itself" B "$UB" '#100'
+expect block "control: A's selected Task has no gate" A "$UA" '#200'
+expect block "mis-tag: A's Task handed B's dir" B "$UA" '#200'
+expect block "mis-tag to a session no anchor names" B "$UC" '#100'
 
 UO=dddddddd-4444-4444-8444-444444444444
 echo "== the SDK id rotates: every anchored id belongs to the session =="
 anchor B "$UO" "$UB"
-expect allow "B tagged as itself, current id recorded after an older one" B "$UB"
+expect allow "B tagged as itself, current id recorded after an older one" B "$UB" '#100'
 anchor B "$UO"
-expect block "first turn after a rotation, new id not yet recorded: fails closed" B "$UB"
+expect block "first turn after a rotation, new id not yet recorded: fails closed" B "$UB" '#100'
 anchor B "$UB"
 
 echo "== a mis-tag onto a sibling with no anchors =="
 rm -rf "$WS/sessions/B/meta"
-expect block "A's turn handed un-anchored B's dir; A is anchored, has no gate" B "$UA"
+expect block "A's Task handed un-anchored B's dir; its gate is absent there" B "$UA" '#200'
 anchor B "$UB"
 
 echo "== an anchor path that is not a regular file never hangs the hook =="
 mkdir -p "$WS/sessions/0F/meta"; mkfifo "$WS/sessions/0F/meta/claude-turn-anchors.json"
 start=$(date +%s)
-expect block "mis-tag scan past a FIFO" B "$UA"
+expect block "mis-tag scan past a FIFO" B "$UA" '#200'
 if (( $(date +%s) - start < 15 )); then PASS=$((PASS + 1)); echo '  ok    the scan did not block on the FIFO'
 else FAIL=$((FAIL + 1)); echo '  FAIL  the scan blocked on the FIFO'; fi
 rm -rf "$WS/sessions/0F"
 
 task_gate A '#200'
 echo "== the mis-tag resolves to the turn's own session =="
-expect allow "A's turn handed B's dir, A has its own gate" B "$UA"
-if grep -q 'named another session' "$T/err"; then PASS=$((PASS + 1)); echo '  ok    the correction is reported'
-else FAIL=$((FAIL + 1)); echo '  FAIL  the correction is not reported'; fi
+expect allow "A's selected Task resolves to A's own gate" B "$UA" '#200'
+# The selected Task exists only in A, so allowing this operation proves the
+# resolver corrected the mis-tagged B directory to A before looking up gates.
 
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 (( FAIL == 0 ))
