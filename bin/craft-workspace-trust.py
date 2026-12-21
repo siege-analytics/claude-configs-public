@@ -62,6 +62,66 @@ def document(saved: dict) -> dict:
     return data
 
 
+# Historical settings-snippet.json and exact installed Core hook at
+# 4d5c324c^ (the task-scoped replacement). Foreign paths, altered bytes,
+# wrapped commands and customized groups do not establish this ownership.
+LEGACY_MUTATION_GATE = Path("hooks/bash/universal-mutation-gate.sh")
+LEGACY_MUTATION_SHA256 = "848d754bb40bfa5aa83a5738431adf33f0b1ee2f09590766ec80f8cc8b14808a"
+LEGACY_MUTATION_MATCHERS = {"Bash", "Edit", "MultiEdit", "NotebookEdit", "Write"}
+
+
+def retire_legacy_mutation_gate(settings, hooks_root, *, relative=False):
+    """Retire precisely the old generated gate; leave unrelated hooks intact."""
+    if not isinstance(settings, dict) or not isinstance(settings.get("hooks", {}), dict):
+        raise ValueError("settings hooks must be an object")
+    result = copy.deepcopy(settings)
+    groups = result.get("hooks", {}).get("PreToolUse", [])
+    if not isinstance(groups, list):
+        raise ValueError("settings PreToolUse hooks must be an array")
+    legacy = hooks_root / LEGACY_MUTATION_GATE
+    expected = {str(legacy)}
+    if relative:
+        expected.add(LEGACY_MUTATION_GATE.as_posix())
+    retired = []
+    retained_groups = []
+    for group in groups:
+        if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
+            raise ValueError("settings PreToolUse hook group is malformed")
+        kept = []
+        for hook in group["hooks"]:
+            command = hook.get("command") if isinstance(hook, dict) else None
+            if not isinstance(command, str) or hook.get("type") != "command":
+                kept.append(hook)
+                continue
+            try:
+                tokens = shlex.split(command)
+            except ValueError:
+                kept.append(hook)
+                continue
+            # Do not silently certify an exact managed path invoked via a
+            # customized wrapper or arguments. Preserve it and surface its
+            # conflict rather than deleting an operator command.
+            executable = tokens[1] if len(tokens) > 1 and tokens[0] in {"bash", "/bin/bash", "sh", "/bin/sh"} else tokens[0] if tokens else None
+            if executable not in expected:
+                kept.append(hook)
+                continue
+            if (len(tokens) != 1 or tokens[0] not in expected or set(group) != {"matcher", "hooks"}
+                    or group["matcher"] not in LEGACY_MUTATION_MATCHERS
+                    or set(hook) != {"type", "command", "timeout"} or hook["timeout"] != 10):
+                raise ValueError("custom obsolete mutation-gate registration requires explicit reconciliation")
+            # The exact historical command is obsolete even if its script was
+            # already removed. For a present file require reviewed bytes.
+            if legacy.exists() or legacy.is_symlink():
+                if snapshot(legacy)["fingerprint"][-1] != LEGACY_MUTATION_SHA256:
+                    raise ValueError("obsolete mutation-gate path contains operator-modified bytes")
+            retired.append(("PreToolUse", command))
+        if kept or not group["hooks"]:
+            retained_groups.append(dict(group, hooks=kept))
+    if retired:
+        result["hooks"]["PreToolUse"] = retained_groups
+    return result, retired
+
+
 def source_authority():
     # Use the established exact-main/clean-source policy, not a second Git rule.
     source = ROOT / "bin/build.py"
