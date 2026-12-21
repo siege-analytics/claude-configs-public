@@ -661,18 +661,60 @@ class Router(unittest.TestCase):
         self.assertEqual(self.route(env=env)[0], 0)
         self.assertEqual(self.route(self.payload(command="touch must-not-exist"), env=env)[0], 2)
 
+    def test_unbound_bash_helpers_import_sibling_modules(self):
+        self.activate()
+        (self.session / "session.jsonl").write_text(json.dumps({"id": "one"}) + "\n")
+        graphql = "gh api graphql -f query='query{viewer{login}}'"
+        self.assertEqual(self.route(self.payload(command=graphql))[0], 0)
+        for command in ("git add .", "git push", "gh issue comment 123 --repo example/target --body note"):
+            self.assertEqual(self.route(self.payload(command=command))[0], 2)
+
+    def test_unbound_bash_never_loads_unregistered_siblings(self):
+        self.activate()
+        (self.session / "session.jsonl").write_text(json.dumps({"id": "one"}) + "\n")
+        for name in ("git_command", "github_metadata_comment", "ssh_host_policy"):
+            (self.workspace / "hooks/lib" / (name + ".py")).write_text(
+                "raise RuntimeError('unregistered helper executed')\n")
+        prior_modules = {name: sys.modules.get(name) for name in ("task_actions", "git_command", "github_metadata_comment", "ssh_host_policy")}
+        prior_path = list(sys.path)
+        with patch.dict(sys.modules, {"git_command": object()}):
+            ambient_module = sys.modules["git_command"]
+            self.assertEqual(self.route(self.payload(command="git add ."))[0], 2)
+            self.assertIs(sys.modules["git_command"], ambient_module)
+            self.assertEqual(self.route(self.payload(command="gh issue comment 123 --repo example/target --body note"))[0], 2)
+            self.assertEqual(self.route(self.payload(command="gh api graphql -f query='query{viewer{login}}'"))[0], 0)
+        self.assertEqual(sys.path, prior_path)
+        self.assertEqual({name: sys.modules.get(name) for name in prior_modules}, prior_modules)
+
+    def test_unbound_bash_propagates_unexpected_module_failure(self):
+        self.activate()
+        (self.session / "session.jsonl").write_text(json.dumps({"id": "one"}) + "\n")
+        import builtins
+        original_import = builtins.__import__
+
+        def failing_import(name, *args, **kwargs):
+            if name == "contextvars":
+                raise ModuleNotFoundError("contextvars unavailable", name=name)
+            return original_import(name, *args, **kwargs)
+
+        prior = sys.modules.get("task_actions")
+        with patch("builtins.__import__", side_effect=failing_import):
+            with self.assertRaises(ModuleNotFoundError):
+                self.route(self.payload(command="printf READ_OK"))
+        self.assertIs(sys.modules.get("task_actions"), prior)
+
     def test_unique_header_identity_corrects_stale_env_without_turn_anchor(self):
         self.activate()
         other = self.workspace / "sessions/two"
         other.mkdir()
         (other / "session.jsonl").write_text(json.dumps({"id": "two", "sdkSessionId": "aaa0010a-0000-4000-8000-000000000000"}) + "\n")
         with patch.object(r, "RUNNING_ROUTER_PATH", self.target):
-            _, env, bound = r.session_context(self.payload(), "PreToolUse", {**self.env, "CRAFT_SESSION_DIR": str(other)})
+            _, env, bound, _ = r.session_context(self.payload(), "PreToolUse", {**self.env, "CRAFT_SESSION_DIR": str(other)})
         self.assertTrue(bound)
         self.assertEqual(env["CRAFT_SESSION_DIR"], str(self.session))
         (other / "session.jsonl").write_text(json.dumps({"id": "two", "sdkSessionId": SDK_ID}) + "\n")
         with patch.object(r, "RUNNING_ROUTER_PATH", self.target):
-            _, env, bound = r.session_context(self.payload(), "PreToolUse", self.env)
+            _, env, bound, _ = r.session_context(self.payload(), "PreToolUse", self.env)
         self.assertFalse(bound)
         self.assertNotIn("CRAFT_SESSION_DIR", env)
 
@@ -905,7 +947,7 @@ class Router(unittest.TestCase):
         self.policy_path.write_text(json.dumps(policy))
         self.activate()
         with patch.object(r, "RUNNING_ROUTER_PATH", self.target):
-            _, env, bound = r.session_context(self.payload(), "PreToolUse", self.env)
+            _, env, bound, _ = r.session_context(self.payload(), "PreToolUse", self.env)
         self.assertTrue(bound)
         self.assertEqual(env["MANAGED_FLAG"], "arrived")
         self.assertEqual(env["CLAUDE_CA_ENFORCE"], "1")

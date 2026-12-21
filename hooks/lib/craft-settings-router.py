@@ -341,7 +341,7 @@ def session_context(raw: bytes, event: str, environment: dict, diagnostics=None)
         child_environment["CRAFT_SESSION_DIR"] = corrected
         if environment.get("CCP_TASK_ID"):
             child_environment["CCP_TASK_ID"] = environment["CCP_TASK_ID"]
-    return policy, child_environment, bool(corrected)
+    return policy, child_environment, bool(corrected), receipt
 
 
 def matching_hooks(policy: dict, event: str, payload: dict) -> list[tuple[str, float]]:
@@ -604,6 +604,41 @@ def maybe_enrolled(environment, workspace):
     return bool(marker and Path(marker).is_absolute() and Path(marker).resolve() == workspace)
 
 
+def unbound_bash_allowed(workspace: Path, receipt: dict, command: str, cwd: str) -> bool:
+    """Classify reads and existing metadata edits using only enrolled helpers."""
+    def load(name, filename, digest):
+        path = workspace / "hooks/lib" / filename
+        raw = regular_bytes(path)
+        if hashlib.sha256(raw).hexdigest() != receipt[digest]:
+            raise RegistrationError("Craft hook generation changed; rerun exact-main registration")
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        exec(compile(raw, str(path), "exec"), module.__dict__)
+        return module
+
+    # These siblings are not enrolled in the host router. Their mutation
+    # classifications cannot grant unbound metadata-only permission.
+    unavailable = {"git_command", "github_metadata_comment", "ssh_host_policy", "branch_source"}
+    names = unavailable | {"task_actions"}
+    prior = {name: sys.modules[name] for name in names if name in sys.modules}
+    try:
+        for name in unavailable:
+            sys.modules[name] = None
+        actions = load("task_actions", "task_actions.py", "task_actions_sha256")
+        sys.modules["task_actions"] = actions
+        classifier = load("siege_verified_read_classifier", "read-only-command.py", "read_classifier_sha256")
+        actions._RELEASED_READS = classifier
+        return classifier.main(command) == 0 or actions.action(command, cwd).get("metadata_only", False)
+    except ModuleNotFoundError as error:
+        if error.name not in unavailable:
+            raise
+        return False
+    finally:
+        for name in names:
+            sys.modules.pop(name, None)
+        sys.modules.update(prior)
+
+
 def route(raw: bytes, event: str, workspace: Path, environment=None):
     environment = dict(os.environ if environment is None else environment)
     if not maybe_enrolled(environment, workspace):
@@ -615,7 +650,7 @@ def route(raw: bytes, event: str, workspace: Path, environment=None):
     if len(raw) > LIMIT:
         raise RoutingError("SDK payload exceeds its size limit")
     binding = {}
-    policy, child_environment, bound = session_context(raw, event, environment, binding)
+    policy, child_environment, bound, receipt = session_context(raw, event, environment, binding)
     payload = object_json(raw)
 
     def audit(commands, outputs, value):
@@ -634,16 +669,9 @@ def route(raw: bytes, event: str, workspace: Path, environment=None):
             return 0, {"hookSpecificOutput": {"hookEventName": event, "additionalContext": note}}, ""
         permitted_without_identity = payload.get("tool_name") in {"Read", "Glob", "Grep", "LS"}
         if payload.get("tool_name") == "Bash":
-            spec = importlib.util.spec_from_file_location("siege_verified_read_classifier", workspace / "hooks/lib/read-only-command.py")
-            classifier = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(classifier)
             command = payload.get("tool_input", {}).get("command")
-            permitted_without_identity = isinstance(command, str) and classifier.main(command) == 0
-            if isinstance(command, str) and not permitted_without_identity:
-                spec = importlib.util.spec_from_file_location("siege_verified_task_actions", workspace / "hooks/lib/task_actions.py")
-                actions = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(actions)
-                permitted_without_identity = actions.action(command, payload.get("cwd") or str(workspace)).get("metadata_only", False)
+            permitted_without_identity = isinstance(command, str) and unbound_bash_allowed(
+                workspace, receipt, command, payload.get("cwd") or str(workspace))
         if not permitted_without_identity:
             return aggregate(event, [(2, "", note)])
     outputs, deadline, output_bytes = [], time.monotonic() + TOTAL_SECONDS, 0
