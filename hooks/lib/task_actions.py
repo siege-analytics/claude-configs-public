@@ -2,7 +2,7 @@
 
 Pure readers and explicitly approved diagnostics have separate early-allow
 flags. Candidate commands are never executed; Git ownership uses a bounded
-read-only toplevel query. Unknown syntax remains an action-specific refusal.
+read-only toplevel query. Unknown syntax remains unresolved; the resolver decides whether a Task or protected action applies.
 Substitutions, subshells, eval and executable reader options are not pure reads.
 Only bounded pure-reader/pytest grammars admit pathname globs, with a literal
 non-option prefix or a genuine -- terminator; quoted patterns do not expand.
@@ -2932,6 +2932,72 @@ def unparseable_merge_refusal(command, _depth=0, _supplied=False):
         elif name == 'eval' and unparseable_merge_refusal(' '.join(args[1:]), _depth=_depth + 1):
             return UNPARSEABLE_MERGE_REFUSAL
     return None
+
+
+def protected_action_hint(command, inspect_path, depth=0):
+    """Positive evidence of a protected action in otherwise unresolved syntax.
+
+    Inspect existing shell syntax and literal executable positions as data.
+    Ordinary argument text is not executable. This predicate grants nothing.
+    """
+    if depth > 4:
+        return False
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('task_error_inspection', Path(__file__).with_name('classify-catalog-command.py'))
+    catalog = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(catalog)
+    cleaned, documents, _ = catalog._extract_heredocs(command)
+    masked, substitutions, processes, _ = catalog._mask_substitutions(cleaned)
+    for body, expands in documents.values():
+        if expands:
+            _, payloads, _, _ = catalog._mask_substitutions(body, comments=False, shell_quotes=False, process_substitutions=False)
+            substitutions.extend(payloads)
+    recurse = lambda payload: protected_action_hint(payload, inspect_path, depth+1)
+    if any(recurse(payload) for payload in substitutions + processes):
+        return True
+    segments, _ = catalog._split_segments(masked)
+    prior_outputs = []
+    for segment, connector in segments:
+        try:
+            tokens = catalog._shell_tokens(segment)
+        except ValueError:
+            continue
+        # Explicit command-side Task assignments survive a parser failure.
+        # Prefix assignments and env wrappers are actual invocation positions.
+        for value in tokens:
+            if value.startswith('CCP_TASK_ID='):
+                return True
+            if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*=.*', value):
+                break
+        incoming = prior_outputs if connector in {'|', '|&'} else []
+        # Positively identify a protected literal program supplied via shell
+        # stdin or a command substitution. Never infer unknown input as code.
+        tokens = catalog._expand_known_substitution_tokens(tokens, substitutions, documents, depth, input_payloads=incoming)
+        args = catalog._unwrap(tokens)
+        prior_outputs = catalog._pipeline_output_payloads(tokens, documents, incoming, depth=depth)
+        if not args:
+            continue
+        name = os.path.basename(args[0])
+        if name in {'ssh', 'ssh-hosts', 'gh', 'glab', 'scanner-exec.py', 'test-evidence.py'}:
+            return True
+        if name in {'python', 'python3'} and any(os.path.basename(word) in {'scanner-exec.py', 'test-evidence.py'} for word in args[1:3]):
+            return True
+        if tokens and os.path.basename(tokens[0]) in {'env', 'sudo'} and any(word.startswith('CCP_TASK_ID=') for word in tokens[1:]):
+            return True
+        if name == 'find' and _gh_find_refusal(args, depth, lambda child, _depth, _supplied: recurse(child)):
+            return True
+        if any(recurse(payload) for payload in catalog._inline_shell_commands(tokens)):
+            return True
+        if (name in {'sh', 'bash', 'zsh', 'dash', 'ksh', 'ash'} and
+                catalog._shell_reads_stdin_code(args[1:]) and
+                (any(recurse(body) for marker, (body, _) in documents.items() if marker in tokens) or
+                 any(recurse(body) for body in incoming))):
+            return True
+        # Keep literal control-file and foreign-session path protections, even
+        # when a dynamic expression prevented full operand classification.
+        if any(inspect_path(word) for word in tokens[1:]):
+            return True
+    return False
 
 
 def gh_merge_refusal(command, _depth=0, _supplied=False):

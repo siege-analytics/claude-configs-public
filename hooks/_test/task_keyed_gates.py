@@ -86,6 +86,37 @@ class Gates(unittest.TestCase):
                 selected_env['CCP_TASK_ID'] = match.group(1)
         return subprocess.run(['bash', str(ROOT / 'hooks/bash/task-mutation-guard.sh')], input=json.dumps(craft_payload(tool_name=tool, cwd=str(cwd or self.repo), tool_input=ti)), env=selected_env, text=True, capture_output=True, timeout=120)
 
+    def test_unbound_ordinary_shell_expansion_and_env_do_not_require_task(self):
+        self.task('other-task', self.repo, status='on-hold')
+        env = {key:value for key,value in self.env.items() if key != 'CCP_TASK_ID'}
+        for command in ('printf "%s" "$(git rev-parse HEAD)"',
+                        'PYTHONDONTWRITEBYTECODE=1 python3 -B fixture.py',
+                        'env TEST_FLAG=1 python3 -B fixture.py',
+                        'bash -c "echo okay"', 'echo "ssh unknown host as prose"; echo "$HOME"'):
+            with self.subTest(command=command):
+                self.assertGate(0, command, env=env)
+        for command in ('CCP_TASK_ID=other-task echo "$HOME"',
+                        'echo "$HOME"; CCP_TASK_ID=other-task touch file',
+                        'env CCP_TASK_ID=other-task python3 -B fixture.py'):
+            with self.subTest(command=command):
+                self.assertGate(2, command, env=env)
+        self.assertGate(2, 'touch "$HOME/file"', env=self.env)
+
+    def test_unbound_dynamic_shell_retains_specific_remote_protection(self):
+        env = {key:value for key,value in self.env.items() if key != 'CCP_TASK_ID'}
+        for command in ('echo "$(ssh forbidden.example uptime)"',
+                        'echo "$HOME"; ssh forbidden.example uptime',
+                        'bash -c "ssh forbidden.example uptime"',
+                        'env FLAG=1 ssh forbidden.example uptime',
+                        'gh issue close "$ISSUE"', 'gh api graphql -f query="$QUERY"',
+                        'bash -c "gh project delete 99"',
+                        'printf "ssh forbidden.example uptime" | sh',
+                        '$(echo ssh) forbidden.example uptime',
+                        'bash <<EOF\nssh forbidden.example uptime\nEOF',
+                        'echo "$HOME" > ' + str(self.ws/'sessions/foreign/tasks/a/think-gate.json')):
+            with self.subTest(command=command):
+                self.assertGate(2, command, env=env)
+
     def assertGate(self, code, command='', **kwargs):
         result = self.hook(command, **kwargs)
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
