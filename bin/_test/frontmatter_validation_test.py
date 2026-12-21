@@ -156,6 +156,10 @@ def unit_cases() -> None:
     assert accepts(doc(f"---\nname: bounded\ndescription: {'x' * 1024}\n---\n"))["description"] == "x" * 1024
     rejects(f"---\nname: too-long\ndescription: {'x' * 1025}\n---\n", "skill", "1024-character skill metadata limit")
 
+    # Codex collapses whitespace before checking the limit.
+    spaced = "a  " * 512
+    assert accepts(doc(f"---\nname: spaced\ndescription: '{spaced}'\n---\n"))["description"] == spaced
+
     # Positive controls.
     assert accepts(doc(ANALYSIS_HEADER))["user-invocable"] is False
     folded = accepts("---\nname: folded\ndescription: >-\n  Folded text. TRIGGER: spans\n  two lines.\n---\n")
