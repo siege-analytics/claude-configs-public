@@ -874,6 +874,45 @@ class CanonicalCLI(unittest.TestCase):
         return subprocess.run(b.command_for('PreToolUse'), shell=True, input=raw, capture_output=True, text=True,
                               cwd=repo, env=dict(self.env, CCP_TASK_ID=ticket), timeout=40)
 
+    def test_missing_prunable_worktree_preserves_enrollment_and_exclusion(self):
+        def verify(package=self.package):
+            arguments = self.arguments(self.repo)
+            arguments[arguments.index('--package') + 1] = str(package)
+            return subprocess.run([sys.executable, '-B', str(self.source / 'bin/core-authoring-profile.py'),
+                                   'verify', *arguments], capture_output=True, text=True, env=self.env, timeout=40)
+
+        missing = self.base / 'missing-prunable-authoring-worktree'
+        self.git(self.repo, 'worktree', 'add', '-q', '--detach', str(missing))
+        shutil.rmtree(missing)
+        inventory = self.git(self.repo, 'worktree', 'list', '--porcelain').stdout
+        self.assertIn(f'worktree {missing}', inventory)
+        self.assertIn('prunable ', inventory)
+
+        installed = json.loads(self.install().stdout)
+        self.assertEqual(installed['project_profile_files'][str(missing)]['project'],
+                         'absent-or-unreadable-file')
+        checked = verify()
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.assertTrue(json.loads(checked.stdout)['enrollment_ready'])
+        with patch.dict(os.environ, {'HOME': str(self.home)}):
+            _, bound_package, scope = b.cli_binding(self.repo)
+        self.assertEqual(bound_package, self.package)
+        self.assertEqual(scope['mode'], 'native-cli')
+        self.assertEqual(self.git(self.repo, 'worktree', 'list', '--porcelain').stdout, inventory)
+
+        collision = verify(missing)
+        self.assertEqual(collision.returncode, 2, collision.stdout + collision.stderr)
+        self.assertIn('outside authoring worktrees', collision.stderr)
+        self.assertFalse(missing.exists())
+
+        locked = self.base / 'missing-locked-authoring-worktree'
+        self.git(self.repo, 'worktree', 'add', '-q', '--detach', str(locked))
+        self.git(self.repo, 'worktree', 'lock', str(locked))
+        shutil.rmtree(locked)
+        refused = verify()
+        self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+        self.assertIn(str(locked), refused.stderr)
+
     def test_linked_worktree_repair_and_existing_native_publication_survive_enrollment(self):
         # Existing canonical legacy native hooks already work across worktrees.
         self.git(self.repo, 'push', '-q', 'origin', 'HEAD:feature')
