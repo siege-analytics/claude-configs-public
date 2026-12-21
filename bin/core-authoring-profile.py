@@ -185,11 +185,9 @@ def main():
         bootstrap = load(ROOT / 'bin/project-settings-bootstrap.py', 'core_authoring_bootstrap')
         require(Path(os.fsdecode(bootstrap.git(repo, 'rev-parse', '--show-toplevel')).strip()).resolve() == repo,
                 'repo must be the actual authoring Git root')
-        primary = bootstrap.primary_repository(repo)
+        roots = bootstrap.authoring_worktrees(repo)
+        primary = roots[0]
         require(args.action != 'install' or primary == repo, 'enroll from the primary repository; linked worktrees reuse it')
-        roots = [Path(os.fsdecode(part[len(b'worktree '):])).resolve(strict=True)
-                 for part in bootstrap.git(primary, 'worktree', 'list', '--porcelain', '-z').split(b'\0')
-                 if part.startswith(b'worktree ')]
         require(not any(package.is_relative_to(root) for root in (*roots, ROOT)),
                 'profile package must be outside authoring worktrees and installer source')
         workspace = primary if args.workspace is None else physical(args.workspace).resolve(strict=True)

@@ -107,12 +107,45 @@ class Bootstrap(unittest.TestCase):
             (process / 'cmdline').write_bytes(('\0'.join(argv) + '\0').encode())
             self.assertFalse(b.headless_process(proc, 42))
 
-    def test_headless_ancestry_handles_inaccessible_init_without_hiding_other_errors(self):
+    def test_headless_ancestry_handles_inaccessible_init(self):
         with patch.object(b.sys, 'platform', 'linux'), patch.object(b.os, 'readlink', side_effect=PermissionError('init metadata unavailable')) as readlink:
             self.assertFalse(b.headless_process(pid=1))
             readlink.assert_called_once()
-            with self.assertRaises(PermissionError):
-                b.headless_process(pid=42)
+
+    def test_unreadable_executable_requires_complete_nonmatching_argv_and_full_ancestry(self):
+        proc = self.home / 'ssh-proc'
+        sshd, server = proc / '42', proc / '43'
+        sshd.mkdir(parents=True)
+        server.mkdir()
+        (sshd / 'status').write_text('PPid: 0\n')
+        (sshd / 'cmdline').write_bytes(b'sshd: user@notty\0')
+        (server / 'exe').symlink_to('/app/vendor/bun/bun')
+        (server / 'status').write_text('PPid: 0\n')
+        server_argv = b'/app/vendor/bun/bun\0run\0/app/packages/server/src/index.ts\0--allow-insecure-bind\0'
+        (server / 'cmdline').write_bytes(server_argv)
+        readlink = os.readlink
+
+        def denied_sshd(path):
+            if path == sshd / 'exe':
+                raise PermissionError('SSH executable unavailable')
+            return readlink(path)
+
+        with patch.object(b.sys, 'platform', 'linux'), patch.object(b.os, 'readlink', side_effect=denied_sshd):
+            self.assertFalse(b.headless_process(proc, 42))
+            (sshd / 'status').write_text('PPid: 43\n')
+            self.assertTrue(b.headless_process(proc, 42))
+            for argv in (server_argv, b'', b'\0', b'sshd', b'x' * 65537):
+                with self.subTest(argv_size=len(argv)):
+                    (sshd / 'cmdline').write_bytes(argv)
+                    with self.assertRaises(ValueError):
+                        b.headless_process(proc, 42)
+            (sshd / 'cmdline').unlink()
+            with self.assertRaises(FileNotFoundError):
+                b.headless_process(proc, 42)
+            (sshd / 'cmdline').write_bytes(b'sshd\0')
+            (sshd / 'status').write_text('PPid: 0\nPPid: 43\n')
+            with self.assertRaisesRegex(ValueError, 'parent identity'):
+                b.headless_process(proc, 42)
 
     def test_linux_dispatch_uses_qualified_proc_without_desktop_ps(self):
         proc = self.home / 'dispatch-proc'
@@ -873,6 +906,45 @@ class CanonicalCLI(unittest.TestCase):
                           'tool_name': tool, 'tool_input': {'file_path': str(target), 'old_string': 'else:', 'new_string': ''}})
         return subprocess.run(b.command_for('PreToolUse'), shell=True, input=raw, capture_output=True, text=True,
                               cwd=repo, env=dict(self.env, CCP_TASK_ID=ticket), timeout=40)
+
+    def test_missing_prunable_worktree_preserves_enrollment_and_exclusion(self):
+        def verify(package=self.package):
+            arguments = self.arguments(self.repo)
+            arguments[arguments.index('--package') + 1] = str(package)
+            return subprocess.run([sys.executable, '-B', str(self.source / 'bin/core-authoring-profile.py'),
+                                   'verify', *arguments], capture_output=True, text=True, env=self.env, timeout=40)
+
+        missing = self.base / 'missing-prunable-authoring-worktree'
+        self.git(self.repo, 'worktree', 'add', '-q', '--detach', str(missing))
+        shutil.rmtree(missing)
+        inventory = self.git(self.repo, 'worktree', 'list', '--porcelain').stdout
+        self.assertIn(f'worktree {missing}', inventory)
+        self.assertIn('prunable ', inventory)
+
+        installed = json.loads(self.install().stdout)
+        self.assertEqual(installed['project_profile_files'][str(missing)]['project'],
+                         'absent-or-unreadable-file')
+        checked = verify()
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.assertTrue(json.loads(checked.stdout)['enrollment_ready'])
+        with patch.dict(os.environ, {'HOME': str(self.home)}):
+            _, bound_package, scope = b.cli_binding(self.repo)
+        self.assertEqual(bound_package, self.package)
+        self.assertEqual(scope['mode'], 'native-cli')
+        self.assertEqual(self.git(self.repo, 'worktree', 'list', '--porcelain').stdout, inventory)
+
+        collision = verify(missing)
+        self.assertEqual(collision.returncode, 2, collision.stdout + collision.stderr)
+        self.assertIn('outside authoring worktrees', collision.stderr)
+        self.assertFalse(missing.exists())
+
+        locked = self.base / 'missing-locked-authoring-worktree'
+        self.git(self.repo, 'worktree', 'add', '-q', '--detach', str(locked))
+        self.git(self.repo, 'worktree', 'lock', str(locked))
+        shutil.rmtree(locked)
+        refused = verify()
+        self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+        self.assertIn(str(locked), refused.stderr)
 
     def test_linked_worktree_repair_and_existing_native_publication_survive_enrollment(self):
         # Existing canonical legacy native hooks already work across worktrees.
