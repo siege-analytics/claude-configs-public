@@ -2971,6 +2971,22 @@ def protected_action_hint(command, inspect_path, depth=0, path_variables=None):
             return False
         target = expanded if os.path.isabs(expanded) else os.path.join(current_dir, expanded)
         return inspect_path(target)
+    def inspect_write_targets(tokens):
+        # Protected paths are an authorization concern when a command writes
+        # them. Printing a path as ordinary data must remain taskless-safe.
+        for index, word in enumerate(tokens[:-1]):
+            if word in {'>', '>>', '>|', '&>', '&>>'} and inspect_effective_path(tokens[index + 1]):
+                return True
+        args = catalog._unwrap(tokens)
+        if not args:
+            return False
+        name = os.path.basename(args[0])
+        if name in {'touch', 'rm', 'mkdir', 'rmdir', 'truncate', 'chmod', 'chown', 'chgrp', 'ln', 'mkfifo', 'mknod', 'tee'}:
+            return any(inspect_effective_path(word) for word in args[1:] if not word.startswith('-'))
+        if name in {'cp', 'mv', 'install'}:
+            operands = [word for word in args[1:] if not word.startswith('-')]
+            return bool(operands and inspect_effective_path(operands[-1]))
+        return False
     def split_env_string(tokens):
         if not tokens or os.path.basename(tokens[0]) != 'env':
             return None
@@ -2997,15 +3013,28 @@ def protected_action_hint(command, inspect_path, depth=0, path_variables=None):
             tokens = catalog._shell_tokens(segment)
         except ValueError:
             continue
-        if len(tokens) == 2 and tokens[0] == 'cd' and not tokens[1].startswith('-'):
-            destination = expand_path(tokens[1])
+        if tokens and tokens[0] in {'cd', 'pushd'}:
+            args = tokens[1:]
+            if tokens[0] == 'cd' and args == ['-']:
+                args = [variables.get('OLDPWD', '')]
+            else:
+                args = list(args)
+                while args and args[0] in {'-L', '-P', '-LP', '-PL', '--'}:
+                    args.pop(0)
+            if tokens[0] == 'pushd' and args == ['-']:
+                args = [variables.get('OLDPWD', '')]
+            if len(args) == 1 and args[0] and not args[0].startswith('-'):
+                destination = expand_path(args[0])
+            else:
+                destination = ''
             if not any(marker in destination for marker in ('$','`','*','?','[','__CATALOG_GUARD_')):
-                destination = canonical(destination, current_dir)
-                if os.path.isdir(destination):
-                    variables['OLDPWD'] = current_dir
-                    current_dir = destination
-                    variables['PWD'] = destination
-                    continue
+                if destination:
+                    destination = canonical(destination, current_dir)
+                    if os.path.isdir(destination):
+                        variables['OLDPWD'] = current_dir
+                        current_dir = destination
+                        variables['PWD'] = destination
+                        continue
         # Explicit command-side Task assignments survive a parser failure.
         # Prefix assignments and env wrappers are actual invocation positions.
         for value in tokens:
@@ -3072,7 +3101,8 @@ def protected_action_hint(command, inspect_path, depth=0, path_variables=None):
         if decoded_env:
             if any(word.startswith('CCP_TASK_ID=') for word in decoded_env[1:]):
                 return True
-            if any(inspect_effective_path(word) for word in decoded_env[1:]):
+            decoded_command = decoded_env[1:] if os.path.basename(decoded_env[0]) == 'env' else decoded_env
+            if decoded_command and recurse(shlex.join(decoded_command)):
                 return True
         if os.path.basename(args[0]) in {'env', 'sudo'} and any(
                 word.startswith('CCP_TASK_ID=') for word in args[1:]):
@@ -3109,7 +3139,7 @@ def protected_action_hint(command, inspect_path, depth=0, path_variables=None):
             return True
         # Keep literal control-file and foreign-session path protections, even
         # when a dynamic expression prevented full operand classification.
-        if any(inspect_effective_path(word) for word in tokens[1:]):
+        if inspect_write_targets(tokens):
             return True
     return False
 

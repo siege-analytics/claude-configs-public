@@ -114,6 +114,9 @@ class EnvProjectExecution(unittest.TestCase):
         # protected allowlist cannot use the taskless fallback.
         protected = 'cd "$PWD/.claude"; printf x > ssh-host-allowlist.json'
         self.f.assertGate(2, protected, cwd=self.f.ws)
+        self.f.assertGate(2, 'cd -- "$PWD/.claude"; printf x > ssh-host-allowlist.json', cwd=self.f.ws)
+        self.f.assertGate(2, 'cd -P "$PWD/.claude"; printf x > ssh-host-allowlist.json', cwd=self.f.ws)
+        self.f.assertGate(2, 'pushd "$PWD/.claude"; printf x > ssh-host-allowlist.json', cwd=self.f.ws)
 
         # Shell line continuations join executable names before protected
         # command inspection; quoted literal backslash-newlines stay data.
@@ -125,6 +128,7 @@ class EnvProjectExecution(unittest.TestCase):
         self.f.assertGate(2, "env -S 'FLAG=1 CCP_TASK_ID=review-task touch ordinary.txt'", cwd=self.f.repo)
         self.f.assertGate(2, "env -S 'FLAG=1 touch .claude/ssh-host-allowlist.json'", cwd=self.f.ws)
         self.f.assertGate(0, "env -S 'FLAG=1 touch ordinary.txt'", cwd=self.f.repo)
+        self.f.assertGate(0, "env -S 'printf %s .claude/ssh-host-allowlist.json'", cwd=self.f.ws)
 
         # A shell reads a known here-string payload as code. Other here-string
         # consumers still treat the same bytes as data.
