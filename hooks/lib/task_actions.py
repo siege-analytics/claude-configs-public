@@ -2987,7 +2987,7 @@ def protected_action_hint(command, inspect_path, depth=0):
             if child and child[0:2] == ['sh', '-c'] and len(child) > 2 and recurse(child[2]):
                 return True
             wrapped = child
-        args = catalog._unwrap(tokens)
+        args = catalog._unwrap(wrapped or tokens)
         prior_outputs = catalog._pipeline_output_payloads(tokens, documents, incoming, depth=depth)
         if not args:
             continue
@@ -3007,6 +3007,14 @@ def protected_action_hint(command, inspect_path, depth=0):
         if name == 'find' and _gh_find_refusal(args, depth, lambda child, _depth, _supplied: recurse(child)):
             return True
         if any(recurse(payload) for payload in catalog._inline_shell_commands(tokens)):
+            return True
+        if name in {'sh', 'bash', 'zsh', 'dash', 'ksh', 'ash'} and '-c' in args:
+            offset = args.index('-c') + 1
+            if args[offset:offset+1] == ['--']:
+                offset += 1
+            if offset < len(args) and recurse(args[offset]):
+                return True
+        if name in {'source', '.'} and catalog._source_reads_stdin(args[1:]) and any(recurse(body) for marker, (body, _) in documents.items() if marker in tokens):
             return True
         if (name in {'sh', 'bash', 'zsh', 'dash', 'ksh', 'ash'} and
                 catalog._shell_reads_stdin_code(args[1:]) and
