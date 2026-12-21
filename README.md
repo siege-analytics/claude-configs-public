@@ -254,6 +254,27 @@ The installer checks the pinned validation dependency and bootstraps it in a tem
 
 Options: `--workspace <slug>` to target a specific workspace (default: `my-workspace`), `--no-craft-agent` to force CLI-only mode, and `--include-global-preferences` to also update user-wide Craft preferences shared by workspaces.
 
+### Native Codex installation
+
+From a clean checkout at the exact current remote `main`, install into your local
+or remote user's Codex home with one command:
+
+```bash
+bash bin/install.sh --codex-home "$HOME/.codex"
+```
+
+This builds the accepted source in a private directory, installs the compact
+`AGENTS.md` and flat skills with their reference files, and records verified
+file hashes in `skills/.siege-configs-install.json`. Use an explicit absolute
+path for a custom Codex home. Existing user skills and modified files are
+preserved, and conflicts are reported in the receipt. Exact-owned obsolete
+files are retained under `.siege-retired/` for recovery. An earlier manual
+installation receipt is migrated by checking the prior accepted source bytes.
+If the global `AGENTS.md` belongs to the operator, reconcile it before updating.
+The same command can be retried after an interrupted installation. It leaves
+Codex provider/settings files, other agent homes and Craft workspaces alone.
+The receipt verifies artifact bytes and does not claim native hook enforcement.
+
 ### Pin to a release tag
 
 This repo publishes **two release-branch artifacts on pushes to `main`** for two consumer runtimes; source tag pushes alone do not publish -- see [Distribution layouts](#distribution-layouts) below for the full explanation.

@@ -517,7 +517,7 @@ def _remove_private_directory_at(parent_fd: int, name: str, identity: tuple[int,
         return
 
 
-def publish_bytes(path: Path, before: dict, raw: bytes, *, stage_prefix=".craft-settings-stage-"):
+def publish_bytes(path: Path, before: dict, raw: bytes, *, stage_prefix=".craft-settings-stage-", executable=None):
     """Stage and publish settings through pinned directories, preserving file access metadata."""
     parent_fd = open_physical_directory(path.parent)
     stage_name = None
@@ -564,6 +564,9 @@ def publish_bytes(path: Path, before: dict, raw: bytes, *, stage_prefix=".craft-
             parent = os.fstat(parent_fd)
             os.fchown(staged_fd, parent.st_uid, parent.st_gid)
             os.fchmod(staged_fd, 0o600)
+        if executable is not None:
+            mode = stat.S_IMODE(os.fstat(staged_fd).st_mode)
+            os.fchmod(staged_fd, (mode | stat.S_IXUSR) if executable else (mode & ~stat.S_IXUSR))
         publish_staged_at(parent_fd, path.name, publication_before, stage_fd, staged_name, path)
     finally:
         if staged_fd is not None:

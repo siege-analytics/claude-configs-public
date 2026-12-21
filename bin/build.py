@@ -27,6 +27,7 @@ import subprocess
 import sys
 import tempfile
 import types
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -521,6 +522,49 @@ def _verify_deployed_generation(builder, target: Path) -> dict:
             "files_sha256": hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()}
 
 
+@contextmanager
+def frozen_deploy_build(repo_root: Path, revision: str, layout: str):
+    """Build a private immutable Git snapshot for an accepted deployment revision."""
+    files = _deploy_source_files(repo_root, revision)
+    if any(name == "dist" or name.startswith("dist/") for name in files):
+        raise BuildError("tracked source must not occupy the generated dist directory")
+    with tempfile.TemporaryDirectory(prefix="exact-main-deploy-") as raw:
+        private = Path(raw).resolve()
+        source = private / "source"
+        source.mkdir()
+        for name, (data, executable) in files.items():
+            path = source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            path.chmod(0o755 if executable else 0o644)
+        # Give the frozen builder the accepted Git objects without checking
+        # mutable source files out or running clean/smudge filters.
+        environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        environment.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                           GIT_CONFIG_SYSTEM=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
+        for command in (
+            ["git", "init", "-q", str(source)],
+            ["git", "-C", str(source), "-c", "core.hooksPath=" + os.devnull,
+             "fetch", "-q", "--no-tags", "--no-auto-maintenance", str(repo_root.resolve()), revision],
+            ["git", "-C", str(source), "update-ref", "HEAD", revision],
+        ):
+            subprocess.run(command, env=environment, check=True, timeout=60)
+        output = private / "dist"
+        release_version = _release_version_for_revision(repo_root, revision)
+        build_command = [sys.executable, str(source / "bin/build.py"), "--layout",
+                         "both" if layout == "nested" else layout, "--dist", str(output)]
+        if release_version:
+            # The immutable source has no tags; carry only a release tag
+            # already resolved against the accepted outer Git revision.
+            build_command.extend(["--resolved-release-version", release_version])
+        subprocess.run(
+            build_command,
+            cwd=source, env=environment, check=True,
+            timeout=120,
+        )
+        yield source, output
+
+
 def deploy_exact_revision(repo_root: Path, revision: str, target: Path, layout: str,
                           *, output_root: Path | None = None) -> None:
     """Build/activate a private accepted snapshot, then verify before stamping."""
@@ -528,46 +572,10 @@ def deploy_exact_revision(repo_root: Path, revision: str, target: Path, layout: 
     generated = _validate_deploy_output(repo_root, destination, output_root or repo_root / "dist")
     if validate_deploy_source(repo_root) != revision:
         raise BuildError("accepted main revision changed before snapshot building")
-    files = _deploy_source_files(repo_root, revision)
-    if any(name == "dist" or name.startswith("dist/") for name in files):
-        raise BuildError("tracked source must not occupy the generated dist directory")
     attempted = False
     stamp_path = destination / "deploy-stamp.json"
     try:
-        with tempfile.TemporaryDirectory(prefix="exact-main-deploy-") as raw:
-            private = Path(raw).resolve()
-            source = private / "source"
-            source.mkdir()
-            for name, (data, executable) in files.items():
-                path = source / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(data)
-                path.chmod(0o755 if executable else 0o644)
-            # Give the frozen builder the accepted Git objects without checking
-            # mutable source files out or running clean/smudge filters.
-            environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-            environment.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-                               GIT_CONFIG_SYSTEM=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
-            for command in (
-                ["git", "init", "-q", str(source)],
-                ["git", "-C", str(source), "-c", "core.hooksPath=" + os.devnull,
-                 "fetch", "-q", "--no-tags", "--no-auto-maintenance", str(repo_root.resolve()), revision],
-                ["git", "-C", str(source), "update-ref", "HEAD", revision],
-            ):
-                subprocess.run(command, env=environment, check=True, timeout=60)
-            output = private / "dist"
-            release_version = _release_version_for_revision(repo_root, revision)
-            build_command = [sys.executable, str(source / "bin/build.py"), "--layout",
-                             "both" if layout == "nested" else layout, "--dist", str(output)]
-            if release_version:
-                # The immutable source has no tags; carry only a release tag
-                # already resolved against the accepted outer Git revision.
-                build_command.extend(["--resolved-release-version", release_version])
-            subprocess.run(
-                build_command,
-                cwd=source, env=environment, check=True,
-                timeout=120,
-            )
+        with frozen_deploy_build(repo_root, revision, layout) as (source, output):
             # Preserve the conventional output consumed by the installer. This
             # path was constrained before building and is never activation input.
             _validate_deploy_output(repo_root, destination, generated)
