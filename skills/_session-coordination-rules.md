@@ -129,6 +129,14 @@ alone can leave the session on the workspace default. Verify the new session's
 model and connection before transferring its task; never include credentials in
 the spawn prompt.
 
+Pass the minimal explicit `enabledSourceSlugs` set when the host exposes it,
+including `[]` for source-free work, so a new task does not inherit every MCP
+tool schema from workspace defaults. Use `codingMode: true` for engineering
+outcomes on hosts that support it. Load only the task's relevant skills; enable
+another source when a concrete acceptance criterion requires it. Check actual
+first-turn input and cache-read counts before increasing concurrency or rotating
+sessions. A fresh transcript alone does not eliminate fixed prompt/tool cost.
+
 Bound coordination polling and tool churn. For a CI run, session, deployment, or other external operation, start it once and use the host's completion event or bounded wait when available; while it runs, advance independent work. If only manual checks are available, make one initial check and at most one later recheck without a new signal. Do not repeat `sleep`, status/time reads, or agent messages to watch for a change. After two unchanged checks, record the dependency and next signal, then move to independent acceptance criteria. Recheck on a real event, changed state, or when the result becomes necessary for the next action. Batch read-only inspection and messaging when that reduces repeated context loading. Repeated tool calls must each produce evidence needed for a distinct next decision or implementation step.
 
 For any automatic per-outcome age checkpoint **D**, apply the full bounded-renewal contract in `[skill:stalled-session-recovery]`: the canonical task record must set a finite successor budget and expiry/terminal condition, counted across every rotation trigger and deduplicated across successor generations. Disable the trigger at either limit. The current owner keeps advancing and compacts in place when the budget is exhausted; budget exhaustion never pauses the mission. Use the single emergency-successor exception only for a concrete host failure that prevents continuation, and record the cause.

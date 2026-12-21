@@ -324,6 +324,38 @@ def main() -> None:
         target = base / "workspace"
         target.mkdir()
         assert BUILD._validate_deploy_target(repo, target) == target.resolve()
+        for name, data in (("composition.json", "{}"),
+                           ("deploy-stamp.json", '{"consumer_commit": "abc"}'),
+                           ("deploy-stamp.json", '{"example_commit": "abc", "example_branch": "main"}'),
+                           ("deploy-stamp.json", "invalid json")):
+            marker = target / name
+            marker.write_text(data)
+            try:
+                BUILD._validate_deploy_target(repo, target)
+            except BUILD.BuildError:
+                assert marker.read_text() == data
+            else:
+                raise AssertionError(f"consumer ownership marker accepted: {name}")
+            marker.unlink()
+        ordinary = target / "deploy-stamp.json"
+        ordinary.write_text('{"commit": "abc", "source_commit": "abc", "immutable_source": true}')
+        assert BUILD._validate_deploy_target(repo, target) == target.resolve()
+        ordinary.unlink()
+        with patch.object(Path, "is_mount", lambda self: self == target.resolve() / "skills"):
+            try:
+                BUILD._validate_deploy_target(repo, target)
+            except BUILD.BuildError as exc:
+                assert "mounted" in str(exc)
+            else:
+                raise AssertionError("mounted skills accepted")
+        mountinfo = Path("/proc/self/mountinfo")
+        real_is_file, real_read_text = Path.is_file, Path.read_text
+        bind_path = str(target.resolve() / "skills" / "nested mount").replace(" ", r"\040")
+        with patch.object(Path, "is_file", lambda self: self == mountinfo or real_is_file(self)), \
+             patch.object(Path, "read_text", lambda self, *args, **kwargs:
+                          f"12 1 8:1 /bound {bind_path} rw - ext4 /dev/sda rw\n"
+                          if self == mountinfo else real_read_text(self, *args, **kwargs)):
+            assert BUILD._mounted_managed_roots(target.resolve())
         sentinel = target / "keep.md"
         sentinel.write_text("do not remove\n")
         for output in (repo, target, base):
