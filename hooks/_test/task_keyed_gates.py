@@ -109,6 +109,8 @@ class Gates(unittest.TestCase):
                         'echo "$HOME"; ssh forbidden.example uptime',
                         'bash -c "ssh forbidden.example uptime"',
                         'env FLAG=1 ssh forbidden.example uptime',
+                        "watch 'ssh forbidden.example uptime'",
+                        "flock /tmp/fixture.lock -c 'ssh forbidden.example uptime'",
                         'gh issue close "$ISSUE"', 'gh api graphql -f query="$QUERY"',
                         'bash -c "gh project delete 99"',
                         'printf "ssh forbidden.example uptime" | sh',

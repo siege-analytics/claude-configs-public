@@ -5,10 +5,9 @@
 # allowing head, so it blocked the commands needed to diagnose it. Class 4
 # blocked observability per skills/_enforcement-contradiction-rules.md:72-73.
 #
-# Every scenario runs with no think-gate resolvable. Without that the gate
-# short-circuits to exit 0 and every assertion below passes for the wrong
-# reason. TG_ISOLATION_PROOF at the bottom asserts the isolation actually
-# holds, so a broken harness fails loudly instead of silently greening.
+# Negative reader controls run under an explicitly selected reviewing Task.
+# Positive unbound controls exercise the task guard's ordinary no-task path.
+# The reviewing Task's own disposable identity prevents borrowing other state.
 
 set -uo pipefail
 
@@ -16,7 +15,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/hooks/_test/run_scenarios.sh"
 HOOK="$ROOT/hooks/bash/task-mutation-guard.sh"
 
-# --- Isolation: no think-gate may resolve for any scenario ---------------
+# --- Isolation: one disposable reviewing Task for negative controls -------
 TMPROOT=$(mktemp -d)
 export CRAFT_AGENT_WORKSPACE="$TMPROOT/empty-workspace"
 export CLAUDE_THINK_GATE=""
@@ -27,6 +26,18 @@ mkdir -p "$CRAFT_AGENT_WORKSPACE"
 NONREPO="$TMPROOT/not-a-repo"
 mkdir -p "$NONREPO"
 trap 'rm -rf "$TMPROOT"' EXIT
+export CRAFT_SESSION_DIR="$CRAFT_AGENT_WORKSPACE/sessions/read-fixture"
+mkdir -p "$CRAFT_SESSION_DIR/tasks/review-fixture"
+printf '{"id":"read-fixture"}\n' > "$CRAFT_SESSION_DIR/session.jsonl"
+python3 - "$CRAFT_SESSION_DIR/tasks/review-fixture/think-gate.json" "$NONREPO" <<'PYGATE'
+import json, sys
+with open(sys.argv[1], 'w') as stream:
+    json.dump({'task_id':'review-fixture','sessionId':'read-fixture','repo_root':sys.argv[2],
+               'scope_paths':[sys.argv[2]],'status':'reviewing'}, stream)
+PYGATE
+# Run negatives with an actual scoped review constraint rather than inferring
+# one from parser error. Positive controls remain unbound unless named below.
+expect_block() { CCP_TASK_ID=review-fixture _run 2 "$1" "$2" "$3"; }
 
 payload() {
   python3 - "$1" "$NONREPO" <<'PY'
@@ -403,10 +414,8 @@ fi
 echo "  [PASS] premise: sed -n '1w <path>' does create a file, so blocking it matters"
 
 # --- Isolation proof -----------------------------------------------------
-# If a think-gate resolved during this run, the negative controls above
-# would have exited 0 and been reported as failures. Assert the resolver
-# returns null for the harness environment so the reason for any failure is
-# unambiguous.
+# Assert the test is outside an unrelated Git repository. Negative commands
+# use only the disposable Task selection supplied by this harness.
 TG_ISOLATION_PROOF=$(cd "$NONREPO" && git rev-parse --show-toplevel 2>/dev/null || true)
 if [[ -n "$TG_ISOLATION_PROOF" ]]; then
     echo "  [FAIL] isolation: harness CWD is inside a git repo ($TG_ISOLATION_PROOF);" >&2

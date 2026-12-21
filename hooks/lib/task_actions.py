@@ -2973,6 +2973,20 @@ def protected_action_hint(command, inspect_path, depth=0):
         # Positively identify a protected literal program supplied via shell
         # stdin or a command substitution. Never infer unknown input as code.
         tokens = catalog._expand_known_substitution_tokens(tokens, substitutions, documents, depth, input_payloads=incoming)
+        # The existing argv wrapper parser also covers watch/flock/script
+        # command-string forms, which the catalog unwrapping grammar omits.
+        wrapped = list(tokens)
+        while wrapped and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*=.*', wrapped[0]):
+            wrapped.pop(0)
+        for _ in range(5):
+            if not wrapped:
+                break
+            child = _wrapped_command(wrapped, preserve_shell=True)
+            if child is None:
+                break
+            if child and child[0:2] == ['sh', '-c'] and len(child) > 2 and recurse(child[2]):
+                return True
+            wrapped = child
         args = catalog._unwrap(tokens)
         prior_outputs = catalog._pipeline_output_payloads(tokens, documents, incoming, depth=depth)
         if not args:
