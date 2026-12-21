@@ -55,6 +55,24 @@ class HookShards(unittest.TestCase):
         self.assertEqual(sorted((self.root / 'executed').read_text().splitlines()), list('012345678'))
         h.aggregate(self.root, self.env, self.needs())
 
+    def test_weighted_partition_balances_long_tests_without_filtering_source(self):
+        # Both largest tests occupy the first shard under the old sorted
+        # round-robin allocation. New and unmeasured files remain included.
+        paths = [f'hooks/_test/{index}.test.sh' for index in range(13)]
+        manifest = dict.fromkeys(sorted(paths), 'fixture hash')
+        weights = {'0.test.sh': 250, '12.test.sh': 238, '4.test.sh': 108}
+        with patch.object(h, 'OBSERVED_SECONDS', weights):
+            partitions = [h.partition(manifest, i) for i in range(h.SHARDS)]
+            reversed_manifest = dict(reversed(list(manifest.items())))
+            self.assertEqual(partitions, [h.partition(reversed_manifest, i) for i in range(h.SHARDS)])
+            estimate = lambda names: sum(weights.get(Path(path).name, h.DEFAULT_SECONDS) for path in names)
+            round_robin = [list(manifest)[i::h.SHARDS] for i in range(h.SHARDS)]
+            self.assertLess(max(map(estimate, partitions)), max(map(estimate, round_robin)))
+            self.assertEqual(sorted(path for part in partitions for path in part), sorted(manifest))
+            self.assertTrue(all(partitions))
+            self.assertNotEqual(next(i for i, p in enumerate(partitions) if paths[0] in p),
+                                next(i for i, p in enumerate(partitions) if paths[12] in p))
+
     def test_nonfinal_failure_runs_later_files_and_fails(self):
         (self.root / 'hooks/_test/0.test.sh').write_text('exit 7\n')
         self.commit()
