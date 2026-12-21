@@ -17,7 +17,11 @@ allowed-tools: Read Grep Glob Bash
 3. Read the current state of the ticket before making changes
    1. Review existing comments to avoid duplication
    2. Note current field values so you only change what needs changing
-4. Make the update
+4. Resolve this session's Task when the target metadata action requires one
+   1. Read [task evidence and lifecycle](../think/task-evidence.md). Resolve the current host session and the exact canonical ticket before posting or changing fields.
+   2. Resume an existing Task only when its identity and session binding match this work. If this session has no matching Task, create its own signal with the full ticket, current `sessionId`, truthful status, and actual scope. Repair only this session's misbound Task; never borrow another Task or another session's gate.
+   3. Verify the resolver selects that exact Task before the metadata mutation, then bind the action to its identity (`CCP_TASK_ID` for a shell route where needed). For a non-Git report, use the own-session private data route in task evidence. Do not create a Task when the action does not require a binding.
+5. Make the update
    1. Add a comment (see Writing comments below)
    2. Update fields as needed (assignee, labels, milestone, status, priority)
    3. Link related commits if applicable (see Linking commits below)
