@@ -2934,7 +2934,7 @@ def unparseable_merge_refusal(command, _depth=0, _supplied=False):
     return None
 
 
-def protected_action_hint(command, inspect_path, depth=0):
+def protected_action_hint(command, inspect_path, depth=0, path_variables=None):
     """Positive evidence of a protected action in otherwise unresolved syntax.
 
     Inspect existing shell syntax and literal executable positions as data.
@@ -2952,7 +2952,15 @@ def protected_action_hint(command, inspect_path, depth=0):
         if expands:
             _, payloads, _, _ = catalog._mask_substitutions(body, comments=False, shell_quotes=False, process_substitutions=False)
             substitutions.extend(payloads)
-    recurse = lambda payload: protected_action_hint(payload, inspect_path, depth+1)
+    # Resolve only deterministic path variables, never shell expressions or
+    # arbitrary environment secrets. Literal standalone assignments may name
+    # a protected path later in the same command list.
+    variables = {'HOME': str(Path.home()), 'PWD': os.getcwd()} if path_variables is None else dict(path_variables)
+    variable = re.compile(r'\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))')
+    def expand_path(word):
+        expanded = variable.sub(lambda match: variables.get(match.group(1) or match.group(2), match.group()), word)
+        return os.path.expanduser(expanded) if expanded.startswith('~/') else expanded
+    recurse = lambda payload: protected_action_hint(payload, inspect_path, depth+1, variables)
     if any(recurse(payload) for payload in substitutions + processes):
         return True
     segments, _ = catalog._split_segments(masked)
@@ -2969,6 +2977,16 @@ def protected_action_hint(command, inspect_path, depth=0):
                 return True
             if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*=.*', value):
                 break
+        if tokens and all(re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*=.*', value) for value in tokens):
+            for token in tokens:
+                name, value = token.split('=', 1)
+                literal = expand_path(value)
+                if not any(char in literal for char in '$`*?[]') and not literal.startswith('__CATALOG_GUARD_'):
+                    # Assignments contribute only a path candidate to this
+                    # refusal inspection, and persist into the next segment.
+                    variables[name] = literal
+                else:
+                    variables.pop(name, None)
         incoming = prior_outputs if connector in {'|', '|&'} else []
         # Positively identify a protected literal program supplied via shell
         # stdin or a command substitution. Never infer unknown input as code.
@@ -3023,7 +3041,7 @@ def protected_action_hint(command, inspect_path, depth=0):
             return True
         # Keep literal control-file and foreign-session path protections, even
         # when a dynamic expression prevented full operand classification.
-        if any(inspect_path(word) for word in tokens[1:]):
+        if any(inspect_path(expand_path(word)) for word in tokens[1:]):
             return True
     return False
 

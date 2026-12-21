@@ -1094,7 +1094,8 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
     # command. Inspect the exact active and packaged policy paths, regardless
     # of whether a task happens to be selected for ordinary file work.
     host_policy_paths = {canonical(SSH_ALLOWLIST), canonical(SSH_DEFAULT_ALLOWLIST),
-                         canonical(os.path.join(workspace, '.claude', 'ssh-host-allowlist.json'))}
+                         canonical(os.path.join(workspace, '.claude', 'ssh-host-allowlist.json')),
+                         canonical(os.path.join(os.path.expanduser('~'), '.claude', 'ssh-host-allowlist.json'))}
     if not shape.get('read_only') and any(canonical(path) in host_policy_paths for path in shape['paths']):
         return {**shape, 'gate': None, 'error': 'SSH host-list changes require the operator-authorized ssh-hosts command.'}
     if shape.get('unmodeled_github_mutations'):
@@ -1125,7 +1126,7 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
                     own_session_path(workspace, target, directory=True)))
         if (not task_binding() and not shape.get('binding') and
                 not any(protected_path(path) for path in shape['paths'] if path != canonical(cwd)) and
-                not protected_action_hint(command, protected_path)):
+                not protected_action_hint(command, protected_path, path_variables={'HOME': os.path.expanduser('~'), 'PWD': cwd})):
             return {**shape, 'gate': None, 'error': '', 'task_gate_absent': True}
         return {**shape, "gate": None, "error": "Cannot resolve action: " + shape["error"]}
     post_selected = None

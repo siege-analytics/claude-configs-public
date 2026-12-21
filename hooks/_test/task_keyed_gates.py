@@ -120,11 +120,15 @@ class Gates(unittest.TestCase):
                         '$(echo ssh) forbidden.example uptime',
                         'bash <<EOF\nssh forbidden.example uptime\nEOF',
                         'printf %s \"$BODY\" > ' + str(self.ws/'.claude/ssh-host-allowlist.json'),
+                        'printf x > \"$HOME/.claude/ssh-host-allowlist.json\"',
+                        'POLICY=\"$HOME/.claude/ssh-host-allowlist.json\"; printf x > \"$POLICY\"',
+                        'POLICY=' + str(self.ws/'.claude/ssh-host-allowlist.json') + '; printf x > \"$POLICY\"',
                         'printf %s xyz > ' + str(self.ws/'.claude/ssh-host-allowlist.json'),
                         'echo "$HOME" > ' + str(self.ws/'sessions/foreign/tasks/a/think-gate.json')):
             with self.subTest(command=command):
                 self.assertGate(2, command, env=env)
         self.assertGate(2, tool='Write', path=self.ws/'.claude/ssh-host-allowlist.json', env=env)
+        self.assertGate(2, 'printf x > \"${PWD}/.claude/ssh-host-allowlist.json\"', env=env, cwd=self.ws)
 
     def assertGate(self, code, command='', **kwargs):
         result = self.hook(command, **kwargs)
