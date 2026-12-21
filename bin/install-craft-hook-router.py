@@ -161,11 +161,17 @@ def json_bytes(value):
 def verify_registration(workspace: Path, home: Path):
     target = router.router_path(home, workspace)
     receipt, policy = router.registration(workspace, router_path_override=target)
+    actual_global = trust.document(saved(home / ".claude/settings.json"))
+    if trust.retire_legacy_mutation_gate(actual_global, workspace)[1]:
+        raise ValueError("obsolete managed mutation gate remains in global direct registrations")
     owned = managed_commands(policy, workspace)
+    if trust.retire_legacy_mutation_gate(policy, workspace, relative=True)[1]:
+        raise ValueError("obsolete managed mutation gate remains in workspace policy; reinstall first")
     legacy = saved(workspace / ".claude/settings.json")
     if legacy["raw"] is not None:
         original = trust.document(legacy)
-        if retire_project(original, owned) != original:
+        cleaned, _ = trust.retire_legacy_mutation_gate(original, workspace, relative=True)
+        if retire_project(cleaned, owned) != original:
             raise ValueError("managed project registrations/environment remain in SDK auto-discovery")
     return {"local_registration_verified": True, "workspace": str(workspace), "router": str(target),
             "source_revision": receipt["source_revision"], "owned_event_count": len(router.EVENTS),
@@ -182,6 +188,8 @@ def install(workspace: Path, home: Path, *, apply=False):
     policy_snapshot = saved(policy_path)
     policy = trust.document(policy_snapshot)
     owned = managed_commands(policy, workspace)
+    if trust.retire_legacy_mutation_gate(policy, workspace, relative=True)[1]:
+        raise ValueError("obsolete managed mutation gate remains in workspace policy; reinstall first")
     target = router.router_path(home, workspace)
     global_path = home / ".claude/settings.json"
     legacy_path = workspace / ".claude/settings.json"
@@ -201,10 +209,13 @@ def install(workspace: Path, home: Path, *, apply=False):
     old_project_receipt = snapshots["project-bootstrap.json"][1]
     if old_project_receipt["raw"] is not None and trust.document(old_project_receipt).get("purpose") != project.BOOTSTRAP_ABI:
         raise ValueError("shared project bootstrap registration is operator-owned")
-    merged = merge_global(trust.document(snapshots["global-settings.json"][1]), target, workspace, policy=policy)
+    global_cleaned, _ = trust.retire_legacy_mutation_gate(
+        trust.document(snapshots["global-settings.json"][1]), workspace)
+    merged = merge_global(global_cleaned, target, workspace, policy=policy)
     router.verify_global(merged, target, workspace, policy=policy)
     legacy_original = trust.document(snapshots["legacy-project.json"][1])
-    legacy = retire_project(legacy_original, owned)
+    legacy_cleaned, _ = trust.retire_legacy_mutation_gate(legacy_original, workspace, relative=True)
+    legacy = retire_project(legacy_cleaned, owned)
     router_bytes = source_bytes(revision, ROUTER_SOURCE, apply=apply)
     anchor_bytes = source_bytes(revision, ANCHOR_SOURCE, apply=apply)
     project_bytes = source_bytes(revision, PROJECT_SOURCE, apply=apply)
@@ -257,7 +268,9 @@ def install(workspace: Path, home: Path, *, apply=False):
     with trust.activation_lock(global_path):
         # Re-read global settings after cooperating installer serialization.
         snapshots["global-settings.json"] = (global_path, saved(global_path))
-        merged = merge_global(trust.document(snapshots["global-settings.json"][1]), target, workspace, policy=policy)
+        global_cleaned, _ = trust.retire_legacy_mutation_gate(
+            trust.document(snapshots["global-settings.json"][1]), workspace)
+        merged = merge_global(global_cleaned, target, workspace, policy=policy)
         backup = private_backups(home, snapshots)
         if trust.source_authority() != revision:
             raise ValueError("exact-main source changed before bootstrap activation")
@@ -285,7 +298,8 @@ def install(workspace: Path, home: Path, *, apply=False):
         if saved(workspace / 'hooks/lib/test-evidence.py')['raw'] != evidence_bytes:
             raise ValueError('test receipt producer changed during activation; registration remains staging')
         actual_legacy = trust.document(saved(legacy_path))
-        if retire_project(actual_legacy, owned) != actual_legacy:
+        actual_legacy_cleaned, _ = trust.retire_legacy_mutation_gate(actual_legacy, workspace, relative=True)
+        if retire_project(actual_legacy_cleaned, owned) != actual_legacy:
             raise ValueError("project managed policy retirement is incomplete; registration remains staging")
         publish(receipt_path, staging_receipt, json_bytes(receipt))
         summary.update(backup=str(backup), **verify_registration(workspace, home))

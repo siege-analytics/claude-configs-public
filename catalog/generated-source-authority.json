@@ -2158,29 +2158,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/merge",
           "file_count": 1,
-          "tree_sha256": "5640dffe6a7ce3446441206d3a319bb58afe1e982e937cf6c675fddd28f5f316"
+          "tree_sha256": "4f291f00a8c6a3fe624fe04c83465501c8f5340f0336b82e21a17ab35aa5d057"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/merge",
           "file_count": 1,
-          "tree_sha256": "5640dffe6a7ce3446441206d3a319bb58afe1e982e937cf6c675fddd28f5f316"
+          "tree_sha256": "4f291f00a8c6a3fe624fe04c83465501c8f5340f0336b82e21a17ab35aa5d057"
         },
         "flat": {
           "destination": "dist/flat/skills/merge",
           "file_count": 1,
-          "tree_sha256": "5640dffe6a7ce3446441206d3a319bb58afe1e982e937cf6c675fddd28f5f316"
+          "tree_sha256": "4f291f00a8c6a3fe624fe04c83465501c8f5340f0336b82e21a17ab35aa5d057"
         },
         "nested": {
           "destination": "dist/nested/skills/merge",
           "file_count": 1,
-          "tree_sha256": "5640dffe6a7ce3446441206d3a319bb58afe1e982e937cf6c675fddd28f5f316"
+          "tree_sha256": "4f291f00a8c6a3fe624fe04c83465501c8f5340f0336b82e21a17ab35aa5d057"
         }
       },
       "canonical_source": "skills/merge/SKILL.md",
       "kind": "skill",
       "slug": "merge",
       "source_file_count": 1,
-      "source_tree_sha256": "991c52c5ef7730f289b3fb7cfdbc9fe62bb0e37ed7fa79b8a0bc3788975bb918"
+      "source_tree_sha256": "04916e78dfd103d1402bc9e3aff1865657bce2527b5157227f5b69fc4547e345"
     },
     {
       "artifacts": {
