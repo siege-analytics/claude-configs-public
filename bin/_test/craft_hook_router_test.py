@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Disposable registry/protocol controls; actual vendor delivery is separate UAT."""
+import ast
 import contextlib
 import copy
 import hashlib
@@ -65,6 +66,70 @@ class Router(unittest.TestCase):
 
     def activate(self):
         return install.install(self.workspace, self.home, apply=True)
+
+    def test_linux_ancestry_matches_standalone_authoring_predicate(self):
+        def predicate(path):
+            return next(node for node in ast.parse(path.read_text()).body
+                        if isinstance(node, ast.FunctionDef) and node.name == 'headless_process')
+
+        self.assertEqual(ast.dump(predicate(ROOT / install.ROUTER_SOURCE)),
+                         ast.dump(predicate(ROOT / 'bin/project-settings-bootstrap.py')))
+
+    def test_linux_qualified_ancestry_routes_prompt_without_ps(self):
+        proc = self.fixture.base / 'proc'
+        child, server = proc / '42', proc / '1'
+        child.mkdir(parents=True)
+        server.mkdir()
+        (child / 'exe').symlink_to('/usr/bin/python3')
+        (child / 'status').write_text('PPid: 1\n')
+        (server / 'exe').symlink_to('/app/vendor/bun/bun')
+        (server / 'status').write_text('PPid: 0\n')
+        exact = b'/app/vendor/bun/bun\0run\0/app/packages/server/src/index.ts\0--allow-insecure-bind\0'
+        (server / 'cmdline').write_bytes(exact)
+        self.activate()
+        predicate = r.headless_process
+        with patch.object(r.sys, 'platform', 'linux'), \
+             patch.object(r, 'headless_process', side_effect=lambda: predicate(proc, 42)), \
+             patch.object(r.subprocess, 'run', side_effect=AssertionError('/bin/ps must not execute')), \
+             patch.object(r, 'RUNNING_ROUTER_PATH', self.target), \
+             patch.object(r, 'execute_hook', return_value=(0, '', '')) as execute:
+            self.assertTrue(r.craft_ancestry())
+            code, _, _ = r.route(self.payload('UserPromptSubmit'), 'UserPromptSubmit', self.workspace, self.env)
+            self.assertEqual(code, 0)
+            self.assertGreater(execute.call_count, 0)
+            self.assertEqual(len(self.events(self.session)), 1)
+            execute.reset_mock()
+            (server / 'cmdline').write_bytes(b'/app/vendor/bun/bun\0run\0other.ts\0')
+            self.assertFalse(r.craft_ancestry())
+            self.assertEqual(r.route(self.payload('UserPromptSubmit'), 'UserPromptSubmit', self.workspace, self.env),
+                             (0, None, ''))
+            execute.assert_not_called()
+            (server / 'cmdline').write_bytes(exact)
+            (server / 'exe').unlink()
+            (server / 'exe').symlink_to('/usr/bin/bun')
+            self.assertFalse(r.craft_ancestry())
+            (child / 'status').write_text('PPid: 1\nPPid: 42\n')
+            with self.assertRaisesRegex(ValueError, 'parent identity'):
+                r.craft_ancestry()
+
+    def test_linux_unreadable_executable_retains_unresolved_denial(self):
+        proc = self.fixture.base / 'denied-proc'
+        process = proc / '42'
+        process.mkdir(parents=True)
+        (process / 'status').write_text('PPid: 0\n')
+        with patch.object(r.sys, 'platform', 'linux'), \
+             patch.object(r.os, 'readlink', side_effect=PermissionError('unreadable executable')):
+            for raw in (b'/app/vendor/bun/bun\0run\0/app/packages/server/src/index.ts\0--allow-insecure-bind\0',
+                        b'', b'unterminated', b'x' * 65537):
+                with self.subTest(size=len(raw)):
+                    (process / 'cmdline').write_bytes(raw)
+                    with self.assertRaises(ValueError):
+                        r.headless_process(proc, 42)
+            (process / 'cmdline').write_bytes(b'sshd\0')
+            self.assertFalse(r.headless_process(proc, 42))
+            (process / 'cmdline').unlink()
+            with self.assertRaises(FileNotFoundError):
+                r.headless_process(proc, 42)
 
     def payload(self, event="PreToolUse", tool="Bash", command="printf READ_OK"):
         value = {"hook_event_name": event, "session_id": SDK_ID, "cwd": str(self.workspace),

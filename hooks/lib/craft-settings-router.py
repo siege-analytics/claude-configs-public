@@ -90,8 +90,59 @@ def object_json(raw: bytes) -> dict:
     return value
 
 
+# Both managed bootstraps are independently published standalone code.
+# Their Linux ancestry predicates must remain identical.
+def headless_process(proc=Path('/proc'), pid=None):
+    """Qualified Linux server ancestry, matching the existing project bridge."""
+    if sys.platform != 'linux':
+        return False
+    pid = os.getppid() if pid is None else pid
+    seen = set()
+    for _ in range(32):
+        if pid < 1:
+            return False
+        if pid in seen:
+            raise ValueError('headless parent process cycle')
+        seen.add(pid)
+        process = proc / str(pid)
+        try:
+            executable = os.readlink(process / 'exe')
+        except PermissionError:
+            if pid == 1:
+                return False
+            executable = None
+        if executable in (None, '/app/vendor/bun/bun'):
+            with (process / 'cmdline').open('rb') as stream:
+                raw = stream.read(65537)
+            if len(raw) > 65536:
+                raise ValueError('headless process metadata exceeds its bound')
+            matches = raw.rstrip(b'\0').split(b'\0') == [
+                b'/app/vendor/bun/bun', b'run', b'/app/packages/server/src/index.ts', b'--allow-insecure-bind',
+            ]
+            if executable is None:
+                # A complete nonmatching argv rules out the required current
+                # server signature at this ancestor. It grants no authority;
+                # keep walking PPid, and require a verified executable for a
+                # matching or unresolved signature.
+                if not raw or raw.startswith(b'\0') or not raw.endswith(b'\0') or matches:
+                    raise ValueError('headless executable identity is unresolved')
+            elif matches:
+                return True
+        with (process / 'status').open('rb') as stream:
+            status = stream.read(65537)
+        if len(status) > 65536:
+            raise ValueError('headless parent metadata exceeds its bound')
+        parents = [line.split(b':', 1)[1].strip() for line in status.splitlines() if line.startswith(b'PPid:')]
+        if len(parents) != 1 or not parents[0].isdigit():
+            raise ValueError('headless parent identity is unresolved')
+        pid = int(parents[0])
+    raise ValueError('headless ancestry exceeds its bound')
+
+
 def craft_ancestry() -> bool:
     """Same bounded OS observation boundary as ca-enforcement-gate.sh."""
+    if sys.platform == "linux":
+        return headless_process()
     observed = subprocess.run(["/bin/ps", "-ax", "-o", "pid=,ppid=,comm="],
                               text=True, capture_output=True, check=True, timeout=2)
     parents = {}
