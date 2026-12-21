@@ -465,6 +465,76 @@ class Router(unittest.TestCase):
         self.assertEqual(target.read_bytes(), original_bytes)
         self.assertFalse(any(target.parent.glob(".craft-router-stage-*")))
 
+    def legacy_gate_group(self, matcher, path):
+        return {"matcher": matcher, "hooks": [
+            {"type": "command", "command": str(path), "timeout": 10}]}
+
+    def test_obsolete_gate_migration_through_installer_and_router(self):
+        legacy_path = self.workspace / install.trust.LEGACY_MUTATION_GATE
+        # Main no longer ships the old script. An exact historical descriptor
+        # still needs retirement when an earlier operation removed the file.
+        legacy_groups = [self.legacy_gate_group(matcher, legacy_path)
+                         for matcher in sorted(install.trust.LEGACY_MUTATION_MATCHERS)]
+        foreign_group = self.legacy_gate_group(
+            "Bash", self.workspace.parent / "operator/hooks/bash/universal-mutation-gate.sh")
+        for path in (self.policy_path, self.fixture.settings):
+            settings = json.loads(path.read_text())
+            if path == self.policy_path:
+                # Reconstruct the pre-upgrade policy: old generated guards
+                # existed before task-mutation-guard replaced them.
+                settings["hooks"]["PreToolUse"] = []
+            settings["hooks"]["PreToolUse"].extend(legacy_groups + [foreign_group])
+            path.write_text(json.dumps(settings))
+        global_settings = json.loads(self.fixture.user_settings.read_text())
+        global_settings["hooks"]["PreToolUse"].extend(legacy_groups + [foreign_group])
+        self.fixture.user_settings.write_text(json.dumps(global_settings))
+
+        result = subprocess.run(
+            ["bash", str(ROOT / "bin/install-hooks.sh"), "--workspace", str(self.workspace),
+             "--hooks-root", str(self.workspace), "--target-file", str(self.policy_path)],
+            text=True, capture_output=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        policy = json.loads(self.policy_path.read_text())
+        self.assertEqual(install.trust.retire_legacy_mutation_gate(policy, self.workspace)[1], [])
+        self.assertIn(foreign_group["hooks"][0], [
+            h for g in policy["hooks"]["PreToolUse"] if g.get("matcher") == "Bash" for h in g["hooks"]])
+        self.activate()
+        for path in (self.fixture.settings, self.fixture.user_settings):
+            settings = json.loads(path.read_text())
+            self.assertEqual(install.trust.retire_legacy_mutation_gate(settings, self.workspace)[1], [])
+            self.assertIn(foreign_group, settings["hooks"]["PreToolUse"])
+        self.assertTrue(install.verify_registration(self.workspace, self.home)["local_registration_verified"])
+
+    def test_legacy_gate_preserves_modified_bytes_and_custom_registration(self):
+        legacy_path = self.workspace / install.trust.LEGACY_MUTATION_GATE
+        legacy_path.write_text("operator script")
+        settings = {"hooks": {"PreToolUse": [self.legacy_gate_group("Bash", legacy_path)]}}
+        with self.assertRaisesRegex(ValueError, "operator-modified"):
+            install.trust.retire_legacy_mutation_gate(settings, self.workspace)
+        self.assertEqual(legacy_path.read_text(), "operator script")
+        # Exact reviewed historical file hash is the only matching byte
+        # authority. A customized registration still requires reconciliation.
+        legacy_path.unlink()
+        settings["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"] = 99
+        with self.assertRaisesRegex(ValueError, "custom obsolete"):
+            install.trust.retire_legacy_mutation_gate(settings, self.workspace)
+        self.assertEqual(settings["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"], 99)
+
+    def test_retire_positive_with_exact_reviewed_bytes(self):
+        legacy_path = self.workspace / install.trust.LEGACY_MUTATION_GATE
+        raw = b"fixture historical bytes"
+        legacy_path.write_bytes(raw)
+        group = self.legacy_gate_group("Bash", legacy_path)
+        foreign = self.legacy_gate_group("Edit", self.workspace.parent / "foreign/universal-mutation-gate.sh")
+        settings = {"hooks": {"PreToolUse": [group, foreign]}, "operatorSetting": 42}
+        with patch.object(install.trust, "LEGACY_MUTATION_SHA256", hashlib.sha256(raw).hexdigest()):
+            updated, retired = install.trust.retire_legacy_mutation_gate(settings, self.workspace)
+        self.assertEqual(len(retired), 1)
+        self.assertEqual(updated, {"hooks": {"PreToolUse": [foreign]}, "operatorSetting": 42})
+        self.assertEqual(legacy_path.read_bytes(), raw)
+        self.assertEqual(settings["hooks"]["PreToolUse"], [group, foreign])
+
     def test_hook_installer_preserves_workspace_settings_access_metadata(self):
         target = self.policy_path
         target.write_text(json.dumps({"operatorSetting": "keep"}))

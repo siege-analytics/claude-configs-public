@@ -210,7 +210,11 @@ try:
                 for hook in group['hooks']:
                     hook['command'] = shlex.quote(str(hooks_root / shlex.split(hook['command'])[0]))
         existing = bootstrap.retire_source(existing, legacy_absolute)
+    settings_relative = args.relative or target.parent.parent.resolve() == hooks_root
+    existing, retired_legacy = trust.retire_legacy_mutation_gate(existing, hooks_root, relative=settings_relative)
     merged, retired = merge_settings(existing, snippet, hooks_root)
+    if trust.retire_legacy_mutation_gate(merged, hooks_root, relative=settings_relative)[1]:
+        raise ValueError('obsolete managed mutation-gate registration remains after install')
     repo = args.git_repo or (root if not sys.argv[2:] else None)
     hooks_value = None
     previous_local = None
@@ -258,6 +262,8 @@ try:
     print(f'Merged hook settings into: {target}')
     for event, command in retired:
         print(f'Retired native Git hook from Claude {event}: {command}')
+    for event, command in retired_legacy:
+        print(f'Retired obsolete mutation gate from Claude {event}: {command}')
     if repo is not None:
         print(f'Configured native Git hooks in {repo}: {hooks_value}')
         print('Local hooks are bypassable feedback; protected acceptance is separate.')
