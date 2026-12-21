@@ -7,8 +7,8 @@ This report describes committed source evidence. Missing references or tests do 
 ## Summary
 
 - Source items: **200**
-- Characters: **2,465,170**
-- Estimated tokens: **616,367** (character/4 estimate)
+- Characters: **2,464,013**
+- Estimated tokens: **616,077** (character/4 estimate)
 - Unknown owners: **196**
 - Unknown lifecycle states: **198**
 - Without tracked source references: **0**
@@ -34,7 +34,7 @@ This report describes committed source evidence. Missing references or tests do 
 |---|---:|---:|---:|
 | on-demand | 15 | 43,064 | 10,771 |
 | project | 4 | 56,042 | 14,012 |
-| reference | 69 | 1,297,484 | 324,399 |
+| reference | 69 | 1,296,327 | 324,109 |
 | unclassified | 112 | 1,068,580 | 267,185 |
 
 ## Largest source items
@@ -45,8 +45,8 @@ This report describes committed source evidence. Missing references or tests do 
 | `stalled-session-recovery` | skill | 46,501 | 11,626 | `skills/stalled-session-recovery/SKILL.md` |
 | `shelves--top-design` | reference-shelf | 38,675 | 9,669 | `skills/shelves/design/top-design/SKILL.md` |
 | `writing-claims` | rule | 31,339 | 7,835 | `skills/_writing-claims-rules.md` |
-| `shelves--two-scoops-django` | reference-shelf | 30,998 | 7,750 | `skills/shelves/django/two-scoops-django/SKILL.md` |
 | `shelves--one-page-marketing` | reference-shelf | 30,696 | 7,674 | `skills/shelves/marketing/one-page-marketing/SKILL.md` |
+| `shelves--two-scoops-django` | reference-shelf | 30,310 | 7,578 | `skills/shelves/django/two-scoops-django/SKILL.md` |
 | `shelves--hundred-million-offers` | reference-shelf | 29,309 | 7,328 | `skills/shelves/sales/hundred-million-offers/SKILL.md` |
 | `writing-rules` | rule | 28,859 | 7,215 | `skills/_writing-rules-rules.md` |
 | `shelves--web-typography` | reference-shelf | 27,391 | 6,848 | `skills/shelves/design/web-typography/SKILL.md` |
@@ -56,7 +56,7 @@ This report describes committed source evidence. Missing references or tests do 
 | `shelves--high-performance-django` | reference-shelf | 25,890 | 6,473 | `skills/shelves/django/high-performance-django/SKILL.md` |
 | `writing-tests` | rule | 25,880 | 6,470 | `skills/_writing-tests-rules.md` |
 | `shelves--contagious` | reference-shelf | 25,741 | 6,436 | `skills/shelves/marketing/contagious/SKILL.md` |
-| `shelves--django-design-patterns` | reference-shelf | 25,629 | 6,408 | `skills/shelves/django/django-design-patterns/SKILL.md` |
+| `shelves--django-design-patterns` | reference-shelf | 25,160 | 6,290 | `skills/shelves/django/django-design-patterns/SKILL.md` |
 | `shelves--obviously-awesome` | reference-shelf | 24,799 | 6,200 | `skills/shelves/strategy/obviously-awesome/SKILL.md` |
 | `shelves--negotiation` | reference-shelf | 24,710 | 6,178 | `skills/shelves/sales/negotiation/SKILL.md` |
 | `shelves--ios-hig-design` | reference-shelf | 24,657 | 6,165 | `skills/shelves/design/ios-hig-design/SKILL.md` |

@@ -152,6 +152,10 @@ def unit_cases() -> None:
     rejects("---\ndescription: ''\n---\n", "rule", "description must be a non-empty string, got blank")
     rejects("---\nname: 5\ndescription: ok\n---\n", "rule", "name must be a non-empty string, got int")
 
+    # Native Codex rejects skill descriptions over 1024 characters.
+    assert accepts(doc(f"---\nname: bounded\ndescription: {'x' * 1024}\n---\n"))["description"] == "x" * 1024
+    rejects(f"---\nname: too-long\ndescription: {'x' * 1025}\n---\n", "skill", "1024-character skill metadata limit")
+
     # Positive controls.
     assert accepts(doc(ANALYSIS_HEADER))["user-invocable"] is False
     folded = accepts("---\nname: folded\ndescription: >-\n  Folded text. TRIGGER: spans\n  two lines.\n---\n")
