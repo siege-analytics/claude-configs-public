@@ -107,12 +107,45 @@ class Bootstrap(unittest.TestCase):
             (process / 'cmdline').write_bytes(('\0'.join(argv) + '\0').encode())
             self.assertFalse(b.headless_process(proc, 42))
 
-    def test_headless_ancestry_handles_inaccessible_init_without_hiding_other_errors(self):
+    def test_headless_ancestry_handles_inaccessible_init(self):
         with patch.object(b.sys, 'platform', 'linux'), patch.object(b.os, 'readlink', side_effect=PermissionError('init metadata unavailable')) as readlink:
             self.assertFalse(b.headless_process(pid=1))
             readlink.assert_called_once()
-            with self.assertRaises(PermissionError):
-                b.headless_process(pid=42)
+
+    def test_unreadable_executable_requires_complete_nonmatching_argv_and_full_ancestry(self):
+        proc = self.home / 'ssh-proc'
+        sshd, server = proc / '42', proc / '43'
+        sshd.mkdir(parents=True)
+        server.mkdir()
+        (sshd / 'status').write_text('PPid: 0\n')
+        (sshd / 'cmdline').write_bytes(b'sshd: user@notty\0')
+        (server / 'exe').symlink_to('/app/vendor/bun/bun')
+        (server / 'status').write_text('PPid: 0\n')
+        server_argv = b'/app/vendor/bun/bun\0run\0/app/packages/server/src/index.ts\0--allow-insecure-bind\0'
+        (server / 'cmdline').write_bytes(server_argv)
+        readlink = os.readlink
+
+        def denied_sshd(path):
+            if path == sshd / 'exe':
+                raise PermissionError('SSH executable unavailable')
+            return readlink(path)
+
+        with patch.object(b.sys, 'platform', 'linux'), patch.object(b.os, 'readlink', side_effect=denied_sshd):
+            self.assertFalse(b.headless_process(proc, 42))
+            (sshd / 'status').write_text('PPid: 43\n')
+            self.assertTrue(b.headless_process(proc, 42))
+            for argv in (server_argv, b'', b'\0', b'sshd', b'x' * 65537):
+                with self.subTest(argv_size=len(argv)):
+                    (sshd / 'cmdline').write_bytes(argv)
+                    with self.assertRaises(ValueError):
+                        b.headless_process(proc, 42)
+            (sshd / 'cmdline').unlink()
+            with self.assertRaises(FileNotFoundError):
+                b.headless_process(proc, 42)
+            (sshd / 'cmdline').write_bytes(b'sshd\0')
+            (sshd / 'status').write_text('PPid: 0\nPPid: 43\n')
+            with self.assertRaisesRegex(ValueError, 'parent identity'):
+                b.headless_process(proc, 42)
 
     def test_linux_dispatch_uses_qualified_proc_without_desktop_ps(self):
         proc = self.home / 'dispatch-proc'

@@ -263,13 +263,23 @@ def headless_process(proc=Path('/proc'), pid=None):
         except PermissionError:
             if pid == 1:
                 return False
-            raise
-        if executable == '/app/vendor/bun/bun':
+            executable = None
+        if executable in (None, '/app/vendor/bun/bun'):
             with (process / 'cmdline').open('rb') as stream:
                 raw = stream.read(65537)
             if len(raw) > 65536:
                 raise ValueError('headless process metadata exceeds its bound')
-            if raw.rstrip(b'\0').split(b'\0') == [b'/app/vendor/bun/bun', b'run', b'/app/packages/server/src/index.ts', b'--allow-insecure-bind']:
+            matches = raw.rstrip(b'\0').split(b'\0') == [
+                b'/app/vendor/bun/bun', b'run', b'/app/packages/server/src/index.ts', b'--allow-insecure-bind',
+            ]
+            if executable is None:
+                # A complete nonmatching argv rules out the required current
+                # server signature at this ancestor. It grants no authority;
+                # keep walking PPid, and require a verified executable for a
+                # matching or unresolved signature.
+                if not raw or raw.startswith(b'\0') or not raw.endswith(b'\0') or matches:
+                    raise ValueError('headless executable identity is unresolved')
+            elif matches:
                 return True
         with (process / 'status').open('rb') as stream:
             status = stream.read(65537)
