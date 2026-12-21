@@ -93,7 +93,11 @@ if [[ -n "$CODEX_HOME_TARGET" && -n "$CLAUDE_HOME_TARGET" ]]; then
     exit 2
 fi
 if { [[ -n "$CODEX_HOME_TARGET" ]] || [[ -n "$CLAUDE_HOME_TARGET" ]]; } && { [[ -n "$WORKSPACE_SLUG" ]] || [[ "$FORCE_NO_CA" == true ]] || [[ "$INCLUDE_GLOBAL_PREFERENCES" == true ]]; }; then
-    echo "ERROR: native home installation is a separate target" >&2
+    if [[ -n "$CODEX_HOME_TARGET" ]]; then
+        echo "ERROR: --codex-home is a separate installation target" >&2
+    else
+        echo "ERROR: --claude-home is a separate installation target" >&2
+    fi
     exit 2
 fi
 

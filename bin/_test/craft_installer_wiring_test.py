@@ -144,6 +144,7 @@ def main() -> None:
         result = subprocess.run(['bash', str(repo/'bin/install.sh'), '--codex-home', str(target),
                                  '--include-global-preferences'], env=env, capture_output=True, text=True, timeout=30)
         assert result.returncode == 2, result.stdout + result.stderr
+        assert '--codex-home is a separate installation target' in result.stderr
     with tempfile.TemporaryDirectory() as raw:
         repo, _, env = fixture(Path(raw))
         target = Path(env['HOME']) / '.claude'
