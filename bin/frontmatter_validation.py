@@ -249,6 +249,8 @@ def validate_text(text: str, kind: str = "skill", source: str = "<text>") -> dic
                 )
             if not value.strip():
                 raise FrontmatterError(f"{field} must be a non-empty string, got blank")
+        if kind == "skill" and len(" ".join(data["description"].split())) > 1024:
+            raise FrontmatterError("description exceeds the 1024-character skill metadata limit")
     except FrontmatterDependencyError:
         raise
     except FrontmatterError as exc:
