@@ -41,7 +41,7 @@ import glob
 import stat
 import subprocess
 from task_actions import (action, canonical, github_ticket_reference, gh_merge_refusal, unparseable_merge_refusal,
-                          UNPARSEABLE_MERGE_REFUSAL, protected_action_hint)
+                          UNPARSEABLE_MERGE_REFUSAL, protected_action_hint, SSH_ALLOWLIST, SSH_DEFAULT_ALLOWLIST)
 from session_anchor import correct_environ as _correct_session_environ
 
 # A mis-tagged CRAFT_SESSION_DIR must not decide whose gates apply (#1099). Fix
@@ -1090,6 +1090,13 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
         if not _latest_user_ssh_hosts_command(workspace, host_policy_request):
             return {**shape, "gate": None, "error": "Host-list changes need a matching direct operator command as the latest user message: /ssh-hosts add HOST, /ssh-hosts remove HOST, or /ssh-hosts replace [HOST ...]."}
         return {**shape, "gate": None, "error": "", "operator_host_policy_authorized": True}
+    # Direct file writes cannot stand in for the operator-authorized host-list
+    # command. Inspect the exact active and packaged policy paths, regardless
+    # of whether a task happens to be selected for ordinary file work.
+    host_policy_paths = {canonical(SSH_ALLOWLIST), canonical(SSH_DEFAULT_ALLOWLIST),
+                         canonical(os.path.join(workspace, '.claude', 'ssh-host-allowlist.json'))}
+    if not shape.get('read_only') and any(canonical(path) in host_policy_paths for path in shape['paths']):
+        return {**shape, 'gate': None, 'error': 'SSH host-list changes require the operator-authorized ssh-hosts command.'}
     if shape.get('unmodeled_github_mutations'):
         return {**shape, 'gate': None,
                 'error': 'GitHub mutation requires a supported Task-scoped route or an explicit direct-operator authorization marker.'}
@@ -1113,7 +1120,7 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
             if not word or word.startswith('-'):
                 return False
             target = canonical(word, cwd)
-            return (task_control_path(workspace, target) or
+            return (target in host_policy_paths or task_control_path(workspace, target) or
                     session_tree_path(workspace, target) and not (own_session_path(workspace, target) or
                     own_session_path(workspace, target, directory=True)))
         if (not task_binding() and not shape.get('binding') and
