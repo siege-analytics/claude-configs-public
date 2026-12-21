@@ -8,6 +8,10 @@ Inspect the tools and documentation exposed in the current runtime. Identify sup
 
 Inspect the actual session and latest substantive reply, then any live tool handle or process on which the next decision depends. A recent log timestamp alone does not prove useful progress; an observation timeout does not prove termination. Re-poll the same handle or inspect another authoritative status source. Do not start a duplicate operation because observation expired.
 
+For the inspected Craft 0.16.4 host, `get_session_info.isActive` means a resident agent object exists; it does not mean a turn is processing. Do not use that flag alone to stop or authorize retirement. `list_background_tasks` reports tracked operations, not child sessions. Prefer a native child query; if unavailable, use one finite, paginated metadata-only `list_sessions` pass in the same workspace and match exact `parentSessionId` values. Read no transcripts or other workspaces. If the page budget cannot cover the reported total or parentage is ambiguous, leave the candidate in place and report the unresolved check.
+
+After the existing acceptance, artifact, return-route, and child checks establish that one exact worker is complete or superseded, use its native `archive_session` action once. On Craft 0.16.4 the host validates the target workspace and its live `isProcessing` state at that action, so an idle resident can archive and an in-progress turn is refused. A refusal is a reason to preserve the worker and resume other work, not to retry or infer a wedge. On success, read back `isArchived: true` for that exact ID through an available native header/status read, then set the existing `delete-me` label and verify both values. If exact state cannot be read back, report archival or labeling as unverified.
+
 ## Choose and observe a bounded repair
 
 - For a supported, authorized in-place configuration or retry correction, inspect the failing predicate, change only the required setting or request, and observe a real successful response. Do not retry an unchanged persistent failure.

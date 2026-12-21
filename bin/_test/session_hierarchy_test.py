@@ -47,6 +47,18 @@ class SessionHierarchyTest(unittest.TestCase):
         self.assertIn("a parent cannot create or lend a child session's gate", coordination)
         self.assertIn("do not create a task solely for an action that does not require one", coordination)
 
+    def test_craft_retirement_uses_processing_and_exact_readback(self):
+        controls = (ROOT / "skills/stalled-session-recovery/host-controls.md").read_text().lower()
+
+        self.assertIn("craft 0.16.4 host", controls)
+        self.assertIn("a resident agent object exists; it does not mean a turn is processing", controls)
+        self.assertIn("list_background_tasks` reports tracked operations, not child sessions", controls)
+        self.assertIn("one finite, paginated metadata-only `list_sessions` pass", controls)
+        self.assertIn("match exact `parentsessionid` values", controls)
+        self.assertIn("use its native `archive_session` action once", controls)
+        self.assertIn("live `isprocessing` state", controls)
+        self.assertIn("then set the existing `delete-me` label and verify both values", controls)
+
     def test_automatic_rotation_is_bounded_without_pausing_the_mission(self):
         coordination = (ROOT / "skills/_session-coordination-rules.md").read_text().lower()
         recovery = (ROOT / "skills/stalled-session-recovery/SKILL.md").read_text().lower()
