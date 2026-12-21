@@ -254,6 +254,16 @@ The installer checks the pinned validation dependency and bootstraps it in a tem
 
 Options: `--workspace <slug>` to target a specific workspace (default: `my-workspace`), `--no-craft-agent` to force CLI-only mode, and `--include-global-preferences` to also update user-wide Craft preferences shared by workspaces.
 
+### Native Claude installation
+
+From a clean checkout at the exact current remote `main`, install the native Claude package into a selected configuration home:
+
+```bash
+bash bin/install.sh --claude-home "$HOME/.claude"
+```
+
+The installer imports the compact package kernel through `CLAUDE.md`, installs the published Claude consumer's skills and references, and records verified file ownership. Existing operator files and settings are preserved; a conflicting user instruction or kernel requires reconciliation before activation. The native home route leaves user-wide hook settings unchanged. Use the project-local hook installation instructions for enforcement in each repository. For an independent Claude configuration home, select its absolute path and launch Claude with the corresponding `CLAUDE_CONFIG_DIR`.
+
 ### Native Codex installation
 
 From a clean checkout at the exact current remote `main`, install into your local

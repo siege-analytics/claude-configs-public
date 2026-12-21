@@ -20,6 +20,7 @@ CA_ROOT="$HOME/.craft-agent/workspaces"
 WORKSPACE_SLUG=""
 FORCE_NO_CA=false
 CODEX_HOME_TARGET=""
+CLAUDE_HOME_TARGET=""
 INCLUDE_GLOBAL_PREFERENCES=false
 
 usage() {
@@ -30,6 +31,7 @@ Options:
   --workspace <slug>   Craft Agent workspace slug (default: auto-detect or my-workspace)
   --no-craft-agent     Skip CA detection; direct-clone mode only
   --codex-home <path>  Install native Codex skills and AGENTS.md into this absolute home
+  --claude-home <path> Install native Claude skills and CLAUDE.md into this absolute home
   --include-global-preferences
                        Also update user-wide Craft preferences (default: unchanged)
   -h, --help           Show this help
@@ -62,6 +64,14 @@ while [[ $# -gt 0 ]]; do
             CODEX_HOME_TARGET="$2"
             shift 2
             ;;
+        --claude-home)
+            if [[ -z "${2:-}" ]]; then
+                echo "ERROR: --claude-home requires an explicit absolute path" >&2
+                exit 2
+            fi
+            CLAUDE_HOME_TARGET="$2"
+            shift 2
+            ;;
         --include-global-preferences)
             INCLUDE_GLOBAL_PREFERENCES=true
             shift
@@ -78,8 +88,16 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-if [[ -n "$CODEX_HOME_TARGET" ]] && { [[ -n "$WORKSPACE_SLUG" ]] || [[ "$FORCE_NO_CA" == true ]] || [[ "$INCLUDE_GLOBAL_PREFERENCES" == true ]]; }; then
-    echo "ERROR: --codex-home is a separate installation target" >&2
+if [[ -n "$CODEX_HOME_TARGET" && -n "$CLAUDE_HOME_TARGET" ]]; then
+    echo "ERROR: select one native installation target" >&2
+    exit 2
+fi
+if { [[ -n "$CODEX_HOME_TARGET" ]] || [[ -n "$CLAUDE_HOME_TARGET" ]]; } && { [[ -n "$WORKSPACE_SLUG" ]] || [[ "$FORCE_NO_CA" == true ]] || [[ "$INCLUDE_GLOBAL_PREFERENCES" == true ]]; }; then
+    if [[ -n "$CODEX_HOME_TARGET" ]]; then
+        echo "ERROR: --codex-home is a separate installation target" >&2
+    else
+        echo "ERROR: --claude-home is a separate installation target" >&2
+    fi
     exit 2
 fi
 
@@ -439,6 +457,8 @@ install_direct_clone() {
 
 if [[ -n "$CODEX_HOME_TARGET" ]]; then
     python3 "$REPO_ROOT/bin/install-codex.py" --codex-home "$CODEX_HOME_TARGET"
+elif [[ -n "$CLAUDE_HOME_TARGET" ]]; then
+    python3 "$REPO_ROOT/bin/install-codex.py" --claude-home "$CLAUDE_HOME_TARGET"
 elif detect_craft_agent; then
     install_craft_agent
 else

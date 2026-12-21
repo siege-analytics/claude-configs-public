@@ -383,5 +383,92 @@ class CodexInstall(unittest.TestCase):
         self.assertEqual(list(outside.parent.iterdir()), [outside])
 
 
+    def test_claude_home_uses_consumer_package_and_recovers_interruption(self):
+        operator = self.home.parent / 'operator'
+        home = operator / '.claude'
+        (home / 'skills/synced').mkdir(parents=True)
+        settings = home / 'settings.json'
+        settings.write_bytes(b'user settings')
+        synced = home / 'skills/synced/SKILL.md'
+        synced.write_bytes(b'personal synced material')
+        output = self.home.parent / 'built'
+        skills = output / 'claude-code/skills'
+        (skills / 'demo').mkdir(parents=True)
+        (skills / 'KERNEL.md').write_bytes(b'rendered Claude kernel')
+        (skills / 'demo/SKILL.md').write_bytes(b'Claude skill')
+        (output / 'flat/skills/demo').mkdir(parents=True)
+        (output / 'flat/skills/demo/SKILL.md').write_bytes(b'Codex skill')
+
+        @contextmanager
+        def frozen(*args):
+            yield ROOT, output
+
+        publish = installer.trust.publish_bytes
+        def interrupt_entry(path, before, data, **kwargs):
+            if path == home / 'CLAUDE.md':
+                raise OSError('interrupted before Claude entry')
+            return publish(path, before, data, **kwargs)
+
+        with patch.object(Path, 'home', return_value=operator), \
+             patch.object(installer.build, 'frozen_deploy_build', frozen), \
+             patch.object(installer.build, 'validate_deploy_source', return_value=REVISION), \
+             patch.object(installer.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)):
+            with patch.object(installer.trust, 'publish_bytes', side_effect=interrupt_entry):
+                with self.assertRaisesRegex(OSError, 'interrupted before Claude entry'):
+                    installer.install(home, consumer='claude')
+            self.assertFalse((home / 'CLAUDE.md').exists())
+            self.assertEqual((home / 'skills/KERNEL.md').read_bytes(), b'rendered Claude kernel')
+            result = installer.install(home, consumer='claude')
+            repeated = installer.install(home, consumer='claude')
+
+        self.assertEqual(result, repeated)
+        self.assertEqual(result['state'], 'verified')
+        self.assertEqual((home / 'CLAUDE.md').read_bytes(), b'@skills/KERNEL.md\n')
+        self.assertEqual((home / 'skills/demo/SKILL.md').read_bytes(), b'Claude skill')
+        self.assertEqual(settings.read_bytes(), b'user settings')
+        self.assertEqual(synced.read_bytes(), b'personal synced material')
+        self.assertFalse((home / 'AGENTS.md').exists())
+        self.assertNotIn('shared_discovery', result)
+        self.assertEqual(result['files'], installer.records(installer.claude_package_files(ROOT, output)))
+
+    def test_claude_conflicting_kernel_refuses_before_writes(self):
+        expected = {'CLAUDE.md': (b'@skills/KERNEL.md\n', False),
+                    'skills/KERNEL.md': (b'package kernel', False),
+                    'skills/demo/SKILL.md': (b'demo', False)}
+        for name in ('CLAUDE.md', 'skills/KERNEL.md'):
+            with self.subTest(name=name):
+                operator = self.file(name, b'operator instruction')
+                with self.assertRaisesRegex(ValueError, 'operator ' + name):
+                    installer.install_files(self.home, expected, {}, REVISION, lambda: None,
+                                            installer.trust.snapshot(self.receipt, missing=True),
+                                            kernel_name='CLAUDE.md')
+                self.assertEqual(operator.read_bytes(), b'operator instruction')
+                self.assertFalse(self.receipt.exists())
+                self.assertFalse((self.home / 'skills/demo').exists())
+                operator.unlink()
+
+    def test_claude_refuses_other_host_profiles_and_missing_package_kernel(self):
+        operator = self.home.parent / 'operator'
+        with patch.object(Path, 'home', return_value=operator):
+            for target in (operator / '.codex', operator / '.agents', operator / '.claude/skills/synced'):
+                with self.subTest(target=target), self.assertRaisesRegex(ValueError, 'independent Claude home'):
+                    installer.install(target, consumer='claude')
+        with self.assertRaisesRegex(ValueError, 'Claude package kernel is missing'):
+            installer.claude_package_files(ROOT, self.home.parent / 'absent')
+
+    def test_native_target_cannot_alias_another_host_profile(self):
+        operator = self.home.parent / 'operator'
+        operator.mkdir()
+        for profile, consumer in (('.codex', 'claude'), ('.claude', 'codex')):
+            physical = self.home.parent / ('physical-' + profile[1:])
+            physical.mkdir()
+            (operator / profile).symlink_to(physical, target_is_directory=True)
+            with patch.object(Path, 'home', return_value=operator), \
+                 patch.object(installer.build, 'validate_deploy_source', side_effect=AssertionError('build authority consulted')):
+                with self.assertRaisesRegex(ValueError, 'outside source and other host profiles'):
+                    installer.install(physical, consumer=consumer)
+            self.assertEqual(list(physical.iterdir()), [])
+
+
 if __name__ == '__main__':
     unittest.main()
