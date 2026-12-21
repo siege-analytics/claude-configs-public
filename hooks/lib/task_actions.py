@@ -3026,7 +3026,30 @@ def protected_action_hint(command, inspect_path, depth=0, path_variables=None):
         incoming = prior_outputs if connector in {'|', '|&'} else []
         # Positively identify a protected literal program supplied via shell
         # stdin or a command substitution. Never infer unknown input as code.
+        original_tokens = tokens
         tokens = catalog._expand_known_substitution_tokens(tokens, substitutions, documents, depth, input_payloads=incoming)
+        # A shell with no script operand reads stdin as code. Inspect only
+        # known here-string/heredoc payloads in that position; ordinary
+        # consumers such as `cat <<< ...` keep their input as data.
+        effective = catalog._unwrap(tokens)
+        shell_index = next((index for index, word in enumerate(original_tokens)
+                            if effective and os.path.basename(word) == os.path.basename(effective[0])), None)
+        if (effective and os.path.basename(effective[0]) in {'sh', 'bash', 'zsh', 'dash', 'ksh', 'ash'}
+                and shell_index is not None
+                and catalog._shell_reads_stdin_code(original_tokens[shell_index + 1:])
+                and catalog._stdin_source_type(original_tokens, documents) == 'payload'):
+            for payload in catalog._payloads_for(original_tokens, documents):
+                match = re.fullmatch(r'__CATALOG_GUARD_SUBSTITUTION_(\d+)__', payload)
+                if match and int(match.group(1)) < len(substitutions):
+                    known_payloads = catalog._literal_outputs_for_command(
+                        substitutions[int(match.group(1))],
+                        inherited_documents=documents,
+                        depth=depth + 1,
+                    )
+                else:
+                    known_payloads = [payload]
+                if any(recurse(known) for known in known_payloads):
+                    return True
         # The existing argv wrapper parser also covers watch/flock/script
         # command-string forms, which the catalog unwrapping grammar omits.
         wrapped = list(tokens)

@@ -126,6 +126,14 @@ class EnvProjectExecution(unittest.TestCase):
         self.f.assertGate(2, "env -S 'FLAG=1 touch .claude/ssh-host-allowlist.json'", cwd=self.f.ws)
         self.f.assertGate(0, "env -S 'FLAG=1 touch ordinary.txt'", cwd=self.f.repo)
 
+        # A shell reads a known here-string payload as code. Other here-string
+        # consumers still treat the same bytes as data.
+        self.f.assertGate(2, "bash <<< 'ssh forbidden.example uptime'", cwd=self.f.repo)
+        self.f.assertGate(2, "bash <<<'gh issue close 123'", cwd=self.f.repo)
+        self.f.assertGate(2, "bash <<<$(printf 'ssh forbidden.example uptime')", cwd=self.f.repo)
+        self.f.assertGate(0, "bash <<< 'ordinary diagnostic text'", cwd=self.f.repo)
+        self.f.assertGate(0, "cat <<< 'ssh forbidden.example uptime'", cwd=self.f.repo)
+
 
 if __name__ == '__main__':
     unittest.main()
