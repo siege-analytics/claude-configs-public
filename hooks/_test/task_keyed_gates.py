@@ -92,7 +92,8 @@ class Gates(unittest.TestCase):
         for command in ('printf "%s" "$(git rev-parse HEAD)"',
                         'PYTHONDONTWRITEBYTECODE=1 python3 -B fixture.py',
                         'env TEST_FLAG=1 python3 -B fixture.py',
-                        'bash -c "echo okay"', 'echo "ssh unknown host as prose"; echo "$HOME"'):
+                        'bash -c "echo okay"', 'echo "ssh unknown host as prose"; echo "$HOME"',
+                        'printf %s "$(gh pr view 123)"'):
             with self.subTest(command=command):
                 self.assertGate(0, command, env=env)
         for command in ('CCP_TASK_ID=other-task echo "$HOME"',
@@ -558,6 +559,7 @@ class Gates(unittest.TestCase):
                 self.assertGate(0, 'cp ' + flags + ' ' + str(source) + ' ' + str(own/'copy'))
         for flags in ['-RL', '-RPL', '-aL']:
             self.assertGate(0, 'cp ' + flags + ' ' + str(source) + ' ' + str(own/'copy'))
+        self.task('o/r#copy-alias', self.repo)
         for flags in ['-l', '-s', '-al', '--link', '--symbolic-link']:
             with self.subTest(flags=flags):
                 self.assertGate(2 if flags == '-s' else 0,
@@ -566,6 +568,7 @@ class Gates(unittest.TestCase):
             expected = 0 if flags in {'-SS -l', '-S -l -l'} else 2
             with self.subTest(flags=flags):
                 self.assertGate(expected, 'cp ' + flags + ' ' + str(external) + ' ' + str(own/'copy'))
+        self.env.pop('CCP_TASK_ID', None)
         self.assertGate(0, 'mv ' + str(external) + ' ' + str(own/'copy'))
         escaped = own/'escape'; escaped.symlink_to(external)
         self.assertGate(0, 'cp -L ' + str(external) + ' ' + str(escaped))
@@ -1071,6 +1074,9 @@ class Gates(unittest.TestCase):
         for command in mutations:
             with self.subTest(command=command): self.assertGate(0, command)
         for command in ['tree *', 'git branch --list *']:
+            with self.subTest(command=command): self.assertGate(0, command)
+        self.task('o/r#git-tree', self.repo, status='reviewing')
+        for command in ['tree *', 'git branch --list *']:
             with self.subTest(command=command): self.assertGate(2, command)
         for command in ['git branch', 'git branch -a -vv', "git branch --list 'feature*'", 'git branch --show-current', 'date', "date -u '+%Y-%m-%d'", 'date --iso-8601=seconds', "printf '%s' text",
                         'git tag', "git tag --list 'v*'", 'git remote', 'git remote -v',
@@ -1340,8 +1346,7 @@ class Gates(unittest.TestCase):
             for command in commands:
                 with self.subTest(phase=phase, command=command):
                     if phase == 'no gate':
-                        shape = r.action(command, str(self.repo))
-                        self.assertGate(2 if shape.get('error') else 0, command)
+                        self.assertGate(0, command)
                     else:
                         self.assertGate(2, "CCP_TASK_ID='o/r#stdio-negative' " + command)
         from task_actions import shell_tokens

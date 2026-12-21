@@ -2978,7 +2978,13 @@ def protected_action_hint(command, inspect_path, depth=0):
         if not args:
             continue
         name = os.path.basename(args[0])
-        if name in {'ssh', 'ssh-hosts', 'gh', 'glab', 'scanner-exec.py', 'test-evidence.py'}:
+        if name in {'gh', 'glab'}:
+            # A fully literal, independently proven remote reader does not
+            # require task authority merely because a companion command has
+            # ordinary shell expansion. Dynamic remote targets stay scoped.
+            if any('$' in word or '`' in word or 'CATALOG_GUARD_' in word for word in args) or released_read_verdict(shlex.join(args)) != 0:
+                return True
+        elif name in {'ssh', 'ssh-hosts', 'scanner-exec.py', 'test-evidence.py'}:
             return True
         if name in {'python', 'python3'} and any(os.path.basename(word) in {'scanner-exec.py', 'test-evidence.py'} for word in args[1:3]):
             return True
