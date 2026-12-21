@@ -269,6 +269,26 @@ class ProtectedPolicyPilotTest(unittest.TestCase):
         self.assertEqual((code, denied["state"]), (1, "denied"))
         self.assertIn("lacks a required ticket reference", denied["diagnostic"])
 
+    def test_ticketless_target_sync_is_rejected_on_feature_pr_to_develop(self):
+        repo, original_base = self.make_repo()
+        git(repo, "switch", "-c", "develop", original_base)
+        git(repo, "switch", "-c", "feature/with-base-sync")
+        self.change(repo, "feature-work", self.message("feature work"))
+        git(repo, "switch", "develop")
+        self.change(repo, "develop-work", self.message("develop work"))
+        current_develop = git(repo, "rev-parse", "HEAD").stdout.strip()
+        git(repo, "switch", "feature/with-base-sync")
+        git(
+            repo, "-c", "core.hooksPath=/dev/null", "merge", "--no-ff",
+            "-m", "Merge branch 'develop' into feature/with-base-sync", "develop",
+        )
+
+        code, denied = self.evaluate(
+            repo, current_develop, "develop", head_branch="feature/with-base-sync",
+        )
+        self.assertEqual((code, denied["state"]), (1, "denied"), denied)
+        self.assertIn("lacks a required ticket reference", denied["diagnostic"])
+
     def test_ticketless_base_sync_exception_rejects_duplicate_parents(self):
         repo, base = self.make_repo()
         git(repo, "switch", "-c", "main", base)

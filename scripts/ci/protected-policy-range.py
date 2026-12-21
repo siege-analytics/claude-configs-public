@@ -265,7 +265,7 @@ def changed_paths(repo: Path, commit: str) -> list[str]:
 
 
 def exact_base_sync_merge(repo: Path, commit: str, base: str) -> bool:
-    """Recognize only a clean two-parent merge that brings this PR's exact base in.
+    """Recognize a clean two-parent merge that brings this PR's exact base in.
 
     GitHub's update-branch operation creates a merge commit without a ticket
     reference. The merged base is already outside the candidate range; only the
@@ -585,8 +585,12 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         )
         if ticket.get("state") == "resolved" and ticket["decision"]["policy"] == "allow":
             ticket_policy = "allow"
-        elif exact_base_sync_merge(candidate, commit, base):
+        elif args.target_branch == "main" and exact_base_sync_merge(candidate, commit, base):
             # Only ticketless commits need the expensive automatic-merge probe.
+            # Restrict this exception to canonical promotion: admitting a
+            # ticketless feature-branch sync into develop can leave that merge
+            # commit in develop history, where it no longer has main as parent
+            # and will fail the later develop -> main promotion check.
             # Keep ordinary ticketed commits independent of Git's merge-tree
             # runtime, including its timeout failure mode.
             ticket_policy = "exact-base-sync-merge"
