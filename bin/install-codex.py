@@ -240,12 +240,19 @@ def retire_file(home, name, saved):
         folder = Path(tempfile.mkdtemp(prefix='retired-', dir=retired))
         retired_fd = trust.open_physical_directory(folder)
         try:
-            if trust.snapshot_at(parent_fd, path.name)['fingerprint'] != saved['fingerprint']:
+            current = trust.snapshot_at(parent_fd, path.name)
+            if (current['parent_identity'], current['fingerprint']) != (
+                    saved['parent_identity'], saved['fingerprint']):
                 raise ValueError(f'obsolete file changed: {name}')
-            os.rename(path.name, 'artifact', src_dir_fd=parent_fd, dst_dir_fd=retired_fd)
-            retained = trust.snapshot_at(retired_fd, 'artifact')
-            (folder / 'receipt.json').write_text(json.dumps({'path': name, 'sha256': retained['fingerprint'][-1]}) + '\n')
-            if not trust.same_version(retained, saved):
+            trust.rename_noreplace_at(parent_fd, path.name, retired_fd, 'artifact')
+            try:
+                retained = trust.snapshot_at(retired_fd, 'artifact')
+                verified = trust.same_version(retained, saved)
+            except (OSError, ValueError):
+                # A raced symlink, hardlink, or other unverifiable path
+                # must also be restored without following it.
+                verified = False
+            if not verified:
                 # The version moved was never authorized for retirement. Restore
                 # to the unused active path atomically, or retain it if another
                 # writer has already created a replacement there.
@@ -254,6 +261,7 @@ def retire_file(home, name, saved):
                 except FileExistsError as error:
                     raise ValueError(f'obsolete file changed during retirement; active replacement kept, displaced bytes retained in {folder}') from error
                 raise ValueError(f'obsolete file changed during retirement; current version restored: {name}')
+            (folder / 'receipt.json').write_text(json.dumps({'path': name, 'sha256': retained['fingerprint'][-1]}) + '\n')
         finally:
             os.close(retired_fd)
     finally:

@@ -3,7 +3,6 @@
 from contextlib import contextmanager
 import importlib.util
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -212,14 +211,14 @@ class CodexInstall(unittest.TestCase):
         name = 'skills/demo/obsolete.md'
         path = self.file(name, b'old support')
         saved = installer.existing_file(self.home, name)
-        original = os.rename
+        original = installer.trust.rename_noreplace_at
 
-        def race(src, dst, **kwargs):
-            if src == path.name:
+        def race(src_fd, src_name, dst_fd, dst_name):
+            if src_name == path.name:
                 path.write_bytes(b'operator edited')
-            return original(src, dst, **kwargs)
+            return original(src_fd, src_name, dst_fd, dst_name)
 
-        with patch.object(installer.os, 'rename', race):
+        with patch.object(installer.trust, 'rename_noreplace_at', race):
             with self.assertRaisesRegex(ValueError, 'current version restored'):
                 installer.retire_file(self.home, name, saved)
         self.assertEqual(path.read_bytes(), b'operator edited')
@@ -228,23 +227,43 @@ class CodexInstall(unittest.TestCase):
         name = 'skills/demo/obsolete.md'
         path = self.file(name, b'old support')
         saved = installer.existing_file(self.home, name)
-        original = os.rename
+        original = installer.trust.rename_noreplace_at
 
-        def race(src, dst, **kwargs):
-            if src == path.name:
+        def race(src_fd, src_name, dst_fd, dst_name):
+            if src_name == path.name:
                 path.write_bytes(b'operator edited')
-                original(src, dst, **kwargs)
+                original(src_fd, src_name, dst_fd, dst_name)
                 path.write_bytes(b'new operator entry')
             else:
-                original(src, dst, **kwargs)
+                original(src_fd, src_name, dst_fd, dst_name)
 
-        with patch.object(installer.os, 'rename', race):
+        with patch.object(installer.trust, 'rename_noreplace_at', race):
             with self.assertRaisesRegex(ValueError, 'active replacement kept'):
                 installer.retire_file(self.home, name, saved)
         self.assertEqual(path.read_bytes(), b'new operator entry')
         retained = list((self.home/'.siege-retired').glob('*/artifact'))
         self.assertEqual(len(retained), 1)
         self.assertEqual(retained[0].read_bytes(), b'operator edited')
+
+    def test_concurrent_retirement_restores_unverifiable_symlink(self):
+        name = 'skills/demo/obsolete.md'
+        path = self.file(name, b'old support')
+        outside = self.file('outside', b'operator file')
+        saved = installer.existing_file(self.home, name)
+        original = installer.trust.rename_noreplace_at
+
+        def race(src_fd, src_name, dst_fd, dst_name):
+            if src_name == path.name:
+                path.unlink()
+                path.symlink_to(outside)
+            return original(src_fd, src_name, dst_fd, dst_name)
+
+        with patch.object(installer.trust, 'rename_noreplace_at', race):
+            with self.assertRaisesRegex(ValueError, 'current version restored'):
+                installer.retire_file(self.home, name, saved)
+        self.assertTrue(path.is_symlink())
+        self.assertEqual(path.readlink(), outside)
+        self.assertEqual(outside.read_bytes(), b'operator file')
 
     def test_pending_hash_cannot_claim_a_nonpackage_path(self):
         record = installer.file_record(b'private', False)
