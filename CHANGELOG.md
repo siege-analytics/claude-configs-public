@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+- Reconcile existing exact-owned duplicate native skills in the standard shared user discovery root, and report preserved conflicts alongside the Codex installation receipt (#1804).
+
 ### Changed: lean unattended work guidance
 
 - Replace the repeated unattended-work procedures with one cross-vendor execution loop. Require the next eligible action after status replies, bound model wakeups, and verify re-entry before promising continuation.

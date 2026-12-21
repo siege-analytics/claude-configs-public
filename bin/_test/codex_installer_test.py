@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Native user profile installation, migration and interruption recovery."""
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -238,8 +239,9 @@ class CodexInstall(unittest.TestCase):
                 original(src_fd, src_name, dst_fd, dst_name)
 
         with patch.object(installer.trust, 'rename_noreplace_at', race):
-            with self.assertRaisesRegex(ValueError, 'active replacement kept'):
+            with self.assertRaisesRegex(ValueError, 'active replacement kept') as outcome:
                 installer.retire_file(self.home, name, saved)
+        self.assertIsInstance(outcome.exception.__cause__, FileExistsError)
         self.assertEqual(path.read_bytes(), b'new operator entry')
         retained = list((self.home/'.siege-retired').glob('*/artifact'))
         self.assertEqual(len(retained), 1)
@@ -274,6 +276,103 @@ class CodexInstall(unittest.TestCase):
             document['files']['config.toml'] = record
             with self.assertRaisesRegex(ValueError, 'managed-file receipt'):
                 installer.previous_records(document, ROOT, REVISION, {})
+
+    def test_shared_duplicate_upgrades_only_existing_owned_files(self):
+        shared = self.home.parent / '.agents'
+        entry = shared / 'skills/demo/SKILL.md'
+        entry.parent.mkdir(parents=True)
+        entry.write_bytes(b'old skill')
+        other = shared / 'skills/independent/SKILL.md'
+        other.parent.mkdir()
+        other.write_bytes(b'other skill')
+        old = installer.records(self.prior)
+        result = installer.install_files(self.home, self.expected, old, REVISION,
+            lambda: None, installer.trust.snapshot(self.receipt, missing=True), shared=shared)
+        self.assertEqual(entry.read_bytes(), b'new skill')
+        self.assertEqual(other.read_bytes(), b'other skill')
+        self.assertFalse((shared/'skills/demo/script.py').exists())
+        self.assertEqual(result['shared_discovery']['files'], {
+            'skills/demo/SKILL.md': installer.file_record(b'new skill', False)})
+        inode = entry.stat().st_ino
+        repeated = installer.install_files(self.home, self.expected, result['files'], REVISION,
+            lambda: None, installer.trust.snapshot(self.receipt), shared=shared)
+        self.assertEqual(repeated, result)
+        self.assertEqual(entry.stat().st_ino, inode)
+
+    def test_shared_custom_entry_preserves_entire_skill_and_reports_partial(self):
+        shared = self.home.parent / '.agents'
+        entry = shared / 'skills/demo/SKILL.md'
+        entry.parent.mkdir(parents=True)
+        entry.write_bytes(b'custom skill')
+        support = entry.parent / 'script.py'
+        support.write_bytes(b'old script')
+        self.prior['skills/demo/script.py'] = (b'old script', False)
+        result = installer.install_files(self.home, self.expected, installer.records(self.prior), REVISION,
+            lambda: None, installer.trust.snapshot(self.receipt, missing=True), shared=shared)
+        self.assertEqual(result['state'], 'partial')
+        self.assertEqual(result['shared_discovery']['preserved_conflicts'],
+            ['skills/demo/SKILL.md', 'skills/demo/script.py'])
+        self.assertEqual(entry.read_bytes(), b'custom skill')
+        self.assertEqual(support.read_bytes(), b'old script')
+
+    def test_shared_symlink_and_obsolete_file_are_preserved(self):
+        shared = self.home.parent / '.agents'
+        entry = shared / 'skills/demo/SKILL.md'
+        entry.parent.mkdir(parents=True)
+        entry.write_bytes(b'old skill')
+        obsolete = entry.parent / 'obsolete.md'
+        obsolete.write_bytes(b'old support')
+        outside = self.file('outside', b'private')
+        (shared/'skills/_rule.md').symlink_to(outside)
+        result = installer.reconcile_shared_skills(shared, self.expected, installer.records(self.prior), lambda: None)
+        self.assertEqual(result['preserved_conflicts'], ['skills/_rule.md', 'skills/demo/obsolete.md'])
+        self.assertEqual(obsolete.read_bytes(), b'old support')
+        self.assertEqual(outside.read_bytes(), b'private')
+        self.assertEqual(entry.read_bytes(), b'new skill')
+
+    def test_shared_conflict_retains_exact_prior_ownership_for_later_retry(self):
+        shared = self.home.parent / '.agents'
+        entry = shared / 'skills/demo/SKILL.md'
+        entry.parent.mkdir(parents=True)
+        entry.write_bytes(b'operator temporarily changed')
+        old = installer.records(self.prior)
+        sources = {name: 'b' * 40 for name in old}
+        result = installer.reconcile_shared_skills(shared, self.expected, old, lambda: None, sources)
+        self.assertEqual(result['previous_conflicts'], {'b' * 40: {
+            'skills/demo/SKILL.md': old['skills/demo/SKILL.md']}})
+        entry.write_bytes(b'old skill')
+        recovered = installer.reconcile_shared_skills(shared, self.expected,
+            result['previous_conflicts']['b' * 40], lambda: None)
+        self.assertEqual(recovered['preserved_conflicts'], [])
+        self.assertEqual(entry.read_bytes(), b'new skill')
+
+    def test_cli_reports_missing_receipt_key(self):
+        with patch.object(installer, 'install', side_effect=KeyError('source_revision')), \
+             patch.object(sys, 'argv', ['install-codex.py', '--codex-home', str(self.home)]), \
+             redirect_stderr(io.StringIO()) as output:
+            self.assertEqual(installer.main(), 1)
+        self.assertIn('source_revision', output.getvalue())
+
+    def test_cli_reports_failed_git_and_build_operations(self):
+        for error in (subprocess.SubprocessError('Git failure'), installer.build.BuildError('build failure')):
+            with self.subTest(error=error), patch.object(installer, 'install', side_effect=error), \
+                 patch.object(sys, 'argv', ['install-codex.py', '--codex-home', str(self.home)]), \
+                 redirect_stderr(io.StringIO()) as output:
+                self.assertEqual(installer.main(), 1)
+            self.assertIn(str(error), output.getvalue())
+
+    def test_dangling_shared_parent_is_a_conflict(self):
+        shared = self.home.parent / '.agents'
+        shared.symlink_to(self.home.parent / 'missing', target_is_directory=True)
+        report = installer.reconcile_shared_skills(shared, self.expected, {}, lambda: None)
+        self.assertEqual(report['preserved_conflicts'], [str(shared/'skills')])
+        self.assertTrue(shared.is_symlink())
+
+    def test_missing_shared_root_is_not_created(self):
+        shared = self.home.parent / '.agents'
+        report = installer.reconcile_shared_skills(shared, self.expected, {}, lambda: None)
+        self.assertEqual(report['files'], {})
+        self.assertFalse(shared.exists())
 
     def test_symlink_target_does_not_escape_home(self):
         outside = self.file('outside/private', b'outside')

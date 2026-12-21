@@ -25,6 +25,9 @@
       "bin/_test/protected_policy_test.py",
       "bin/_test/provider_event_test.py"
     ],
+    "bin/install-codex.py": [
+      "bin/_test/codex_installer_test.py"
+    ],
     "bin/install-craft-hook-router.py": [
       "bin/_test/craft_hook_router_test.py"
     ],
