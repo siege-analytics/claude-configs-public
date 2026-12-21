@@ -23,6 +23,10 @@ class CurlVersion(unittest.TestCase):
                 self.assertEqual(shape['paths'], [])
 
     def test_transfer_config_output_and_dynamic_forms_are_not_readers(self):
+        # Parser refusals are action-specific. Select an actual Task so these
+        # malformed/dynamic commands exercise that refusal instead of relying
+        # on the removed taskless global mutation block.
+        self.f.task('curl-options', self.f.a)
         for command in ['curl --version', 'curl --version -q', 'curl -q',
                         'curl -q --version https://example.invalid',
                         'curl -q --version --url https://example.invalid',
