@@ -3,6 +3,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -98,6 +99,32 @@ class EnvProjectExecution(unittest.TestCase):
         data['status'] = 'implementing'; data['scope_paths'] = [str(self.f.a)]
         f.write(self.gate / 'think-gate.json', data); self.f.assertGate(2, command)
         (self.gate / 'think-gate.json').unlink(); self.f.assertGate(2, command)
+
+    def test_taskless_fallback_tracks_effective_paths_and_decoded_commands(self):
+        shutil.rmtree(self.gate)
+        self.f.env.pop('CCP_TASK_ID', None)
+        claude_dir = self.f.ws / '.claude'
+        claude_dir.mkdir()
+
+        # An ordinary unbound local mutation remains admitted after cd.
+        ordinary = 'cd "$PWD/.claude"; printf x > ordinary.txt'
+        self.f.assertGate(0, ordinary, cwd=self.f.ws)
+
+        # Resolve the output relative to the effective directory so the exact
+        # protected allowlist cannot use the taskless fallback.
+        protected = 'cd "$PWD/.claude"; printf x > ssh-host-allowlist.json'
+        self.f.assertGate(2, protected, cwd=self.f.ws)
+
+        # Shell line continuations join executable names before protected
+        # command inspection; quoted literal backslash-newlines stay data.
+        self.f.assertGate(2, 's\\\nsh forbidden.example uptime', cwd=self.f.repo)
+        self.f.assertGate(0, "printf '%s' 's\\\nsh forbidden.example uptime'", cwd=self.f.repo)
+
+        # env -S is an argv decoder, so inspect its words for explicit task
+        # bindings and protected operands without imposing a global gate.
+        self.f.assertGate(2, "env -S 'FLAG=1 CCP_TASK_ID=review-task touch ordinary.txt'", cwd=self.f.repo)
+        self.f.assertGate(2, "env -S 'FLAG=1 touch .claude/ssh-host-allowlist.json'", cwd=self.f.ws)
+        self.f.assertGate(0, "env -S 'FLAG=1 touch ordinary.txt'", cwd=self.f.repo)
 
 
 if __name__ == '__main__':
