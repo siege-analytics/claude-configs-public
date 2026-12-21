@@ -33,7 +33,7 @@ base, not authority to rewrite an existing branch.
    3. Check for merge conflicts with the pinned base
    4. If reviewable work exists but validation or integration remains, open a draft and state what remains. Do not hold a useful reviewable draft for completion of every readiness check.
 4. Write the PR title and description (see PR structure below)
-5. Create a normal-development PR with an explicit develop base: `gh pr create --base develop` or `glab mr create --target-branch develop`. Do not let the CLI default branch select main. If develop is absent, use [skill:develop-guard] to bootstrap it safely first. An explicitly authorized release/backport may use the exact Task-bound main proposal path documented in [skill:develop-guard]; the branch name alone grants no authority.
+5. Create a normal-development PR from the verified target checkout's actual tool working directory, with explicit repo, source head, and develop base. For GitHub, use `gh pr create --repo <owner>/<repo> --base develop --head <source-branch> --body-file <own-session-data-file>`; use the target platform's documented equivalent elsewhere. For a delegated worker, pass the absolute registered worktree as its working directory, set/update it through the host's supported control, and verify the readback and `git rev-parse --show-toplevel` / branch / HEAD before publication. Run the create command directly there; a shell `cd ... &&` wrapper can leave local hooks checking the caller's checkout. When this action requires a Task binding, read [task evidence and lifecycle](think/task-evidence.md), resolve or create this session's own Task under its current host identity, and bind the exact task for the command; never reuse a parent's session binding. Keep the PR body in the session's own task data and use `--body-file`. Do not let the CLI default branch select main. If develop is absent, use [skill:develop-guard] to bootstrap it safely first. An explicitly authorized release/backport may use the exact Task-bound main proposal path documented in [skill:develop-guard]; the branch name alone grants no authority.
 
 For a develop → main promotion, once the installed promotion route has been
 verified and the current decision authorizes it, the agent owns opening the
@@ -255,15 +255,11 @@ Include a table of all commits in the PR. This gives the reviewer a map of the c
 
 ```bash
 gh pr create \
+  --repo <org>/<repo> \
+  --base develop \
+  --head <source-branch> \
   --title "bugfix: Preserve leading zeros in FEC identifiers" \
-  --body "$(cat <<'EOF'
-## Summary
-...PR body...
-
-## Tickets
-- Fixes #42
-EOF
-)" \
+  --body-file /absolute/path/to/own-session/data/pr-body.md \
   --assignee <github-handle> \
   --label "bug,data-quality" \
   --project "<org>/tasks"
@@ -324,7 +320,12 @@ Use draft PRs when:
 - You want to show the scope of a change before it's complete
 
 ```bash
-gh pr create --draft --title "feature: [WIP] Geographic crosswalk pipeline"
+gh pr create --draft \
+  --repo <org>/<repo> \
+  --base develop \
+  --head <source-branch> \
+  --title "feature: [WIP] Geographic crosswalk pipeline" \
+  --body-file /absolute/path/to/own-session/data/pr-body.md
 ```
 
 Convert to ready when done:
