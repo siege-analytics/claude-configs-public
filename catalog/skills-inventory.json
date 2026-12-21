@@ -1561,10 +1561,10 @@
     },
     {
       "canonical_source": "skills/shelves/django/django-design-patterns/SKILL.md",
-      "characters": 25629,
-      "content_sha256": "1352cf3c8a14fd15951e610552d15ac1d41f2b4961c99fef60297c670fe3c4e2",
-      "description": "Django design patterns, anti-patterns, legacy code rescue, and async architecture with Celery and Channels. Use when the user mentions \"Django design patterns\", \"Django anti-patterns\", \"Django legacy code\", \"Django refactoring\", \"Django code smells\", \"Django migration from legacy\", \"strangler fig Django\", \"Django test harness\", \"fat models\", \"fat views\", \"Django monolith\", \"dealing with legacy Django\", \"Django technical debt\", \"Django code rescue\", \"Django Celery patterns\", \"Celery retry\", \"Celery idempotent\", \"Django Channels\", \"Django WebSocket\", \"Django feature flags\", \"django-waffle\", \"inspectdb\", \"characterization tests\", \"Django services pattern\", \"Django MRO\", \"Django PRG pattern\", or \"Django MTV\". Also trigger when inheriting a Django codebase, refactoring a Django monolith, diagnosing structural problems in Django projects, designing async task pipelines with Celery, implementing real-time features with Channels, or deciding how to incrementally modernize a Django application. For performance infrastructure see high-performance-django; for greenfield best practices see two-scoops-django.",
-      "estimated_tokens": 6408,
+      "characters": 25160,
+      "content_sha256": "7e947f7c1492e242b4ba3410c26a3d0d04bde8eafd9528097ee14d4fa12d7b72",
+      "description": "Django design patterns, anti-patterns, legacy rescue, and async architecture with Celery and Channels. Consult for Django refactoring, code smells, technical debt, monolith modernization, fat models/views, test harnesses, strangler fig migration, service patterns, MRO, PRG, MTV, inspectdb, characterization tests, feature flags (django-waffle), Celery retries and idempotency, Channels and WebSockets. Applies when inheriting a codebase, diagnosing structural problems, designing async task pipelines or incremental modernization. For performance infrastructure see high-performance-django; for greenfield best practices see two-scoops-django.",
+      "estimated_tokens": 6290,
       "frontmatter_name": "django-design-patterns",
       "generated_outputs": [
         "dist/nested/skills/shelves/django/django-design-patterns",
@@ -3667,10 +3667,10 @@
     },
     {
       "canonical_source": "skills/shelves/django/two-scoops-django/SKILL.md",
-      "characters": 30998,
-      "content_sha256": "d7335747c13b9cda8572ecd8e688a35a167ddd6f6f0f24220a8747ce280eb1c4",
-      "description": "Django best practices across all layers: project layout, settings, models, queries, views, forms, templates, APIs, security, testing, performance, and deployment. Use when the user mentions \"Django best practices\", \"Django project structure\", \"Django settings\", \"cookiecutter-django\", \"class-based views\", \"function-based views\", \"CBV vs FBV\", \"Django forms\", \"Django form patterns\", \"Django security checklist\", \"Django testing patterns\", \"Django REST framework\", \"DRF\", \"Django deployment\", \"Django anti-patterns\", \"Django model design\", \"fat models\", \"Django template architecture\", \"Django GraphQL\", \"Django async views\", \"Django admin customization\", \"Django user model\", \"AbstractUser\", \"Django logging\", \"Django task queues\", \"Django caching\", \"django-debug-toolbar\", \"Django performance\", \"ATOMIC_REQUESTS\", \"Django CSRF\", \"Django Content Security Policy\", \"Django HSTS\", \"ModelSerializer\", \"Django coverage\", or \"factory_boy\". Also trigger when starting a new Django project, reviewing Django code for quality, choosing between Django approaches, designing Django models, implementing Django forms, setting up Django REST APIs, hardening Django security, or writing Django tests. For scaling/performance infrastructure see high-performance-django; for legacy rescue see django-design-patterns.",
-      "estimated_tokens": 7750,
+      "characters": 30310,
+      "content_sha256": "243078751670ea965b283099faed0fed90f04c8ae69669a79e603a1342b8b10a",
+      "description": "Django best practices across project layout, settings, models, queries, views, forms, templates, APIs, security, testing, performance, and deployment. Consult when starting or reviewing a Django project, choosing CBV vs FBV, designing fat models, forms or REST/GraphQL APIs, customizing admin or AbstractUser, handling async views, task queues, logging, caching, transactions (ATOMIC_REQUESTS), CSRF, CSP, HSTS, DRF ModelSerializer, coverage or factory_boy. Includes cookiecutter-django and django-debug-toolbar. For scaling infrastructure see high-performance-django; for legacy rescue see django-design-patterns.",
+      "estimated_tokens": 7578,
       "frontmatter_name": "two-scoops-django",
       "generated_outputs": [
         "dist/nested/skills/shelves/django/two-scoops-django",
@@ -13324,9 +13324,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2465170,
+    "characters": 2464013,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 616367,
+    "estimated_tokens": 616077,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13346,7 +13346,7 @@
     "tier_characters": {
       "on-demand": 43064,
       "project": 56042,
-      "reference": 1297484,
+      "reference": 1296327,
       "unclassified": 1068580
     },
     "tier_counts": {
@@ -13358,7 +13358,7 @@
     "tier_estimated_tokens": {
       "on-demand": 10771,
       "project": 14012,
-      "reference": 324399,
+      "reference": 324109,
       "unclassified": 267185
     },
     "unknown_lifecycle_count": 198,

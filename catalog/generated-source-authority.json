@@ -3202,29 +3202,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/shelves/django/django-design-patterns",
           "file_count": 1,
-          "tree_sha256": "0c61a5224293996df5d9fa6ff66b53c14e619f8c8f5dbb453b41874dd1cdb165"
+          "tree_sha256": "989367d80e0d7feb064679789aab4a3d9855c7ea3c5c31bdeba207ef6d28320d"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/shelves/django/django-design-patterns",
           "file_count": 1,
-          "tree_sha256": "0c61a5224293996df5d9fa6ff66b53c14e619f8c8f5dbb453b41874dd1cdb165"
+          "tree_sha256": "989367d80e0d7feb064679789aab4a3d9855c7ea3c5c31bdeba207ef6d28320d"
         },
         "flat": {
           "destination": "dist/flat/skills/shelves/django/django-design-patterns",
           "file_count": 1,
-          "tree_sha256": "0c61a5224293996df5d9fa6ff66b53c14e619f8c8f5dbb453b41874dd1cdb165"
+          "tree_sha256": "989367d80e0d7feb064679789aab4a3d9855c7ea3c5c31bdeba207ef6d28320d"
         },
         "nested": {
           "destination": "dist/nested/skills/shelves/django/django-design-patterns",
           "file_count": 1,
-          "tree_sha256": "0c61a5224293996df5d9fa6ff66b53c14e619f8c8f5dbb453b41874dd1cdb165"
+          "tree_sha256": "989367d80e0d7feb064679789aab4a3d9855c7ea3c5c31bdeba207ef6d28320d"
         }
       },
       "canonical_source": "skills/shelves/django/django-design-patterns/SKILL.md",
       "kind": "reference-shelf",
       "slug": "shelves--django-design-patterns",
       "source_file_count": 1,
-      "source_tree_sha256": "0c61a5224293996df5d9fa6ff66b53c14e619f8c8f5dbb453b41874dd1cdb165"
+      "source_tree_sha256": "989367d80e0d7feb064679789aab4a3d9855c7ea3c5c31bdeba207ef6d28320d"
     },
     {
       "artifacts": {
@@ -3260,29 +3260,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/shelves/django/two-scoops-django",
           "file_count": 1,
-          "tree_sha256": "71cc3ecb70458735546cd7a2fe6aaa75b86e5dc7e63c2adf177c431eb02ed75d"
+          "tree_sha256": "608f03661b57fa01a73f527de54948936bf24c88e724e6ea38642ce8053aa09c"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/shelves/django/two-scoops-django",
           "file_count": 1,
-          "tree_sha256": "71cc3ecb70458735546cd7a2fe6aaa75b86e5dc7e63c2adf177c431eb02ed75d"
+          "tree_sha256": "608f03661b57fa01a73f527de54948936bf24c88e724e6ea38642ce8053aa09c"
         },
         "flat": {
           "destination": "dist/flat/skills/shelves/django/two-scoops-django",
           "file_count": 1,
-          "tree_sha256": "71cc3ecb70458735546cd7a2fe6aaa75b86e5dc7e63c2adf177c431eb02ed75d"
+          "tree_sha256": "608f03661b57fa01a73f527de54948936bf24c88e724e6ea38642ce8053aa09c"
         },
         "nested": {
           "destination": "dist/nested/skills/shelves/django/two-scoops-django",
           "file_count": 1,
-          "tree_sha256": "71cc3ecb70458735546cd7a2fe6aaa75b86e5dc7e63c2adf177c431eb02ed75d"
+          "tree_sha256": "608f03661b57fa01a73f527de54948936bf24c88e724e6ea38642ce8053aa09c"
         }
       },
       "canonical_source": "skills/shelves/django/two-scoops-django/SKILL.md",
       "kind": "reference-shelf",
       "slug": "shelves--two-scoops-django",
       "source_file_count": 1,
-      "source_tree_sha256": "71cc3ecb70458735546cd7a2fe6aaa75b86e5dc7e63c2adf177c431eb02ed75d"
+      "source_tree_sha256": "608f03661b57fa01a73f527de54948936bf24c88e724e6ea38642ce8053aa09c"
     },
     {
       "artifacts": {
