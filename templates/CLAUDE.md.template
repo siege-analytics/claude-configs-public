@@ -1,12 +1,6 @@
 # {{PROJECT_NAME}}
 
-> **SESSION START**: Always read all markdown files in {{PROJECT_NAME}} repositories at session start:
-> ```
-> {{GIT_ROOT}}/{{PROJECT_NAME}}/CLAUDE.md
-> {{GIT_ROOT}}/{{PROJECT_NAME}}/*/CLAUDE.md
-> {{GIT_ROOT}}/{{PROJECT_NAME}}/docs/*.md
-> {{GIT_ROOT}}/{{PROJECT_NAME}}/ROADMAP.md
-> ```
+> **SESSION START**: Read this project instruction file, then use the configured task resolver to load only the project guidance and documentation relevant to the current task. Do not bulk-read unrelated Markdown or other repositories. If routing is ambiguous, surface the ambiguity and continue within the context already loaded.
 
 [Add additional project-specific documentation paths here]
 

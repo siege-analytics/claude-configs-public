@@ -41,6 +41,17 @@ verified, a repository administrator with authority may use the pinned
 task grant and local review checks; it does not waive an owner hold or unmet
 acceptance criteria. REST merge and unpinned targets remain prohibited.
 
+Before opening a Siege scaffold `develop`-to-`main` promotion PR, fetch the
+current canonical refs and pin the exact `develop` head. Verify that the exact
+`origin/main` commit is an ancestor of that head, for example with
+`git merge-base --is-ancestor origin/main <develop-sha>`. If it is not, first
+bring current `main` ancestry into `develop` through a reviewed main-to-develop
+sync PR; use a merge-only sync when the trees are identical, otherwise reconcile
+the source changes under the normal review and checks. Re-pin the resulting
+`develop` head and run its required checks before opening the promotion PR.
+Content-equivalent promotion coverage does not replace this literal ancestry
+preflight or the exact candidate range required by protected policy checks.
+
 For promotion into `main`, verify the live server-side branch protection or
 ruleset for that exact repository. It must require at least one authorized
 independent approval (or an equivalent approved release restriction) and the
