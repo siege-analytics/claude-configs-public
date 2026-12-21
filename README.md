@@ -272,7 +272,12 @@ files are retained under `.siege-retired/` for recovery. An earlier manual
 installation receipt is migrated by checking the prior accepted source bytes.
 If the global `AGENTS.md` belongs to the operator, reconcile it before updating.
 The same command can be retried after an interrupted installation. It leaves
-Codex provider/settings files, other agent homes and Craft workspaces alone.
+Codex provider/settings files, project-local skills, other provider homes and
+Craft workspaces alone. For the standard `~/.codex` target, the installer also
+checks existing duplicate files in `~/.agents/skills`. Exact prior-package
+matches are updated in place; custom or unverified duplicates are preserved
+and listed in the receipt's `shared_discovery` section. Missing shared files
+are left absent. Custom Codex homes do not change that shared discovery root.
 The receipt verifies artifact bytes and does not claim native hook enforcement.
 
 ### Pin to a release tag

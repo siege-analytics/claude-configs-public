@@ -122,7 +122,67 @@ def installed_record(path, saved):
     return file_record(saved['raw'], bool(current.st_mode & stat.S_IXUSR))
 
 
-def install_files(home, expected, owned, revision, verify_source, before, ownership_sources=None):
+def reconcile_shared_skills(shared, expected, owned, verify_source, ownership_sources=None):
+    """Reconcile existing duplicate files in the standard user discovery root."""
+    report = {'root': str(shared / 'skills'), 'files': {}, 'preserved_conflicts': [],
+              'previous_conflicts': {}}
+    root = shared / 'skills'
+    if not shared.exists() and not shared.is_symlink():
+        return report
+    try:
+        trust.physical_directory(shared)
+        if not root.exists() and not root.is_symlink():
+            return report
+        trust.physical_directory(root)
+    except (OSError, ValueError):
+        report['preserved_conflicts'].append(str(root))
+        return report
+
+    desired_records = records(expected)
+    snapshots = {}
+    conflicts = set()
+    # Inspect only paths belonging to current or verified preceding packages.
+    # A custom entry point protects its whole duplicate skill directory.
+    for name in sorted(set(expected) | set(owned)):
+        if not name.startswith('skills/'):
+            continue
+        path = shared / name
+        try:
+            saved = existing_file(shared, name)
+            current = installed_record(path, saved)
+        except (OSError, ValueError):
+            conflicts.add(name)
+            continue
+        if current is not None:
+            snapshots[name] = (saved, current)
+            if (current not in (desired_records.get(name), owned.get(name)) or name not in expected
+                    or path.stat().st_uid != os.geteuid()):
+                conflicts.add(name)
+    protected = {str(Path(name).parent) for name in conflicts if name.endswith('/SKILL.md')}
+    verify_source()
+    for name, (saved, current) in snapshots.items():
+        if any(str(parent) in protected for parent in Path(name).parents):
+            conflicts.add(name)
+        if name in conflicts:
+            continue
+        desired = desired_records[name]
+        if current != desired:
+            data, executable = expected[name]
+            trust.publish_bytes(shared / name, saved, data, executable=executable, atomic_create=True)
+        report['files'][name] = desired
+    for name, desired in report['files'].items():
+        if installed_record(shared / name, existing_file(shared, name)) != desired:
+            raise ValueError(f'shared skill changed during installation: {name}')
+    verify_source()
+    report['preserved_conflicts'] = sorted(conflicts)
+    for name in conflicts:
+        if name in (ownership_sources or {}):
+            predecessor = ownership_sources[name]
+            report['previous_conflicts'].setdefault(predecessor, {})[name] = owned[name]
+    return report
+
+
+def install_files(home, expected, owned, revision, verify_source, before, ownership_sources=None, shared=None, shared_owned=None, shared_sources=None):
     """Plan exact-file updates before writes, preserving conflicting operator files."""
     expected_records = records(expected)
     conflicts = []
@@ -212,6 +272,12 @@ def install_files(home, expected, owned, revision, verify_source, before, owners
                   if name.startswith('skills/') and name.count('/') == 2 and name.endswith('/SKILL.md')),
               'preserved_conflicts': conflicts,
               'kernel_sha256': accepted['AGENTS.md']['sha256']}
+    if shared is not None:
+        result['shared_discovery'] = reconcile_shared_skills(
+            shared, expected, shared_owned if shared_owned is not None else owned, verify_source,
+            shared_sources if shared_sources is not None else ownership_sources)
+        if result['shared_discovery']['preserved_conflicts']:
+            result['state'] = 'partial'
     # A stable, complete repeated install needs no receipt rewrite.
     existing_receipt = trust.document(before)
     if {k:v for k,v in result.items() if k != 'installed_at'} == {k:v for k,v in existing_receipt.items() if k != 'installed_at'}:
@@ -258,7 +324,7 @@ def retire_file(home, name, saved):
                 # writer has already created a replacement there.
                 try:
                     trust.rename_noreplace_at(retired_fd, 'artifact', parent_fd, path.name)
-                except FileExistsError as error:
+                except FileExistsError as error:  # noqa: writing-tests-5 handler cause and retained recovery bytes tested
                     raise ValueError(f'obsolete file changed during retirement; active replacement kept, displaced bytes retained in {folder}') from error
                 raise ValueError(f'obsolete file changed during retirement; current version restored: {name}')
             (folder / 'receipt.json').write_text(json.dumps({'path': name, 'sha256': retained['fingerprint'][-1]}) + '\n')
@@ -322,12 +388,26 @@ def install(home, repo=ROOT):
                 for name, record in pending_records.items():
                     try:
                         current = installed_record(home / name, existing_file(home, name))
-                    except (OSError, ValueError):
+                    except (OSError, ValueError) as error:
+                        print(f"Pending ownership not adopted for {name}: {error}", file=sys.stderr)
                         continue  # Leave a conflicting operator path for the ordinary install plan.
                     if current == record:
                         owned[name] = record
                         ownership_sources[name] = candidate['source_revision']
-        return install_files(home, expected, owned, revision, verify_source, before, ownership_sources)
+        shared = Path.home() / '.agents' if home == Path.home() / '.codex' else None
+        shared_owned = dict(owned)
+        shared_sources = dict(ownership_sources)
+        if shared is not None:
+            previous_shared = prior.get('shared_discovery', {}).get('previous_conflicts', {})
+            if not isinstance(previous_shared, dict):
+                raise ValueError('invalid retained shared discovery ownership')
+            for previous_revision, files in previous_shared.items():
+                previous = {'schema_version': 1, 'source_revision': previous_revision, 'files': files}
+                validated = previous_records(previous, repo, revision, records(expected))
+                shared_owned.update(validated)
+                shared_sources.update({name: previous_revision for name in validated})
+        return install_files(home, expected, owned, revision, verify_source, before,
+                             ownership_sources, shared, shared_owned, shared_sources)
 
 
 def main():
@@ -336,12 +416,18 @@ def main():
     args = parser.parse_args()
     try:
         result = install(args.codex_home)
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError, build.BuildError) as error:
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError, build.BuildError) as error:  # noqa: writing-tests-5 handler diagnostics tested through CLI return codes
         print(f'Codex installation failed: {error}', file=sys.stderr)
         return 1
     print(f"Core {result['source_revision']} at {args.codex_home}: {len(result['files'])} verified managed files ({result['state']})")
-    if result['preserved_conflicts']:
-        print(f"Preserved {len(result['preserved_conflicts'])} conflicting operator paths; see {args.codex_home / RECEIPT}")
+    shared = result.get('shared_discovery')
+    if shared is not None:
+        print(f"Shared discovery {shared['root']}: {len(shared['files'])} verified existing files, "
+              f"{len(shared['preserved_conflicts'])} preserved conflicts")
+    else:
+        print('Shared user discovery is outside this custom Codex-home install.')
+    if result['state'] == 'partial':
+        print(f"Preserved conflicting operator paths; see {args.codex_home / RECEIPT}")
         return 1
     return 0
 
