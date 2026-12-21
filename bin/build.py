@@ -390,8 +390,25 @@ def validate_deploy_source(repo_root: Path) -> str | None:
     return head
 
 
+def _mounted_managed_roots(target: Path) -> bool:
+    roots = {target / name for name in ("skills", "hooks")}
+    if any(root.is_mount() for root in roots):
+        return True
+    # Linux bind mounts may share their parent's device and evade is_mount().
+    mountinfo = Path("/proc/self/mountinfo")
+    if mountinfo.is_file():
+        for line in mountinfo.read_text().splitlines():
+            fields = line.split()
+            if len(fields) < 5:
+                continue
+            mount = Path(re.sub(r"\\([0-7]{3})", lambda match: chr(int(match[1], 8)), fields[4]))
+            if any(mount == root or root in mount.parents for root in roots):
+                return True
+    return False
+
+
 def _validate_deploy_target(repo_root: Path, target: Path) -> Path:
-    """Refuse source/runtime overlap and nonphysical target roots."""
+    """Refuse overlapping, mounted, or consumer-owned deployment targets."""
     source = repo_root.resolve()
     destination = target.expanduser().absolute()
     resolved = destination.resolve()
@@ -399,6 +416,21 @@ def _validate_deploy_target(repo_root: Path, target: Path) -> Path:
         raise BuildError("deployment target must be an existing physical directory")
     if resolved == source or source in resolved.parents or resolved in source.parents:
         raise BuildError("deployment source and target must not overlap")
+    if _mounted_managed_roots(resolved):
+        raise BuildError("managed deployment root is mounted; use the owning consumer installer")
+    receipt = resolved / "composition.json"
+    if receipt.is_file() or receipt.is_symlink():
+        raise BuildError("composed workspace requires its owning consumer installer")
+    stamp = resolved / "deploy-stamp.json"
+    if stamp.is_file() and not stamp.is_symlink():
+        try:
+            metadata = json.loads(stamp.read_text())
+        except (OSError, ValueError) as exc:
+            raise BuildError("existing deployment receipt unreadable; recover the owning installer receipt") from exc
+        if isinstance(metadata, dict) and ("consumer_commit" in metadata or any(
+                key.endswith("_commit") and key != "source_commit"
+                and key.removesuffix("_commit") + "_branch" in metadata for key in metadata)):
+            raise BuildError("consumer-owned workspace requires its owning consumer installer")
     return resolved
 
 
@@ -546,6 +578,7 @@ def deploy_exact_revision(repo_root: Path, revision: str, target: Path, layout: 
                 raise BuildError("accepted main revision changed before activation")
             builder = _deploy_module(source / "bin/build.py", "immutable_deploy_builder")
             builder.DIST = output
+            _validate_deploy_target(repo_root, destination)
             _validate_deploy_paths(destination, _deployed_generation_files(builder))
             attempted = True
             # Invalidate authority before the first write: even an interrupted
@@ -2450,6 +2483,7 @@ def main() -> int:
 
     if args.deploy:
         try:
+            _validate_deploy_target(REPO_ROOT, args.craft_workspace)
             deploy_source = validate_deploy_source(REPO_ROOT)
         except BuildError as e:
             print(f"BUILD ERROR: {e}", file=sys.stderr)
@@ -2626,6 +2660,7 @@ def main() -> int:
         # source check but before workspace mutation.
         try:
             validate_deploy_source(REPO_ROOT)
+            _validate_deploy_target(REPO_ROOT, args.craft_workspace)
         except BuildError as e:
             print(f"BUILD ERROR: {e}", file=sys.stderr)
             return 1
