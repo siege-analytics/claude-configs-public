@@ -182,6 +182,14 @@ promotion. Protected promotion checks require the current `main` commit in the
 This keeps each later `develop` → `main` promotion eligible for the main-only
 release workflow without bypassing branch protection.
 
+Run `python3 scripts/ci/back-sync-main.py` from the canonical repository after
+publication. It reuses an existing exact sync PR or opens a source-identical
+merge PR against `develop`; normal review and protected checks still apply.
+Add `--verify` to check eligibility without creating a branch or PR.
+The disposable checkout retains the caller's configured Git hooks. A native
+registration bound to the original worktree may reject a new checkout; use
+the existing reviewed synchronization procedure in that case.
+
 ## How downstream consumes this repo
 
 ### Claude Code with the resolver hook (nested layout)
