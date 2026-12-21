@@ -6308,10 +6308,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 20147,
-      "content_sha256": "a97e92cca31cceacef84eb0a41b9438b806cc261e38e90c7c942ae65d1b8fe21",
+      "characters": 20648,
+      "content_sha256": "28976a7c0e61b1dc7eeb111fda0507d6613ae17914adb363a2b15da377778d1d",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 5037,
+      "estimated_tokens": 5162,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -13127,10 +13127,10 @@
     },
     {
       "canonical_source": "skills/update-ticket/SKILL.md",
-      "characters": 7811,
-      "content_sha256": "2340c09bbd9eda86e05762970932965edd170c30347dee1e4561e7a86328c524",
+      "characters": 8687,
+      "content_sha256": "ba162c8f2fc42d847819e0b911a39325c5873f0d8a65d7483b5cbd1c812eef32",
       "description": "Add progress comments, link commits, and update fields on an existing ticket (GitHub, GitLab, Jira, Linear).",
-      "estimated_tokens": 1953,
+      "estimated_tokens": 2172,
       "frontmatter_name": "update-ticket",
       "generated_outputs": [
         "dist/nested/skills/update-ticket",
@@ -13139,6 +13139,7 @@
       "generated_outputs_verified": true,
       "inbound_source_references": [
         "bin/_test/resolve_load_set_test.py",
+        "bin/_test/session_hierarchy_test.py",
         "catalog/generated-source-authority.json",
         "catalog/skill-lifecycle-bootstrap.json",
         "catalog/skill-lifecycle-legacy.json",
@@ -13150,7 +13151,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 174,
+      "lines": 178,
       "owner": [
         "unknown"
       ],
@@ -13167,7 +13168,8 @@
       "slug": "update-ticket",
       "source_path": "skills/update-ticket/SKILL.md",
       "test_evidence": [
-        "bin/_test/resolve_load_set_test.py"
+        "bin/_test/resolve_load_set_test.py",
+        "bin/_test/session_hierarchy_test.py"
       ],
       "tier": "unclassified",
       "tier_basis": "no committed tier metadata",
@@ -13321,9 +13323,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2461443,
+    "characters": 2462820,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 615436,
+    "estimated_tokens": 615780,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13344,7 +13346,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1064853
+      "unclassified": 1066230
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13356,7 +13358,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 266254
+      "unclassified": 266598
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,
