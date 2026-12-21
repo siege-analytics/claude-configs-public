@@ -35,6 +35,9 @@ class SedReader(unittest.TestCase):
             with self.subTest(command=command):self.verdict(command,True)
 
     def test_execution_write_extra_expressions_and_files_still_deny(self):
+        # Keep parser denials tied to this Task; taskless ordinary mutations
+        # are intentionally not rejected by a global parser gate.
+        self.f.task('sed-execution', self.f.repo)
         for args in [['-i','s/a/b/'],['-E','s/a/b/','-i'],['-f','script.sed'],
                      ['-e','s/a/b/'],['-e','s/a/b/','-e','e touch marker'],
                      ['s/a/b/','input'],['s/a/b/','-n'],['--expression=s/a/b/'],
