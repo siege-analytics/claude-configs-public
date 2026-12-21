@@ -335,12 +335,30 @@ def package_digest(package):
 
 
 
-def primary_repository(repo):
-    roots = [Path(os.fsdecode(part[len(b'worktree '):])).resolve(strict=True)
-             for part in git(repo, 'worktree', 'list', '--porcelain', '-z').split(b'\0') if part.startswith(b'worktree ')]
+def authoring_worktrees(repo):
+    inventory = git(repo, 'worktree', 'list', '--porcelain', '-z')
+    roots = []
+    for record in inventory.split(b'\0\0'):
+        if not record:
+            continue
+        fields = record.split(b'\0')
+        if not fields[0].startswith(b'worktree '):
+            raise ValueError('invalid Git worktree inventory')
+        root = Path(os.fsdecode(fields[0][len(b'worktree '):]))
+        if not root.is_absolute():
+            raise ValueError('Git worktree path must be absolute')
+        try:
+            roots.append(root.resolve(strict=True))
+        except FileNotFoundError:
+            flags = {field.split(b' ', 1)[0] for field in fields[1:]}
+            if not roots or b'prunable' not in flags or b'locked' in flags:
+                raise
+            # Keep the missing prunable path in the exclusion set. Existing
+            # worktrees retain strict qualification and Git metadata remains.
+            roots.append(root.resolve(strict=False))
     if not roots:
         raise ValueError('Core authoring enrollment requires a primary working repository')
-    return roots[0]
+    return roots
 
 def publish_anchor(home, bound, workspace=None):
     common = common_directory(Path(bound['git_repo']))
@@ -373,8 +391,7 @@ def cli_binding(repo, workspace=None):
         raise ValueError('independently installed CLI profile anchor is invalid')
     bound = installed['binding']
     registered = Path(bound['git_repo'])
-    roots = {Path(os.fsdecode(part[len(b'worktree '):])).resolve(strict=True)
-             for part in git(repo, 'worktree', 'list', '--porcelain', '-z').split(b'\0') if part.startswith(b'worktree ')}
+    roots = authoring_worktrees(repo)
     if repo not in roots or registered not in roots or common_directory(registered) != common:
         raise ValueError('callback is not a registered worktree of the installed CLI project')
     package = Path(bound['hooks_root'])
