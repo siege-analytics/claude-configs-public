@@ -85,7 +85,13 @@ def previous_records(document, repo, current_revision, current_records):
             old = records(package_files(source, output))
     if document.get('kernel_sha256') != old['AGENTS.md']['sha256']:
         raise ValueError('legacy receipt does not match the reviewed prior kernel')
-    return old
+    slugs = document['skills_installed']
+    if any(not isinstance(slug, str) or not re.fullmatch(r'[a-z0-9-]+', slug) for slug in slugs):
+        raise ValueError('invalid installed skill name in legacy receipt')
+    # Top-level references accompany the native install. Limit directory
+    # ownership to the exact installed skill names in the manual receipt.
+    return {name: record for name, record in old.items() if name == 'AGENTS.md'
+            or len(Path(name).parts) == 2 or Path(name).parts[1] in slugs}
 
 
 def existing_file(home, name):
@@ -116,7 +122,7 @@ def installed_record(path, saved):
     return file_record(saved['raw'], bool(current.st_mode & stat.S_IXUSR))
 
 
-def install_files(home, expected, owned, revision, verify_source, before):
+def install_files(home, expected, owned, revision, verify_source, before, ownership_sources=None):
     """Plan exact-file updates before writes, preserving conflicting operator files."""
     expected_records = records(expected)
     conflicts = []
@@ -186,7 +192,13 @@ def install_files(home, expected, owned, revision, verify_source, before):
         if installed_record(home / name, existing_file(home, name)) != expected_record:
             raise ValueError(f'installed bytes changed before receipt: {name}')
     verify_source()
+    previous_conflicts = {}
+    for name in conflicts:
+        if name in (ownership_sources or {}):
+            previous_revision = ownership_sources[name]
+            previous_conflicts.setdefault(previous_revision, {})[name] = owned[name]
     result = {'schema_version': 1, 'source_revision': revision,
+              'previous_conflicts': previous_conflicts,
               'installed_at': datetime.now(timezone.utc).isoformat(), 'files': accepted,
               'state': 'partial' if conflicts else 'verified',
               'skills_installed': sorted(name.split('/')[1] for name in accepted
@@ -259,9 +271,21 @@ def install(home, repo=ROOT):
     trust.physical_directory(home / 'skills')
     with trust.activation_lock(home / RECEIPT):
         before = trust.snapshot(home / RECEIPT, missing=True)
-        owned = previous_records(trust.document(before), repo, revision, records(expected))
+        prior = trust.document(before)
+        owned = previous_records(prior, repo, revision, records(expected))
+        # Partial runs retain verified previous source ownership only for the
+        # conflicted files. A later operator reconciliation can recover them.
+        ownership_sources = {name: prior['source_revision'] for name in owned}
+        historical = prior.get('previous_conflicts', {})
+        if not isinstance(historical, dict):
+            raise ValueError('invalid retained conflict ownership')
+        for previous_revision, files in historical.items():
+            previous = {'schema_version': 1, 'source_revision': previous_revision, 'files': files}
+            validated = previous_records(previous, repo, revision, records(expected))
+            owned.update(validated)
+            ownership_sources.update({name: previous_revision for name in validated})
         pending = trust.document(trust.snapshot(home / 'skills/.siege-configs-pending.json', missing=True))
-        if pending and pending.get('source_revision') != trust.document(before).get('source_revision'):
+        if pending:
             # A pending journal never assigns ownership to arbitrary paths.
             # Reconstruct its source, then admit only its exact recorded bytes.
             pending_records = previous_records(pending, repo, revision, records(expected))
@@ -272,7 +296,8 @@ def install(home, repo=ROOT):
                     continue  # Leave a conflicting operator path for the ordinary install plan.
                 if current == record:
                     owned[name] = record
-        return install_files(home, expected, owned, revision, verify_source, before)
+                    ownership_sources[name] = pending['source_revision']
+        return install_files(home, expected, owned, revision, verify_source, before, ownership_sources)
 
 
 def main():

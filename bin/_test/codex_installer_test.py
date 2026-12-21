@@ -88,10 +88,11 @@ class CodexInstall(unittest.TestCase):
 
     def test_legacy_receipt_uses_prior_source_bytes_not_claimed_names(self):
         prior = installer.records(self.prior)
+        package = dict(prior, **{'skills/other/SKILL.md': installer.file_record(b'other', False)})
         document = {'source_revision': REVISION, 'skills_installed': ['demo', 'forged'],
                     'kernel_sha256': prior['AGENTS.md']['sha256']}
         with patch.object(installer.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)):
-            recovered = installer.previous_records(document, ROOT, REVISION, prior)
+            recovered = installer.previous_records(document, ROOT, REVISION, package)
         self.assertEqual(recovered, prior)
         self.file('AGENTS.md', b'old kernel')
         self.file('skills/demo/SKILL.md', b'old skill')
@@ -99,6 +100,22 @@ class CodexInstall(unittest.TestCase):
         result = self.apply(recovered)
         self.assertEqual(changed.read_bytes(), b'operator changed')
         self.assertIn('skills/demo/obsolete.md', result['preserved_conflicts'])
+
+    def test_partial_install_retains_prior_conflict_ownership(self):
+        for name, (data, _) in self.prior.items():
+            self.file(name, data)
+        changed = self.file('skills/demo/obsolete.md', b'operator changed')
+        owned = installer.records(self.prior)
+        sources = {name: 'b' * 40 for name in owned}
+        result = installer.install_files(self.home, self.expected, owned, REVISION,
+            lambda: None, installer.trust.snapshot(self.receipt, missing=True), sources)
+        self.assertEqual(result['previous_conflicts'], {'b' * 40: {
+            'skills/demo/obsolete.md': owned['skills/demo/obsolete.md']}})
+        self.assertEqual(changed.read_bytes(), b'operator changed')
+        changed.write_bytes(b'old support')
+        restored = self.apply({**result['files'], **result['previous_conflicts']['b' * 40]})
+        self.assertEqual(restored['state'], 'verified')
+        self.assertFalse(changed.exists())
 
     def test_main_move_does_not_publish_success_receipt_and_retry_converges(self):
         calls = []
