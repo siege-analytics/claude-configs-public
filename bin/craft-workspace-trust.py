@@ -462,8 +462,8 @@ def create_private_directory_at(parent_fd: int, prefix: str):
     raise ValueError("could not allocate a unique private staging directory")
 
 
-def _exchange_at(left_fd: int, left_name: str, right_fd: int, right_name: str):
-    """Atomically exchange two directory entries using pinned directory fds."""
+def _rename_at(left_fd: int, left_name: str, right_fd: int, right_name: str, *, exchange: bool):
+    """Atomically exchange or move without replacement through pinned directory fds."""
     import ctypes
     import ctypes.util
     library = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
@@ -471,17 +471,28 @@ def _exchange_at(left_fd: int, left_name: str, right_fd: int, right_name: str):
         call = library.renameatx_np
         call.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
         call.restype = ctypes.c_int
-        result = call(left_fd, os.fsencode(left_name), right_fd, os.fsencode(right_name), 2)
+        result = call(left_fd, os.fsencode(left_name), right_fd, os.fsencode(right_name), 2 if exchange else 4)
     elif sys.platform.startswith("linux") and hasattr(library, "renameat2"):
         call = library.renameat2
         call.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
         call.restype = ctypes.c_int
-        result = call(left_fd, os.fsencode(left_name), right_fd, os.fsencode(right_name), 2)
+        result = call(left_fd, os.fsencode(left_name), right_fd, os.fsencode(right_name), 2 if exchange else 1)
     else:
-        raise ValueError("atomic directory-fd exchange is unsupported; no replacement fallback")
+        operation = "exchange" if exchange else "no-replace rename"
+        raise ValueError(f"atomic directory-fd {operation} is unsupported; no replacement fallback")
     if result:
         error = ctypes.get_errno()
-        raise OSError(error, "atomic directory-fd exchange failed: " + os.strerror(error))
+        operation = "exchange" if exchange else "no-replace rename"
+        raise OSError(error, f"atomic directory-fd {operation} failed: " + os.strerror(error))
+
+
+def _exchange_at(left_fd: int, left_name: str, right_fd: int, right_name: str):
+    _rename_at(left_fd, left_name, right_fd, right_name, exchange=True)
+
+
+def rename_noreplace_at(left_fd: int, left_name: str, right_fd: int, right_name: str):
+    """Publish an unused destination without an intermediate hard link."""
+    _rename_at(left_fd, left_name, right_fd, right_name, exchange=False)
 
 
 def _recovery_manifest_at(directory_fd: int, target: str):
@@ -517,7 +528,7 @@ def _remove_private_directory_at(parent_fd: int, name: str, identity: tuple[int,
         return
 
 
-def publish_bytes(path: Path, before: dict, raw: bytes, *, stage_prefix=".craft-settings-stage-"):
+def publish_bytes(path: Path, before: dict, raw: bytes, *, stage_prefix=".craft-settings-stage-", executable=None, atomic_create=False):
     """Stage and publish settings through pinned directories, preserving file access metadata."""
     parent_fd = open_physical_directory(path.parent)
     stage_name = None
@@ -564,7 +575,14 @@ def publish_bytes(path: Path, before: dict, raw: bytes, *, stage_prefix=".craft-
             parent = os.fstat(parent_fd)
             os.fchown(staged_fd, parent.st_uid, parent.st_gid)
             os.fchmod(staged_fd, 0o600)
-        publish_staged_at(parent_fd, path.name, publication_before, stage_fd, staged_name, path)
+        if executable is not None:
+            mode = stat.S_IMODE(os.fstat(staged_fd).st_mode)
+            os.fchmod(staged_fd, (mode | stat.S_IXUSR) if executable else (mode & ~stat.S_IXUSR))
+        if atomic_create:
+            publish_staged_at(parent_fd, path.name, publication_before, stage_fd, staged_name, path,
+                              atomic_create=True)
+        else:
+            publish_staged_at(parent_fd, path.name, publication_before, stage_fd, staged_name, path)
     finally:
         if staged_fd is not None:
             os.close(staged_fd)
@@ -580,7 +598,7 @@ def publish_bytes(path: Path, before: dict, raw: bytes, *, stage_prefix=".craft-
 
 
 def publish_staged_at(target_parent_fd: int, target_name: str, before: dict,
-                      stage_fd: int, staged_name: str, target_path: Path):
+                      stage_fd: int, staged_name: str, target_path: Path, *, atomic_create=False):
     """Publish an installer stage using only pinned directory fds for file operations."""
     _require_dirfd_ops()
     parent_info = os.fstat(target_parent_fd)
@@ -591,11 +609,14 @@ def publish_staged_at(target_parent_fd: int, target_name: str, before: dict,
     ours = snapshot_at(stage_fd, staged_name)
     if before["raw"] is None:
         try:
-            os.link(staged_name, target_name, src_dir_fd=stage_fd,
-                    dst_dir_fd=target_parent_fd, follow_symlinks=False)
+            if atomic_create:
+                rename_noreplace_at(stage_fd, staged_name, target_parent_fd, target_name)
+            else:
+                os.link(staged_name, target_name, src_dir_fd=stage_fd,
+                        dst_dir_fd=target_parent_fd, follow_symlinks=False)
+                os.unlink(staged_name, dir_fd=stage_fd)
         except FileExistsError as error:
             raise ValueError("concurrent file creation detected; current state retained") from error
-        os.unlink(staged_name, dir_fd=stage_fd)
         if not same_version(snapshot_at(target_parent_fd, target_name), ours):
             raise ValueError("file changed after creation; current state retained without blind rollback")
         return

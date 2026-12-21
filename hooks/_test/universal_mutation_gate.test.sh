@@ -81,6 +81,6 @@ expect_pass "(n) echo hi > /tmp/out.txt (ordinary local redirection)" "$HOOK" "$
 expect_pass "(o) cat a.txt > b.txt (ordinary local redirection)" "$HOOK" "$(make_payload 'cat a.txt > b.txt')"
 expect_pass "(p) echo \"safe text\" > realfile.txt (ordinary local redirection)" "$HOOK" "$(make_payload 'echo \"safe text\" > realfile.txt')"
 expect_pass "(q) echo x >> /tmp/out.txt (ordinary local append)" "$HOOK" "$(make_payload 'echo x >> /tmp/out.txt')"
-expect_block "(r) bash -c \"echo x > /tmp/out\" (opaque execution remains an action-specific refusal)" "$HOOK" "$(make_payload 'bash -c \"echo x > /tmp/out\"')"
+expect_pass "(r) bash -c \"echo x > /tmp/out\" (unbound ordinary shell work)" "$HOOK" "$(make_payload 'bash -c \"echo x > /tmp/out\"')"
 
 report

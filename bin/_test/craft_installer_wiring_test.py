@@ -52,7 +52,7 @@ if name=="install-hooks.py":
     path.parent.mkdir(parents=True,exist_ok=True);path.write_text("{}")
 if name=="verify-enforcement.py" and os.environ.get("FAIL_VERIFY"):sys.exit(1)
 '''
-    for name in ("frontmatter_validation.py", "build.py", "wire-enforcement.py", "check-deploy-drift.py", "install-craft-hook-router.py", "install-hooks.py", "verify-enforcement.py"):
+    for name in ("frontmatter_validation.py", "build.py", "wire-enforcement.py", "check-deploy-drift.py", "install-craft-hook-router.py", "install-hooks.py", "verify-enforcement.py", "install-codex.py"):
         (scripts / name).write_text(driver)
     for name in ("install-hooks", "verify-enforcement"):
         (scripts / (name + ".sh")).write_text(
@@ -133,6 +133,17 @@ def main() -> None:
                 installed = json.loads((Path(env["HOME"]) / ".craft-agent/preferences.json").read_text())
                 assert installed["notes"].startswith("Preserve this note\n\n")
                 assert installed["name"] == "Operator" and installed["theme"] == "dark"
+    with tempfile.TemporaryDirectory() as raw:
+        repo, _, env = fixture(Path(raw))
+        target = Path(env['HOME']) / '.codex'
+        result = subprocess.run(['bash', str(repo/'bin/install.sh'), '--codex-home', str(target)],
+                                env=env, capture_output=True, text=True, timeout=30)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert records(env) == [['frontmatter_validation.py', '--check-dependency'],
+                                ['install-codex.py', '--codex-home', str(target)]], records(env)
+        result = subprocess.run(['bash', str(repo/'bin/install.sh'), '--codex-home', str(target),
+                                 '--include-global-preferences'], env=env, capture_output=True, text=True, timeout=30)
+        assert result.returncode == 2, result.stdout + result.stderr
     print("craft_installer_wiring_test: PASS")
 
 
