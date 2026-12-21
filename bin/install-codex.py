@@ -131,7 +131,7 @@ def install_files(home, expected, owned, revision, verify_source, before, owners
     # A colliding SKILL.md owns its whole skill directory. Never add package
     # support files to a different operator-defined skill of the same name.
     conflicting_skills = set()
-    for name in expected:
+    for name in set(expected) | set(owned):
         if not name.endswith("/SKILL.md"):
             continue
         try:
@@ -139,7 +139,7 @@ def install_files(home, expected, owned, revision, verify_source, before, owners
         except (OSError, ValueError):
             conflicting_skills.add(str(Path(name).parent))
             continue
-        if current is not None and current not in (owned.get(name), expected_records[name]):
+        if current is not None and current not in (owned.get(name), expected_records.get(name)):
             conflicting_skills.add(str(Path(name).parent))
     for name in sorted(set(expected) | set(owned)):
         if any(str(parent) in conflicting_skills for parent in Path(name).parents):
@@ -174,10 +174,17 @@ def install_files(home, expected, owned, revision, verify_source, before, owners
     # can be adopted without treating user changes as installation-owned files.
     journal = home / 'skills/.siege-configs-pending.json'
     journal_before = existing_file(home, 'skills/.siege-configs-pending.json')
-    pending = {'schema_version': 1, 'source_revision': revision, 'files': accepted}
+    # Keep adopted predecessor ownership until the new receipt commits. A
+    # second interrupted upgrade must still recognize mixed older generations.
+    previous_pending = {}
+    for name, previous_revision in (ownership_sources or {}).items():
+        if name in owned and owned[name] != accepted.get(name):
+            previous_pending.setdefault(previous_revision, {})[name] = owned[name]
+    pending = {'schema_version': 1, 'source_revision': revision, 'files': accepted,
+               'previous_conflicts': previous_pending}
     pending_raw = json.dumps(pending, sort_keys=True).encode() + b'\n'
     if journal_before['raw'] != pending_raw:
-        trust.publish_bytes(journal, journal_before, pending_raw)
+        trust.publish_bytes(journal, journal_before, pending_raw, atomic_create=True)
     for name, saved, desired, _ in changes:
         path = home / name
         if desired is None:
@@ -187,7 +194,7 @@ def install_files(home, expected, owned, revision, verify_source, before, owners
             retire_file(home, name, saved)
         else:
             create_parents(home, path.parent)
-            trust.publish_bytes(path, saved, desired[0], executable=desired[1])
+            trust.publish_bytes(path, saved, desired[0], executable=desired[1], atomic_create=True)
     for name, expected_record in accepted.items():
         if installed_record(home / name, existing_file(home, name)) != expected_record:
             raise ValueError(f'installed bytes changed before receipt: {name}')
@@ -210,7 +217,7 @@ def install_files(home, expected, owned, revision, verify_source, before, owners
     if {k:v for k,v in result.items() if k != 'installed_at'} == {k:v for k,v in existing_receipt.items() if k != 'installed_at'}:
         result = existing_receipt
     else:
-        trust.publish_bytes(receipt, before, json.dumps(result, indent=2, sort_keys=True).encode() + b'\n')
+        trust.publish_bytes(receipt, before, json.dumps(result, indent=2, sort_keys=True).encode() + b'\n', atomic_create=True)
     if trust.document(trust.snapshot(receipt)) != result:
         raise ValueError('Codex installation receipt changed after publication')
     return result
@@ -239,7 +246,14 @@ def retire_file(home, name, saved):
             retained = trust.snapshot_at(retired_fd, 'artifact')
             (folder / 'receipt.json').write_text(json.dumps({'path': name, 'sha256': retained['fingerprint'][-1]}) + '\n')
             if not trust.same_version(retained, saved):
-                raise ValueError(f'obsolete file changed during retirement; retained in {folder}')
+                # The version moved was never authorized for retirement. Restore
+                # to the unused active path atomically, or retain it if another
+                # writer has already created a replacement there.
+                try:
+                    trust.rename_noreplace_at(retired_fd, 'artifact', parent_fd, path.name)
+                except FileExistsError as error:
+                    raise ValueError(f'obsolete file changed during retirement; active replacement kept, displaced bytes retained in {folder}') from error
+                raise ValueError(f'obsolete file changed during retirement; current version restored: {name}')
         finally:
             os.close(retired_fd)
     finally:
@@ -285,18 +299,26 @@ def install(home, repo=ROOT):
             owned.update(validated)
             ownership_sources.update({name: previous_revision for name in validated})
         pending = trust.document(trust.snapshot(home / 'skills/.siege-configs-pending.json', missing=True))
-        if pending:
+        if pending and (pending.get('source_revision'), pending.get('files')) != (
+                prior.get('source_revision'), prior.get('files')):
             # A pending journal never assigns ownership to arbitrary paths.
             # Reconstruct its source, then admit only its exact recorded bytes.
-            pending_records = previous_records(pending, repo, revision, records(expected))
-            for name, record in pending_records.items():
-                try:
-                    current = installed_record(home / name, existing_file(home, name))
-                except (OSError, ValueError):
-                    continue  # Leave a conflicting operator path for the ordinary install plan.
-                if current == record:
-                    owned[name] = record
-                    ownership_sources[name] = pending['source_revision']
+            historical = pending.get('previous_conflicts', {})
+            if not isinstance(historical, dict):
+                raise ValueError('invalid pending predecessor ownership')
+            candidates = [{'schema_version': 1, 'source_revision': previous_revision, 'files': files}
+                          for previous_revision, files in historical.items()]
+            candidates.append(pending)
+            for candidate in candidates:
+                pending_records = previous_records(candidate, repo, revision, records(expected))
+                for name, record in pending_records.items():
+                    try:
+                        current = installed_record(home / name, existing_file(home, name))
+                    except (OSError, ValueError):
+                        continue  # Leave a conflicting operator path for the ordinary install plan.
+                    if current == record:
+                        owned[name] = record
+                        ownership_sources[name] = candidate['source_revision']
         return install_files(home, expected, owned, revision, verify_source, before, ownership_sources)
 
 

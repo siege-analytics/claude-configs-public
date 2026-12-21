@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Native user profile installation, migration and interruption recovery."""
+from contextlib import contextmanager
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -128,6 +130,121 @@ class CodexInstall(unittest.TestCase):
         self.assertFalse(self.receipt.exists())
         result = self.apply()
         self.assertEqual(result['files'], installer.records(self.expected))
+
+    def test_retired_custom_skill_retains_its_support(self):
+        for name, (data, _) in self.prior.items():
+            self.file(name, data)
+        entry = self.file('skills/demo/SKILL.md', b'customized entry')
+        support = self.home / 'skills/demo/obsolete.md'
+        self.expected = {'AGENTS.md': self.expected['AGENTS.md']}
+        result = self.apply(installer.records(self.prior))
+        self.assertEqual(entry.read_bytes(), b'customized entry')
+        self.assertEqual(support.read_bytes(), b'old support')
+        self.assertIn('skills/demo/SKILL.md', result['preserved_conflicts'])
+        self.assertIn('skills/demo/obsolete.md', result['preserved_conflicts'])
+
+    def test_multiple_interrupted_generations_keep_adopted_ownership(self):
+        a, b, c = 'a' * 40, 'b' * 40, 'c' * 40
+        packages = {
+            a: {'AGENTS.md': (b'A', False)},
+            b: {'AGENTS.md': (b'B', False)},
+            c: {'AGENTS.md': (b'C', False)},
+        }
+        @contextmanager
+        def frozen(repo, revision, layout):
+            yield revision, None
+        revision = a
+        original_publish = installer.trust.publish_bytes
+
+        def stop_before_receipt(path, before, raw, **kwargs):
+            if path == self.receipt:
+                raise OSError('interruption after kernel B')
+            return original_publish(path, before, raw, **kwargs)
+
+        def stop_before_kernel(path, before, raw, **kwargs):
+            if path == self.home / 'AGENTS.md':
+                raise OSError('interruption after journal C')
+            return original_publish(path, before, raw, **kwargs)
+
+        with patch.object(installer.build, 'frozen_deploy_build', frozen), \
+             patch.object(installer.build, 'validate_deploy_source', side_effect=lambda _: revision), \
+             patch.object(installer, 'package_files', side_effect=lambda source, _: packages[source]), \
+             patch.object(installer.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)):
+            installer.install(self.home)
+            revision = b
+            with patch.object(installer.trust, 'publish_bytes', stop_before_receipt):
+                with self.assertRaisesRegex(OSError, 'interruption after kernel B'):
+                    installer.install(self.home)
+            self.assertEqual((self.home/'AGENTS.md').read_bytes(), b'B')
+            revision = c
+            with patch.object(installer.trust, 'publish_bytes', stop_before_kernel):
+                with self.assertRaisesRegex(OSError, 'interruption after journal C'):
+                    installer.install(self.home)
+            self.assertEqual((self.home/'AGENTS.md').read_bytes(), b'B')
+            result = installer.install(self.home)
+        self.assertEqual(result['state'], 'verified')
+        self.assertEqual((self.home/'AGENTS.md').read_bytes(), b'C')
+
+    def test_first_publication_does_not_use_hard_links(self):
+        with patch.object(installer.trust, 'rename_noreplace_at', wraps=installer.trust.rename_noreplace_at) as move:
+            result = self.apply()
+        self.assertEqual(move.call_count, len(self.expected) + 2)
+        self.assertEqual(result['state'], 'verified')
+        for path in (self.receipt, self.home/'skills/.siege-configs-pending.json', self.home/'AGENTS.md'):
+            self.assertEqual(path.stat().st_nlink, 1)
+
+    def test_first_publication_never_overwrites_racing_file(self):
+        original = installer.trust.rename_noreplace_at
+        target = self.home/'AGENTS.md'
+
+        def race(src_fd, src_name, dst_fd, dst_name):
+            if dst_name == 'AGENTS.md':
+                target.write_bytes(b'operator created')
+            return original(src_fd, src_name, dst_fd, dst_name)
+
+        with patch.object(installer.trust, 'rename_noreplace_at', race):
+            with self.assertRaisesRegex(ValueError, 'concurrent file creation'):
+                self.apply()
+        self.assertEqual(target.read_bytes(), b'operator created')
+        self.assertFalse(self.receipt.exists())
+
+    def test_concurrent_retirement_restores_unauthorized_edit(self):
+        name = 'skills/demo/obsolete.md'
+        path = self.file(name, b'old support')
+        saved = installer.existing_file(self.home, name)
+        original = os.rename
+
+        def race(src, dst, **kwargs):
+            if src == path.name:
+                path.write_bytes(b'operator edited')
+            return original(src, dst, **kwargs)
+
+        with patch.object(installer.os, 'rename', race):
+            with self.assertRaisesRegex(ValueError, 'current version restored'):
+                installer.retire_file(self.home, name, saved)
+        self.assertEqual(path.read_bytes(), b'operator edited')
+
+    def test_concurrent_retirement_keeps_new_replacement(self):
+        name = 'skills/demo/obsolete.md'
+        path = self.file(name, b'old support')
+        saved = installer.existing_file(self.home, name)
+        original = os.rename
+
+        def race(src, dst, **kwargs):
+            if src == path.name:
+                path.write_bytes(b'operator edited')
+                original(src, dst, **kwargs)
+                path.write_bytes(b'new operator entry')
+            else:
+                original(src, dst, **kwargs)
+
+        with patch.object(installer.os, 'rename', race):
+            with self.assertRaisesRegex(ValueError, 'active replacement kept'):
+                installer.retire_file(self.home, name, saved)
+        self.assertEqual(path.read_bytes(), b'new operator entry')
+        retained = list((self.home/'.siege-retired').glob('*/artifact'))
+        self.assertEqual(len(retained), 1)
+        self.assertEqual(retained[0].read_bytes(), b'operator edited')
 
     def test_pending_hash_cannot_claim_a_nonpackage_path(self):
         record = installer.file_record(b'private', False)
