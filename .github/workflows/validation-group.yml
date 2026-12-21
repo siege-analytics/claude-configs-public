@@ -178,6 +178,7 @@ jobs:
           python3 bin/_test/release_handoff_test.py
           python3 bin/_test/release_version_test.py
           python3 scripts/ci/main-publication-test.py
+          python3 scripts/ci/back-sync-main-test.py
           python3 bin/_test/deploy_source_policy_test.py
           python3 bin/_test/local_validation_test.py
           python3 bin/_test/frontmatter_validation_test.py
