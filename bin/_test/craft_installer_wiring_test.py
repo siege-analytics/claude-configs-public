@@ -144,6 +144,20 @@ def main() -> None:
         result = subprocess.run(['bash', str(repo/'bin/install.sh'), '--codex-home', str(target),
                                  '--include-global-preferences'], env=env, capture_output=True, text=True, timeout=30)
         assert result.returncode == 2, result.stdout + result.stderr
+        assert '--codex-home is a separate installation target' in result.stderr
+    with tempfile.TemporaryDirectory() as raw:
+        repo, _, env = fixture(Path(raw))
+        target = Path(env['HOME']) / '.claude'
+        result = subprocess.run(['bash', str(repo/'bin/install.sh'), '--claude-home', str(target)],
+                                env=env, capture_output=True, text=True, timeout=30)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert records(env) == [['frontmatter_validation.py', '--check-dependency'],
+                                ['install-codex.py', '--claude-home', str(target)]], records(env)
+        for extras in (['--workspace', 'test'], ['--no-craft-agent'], ['--include-global-preferences'],
+                       ['--codex-home', str(Path(env['HOME']) / '.codex')]):
+            result = subprocess.run(['bash', str(repo/'bin/install.sh'), '--claude-home', str(target), *extras],
+                                    env=env, capture_output=True, text=True, timeout=30)
+            assert result.returncode == 2, result.stdout + result.stderr
     print("craft_installer_wiring_test: PASS")
 
 
