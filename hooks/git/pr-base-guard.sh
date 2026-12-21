@@ -352,12 +352,22 @@ if [[ "$COMMAND" =~ ^[[:space:]]*cd[[:space:]]+([^[:space:];&]+) ]]; then
         *) CD_TARGET="$CWD/$CD_TARGET" ;;
     esac
     if [[ -d "$CD_TARGET" ]]; then
-        OUTER_TOP=$(git -C "$CWD" rev-parse --show-toplevel 2>/dev/null || echo "")
-        TARGET_TOP=$(git -C "$CD_TARGET" rev-parse --show-toplevel 2>/dev/null || echo "")
-        if [[ -z "$TARGET_TOP" ]]; then
-            exit 0
-        fi
-        if [[ "$OUTER_TOP" != "$TARGET_TOP" ]]; then
+        # A registered linked worktree has a different top-level path but
+        # shares the same git-common-dir. Accept that one-repository case so
+        # a literal leading `cd /path/to/worktree && gh pr create ...` can be
+        # classified against its actual head. Separate clones/repositories
+        # and unresolved paths keep the existing yield posture.
+        git_common_dir() {
+            local dir="$1" top common
+            top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || echo "")
+            common=$(git -C "$dir" rev-parse --git-common-dir 2>/dev/null || echo "")
+            [[ -n "$top" && -n "$common" ]] || return 1
+            [[ "$common" == /* ]] || common="$top/$common"
+            (cd "$common" 2>/dev/null && pwd -P)
+        }
+        OUTER_COMMON=$(git_common_dir "$CWD" 2>/dev/null || echo "")
+        TARGET_COMMON=$(git_common_dir "$CD_TARGET" 2>/dev/null || echo "")
+        if [[ -z "$TARGET_COMMON" || "$OUTER_COMMON" != "$TARGET_COMMON" ]]; then
             exit 0
         fi
         EFFECTIVE_CWD="$CD_TARGET"
