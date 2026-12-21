@@ -74,6 +74,7 @@ session_artifacts() {
 resolver() { "${SCRUB[@]}" CRAFT_SESSION_ID="$1" python3 "$RESOLVER" "${@:2}"; }
 resolver_nosession() { "${SCRUB[@]}" python3 "$RESOLVER" "$@"; }
 run_gate() { "${SCRUB[@]}" CRAFT_SESSION_ID="$1" CRAFT_AGENT_WORKSPACE="$WS" bash "$HOOK" <<<"$(payload "$2")"; }
+run_gate_task() { "${SCRUB[@]}" CCP_TASK_ID="$1" CRAFT_SESSION_ID="$2" CRAFT_AGENT_WORKSPACE="$WS" bash "$HOOK" <<<"$(payload "$3")"; }
 run_gate_nosession() { "${SCRUB[@]}" CRAFT_AGENT_WORKSPACE="$WS" bash "$HOOK" <<<"$(payload "$1")"; }
 
 # --- resolver unit checks ------------------------------------------------
@@ -102,7 +103,7 @@ sg_unknown="$(resolver_nosession --workspace "$WS" --session-gate --gate-name th
 # This fixture intentionally has NO Git repository. Preserve the empty-root
 # filesystem compatibility case below without blessing an unresolvable Git root.
 session_artifacts
-if out="$(run_gate "$SID" "git checkout -b feature/empty-reporoot-unresolved" 2>&1)"; then
+if out="$(run_gate_task "$TICKET" "$SID" "git checkout -b feature/empty-reporoot-unresolved" 2>&1)"; then
   fail "a Git mutation with no resolvable repository owner must BLOCK"
 fi
 grep -qi 'cannot resolve repository toplevel' <<<"$out" \

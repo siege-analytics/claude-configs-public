@@ -159,6 +159,8 @@ class Safety(unittest.TestCase):
             self.g.assertGate(0, command, env=self.env)
             subprocess.run(['git', '-C', str(mirror), 'fsck', *flags.split()], env=self.env,
                            check=True, capture_output=True, timeout=15)
+        self.g.task('o/r#fsck', mirror, status='reviewing')
+        self.env['CCP_TASK_ID'] = 'o/r#fsck'
         for flags in ['--lost-found', '--full --lost-found', '--unexpected', '--output=outside']:
             self.g.assertGate(2, 'git -C '+str(mirror)+' fsck '+flags, env=self.env)
         self.g.assertGate(2, 'git -C '+str(mirror)+' fsck --full && touch '+str(self.repo/'outside'), env=self.env)
@@ -436,6 +438,8 @@ class Safety(unittest.TestCase):
                         'command -v docker | head -1'):
             result = self.hook('hooks/bash/task-mutation-guard.sh', command)
             self.assertEqual(result.returncode, 0, command + result.stderr)
+        self.g.task('o/r#lookup', self.repo, status='reviewing')
+        self.env['CCP_TASK_ID'] = 'o/r#lookup'
         forbidden = ('command docker version', 'command -p -v docker',
                      'command -v', 'command -v --unknown',
                      'command -v "$TOOL"', 'command -v $(touch lookup-effect)',
@@ -503,6 +507,8 @@ class Safety(unittest.TestCase):
         (scratch / "notes.md").write_text("changed")
         foreign = self.g.ws / "foreign"
         foreign.mkdir()
+        self.g.task('o/r#copy', scratch, status='implementing')
+        self.env['CCP_TASK_ID'] = 'o/r#copy'
         for command in ("cp notes.md " + shlex.quote(str(foreign / "f")) + " --su .bak",
                         "cp --target-d " + shlex.quote(str(foreign)) + " notes.md"):
             target = foreign / ("notes.md" if "--target-d" in command else "f")
@@ -527,6 +533,8 @@ class Safety(unittest.TestCase):
         subprocess.run(command, shell=True, cwd=self.repo, env=self.env, check=True, stdout=subprocess.DEVNULL, timeout=120)
         self.assertTrue(marker.exists())
         marker.unlink()
+        self.g.task('o/r#textconv', self.repo, status='reviewing')
+        self.env['CCP_TASK_ID'] = 'o/r#textconv'
         self.assert_denied_without_effect("hooks/bash/task-mutation-guard.sh", command, marker)
         for safe in ("git show --no-textconv HEAD:file.dat", "git reflog -8 --date=iso",
                      "ls -d .; git reflog -8 --date=iso", "cat file.dat | head -1 | wc -l"):

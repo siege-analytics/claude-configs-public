@@ -35,6 +35,9 @@ class DiffFilesReader(unittest.TestCase):
                     self.f.assertGate(0, command)
 
     def test_options_config_expansions_and_shell_companions_are_not_readers(self):
+        # These negative probes must reach parser/action-specific denials in a
+        # selected Task; taskless ordinary commands are intentionally allowed.
+        self.f.task('diff-options', self.f.repo)
         for tail in ('', '-q', '--quiet --unknown', '--quiet --output=outside',
                      '--quiet -ooutside', '--quiet --ext-diff', '--quiet --textconv',
                      '--quiet --help', '--quiet --exit-code', '--quiet -- file'):

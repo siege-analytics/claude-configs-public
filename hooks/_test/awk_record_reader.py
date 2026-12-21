@@ -78,13 +78,15 @@ class RecordReader(unittest.TestCase):
                                         capture_output=True, env=self.f.env, timeout=10)
                 self.assertEqual((result.returncode, result.stdout), (0, '3 ## Release ### Fixes\n'))
         mutation = 'awk ' + shlex.quote('{system("touch marker")}') + ' ' + shlex.quote(str(self.source))
+        # The dangerous program must be refused by the parser under a selected
+        # Task, not by a workspace-wide taskless default.
+        self.f.task('awk-record', self.f.a)
         self.assertNotEqual(self.classify(mutation).returncode, 0)
         self.assertEqual(self.f.hook(mutation).returncode, 2)
         target = self.f.b / 'external'
         target.write_text('unchanged')
         output = self.f.a / 'linked-output'
         output.symlink_to(target)
-        self.f.task('awk-record', self.f.a)
         command = 'awk ' + shlex.quote(PROGRAM) + ' ' + shlex.quote(str(self.source)) + ' > ' + shlex.quote(str(output))
         self.assertEqual(self.f.hook(command).returncode, 2)
         self.assertEqual(target.read_text(), 'unchanged')
