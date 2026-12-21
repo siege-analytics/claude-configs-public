@@ -9711,10 +9711,10 @@
     },
     {
       "canonical_source": "skills/create-pr/SKILL.md",
-      "characters": 17441,
-      "content_sha256": "bd7952ec7d6c9223bb3f9fa6b18286ce242420df9308f7ec9e9b404cb5df3261",
+      "characters": 19024,
+      "content_sha256": "010e9de283bd133f94bbb75a37fe34f24b401ea74d09a7f8427c211e14412f3e",
       "description": "Create a pull request with structured description, linked tickets, and commit narrative. Enforces bidirectional linking.",
-      "estimated_tokens": 4361,
+      "estimated_tokens": 4756,
       "frontmatter_name": "create-pr",
       "generated_outputs": [
         "dist/nested/skills/create-pr",
@@ -9743,7 +9743,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 400,
+      "lines": 398,
       "owner": [
         "unknown"
       ],
@@ -12249,6 +12249,7 @@
         "hooks/_test/git_hook_fast_skip.test.sh",
         "hooks/_test/github_merge_queue.py",
         "hooks/_test/lean_publication_review.py",
+        "hooks/_test/pr_base_guard.test.sh",
         "hooks/_test/progressive_loading.test.sh",
         "hooks/_test/quoted_publication_metadata.py",
         "hooks/_test/review_risk_policy.test.sh",
@@ -13323,9 +13324,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2462820,
+    "characters": 2464403,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 615780,
+    "estimated_tokens": 616175,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13346,7 +13347,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1297484,
-      "unclassified": 1066230
+      "unclassified": 1067813
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13358,7 +13359,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324399,
-      "unclassified": 266598
+      "unclassified": 266993
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,

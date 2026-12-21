@@ -32,6 +32,23 @@ make_payload() {
     python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$1" "$TMP_REPO"
 }
 
+payload_for_cwd() {
+    python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$1" "$2"
+}
+
+expect_route() {
+    local name="$1" payload="$2" expected="$3" actual
+    actual=$(printf '%s' "$payload" | PR_BASE_GUARD_CLASSIFY=1 bash "$HOOK" 2>/dev/null)
+    if [[ "$actual" == "$expected" ]]; then
+        _HARNESS_PASS=$((_HARNESS_PASS + 1))
+        printf '  [PASS] %s (route %s)\n' "$name" "${actual:-unresolved}"
+    else
+        _HARNESS_FAIL=$((_HARNESS_FAIL + 1))
+        _HARNESS_FAILED_NAMES+=("$name")
+        printf '  [FAIL] %s (expected route %s, got %s)\n' "$name" "${expected:-unresolved}" "${actual:-unresolved}"
+    fi
+}
+
 # Mock repo-default lookup so explicit selectors can be distinguished from
 # the checkout's repository. The selected repository has main; cwd defaults
 # to develop. Without selector propagation these feature heads appear safe.
@@ -135,6 +152,65 @@ expect_pass "(t) gh pr merge (not pr create)" "$HOOK" \
 
 expect_pass "(u) chained command with newline yields" "$HOOK" \
     "$(make_payload $'cd /tmp\ngh pr create --base main' 'feature/foo')"
+
+# A literal leading cd into a registered worktree of the same repository has
+# an unambiguous target and should classify against that worktree's head.
+# Keep the caller's commit valid and the worktree's candidate distinct so the
+# self-review hook must identify which checkout actually owns the PR action.
+git -C "$TMP_REPO" commit --allow-empty -q -m $'fix: reviewed outer fixture #1770\n\nReview-Tier: A\nSelf-Review: outer fixture reviewed'
+OUTER_HEAD=$(git -C "$TMP_REPO" rev-parse HEAD)
+TASK_WORKTREE="$TMP_REPO-task-worktree"
+git -C "$TMP_REPO" worktree add -q -b bugfix/task-worktree-route "$TASK_WORKTREE" HEAD
+git -C "$TASK_WORKTREE" commit --allow-empty -q -m 'unreviewed worktree candidate'
+TASK_HEAD=$(git -C "$TASK_WORKTREE" rev-parse HEAD)
+if [[ "$TASK_HEAD" != "$OUTER_HEAD" ]]; then
+    _HARNESS_PASS=$((_HARNESS_PASS + 1))
+    echo "  [PASS] (u1) linked worktree has a distinct candidate commit"
+else
+    _HARNESS_FAIL=$((_HARNESS_FAIL + 1))
+    _HARNESS_FAILED_NAMES+=("(u1) linked worktree has a distinct candidate commit")
+    echo "  [FAIL] (u1) linked worktree unexpectedly shares the caller commit"
+fi
+TASK_SUBDIR="$TASK_WORKTREE/subdir"
+mkdir -p "$TASK_SUBDIR"
+COMPOUND_PR="cd $TASK_WORKTREE && CCP_TASK_ID=fixture-task gh pr create --repo siege-analytics/claude-configs-public --base develop --head bugfix/task-worktree-route --title x --body-file pr-body.md"
+expect_route "(u2) linked worktree compound resolves to its own PR route" \
+    "$(payload_for_cwd "$COMPOUND_PR" "$TASK_SUBDIR")" "not-main-role"
+expect_route "(u3) direct command from linked worktree resolves to same route" \
+    "$(payload_for_cwd 'CCP_TASK_ID=fixture-task gh pr create --repo siege-analytics/claude-configs-public --base develop --head bugfix/task-worktree-route --title x --body-file pr-body.md' "$TASK_SUBDIR")" "not-main-role"
+
+PUBLICATION=$(printf '%s' "$COMPOUND_PR" | python3 "$REPO_ROOT/hooks/lib/command-text.py" --publication "$TASK_SUBDIR")
+PUBLICATION_CWD=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; print(json.load(sys.stdin)["cwd"])')
+if [[ "$(cd "$PUBLICATION_CWD" && pwd -P)" == "$(cd "$TASK_WORKTREE" && pwd -P)" && "$(git -C "$PUBLICATION_CWD" rev-parse HEAD)" == "$TASK_HEAD" && "$TASK_HEAD" != "$OUTER_HEAD" ]]; then
+    _HARNESS_PASS=$((_HARNESS_PASS + 1))
+    echo "  [PASS] (u4) publication review selects the distinct linked worktree commit"
+else
+    _HARNESS_FAIL=$((_HARNESS_FAIL + 1))
+    _HARNESS_FAILED_NAMES+=("(u4) publication review selects the distinct linked worktree commit")
+    printf '  [FAIL] (u4) publication cwd %s did not match %s\n' "$PUBLICATION_CWD" "$TASK_WORKTREE"
+fi
+
+OUTER_PR="CCP_TASK_ID=fixture-task gh pr create --repo siege-analytics/claude-configs-public --base develop --head bugfix/task-worktree-route --title x --body-file pr-body.md"
+expect_pass "(u4a) self-review passes the valid caller commit" "$REPO_ROOT/hooks/git/self-review.sh" \
+    "$(payload_for_cwd "$OUTER_PR" "$TMP_REPO")"
+expect_block_because "(u4b) self-review checks the distinct worktree commit" "$REPO_ROOT/hooks/git/self-review.sh" \
+    "$(payload_for_cwd "$COMPOUND_PR" "$TASK_SUBDIR")" "Self-Review:"
+DIRECT_TASK_PR="CCP_TASK_ID=fixture-task gh pr create --repo siege-analytics/claude-configs-public --base develop --head bugfix/task-worktree-route --title x --body-file pr-body.md"
+expect_block_because "(u4c) direct subdirectory publication checks the worktree commit" "$REPO_ROOT/hooks/git/self-review.sh" \
+    "$(payload_for_cwd "$DIRECT_TASK_PR" "$TASK_SUBDIR")" "Self-Review:"
+
+OTHER_REPO="$TMP_REPO-other"
+mkdir -p "$OTHER_REPO"
+git -C "$OTHER_REPO" init -q -b feature/other
+git -C "$OTHER_REPO" config user.email "other@example.test"
+git -C "$OTHER_REPO" config user.name "other"
+echo other > "$OTHER_REPO/other.txt"
+git -C "$OTHER_REPO" add other.txt
+git -C "$OTHER_REPO" commit -q -m other
+expect_route "(u5) separate repository cd remains unresolved" \
+    "$(payload_for_cwd "cd $OTHER_REPO && CCP_TASK_ID=fixture-task gh pr create --repo owner/repo --base develop --head feature/other --title x" "$TMP_REPO")" ""
+expect_route "(u6) dynamic cd remains unresolved" \
+    "$(payload_for_cwd 'cd "$TASK_WORKTREE" && CCP_TASK_ID=fixture-task gh pr create --repo owner/repo --base develop --head bugfix/task-worktree-route --title x' "$TMP_REPO")" ""
 
 # --- GitLab parity (CCP#201): glab mr create ---
 
