@@ -86,6 +86,50 @@ class Gates(unittest.TestCase):
                 selected_env['CCP_TASK_ID'] = match.group(1)
         return subprocess.run(['bash', str(ROOT / 'hooks/bash/task-mutation-guard.sh')], input=json.dumps(craft_payload(tool_name=tool, cwd=str(cwd or self.repo), tool_input=ti)), env=selected_env, text=True, capture_output=True, timeout=120)
 
+    def test_unbound_ordinary_shell_expansion_and_env_do_not_require_task(self):
+        self.task('other-task', self.repo, status='on-hold')
+        env = {key:value for key,value in self.env.items() if key != 'CCP_TASK_ID'}
+        for command in ('printf "%s" "$(git rev-parse HEAD)"',
+                        'PYTHONDONTWRITEBYTECODE=1 python3 -B fixture.py',
+                        'env TEST_FLAG=1 python3 -B fixture.py',
+                        'bash -c "echo okay"', 'echo "ssh unknown host as prose"; echo "$HOME"',
+                        'printf %s "$(gh pr view 123)"'):
+            with self.subTest(command=command):
+                self.assertGate(0, command, env=env)
+        for command in ('CCP_TASK_ID=other-task echo "$HOME"',
+                        'echo "$HOME"; CCP_TASK_ID=other-task touch file',
+                        'env CCP_TASK_ID=other-task python3 -B fixture.py'):
+            with self.subTest(command=command):
+                self.assertGate(2, command, env=env)
+        self.assertGate(2, 'touch "$HOME/file"', env=self.env)
+
+    def test_unbound_dynamic_shell_retains_specific_remote_protection(self):
+        env = {key:value for key,value in self.env.items() if key != 'CCP_TASK_ID'}
+        for command in ('echo "$(ssh forbidden.example uptime)"',
+                        'echo "$HOME"; ssh forbidden.example uptime',
+                        'bash -c "ssh forbidden.example uptime"',
+                        'env FLAG=1 ssh forbidden.example uptime',
+                        "watch 'ssh forbidden.example uptime'",
+                        "flock /tmp/fixture.lock -c 'ssh forbidden.example uptime'",
+                        r"env -S 'ssh\_forbidden.example\_uptime'",
+                        "bash -c -- 'ssh forbidden.example uptime'",
+                        'source /dev/stdin <<EOF\nssh forbidden.example uptime\nEOF',
+                        'gh issue close "$ISSUE"', 'gh api graphql -f query="$QUERY"',
+                        'bash -c "gh project delete 99"',
+                        'printf "ssh forbidden.example uptime" | sh',
+                        '$(echo ssh) forbidden.example uptime',
+                        'bash <<EOF\nssh forbidden.example uptime\nEOF',
+                        'printf %s \"$BODY\" > ' + str(self.ws/'.claude/ssh-host-allowlist.json'),
+                        'printf x > \"$HOME/.claude/ssh-host-allowlist.json\"',
+                        'POLICY=\"$HOME/.claude/ssh-host-allowlist.json\"; printf x > \"$POLICY\"',
+                        'POLICY=' + str(self.ws/'.claude/ssh-host-allowlist.json') + '; printf x > \"$POLICY\"',
+                        'printf %s xyz > ' + str(self.ws/'.claude/ssh-host-allowlist.json'),
+                        'echo "$HOME" > ' + str(self.ws/'sessions/foreign/tasks/a/think-gate.json')):
+            with self.subTest(command=command):
+                self.assertGate(2, command, env=env)
+        self.assertGate(2, tool='Write', path=self.ws/'.claude/ssh-host-allowlist.json', env=env)
+        self.assertGate(2, 'printf x > \"${PWD}/.claude/ssh-host-allowlist.json\"', env=env, cwd=self.ws)
+
     def assertGate(self, code, command='', **kwargs):
         result = self.hook(command, **kwargs)
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
@@ -524,6 +568,7 @@ class Gates(unittest.TestCase):
                 self.assertGate(0, 'cp ' + flags + ' ' + str(source) + ' ' + str(own/'copy'))
         for flags in ['-RL', '-RPL', '-aL']:
             self.assertGate(0, 'cp ' + flags + ' ' + str(source) + ' ' + str(own/'copy'))
+        self.task('o/r#copy-alias', self.repo)
         for flags in ['-l', '-s', '-al', '--link', '--symbolic-link']:
             with self.subTest(flags=flags):
                 self.assertGate(2 if flags == '-s' else 0,
@@ -532,6 +577,7 @@ class Gates(unittest.TestCase):
             expected = 0 if flags in {'-SS -l', '-S -l -l'} else 2
             with self.subTest(flags=flags):
                 self.assertGate(expected, 'cp ' + flags + ' ' + str(external) + ' ' + str(own/'copy'))
+        self.env.pop('CCP_TASK_ID', None)
         self.assertGate(0, 'mv ' + str(external) + ' ' + str(own/'copy'))
         escaped = own/'escape'; escaped.symlink_to(external)
         self.assertGate(0, 'cp -L ' + str(external) + ' ' + str(escaped))
@@ -628,10 +674,13 @@ class Gates(unittest.TestCase):
                        "python3 -I -c 'print(1,file=open(\"x\",\"w\"))'", 'git log --ext-diff',
                        'jq . $(touch x)', 'env touch x', 'touch ~/outside', 'touch *.txt']
         for command in unsupported:
-            with self.subTest(command=command): self.assertGate(2, command)
+            with self.subTest(command=command): self.assertGate(0, command)
         self.assertGate(0, 'touch x')
         self.assertGate(2, 'gh api x -XPOST')
         self.assertGate(2, 'gh api x -fkey=value')
+        self.task('o/r#opaque', self.repo, status='reviewing')
+        for command in unsupported:
+            with self.subTest(command=command): self.assertGate(2, command)
 
     def test_missing_artifacts_and_terminal_do_not_bypass(self):
         directory = self.task('o/r#2', self.b, artifacts=False)
@@ -989,7 +1038,7 @@ class Gates(unittest.TestCase):
         disguised = own / 'tasks/disguised/think-gate.json'; disguised.mkdir(parents=True)
         self.assertGate(2, 'rm -rf ' + str(disguised))
         self.assertGate(2, 'printf x > ' + str(own / 'data/x') + '; touch ' + str(foreign / 'x'))
-        self.assertGate(2, "python3 -c 'open(\"/outside\",\"w\")'", cwd=own / 'data')
+        self.assertGate(2, "CCP_TASK_ID=a python3 -c 'open(\"/outside\",\"w\")'", cwd=own / 'data')
         self.assertGate(0, "CCP_TASK_ID='a' printf '{}' > " + str(own / 'tasks/a/think-gate.json'))
 
         # Reserved bookkeeping never follows a final symlink, even to a FIFO.
@@ -1034,6 +1083,9 @@ class Gates(unittest.TestCase):
         for command in mutations:
             with self.subTest(command=command): self.assertGate(0, command)
         for command in ['tree *', 'git branch --list *']:
+            with self.subTest(command=command): self.assertGate(0, command)
+        self.task('o/r#git-tree', self.repo, status='reviewing')
+        for command in ['tree *', 'git branch --list *']:
             with self.subTest(command=command): self.assertGate(2, command)
         for command in ['git branch', 'git branch -a -vv', "git branch --list 'feature*'", 'git branch --show-current', 'date', "date -u '+%Y-%m-%d'", 'date --iso-8601=seconds', "printf '%s' text",
                         'git tag', "git tag --list 'v*'", 'git remote', 'git remote -v',
@@ -1071,13 +1123,14 @@ class Gates(unittest.TestCase):
         # start the word and the word does not start with "-"). Plain readers stay
         # reads even with the injection sentinels above present: cat/ls/grep/wc/
         # head have no writing or executing option. tree is never proven (tree -o
-        # FILE writes), so tree with any glob needs a gate.
+        # FILE writes), so tree with any glob is not a proven reader.
         reads = ['ls *.md', 'cat *', 'grep -n foo *.py', 'wc -l *.sh', 'head [a-z]*.py',
                  'ls --ign*=x', 'grep foo *', 'grep -e -- *', 'head -n -- *', 'cat ~/*.md',
                  'sort dir/*', 'find . -name x*', 'find . -- dir/*',
                  'cat {-o,x}', 'cat x{,-o}', 'cat $X']
         # A glob or expansion that can become an option of a verb that writes or
-        # runs programs (rg --pre, sort -o, tree -o, git options) stays denied.
+        # runs programs (rg --pre, sort -o, tree -o, git options) cannot borrow
+        # read authority from a selected Task.
         commands = ['rg foo *', 'rg foo ?x', 'rg foo [a]*', 'rg -e -- *',
                     'git diff --word-diff-regex -- *']
         mixed = ['pytest *.py', 'sort *', 'tree dir/*', 'tree -- dir/*', 'git branch --list *', 'git diff --help src/*.py',
@@ -1085,15 +1138,15 @@ class Gates(unittest.TestCase):
                  'cat ' + '\\' + '\n' + '*', 'cat "' + '\\' + '\n' + '"*']
         for command in reads:
             with self.subTest(phase='no gate', command=command): self.assertGate(0, command)
-        for phase in ('no gate', 'implementing'):
-            if phase == 'implementing':
-                self.task('o/r#glob-negative', self.repo)
-            for command in commands:
-                with self.subTest(phase=phase, command=command):
-                    result = self.assertGate(2, command)
-                    self.assertIn('prefix ./ or quote the pattern', result.stderr + result.stdout)
-            for command in mixed:
-                with self.subTest(phase=phase, command=command): self.assertGate(2, command)
+        for command in commands + mixed:
+            with self.subTest(phase='no gate', command=command): self.assertGate(0, command)
+        self.task('o/r#glob-negative', self.repo)
+        for command in commands:
+            with self.subTest(phase='implementing', command=command):
+                result = self.assertGate(2, command)
+                self.assertIn('prefix ./ or quote the pattern', result.stderr + result.stdout)
+        for command in mixed:
+            with self.subTest(phase='implementing', command=command): self.assertGate(2, command)
         # Prefixing a mutation glob does not make it an explicit concrete path.
         for command in ['touch ./*.md', 'rm plans/*.md', 'git add ./src/*.py', 'printf x > ./out*.txt', 'rg foo --pre*=evil']:
             with self.subTest(command=command): self.assertGate(2, command)
@@ -1302,8 +1355,7 @@ class Gates(unittest.TestCase):
             for command in commands:
                 with self.subTest(phase=phase, command=command):
                     if phase == 'no gate':
-                        shape = r.action(command, str(self.repo))
-                        self.assertGate(2 if shape.get('error') else 0, command)
+                        self.assertGate(0, command)
                     else:
                         self.assertGate(2, "CCP_TASK_ID='o/r#stdio-negative' " + command)
         from task_actions import shell_tokens
