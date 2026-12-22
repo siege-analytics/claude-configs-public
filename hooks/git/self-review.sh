@@ -118,6 +118,8 @@ fi
 # The required-queue fast path above is the only route that skips local
 # publication evidence. Every merge reaching this point uses ordinary checks
 # against the exact commit named by its pin.
+EFFECTIVE_CWD=$(printf '%s' "$PUBLICATION" | python3 "$EXTRACT" cwd 2>/dev/null || true)
+[[ -n "$EFFECTIVE_CWD" ]] || { echo "BLOCKED: publication repository is unresolved" >&2; exit 2; }
 HAS_GH_MERGE=$(printf '%s' "$PUBLICATION" | python3 -c 'import json,sys; e=json.load(sys.stdin).get("effects", []); print("yes" if any(x.get("kind")=="gh" and x.get("scope","").startswith("gh pr merge") for x in e) else "no")' 2>/dev/null || echo no)
 CHECKED_COMMIT=HEAD
 if [[ "$HAS_GH_MERGE" == "yes" ]]; then
@@ -126,7 +128,7 @@ if [[ "$HAS_GH_MERGE" == "yes" ]]; then
         exit 2
     fi
     PINNED_HEAD=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --pinned-head "$COMMAND" 2>/dev/null || true)
-    LOCAL_HEAD=$(git -C "$CWD" rev-parse --verify HEAD 2>/dev/null || true)
+    LOCAL_HEAD=$(git -C "$EFFECTIVE_CWD" rev-parse --verify HEAD 2>/dev/null || true)
     if [[ -z "$PINNED_HEAD" || "$LOCAL_HEAD" != "$PINNED_HEAD" ]]; then
         echo "BLOCKED: this ordinary merge must run publication checks against its pinned PR head ($PINNED_HEAD). Check out that exact commit in this repository, then retry; task scope and all publication checks still apply." >&2
         exit 2
@@ -136,9 +138,6 @@ if [[ "$HAS_GH_MERGE" == "yes" ]]; then
     # evidence describe a different commit than gh pr merge's head pin.
     CHECKED_COMMIT="$PINNED_HEAD"
 fi
-EFFECTIVE_CWD=$(printf '%s' "$PUBLICATION" | python3 "$EXTRACT" cwd 2>/dev/null || true)
-[[ -n "$EFFECTIVE_CWD" ]] || { echo "BLOCKED: publication repository is unresolved" >&2; exit 2; }
-
 # Content-scope check (#699). Skip out-of-scope repositories.
 if [[ -f "$HOOK_DIR/../lib/scope-check.sh" ]]; then
     source "$HOOK_DIR/../lib/scope-check.sh"

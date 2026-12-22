@@ -2164,13 +2164,33 @@ def select_pr_task_mutation(workspace: str, shape: dict, command: str = '', cwd:
     root = data.get('repo_root')
     if not isinstance(root, str) or not os.path.isabs(root):
         return deny('the selected Task needs its exact repository root.')
-    origin = _git_origin(canonical(root))
+    prefixed_merge = target['operation'] == 'merge' and re.match(r'^\s*cd\s', command)
+    if prefixed_merge and any(_metadata_git_redirect(key) for key in os.environ):
+        return deny('ambient Git repository/config redirects are unsupported for literal Task worktree merges.')
+    git_environment = _metadata_git_environment() if prefixed_merge else None
+    origin = _git_origin(canonical(root), git_environment=git_environment)
     match = re.search(r'(?:github\.com[:/])([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?$', origin, re.I)
     if not match:
         return deny('the selected Task repository origin is not a canonical GitHub repository.')
     repository = match[1].casefold()
     if target['operation'] not in {'ready', 'close'}:
-        cwd_origin = _git_origin(canonical(cwd or os.getcwd()))
+        effective_cwd = canonical(cwd or os.getcwd())
+        if prefixed_merge:
+            try:
+                import importlib.util
+                spec = importlib.util.spec_from_file_location('merge_queue_task_cwd', os.path.join(os.path.dirname(__file__), 'github-merge-queue.py'))
+                queue = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(queue)
+                pinned = queue.parse(command)
+                prefix = pinned.get('task_cwd') if pinned else None
+                if not prefix or prefix != canonical(prefix) or prefix != canonical(root):
+                    return deny('literal pinned merge cd must select the exact physical bound Task worktree and explicit repository.')
+                if _toplevel(prefix, git_environment=git_environment) != prefix:
+                    return deny('literal pinned merge cd is not the bound Git worktree root.')
+                effective_cwd = prefix
+            except (OSError, ValueError, TypeError, KeyError, ImportError, SyntaxError, subprocess.SubprocessError):
+                return deny('literal pinned merge Task worktree proof failed.')
+        cwd_origin = _git_origin(effective_cwd, git_environment=git_environment)
         cwd_match = re.search(r'(?:github\.com[:/])([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?$', cwd_origin, re.I)
         if not cwd_match or cwd_match[1].casefold() != repository:
             return deny('the current checkout does not resolve to the selected Task repository.')
