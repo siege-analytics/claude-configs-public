@@ -28,6 +28,8 @@ cd /absolute/physical/task-worktree && CCP_TASK_ID='owner/repository#123' gh pr 
 
 Replace the example values with the selected Task and actual PR. The root must be the Task's physical Git worktree and its local origin must match the explicit repository. The pinned head must be checked out in that worktree. The ordinary Task and publication checks run at that location, including for eligible `main` promotions. Git redirects, implicit repository selection, additional shell operations and administrator flags are refused on this form. GitHub's required queue, review and check rules still apply.
 
+Craft's fixed GitHub CLI credential helper may remain in the host environment for the actual authenticated command. The Task repository proof discards injected Git configuration and rejects every other ambient location or config redirect.
+
 ## First-class GraphQL enqueue
 
 ```sh

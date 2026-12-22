@@ -228,6 +228,19 @@ def _metadata_git_redirect(name: str) -> bool:
     return name in _METADATA_GIT_REDIRECT_ENV or name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
 
 
+def _task_merge_git_redirect() -> bool:
+    redirects = {key for key in os.environ if _metadata_git_redirect(key)}
+    if not redirects:
+        return False
+    # Craft's authenticated GitHub integration supplies one fixed gh credential
+    # helper. Keep it for the actual gh execution; the physical Git identity
+    # reads below still discard every injected Git config entry.
+    return not (redirects == {"GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"}
+                and os.environ.get("GIT_CONFIG_COUNT") == "1"
+                and os.environ.get("GIT_CONFIG_KEY_0") == "credential.https://github.com.helper"
+                and os.environ.get("GIT_CONFIG_VALUE_0") == "!gh auth git-credential")
+
+
 def _metadata_git_environment() -> dict[str, str]:
     """Observe the granted physical repository, not a caller's Git target.
 
@@ -2165,7 +2178,7 @@ def select_pr_task_mutation(workspace: str, shape: dict, command: str = '', cwd:
     if not isinstance(root, str) or not os.path.isabs(root):
         return deny('the selected Task needs its exact repository root.')
     prefixed_merge = target['operation'] == 'merge' and re.match(r'^\s*cd\s', command)
-    if prefixed_merge and any(_metadata_git_redirect(key) for key in os.environ):
+    if prefixed_merge and _task_merge_git_redirect():
         return deny('ambient Git repository/config redirects are unsupported for literal Task worktree merges.')
     git_environment = _metadata_git_environment() if prefixed_merge else None
     origin = _git_origin(canonical(root), git_environment=git_environment)
