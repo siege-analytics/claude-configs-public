@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Manage the SSH hosts authorized for this workspace's hook package."""
+from __future__ import annotations
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from ssh_host_policy import ALLOWLIST, apply, parse_cli, read_hosts
+
+
+def main(argv: list[str]) -> int:
+    try:
+        operation, hosts = parse_cli(argv)
+        if operation == "list":
+            current = read_hosts()
+        else:
+            current = apply(operation, hosts)
+        print("\n".join(current) if current else "(no authorized SSH hosts)")
+        return 0
+    except (OSError, ValueError) as error:
+        print(f"ssh-hosts: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
