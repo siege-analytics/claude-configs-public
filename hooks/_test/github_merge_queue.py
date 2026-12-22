@@ -411,6 +411,24 @@ else: sys.exit(99)
             with self.subTest(redirects=redirects), mock.patch.dict(self.env, redirects):
                 self.hook(foreign_target, 2, cwd=self.f.ws)
                 self.hook(bound, 2, cwd=self.f.ws)
+        credential = {'GIT_CONFIG_COUNT':'1',
+                      'GIT_CONFIG_KEY_0':'credential.https://github.com.helper',
+                      'GIT_CONFIG_VALUE_0':'!gh auth git-credential'}
+        with mock.patch.dict(self.env, credential):
+            self.mode.write_text('main-noqueue')
+            self.hook(bound, cwd=self.f.ws)
+            self.hook(foreign_target, 2, cwd=self.f.ws)
+        for redirect in ({'GIT_DIR':str(foreign/'.git')},
+                         {'GIT_CONFIG_PARAMETERS':"'remote.origin.url=https://github.com/siege-analytics/other.git'"},
+                         {'GIT_CONFIG_COUNT':'2', 'GIT_CONFIG_KEY_1':'remote.origin.url',
+                          'GIT_CONFIG_VALUE_1':'https://github.com/siege-analytics/other.git'},
+                         {'GIT_CONFIG_COUNT':'2'}, {'GIT_CONFIG_KEY_1':'credential.helper'},
+                         {'GIT_CONFIG_VALUE_0':'!sh -c true'},
+                         {'GIT_CONFIG_VALUE_0':'!gh auth git-credential; true'},
+                         {'GIT_CONFIG_VALUE_0':'/tmp/unknown-helper'},
+                         {'GIT_CONFIG_VALUE_0':''}):
+            with self.subTest(redirect=redirect), mock.patch.dict(self.env, {**credential, **redirect}):
+                self.hook(bound, 2, cwd=self.f.ws)
         original = helper.read_bytes()
         try:
             for failure in ('OSError', 'ValueError', 'TypeError', 'KeyError', 'ImportError',
