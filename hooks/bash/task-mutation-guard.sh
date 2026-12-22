@@ -109,6 +109,56 @@ EARLY_ALLOW=$(printf '%s' "$RESOLUTION" | python3 -c 'import json,sys; d=json.lo
 THINK_GATE=$(printf '%s' "$RESOLUTION" | python3 "$EXTRACT" gate.path 2>/dev/null || true)
 if [[ -z "$THINK_GATE" ]]; then
     REASON=$(printf '%s' "$RESOLUTION" | python3 "$EXTRACT" error 2>/dev/null || true)
+    # The resolver has already denied this action. For the installed legacy
+    # scanner's literal invocation, give the supported Task-bound retry instead
+    # of treating the scanner code directory as the target repository.
+    if [[ "$COMMAND" == *scan.sh* && ( "$REASON" == *"Unowned target:"* || "$REASON" == *"opaque inline execution has unbounded mutation targets"* ) ]]; then
+        SCANNER_GUIDANCE=$(python3 -I -B - "$COMMAND" "$CWD" "$WORKSPACE_CANDIDATE" "$WORKSPACE_FOR_RESOLVE" 2>/dev/null <<'PY' || true
+import os
+import sys
+from pathlib import Path
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.environ['CCP_HOOK_LIB'])
+from task_actions import canonical, shell_tokens
+from session_anchor import payload_from_env, verified_session_dir
+command, cwd, *roots = sys.argv[1:]
+try:
+    tokens = shell_tokens(command)
+except ValueError:
+    sys.exit(0)
+if any(operator or glob for _, operator, glob in tokens):
+    sys.exit(0)
+words = [word for word, _, _ in tokens]
+while words and words[0].startswith('CCP_TASK_ID='):
+    words.pop(0)
+bash_script = bool(words) and os.path.basename(words[0]) == 'bash'
+legacy = words[1:] if bash_script else words
+if (len(legacy) != 3 or os.path.basename(legacy[0]) != 'scan.sh'
+        or not (bash_script or '/' in legacy[0])
+        or legacy[1] not in {'--message-file', '--commit-message-file'}):
+    sys.exit(0)
+session_dir = next((os.environ.get(name) for name in ('CRAFT_SESSION_DIR', 'CRAFT_AGENT_SESSION_DIR', 'CLAUDE_SESSION_DIR')
+                    if os.environ.get(name)), '')
+session_dir = verified_session_dir(session_dir, payload_from_env())
+if not os.path.isabs(session_dir):
+    sys.exit(0)
+data_root = str(Path(canonical(session_dir))/'data')
+message = canonical(legacy[2], cwd)
+if (canonical(data_root) != data_root or not message.startswith(data_root + os.sep)
+        or os.path.abspath(os.path.join(cwd, legacy[2])) != message):
+    sys.exit(0)
+scanner_path = 'skills/detect-ai-fingerprints/scan.sh'
+known = {canonical(str(Path(root)/scanner_path)) for root in roots if os.path.isabs(root)}
+if canonical(legacy[0], cwd) in known:
+    print('Direct scan.sh is the standalone fingerprint scanner form. For a selected Task use '
+          'python3 -I -B <selected-policy-root>/hooks/lib/scanner-exec.py --repo <exact-task-target> '
+          '--think-gate <own-task>/think-gate.json --tmp-root <own-private-scoped-dir> <scan-mode>. '
+          'Use the active installed policy root. Set repo_root to the actual target directory and scope '
+          'the input file and temporary directory in that Task.')
+PY
+)
+        [[ -n "$SCANNER_GUIDANCE" ]] && REASON="$SCANNER_GUIDANCE"
+    fi
     echo "BLOCKED by task-mutation-guard: ${REASON:-Task/action resolution failed closed; open a scoped task gate.}" >&2
     log_block_event "task-mutation-guard" "unscoped or ambiguous mutation" "$COMMAND"
     exit 2
