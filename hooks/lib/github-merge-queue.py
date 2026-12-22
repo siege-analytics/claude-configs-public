@@ -127,8 +127,16 @@ def parse(command):
     refusal = gh_merge_refusal(command)
     if refusal:  # Any spelling, any segment (#1207 AC3).
         raise ValueError('pinned merge queue: ' + refusal)
-    tokens = shell_tokens(command)
+    assignments = set()
+    tokens = shell_tokens(command, assignment_words=assignments)
     args = [word for word, _, _ in tokens]
+    task_bound_cli = bool(args and args[0].startswith('CCP_TASK_ID='))
+    if task_bound_cli:
+        identity = args[0].split('=', 1)[1]
+        if (0 not in assignments or tokens[0][1] or tokens[0][2] or not identity.strip()
+                or any(ord(char) < 32 or ord(char) == 127 for char in identity)):
+            return None
+        args = args[1:]
     normalized = []
     for word in args:
         if word.startswith('-R='):
@@ -165,6 +173,8 @@ def parse(command):
             args = ['gh', 'pr', 'merge', *args[index + 2:]]
             if prefix_repo is not None:
                 args.extend(['--repo', prefix_repo])
+    if task_bound_cli and args[:3] != ['gh', 'pr', 'merge']:
+        return None
     if args[:3] not in (['gh', 'pr', 'merge'], ['gh', 'api', 'graphql']):
         return None
     if any(operator or globs for _, operator, globs in tokens):

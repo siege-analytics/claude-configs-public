@@ -244,6 +244,8 @@ hooks/bash/destructive-guard.sh|hooks/lib/log-block.sh
 hooks/bash/task-mutation-guard.sh|hooks/lib/extract-json.py
 hooks/bash/task-mutation-guard.sh|hooks/lib/log-block.sh
 hooks/bash/task-mutation-guard.sh|hooks/lib/resolve-think-gate.py
+hooks/bash/task-mutation-guard.sh|hooks/lib/session_anchor.py
+hooks/bash/task-mutation-guard.sh|hooks/lib/task_actions.py
 hooks/git/branch-guard.sh|hooks/lib/extract-json.py
 hooks/git/branch-guard.sh|hooks/lib/hook_payload.py
 hooks/git/branch-guard.sh|hooks/lib/command-text.sh
@@ -320,7 +322,7 @@ hooks/write/branch-guard.sh|hooks/lib/hook-path.sh
 hooks/write/write-guard.sh|hooks/lib/hook-path.sh
 """.strip().splitlines()
 }
-REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "e3d8aca01fd2367e86bb1059a8d39fbbe049aee02fb25575e08638fdb7dd5838"
+REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "02dfb2f970044d07d59dc322a3bbcc20a71a4fc6d1b5ccd5d92d31a02c665669"
 REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "5aa1b553e208e9b8647ee7b3f047796d8b9bb777d84db1f8d46760b507b42d54"
 REQUIRED_HELPER_USE_COUNTS = {
  (source,target):int(count) for source,target,count in (
