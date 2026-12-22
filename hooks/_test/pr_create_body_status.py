@@ -40,7 +40,7 @@ class PRDescription(unittest.TestCase):
 
     def git(self, *args):
         return subprocess.check_output(['git', '-c', 'core.hooksPath=/dev/null', '-C', str(self.f.repo), *args],
-                                       text=True, stderr=subprocess.PIPE).strip()
+                                       text=True, stderr=subprocess.PIPE, timeout=10).strip()
 
     def command(self, body=BODY, marker=True):
         result = shlex.join(['gh', 'pr', 'create', '--base', 'develop', '--body', body, '--title', 'Mechanical release bucket'])
@@ -68,6 +68,56 @@ class PRDescription(unittest.TestCase):
                 self.assertEqual(len(outcomes), 16)
                 self.assertTrue(all(r.returncode == 0 for r in outcomes.values()),
                                 {name: (r.returncode, r.stderr) for name, r in outcomes.items() if r.returncode})
+
+    def test_task_prefixed_literal_cd_draft_is_a_proposal(self):
+        binding = "CCP_TASK_ID='siege-analytics/pr-body-fixture#1885'"
+        body = self.f.repo/'proposal.md'
+        body.write_text(BODY)
+        prefix = binding+' cd '+shlex.quote(str(self.f.repo))+' && '
+        proposal = binding+' '+shlex.join(['gh','pr','create','--draft','--repo','siege-analytics/pr-body-fixture',
+                                          '--base','develop','--head','fix/fixture','--title','Source proposal',
+                                          '--body-file',str(body)])
+        result = self.hook('hooks/bash/coordinator-status-guard.sh',prefix+proposal)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        for invalid in [
+            prefix+proposal+' && gh pr close 1',
+            'BASH_ENV=/tmp/untrusted cd '+shlex.quote(str(self.f.repo))+' && '+proposal,
+            binding+' cd '+shlex.quote(str(self.f.repo))+' ; '+proposal,
+            "'CCP_TASK_ID=siege-analytics/pr-body-fixture#1885' cd "+shlex.quote(str(self.f.repo))+' && '+proposal,
+            r"CCP_TASK_ID\=fixture cd "+shlex.quote(str(self.f.repo))+' && '+proposal,
+            "'LC_ALL=C' cd "+shlex.quote(str(self.f.repo))+' && '+proposal,
+            prefix+proposal.replace(binding,"'CCP_TASK_ID=siege-analytics/pr-body-fixture#1885'",1),
+        ]:
+            with self.subTest(invalid=invalid):
+                result = self.hook('hooks/bash/coordinator-status-guard.sh', invalid)
+                self.assertEqual(result.returncode,2,result.stdout+result.stderr)
+
+    def test_task_prefixed_backport_draft_retains_exact_source_authority(self):
+        approved = self.git('rev-parse','origin/develop')
+        self.git('update-ref','refs/heads/main',approved)
+        self.git('checkout','-qb','release-backport/fixture')
+        gate_file = self.gate/'think-gate.json'
+        data = json.loads(gate_file.read_text())
+        data['branch_source_authorization'] = {
+            'kind':'release-backport', 'source_ref':'refs/heads/main', 'source_commit':approved,
+            'destination_branch':'release-backport/fixture', 'user_grant_reference':'fixture source-only draft grant',
+        }
+        fixture.write(gate_file,data)
+        body = self.f.repo/'backport.md'
+        body.write_text(BODY)
+        binding = "CCP_TASK_ID='siege-analytics/pr-body-fixture#1885'"
+        proposal = binding+' '+shlex.join(['gh','pr','create','--draft','--repo','siege-analytics/pr-body-fixture',
+                                          '--base','main','--head','release-backport/fixture','--title','Backport proposal',
+                                          '--body-file',str(body)])
+        for command in [proposal,binding+' cd '+shlex.quote(str(self.f.repo))+' && '+proposal]:
+            with self.subTest(command=command):
+                for hook in ['coordinator-status-guard.sh','task-mutation-guard.sh']:
+                    result = self.hook('hooks/bash/'+hook,command)
+                    self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        fixture.write(gate_file,{**data,'branch_source_authorization':{
+            **data['branch_source_authorization'],'destination_branch':'release-backport/other'}})
+        for command in [proposal,binding+' cd '+shlex.quote(str(self.f.repo))+' && '+proposal]:
+            self.assertEqual(self.hook('hooks/bash/task-mutation-guard.sh',command).returncode,2)
 
     def test_create_does_not_enter_task_free_metadata_lane(self):
         from github_metadata_comment import metadata_comment

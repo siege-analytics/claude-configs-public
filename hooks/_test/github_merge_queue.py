@@ -338,6 +338,30 @@ else: sys.exit(99)
             with self.assertRaises(subprocess.SubprocessError):
                 queue.verify_admin_checkout({'form': 'admin'}, self.f.repo)
 
+    def test_literal_task_binding_preserves_pinned_merge_classification(self):
+        helper = self.install/'hooks/lib/github-merge-queue.py'
+        bound = "CCP_TASK_ID='siege-analytics/siege_utilities#1207' " + CLI
+        valid = subprocess.run([sys.executable,str(helper),'--classify',bound],
+                               env=self.env,capture_output=True,timeout=5)
+        self.assertEqual(valid.returncode,0,valid.stdout+valid.stderr)
+        pin = subprocess.run([sys.executable,str(helper),'--pinned-head',bound],
+                             env=self.env,capture_output=True,text=True,timeout=5)
+        self.assertEqual(pin.stdout.strip(),SHA)
+        self.mode.write_text('main-noqueue')
+        queue = subprocess.run([sys.executable,str(helper),'--queue-required',bound,str(self.f.repo)],
+                               env=self.env,capture_output=True,timeout=5)
+        self.assertNotEqual(queue.returncode,0,queue.stdout+queue.stderr)
+        self.hook(bound,2)  # Classification alone grants no Task permission.
+        for command in ["'CCP_TASK_ID=siege-analytics/siege_utilities#1207' " + CLI,
+                        r'CCP_TASK_ID\=fixture ' + CLI, 'CCP_TASK_ID= '+CLI,
+                        'CCP_TASK_ID=x CCP_TASK_ID=y '+CLI,
+                        bound+' && gh pr close 1', bound+' --admin',
+                        'CCP_TASK_ID=x '+GQL]:
+            with self.subTest(command=command):
+                result = subprocess.run([sys.executable,str(helper),'--classify',command],
+                                        env=self.env,capture_output=True,timeout=5)
+                self.assertNotEqual(result.returncode,0,result.stdout+result.stderr)
+
     def test_attached_equals_repository_selector_is_normalized(self):
         helper = self.install/'hooks/lib/github-merge-queue.py'
         for command in (CLI.replace('gh pr', 'gh -R=siege-analytics/siege_utilities pr'),

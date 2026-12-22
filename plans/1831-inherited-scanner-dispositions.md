@@ -1,0 +1,31 @@
+# Inherited scanner disposition for #1831
+Protected base `e82a59beb8f5b92dc1b798864f779f214211b4a1`. Selected source tree before this evidence document `0b8e68b4c6a8c20d20add7ddcb2dcf2ddeea98aa`. Follow-up [#1832](https://github.com/siege-analytics/claude-configs-public/issues/1832). Both complete scans returned exit 1 with identical finding identities. Full raw output retained in the operator evidence files `/tmp/siege-1831-native-scan.log` and `/tmp/siege-1831-baseline-native.log`.
+
+## Selected source identities
+
+- `bin/_test/review_risk_test.py` base `11b6bce7e41221aab050513bcd2d50199804e190`, staged `ef79bb89e4c750e0cf4d12f5ee1d98a83d80fc56`.
+- `hooks/lib/github-merge-queue.py` base `c7476ae84b5f89ddd6d6990c6ede2e026ebcf0d5`, staged `ec0bf0fb88c4ccb232df1654220c325588e9fe2c`.
+- `hooks/_test/github_merge_queue.py` base `1a007bdc9dc86019cfca4dfbfe98cbf059b12d56`, staged `004b2da0d9edc8be9703fdf83603d9de505c2e18`.
+- `.claude/scanner-test-map.json` base `a9c2fff37522386b76e35f49fa583cd0db5c5106`, staged `a9c2fff37522386b76e35f49fa583cd0db5c5106`.
+- `skills/detect-ai-fingerprints/scan_ast.py` base `e295d2dcfdf6e8b9567c6ac4a8c88f01b65c2609`, staged `e295d2dcfdf6e8b9567c6ac4a8c88f01b65c2609`.
+
+## Findings
+
+| Base / candidate location | Rule and exception | Disposition, evidence, falsification |
+|---|---|---|
+| `bin/_test/review_risk_test.py:513` / `515` | `writing-code-7-silent-swallow(Continue)` `except SyntaxError` | Inherited graph-fixture SyntaxError continuation. Only expected dependency identities changed. A changed handler or new caller would invalidate this disposition. |
+| `hooks/lib/github-merge-queue.py:175` / `185` | `writing-code-7-silent-swallow(Return)` `except (ValueError, TypeError, KeyError)` | Inherited unsupported GraphQL parse exception. The new Task prefix accepts ordinary CLI merges only, with the existing GraphQL path unchanged. A Task-prefixed GraphQL acceptance or altered exception behavior would invalidate this disposition. |
+| `hooks/lib/github-merge-queue.py:382` / `392` | `writing-code-7-silent-swallow(Pass)` `except FileExistsError` | Inherited audit data-directory creation FileExistsError handling, followed by physical directory checks with O_DIRECTORY/O_NOFOLLOW. No audit setup or caller change. Changed directory provenance or audit write behavior would invalidate this disposition. |
+| `hooks/lib/github-merge-queue.py:448` / `458` | `writing-tests-5` `except OSError` | Inherited module diagnostic exception path used by existing pinned CLI merges. The prefix is removed before the same exact parser checks; no exception handler changed. New reachable error behavior or changed diagnostics would invalidate this disposition. |
+| `hooks/lib/github-merge-queue.py:448` / `458` | `writing-tests-5` `except TypeError` | Inherited module diagnostic exception path used by existing pinned CLI merges. The prefix is removed before the same exact parser checks; no exception handler changed. New reachable error behavior or changed diagnostics would invalidate this disposition. |
+| `hooks/lib/github-merge-queue.py:448` / `458` | `writing-tests-5` `except KeyError` | Inherited module diagnostic exception path used by existing pinned CLI merges. The prefix is removed before the same exact parser checks; no exception handler changed. New reachable error behavior or changed diagnostics would invalidate this disposition. |
+| `hooks/lib/github-merge-queue.py:448` / `458` | `writing-tests-5` `except ImportError` | Inherited module diagnostic exception path used by existing pinned CLI merges. The prefix is removed before the same exact parser checks; no exception handler changed. New reachable error behavior or changed diagnostics would invalidate this disposition. |
+| `hooks/lib/github-merge-queue.py:448` / `458` | `writing-tests-5` `except SyntaxError` | Inherited module diagnostic exception path used by existing pinned CLI merges. The prefix is removed before the same exact parser checks; no exception handler changed. New reachable error behavior or changed diagnostics would invalidate this disposition. |
+| `hooks/lib/github-merge-queue.py:175` / `185` | `writing-tests-5` `except TypeError` | Inherited unsupported GraphQL parse exception. The new Task prefix accepts ordinary CLI merges only, with the existing GraphQL path unchanged. A Task-prefixed GraphQL acceptance or altered exception behavior would invalidate this disposition. |
+| `hooks/lib/github-merge-queue.py:175` / `185` | `writing-tests-5` `except KeyError` | Inherited unsupported GraphQL parse exception. The new Task prefix accepts ordinary CLI merges only, with the existing GraphQL path unchanged. A Task-prefixed GraphQL acceptance or altered exception behavior would invalidate this disposition. |
+| `hooks/lib/github-merge-queue.py:382` / `392` | `writing-tests-5` `except FileExistsError` | Inherited audit data-directory creation FileExistsError handling, followed by physical directory checks with O_DIRECTORY/O_NOFOLLOW. No audit setup or caller change. Changed directory provenance or audit write behavior would invalidate this disposition. |
+| `hooks/lib/github-merge-queue.py:412` / `422` | `writing-tests-5` `except BaseException` | Inherited admin-checkout parse or proof exception returns protocol exit 4. Task-prefixed admin remains rejected; changed admin admission or exit protocol would invalidate this disposition. |
+| `hooks/lib/github-merge-queue.py:418` / `428` | `writing-tests-5` `except BaseException` | Inherited admin-checkout parse or proof exception returns protocol exit 4. Task-prefixed admin remains rejected; changed admin admission or exit protocol would invalidate this disposition. |
+| `hooks/lib/github-merge-queue.py:428` / `438` | `writing-tests-5` `except BaseException` | Inherited merge-refusal predicate exception returns exit 4 and invokes the destructive-guard fallback. The Task prefix does not change that protocol; changed fallback behavior or bypassed refusal would invalidate this disposition. |
+
+Independent reviewer accepted the complete non-clean disposition on 2026-12-22 after checking all finding identities, unchanged source line mappings, corrected error protocols and the scoped #1832 follow-up. The real exit 1 is retained. Exact protected checks are required before promotion.
