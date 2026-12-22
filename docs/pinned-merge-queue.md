@@ -18,6 +18,16 @@ These are historical example values, not a request to repeat that merged operati
 
 The normal `GH_REPO` selector is supported when no `--repo` is supplied, including from a workspace directory outside any Git checkout. An explicit repository takes precedence. The proof reads the hook process environment (`GH_REPO`, `GH_HOST`). The requested command runs in the Bash tool's shell, whose profile can set a different environment. Keep these routing selectors identical, or pass `--repo`. This does not create merge authority. Alternate GitHub hosts are outside this supported lane.
 
+### Ordinary Task worktree merge in Craft
+
+When a Craft session has a persistent SDK working directory outside its assigned repository, use the exact physical root recorded by its own implementing Task. Supply the Task identity, repository and reviewed full head in one literal command.
+
+```sh
+cd /absolute/physical/task-worktree && CCP_TASK_ID='owner/repository#123' gh pr merge 456 --repo owner/repository --merge --match-head-commit FULL_40_HEX_HEAD
+```
+
+Replace the example values with the selected Task and actual PR. The root must be the Task's physical Git worktree and its local origin must match the explicit repository. The pinned head must be checked out in that worktree. The ordinary Task and publication checks run at that location, including for eligible `main` promotions. Git redirects, implicit repository selection, additional shell operations and administrator flags are refused on this form. GitHub's required queue, review and check rules still apply.
+
 ## First-class GraphQL enqueue
 
 ```sh

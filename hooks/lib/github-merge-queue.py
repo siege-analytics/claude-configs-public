@@ -127,10 +127,23 @@ def parse(command):
     refusal = gh_merge_refusal(command)
     if refusal:  # Any spelling, any segment (#1207 AC3).
         raise ValueError('pinned merge queue: ' + refusal)
-    assignments = set()
-    tokens = shell_tokens(command, assignment_words=assignments)
+    assignments, quoted = set(), set()
+    tokens = shell_tokens(command, assignment_words=assignments, quoted_words=quoted)
+    task_cwd = None
+    if len(tokens) >= 4 and tokens[0] == ('cd', False, ()) and 0 not in quoted:
+        path, operator, globs = tokens[1]
+        if (operator or globs or not os.path.isabs(path) or os.path.normpath(path) != path
+                or any(ord(char) < 32 or ord(char) == 127 for char in path)
+                or any(char.isspace() and char not in ' \t' for char in command)
+                or tokens[2] != ('&&', True, ()) or 3 not in assignments):
+            return None
+        task_cwd = path
+        tokens = tokens[3:]
+        assignments = {index - 3 for index in assignments if index >= 3}
     args = [word for word, _, _ in tokens]
     task_bound_cli = bool(args and args[0].startswith('CCP_TASK_ID='))
+    if task_cwd and not task_bound_cli:
+        return None
     if task_bound_cli:
         identity = args[0].split('=', 1)[1]
         if (0 not in assignments or tokens[0][1] or tokens[0][2] or not identity.strip()
@@ -226,9 +239,12 @@ def parse(command):
         if fields.get('--merge') is not True:
             return None
         repo = fields.get('--repo', '')
-        if repo and not re.fullmatch(REPO, repo):
+        if (repo and not re.fullmatch(REPO, repo)) or (task_cwd and not repo):
             return None
-        return {'form': 'cli', 'number': int(args[3]), 'head': fields['--match-head-commit'].lower(), 'repo': repo}
+        target = {'form': 'cli', 'number': int(args[3]), 'head': fields['--match-head-commit'].lower(), 'repo': repo}
+        if task_cwd:
+            target['task_cwd'] = task_cwd
+        return target
     require(args[:3] == ['gh', 'api', 'graphql'], 'literal GraphQL endpoint required')
     fields = {}
     for i in range(3, len(args), 2):
@@ -274,8 +290,8 @@ def verify(target, cwd):
     ordinary path, so its unreadable proof denies.
     """
     try:
-        if target.get('form') == 'admin':
-            return None  # Admin path is task-scoped, never queue-exempt.
+        if target.get('form') == 'admin' or target.get('task_cwd'):
+            return None  # Exact Task worktree and admin paths keep ordinary publication checks.
         return _verify(target, cwd)
     except ProofUnavailable:
         if target['form'] == 'cli':

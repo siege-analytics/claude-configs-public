@@ -362,6 +362,66 @@ else: sys.exit(99)
                                         env=self.env,capture_output=True,timeout=5)
                 self.assertNotEqual(result.returncode,0,result.stdout+result.stderr)
 
+    def test_literal_pinned_merge_uses_exact_bound_task_worktree(self):
+        helper = self.install/'hooks/lib/github-merge-queue.py'
+        implicit = f'cd {shlex.quote(str(self.f.repo))} && CCP_TASK_ID=own-local ' + CLI
+        bound = implicit+' --repo siege-analytics/siege_utilities'
+        self.hook(bound, 2, cwd=self.f.ws)
+        self.f.task('own-local', self.f.repo)
+        for mode in ('noqueue', 'main-noqueue', 'mainbase'):
+            with self.subTest(mode=mode):
+                self.mode.write_text(mode)
+                self.hook(bound, cwd=self.f.ws)
+                queue = subprocess.run([sys.executable, str(helper), '--queue-required', bound, str(self.f.ws)],
+                                       env=self.env, capture_output=True, timeout=5)
+                self.assertNotEqual(queue.returncode, 0)
+        self.assertFalse(self.audit.exists())
+        alias = self.f.ws/'alias'
+        alias.symlink_to(self.f.repo, target_is_directory=True)
+        for invalid in (bound.replace(str(self.f.repo), str(self.f.repo/'a')),
+                        bound.replace(str(self.f.repo), str(alias)),
+                        bound.replace(str(self.f.repo), str(self.f.ws)),
+                        bound.replace('CCP_TASK_ID=own-local ', ''),
+                        bound.replace('siege-analytics/siege_utilities','siege-analytics/other'),
+                        bound+' && gh pr close 1', bound+' --admin',
+                        bound.replace(SHA, 'bad')):
+            with self.subTest(invalid=invalid):
+                self.hook(invalid, 2, cwd=self.f.ws)
+        foreign = self.f.ws/'foreign'
+        subprocess.run(['git', 'init', '-q', str(foreign)], check=True, timeout=5)
+        subprocess.run(['git', '-C', str(foreign), 'remote', 'add', 'origin',
+                        'https://github.com/siege-analytics/other.git'], check=True, timeout=5)
+        foreign_target = bound.replace('siege-analytics/siege_utilities','siege-analytics/other')
+        subprocess.run(['git', '-C', str(self.f.repo), 'remote', 'add', 'foreign',
+                        'https://github.com/siege-analytics/other.git'], check=True, timeout=5)
+        subprocess.run(['git', '-C', str(self.f.repo), 'config', 'remote.foreign.gh-resolved', 'base'],
+                       check=True, timeout=5)
+        self.hook(implicit, 2, cwd=self.f.ws)
+        self.hook(bound, cwd=self.f.ws)
+        for separator in ('\v', '\f', '\u00a0'):
+            with self.subTest(separator=repr(separator)):
+                malformed = bound.replace('cd ', 'cd'+separator, 1)
+                self.hook(malformed, 2, cwd=self.f.repo)
+                result = subprocess.run([sys.executable, str(helper), '--classify', malformed],
+                                        env=self.env, capture_output=True, timeout=5)
+                self.assertNotEqual(result.returncode, 0)
+        for redirects in ({'GIT_DIR':str(foreign/'.git'), 'GIT_WORK_TREE':str(self.f.repo)},
+                          {'GIT_CONFIG_COUNT':'1', 'GIT_CONFIG_KEY_0':'remote.origin.url',
+                           'GIT_CONFIG_VALUE_0':'https://github.com/siege-analytics/other.git'}):
+            with self.subTest(redirects=redirects), mock.patch.dict(self.env, redirects):
+                self.hook(foreign_target, 2, cwd=self.f.ws)
+                self.hook(bound, 2, cwd=self.f.ws)
+        original = helper.read_bytes()
+        try:
+            for failure in ('OSError', 'ValueError', 'TypeError', 'KeyError', 'ImportError',
+                            'SyntaxError', 'subprocess.SubprocessError'):
+                with self.subTest(failure=failure):
+                    helper.write_text(f'import subprocess\ndef parse(command):\n    raise {failure}("fixture")\n')
+                    result = self.hook(bound, 2, cwd=self.f.ws)
+                    self.assertIn('literal pinned merge Task worktree proof failed', result.stderr)
+        finally:
+            helper.write_bytes(original)
+
     def test_attached_equals_repository_selector_is_normalized(self):
         helper = self.install/'hooks/lib/github-merge-queue.py'
         for command in (CLI.replace('gh pr', 'gh -R=siege-analytics/siege_utilities pr'),
@@ -427,6 +487,13 @@ else: sys.exit(99)
         review_guard = subprocess.run(['bash', str(self.install/'hooks/git/self-review.sh')],
                                        input=json.dumps(payload), env=self.env, cwd=self.f.repo,
                                        text=True, capture_output=True, timeout=12)
+        self.assertEqual(review_guard.returncode, 0, (review_guard.stdout, review_guard.stderr))
+        bound = f'cd {shlex.quote(str(self.f.repo))} && CCP_TASK_ID=own-local ' + CLI.replace(SHA, head) + ' --repo siege-analytics/siege_utilities'
+        self.hook(bound, cwd=self.f.ws)
+        payload = fixture.craft_payload(tool_name='Bash', cwd=str(self.f.ws), tool_input={'command':bound})
+        review_guard = subprocess.run(['bash', str(self.install/'hooks/git/self-review.sh')],
+                                      input=json.dumps(payload), env=self.env, cwd=self.f.ws,
+                                      text=True, capture_output=True, timeout=12)
         self.assertEqual(review_guard.returncode, 0, (review_guard.stdout, review_guard.stderr))
         self.hook(global_repo_cli)
         payload = fixture.craft_payload(tool_name='Bash',cwd=str(self.f.repo),tool_input={'command':global_repo_cli})
