@@ -5551,29 +5551,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/think",
           "file_count": 4,
-          "tree_sha256": "2f589b933db4b1c29e46a4509c15cf923b7c028b305d3ba98142e5219d568c63"
+          "tree_sha256": "ae239415f3cad0168cc444338cecabe3968e0477aa6c6b9002a7d8a1a25180bd"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/think",
           "file_count": 4,
-          "tree_sha256": "2f589b933db4b1c29e46a4509c15cf923b7c028b305d3ba98142e5219d568c63"
+          "tree_sha256": "ae239415f3cad0168cc444338cecabe3968e0477aa6c6b9002a7d8a1a25180bd"
         },
         "flat": {
           "destination": "dist/flat/skills/think",
           "file_count": 4,
-          "tree_sha256": "2f589b933db4b1c29e46a4509c15cf923b7c028b305d3ba98142e5219d568c63"
+          "tree_sha256": "ae239415f3cad0168cc444338cecabe3968e0477aa6c6b9002a7d8a1a25180bd"
         },
         "nested": {
           "destination": "dist/nested/skills/think",
           "file_count": 4,
-          "tree_sha256": "2f589b933db4b1c29e46a4509c15cf923b7c028b305d3ba98142e5219d568c63"
+          "tree_sha256": "ae239415f3cad0168cc444338cecabe3968e0477aa6c6b9002a7d8a1a25180bd"
         }
       },
       "canonical_source": "skills/think/SKILL.md",
       "kind": "skill",
       "slug": "think",
       "source_file_count": 4,
-      "source_tree_sha256": "9a17888ded79ec8f73c5a763f96020689e53ce0d9bc467ac1063f875514ec151"
+      "source_tree_sha256": "0ecc775778f3515a9acc80ab0ec015ee8a7fa4fcf0fed6f51044e7ed971080fa"
     },
     {
       "artifacts": {
