@@ -30,6 +30,32 @@ class RegisteredScanner(unittest.TestCase):
         helper.write_bytes(helper.read_bytes()+b'\n# drift\n')
         self.f.both(self.command(),code=2)
 
+    def test_legacy_scanner_guidance_preserves_registered_provider_selection(self):
+        relative = Path('skills/detect-ai-fingerprints/scan.sh')
+        project_scanner = self.f.project/relative
+        project_scanner.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT/relative, project_scanner)
+        workspace_scanner = self.f.workspace/relative
+        message = self.tmp/'message.txt'
+        message.write_text('fix: registered fixture #1211\n')
+        for hook in self.f.hooks:
+            scanners = [workspace_scanner]
+            if hook.is_relative_to(self.f.project):
+                scanners.append(project_scanner)
+            for scanner in scanners:
+                with self.subTest(hook=hook,scanner=scanner):
+                    command = shlex.join(['bash',str(scanner),'--commit-message-file',str(message)])
+                    value = json.loads(self.f.host.payload(command=command))
+                    value['cwd'] = str(self.f.project)
+                    result = subprocess.run(['bash',str(hook)],input=json.dumps(value),cwd=self.f.project,
+                                            env=self.f.env,text=True,capture_output=True,timeout=25)
+                    self.assertEqual(result.returncode,2,result.stdout+result.stderr)
+                    self.assertIn('<selected-policy-root>/hooks/lib/scanner-exec.py',result.stderr)
+                    self.assertIn('Use the active installed policy root',result.stderr)
+                    self.assertIn('--repo <exact-task-target>',result.stderr)
+                    self.assertNotIn('expected target repo=',result.stderr)
+        self.f.both(self.command())
+
     def test_mutable_capability_is_rejected_before_its_code_executes(self):
         helper=self.f.workspace/'hooks/lib/scanner_capability.py'
         marker=self.f.host.session/'data/must-not-execute'

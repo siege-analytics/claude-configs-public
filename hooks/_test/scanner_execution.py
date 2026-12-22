@@ -90,6 +90,46 @@ class ScannerExecution(unittest.TestCase):
         self.f.assertGate(2,original)
         self.f.assertGate(0,'touch '+shlex.quote(str(self.data/'scanner-exec.py')))  # A data filename grants no scanner role.
 
+    def test_legacy_message_scan_guidance_is_independent_of_gate_repo_and_cwd(self):
+        other = self.f.ws/'other-repo'
+        other.mkdir()
+        f.fixture_git('init', '-q', other, check=True, timeout=10)
+        gate_file = self.gate/'think-gate.json'
+        original = json.loads(gate_file.read_text())
+        scanner = ROOT/'skills/detect-ai-fingerprints/scan.sh'
+        direct = shlex.join([str(scanner), '--commit-message-file', str(self.message)])
+        typed = self.command('--commit-message-file', str(self.message))
+        guidance = set()
+        for target in [self.repo, self.f.ws, other]:
+            f.write(gate_file, {**original, 'repo_root': str(target)})
+            for command in [direct, 'bash '+direct]:
+                with self.subTest(target=target, command=command):
+                    result = self.f.assertGate(2, command, cwd=other)
+                    self.assertIn('python3 -I -B', result.stderr)
+                    self.assertIn('--repo <exact-task-target>', result.stderr)
+                    self.assertIn('--think-gate <own-task>/think-gate.json', result.stderr)
+                    self.assertIn('scope the input file and temporary directory', result.stderr)
+                    self.assertNotIn('expected target repo=', result.stderr)
+                    guidance.add(result.stderr)
+            self.f.assertGate(0 if target == self.repo else 2, typed, cwd=other)
+        self.assertEqual(len(guidance), 1)
+        f.write(gate_file, original)
+        unbound = {k:v for k,v in self.f.env.items() if k != 'CCP_TASK_ID'}
+        self.f.assertGate(0, direct, cwd=other, env=unbound)
+        unrelated = self.repo/'scan.sh'
+        unrelated.write_text('#!/bin/bash\nexit 0\n')
+        result = self.f.hook(shlex.join([str(unrelated), '--commit-message-file', str(self.message)]),cwd=other)
+        self.assertNotIn('standalone fingerprint scanner', result.stderr)
+        bare = self.f.hook('scan.sh --commit-message-file '+shlex.quote(str(self.message)),cwd=scanner.parent)
+        self.assertNotIn('standalone fingerprint scanner', bare.stderr)
+        foreign = self.f.ws/'sessions/two/data/foreign-message.txt'
+        foreign.parent.mkdir(parents=True)
+        foreign.write_text('fix: foreign input #1211\n')
+        denied = self.f.assertGate(2, shlex.join([str(scanner),'--commit-message-file',str(foreign)]),cwd=other)
+        self.assertIn(str(foreign), denied.stderr)
+        self.assertNotIn('standalone fingerprint scanner', denied.stderr)
+        self.assertEqual(self.run_scanner('--commit-message-file',str(self.message)).returncode, 0)
+
     def run_scanner(self,*mode,env=None):
         return subprocess.run(shlex.split(self.command(*mode)),env=env or self.f.env,
                               capture_output=True,text=True,timeout=60)

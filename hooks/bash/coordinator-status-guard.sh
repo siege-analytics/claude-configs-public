@@ -93,15 +93,29 @@ if metadata is not None:
 # another executable member cannot borrow this verdict.
 try:
     from git_command import SAFE_ENV, literal_prefix
-    create_tokens = task_actions.shell_tokens(command)
+    create_assignments = set()
+    create_tokens = task_actions.shell_tokens(command, assignment_words=create_assignments)
     # Match the existing supported cwd prefix without treating a second
     # executable/state transition as PR-description data.
-    if (len(create_tokens) >= 4
-            and create_tokens[0] == ('cd', False, ())
-            and not create_tokens[1][1] and not create_tokens[1][2]
-            and create_tokens[1][0] and not create_tokens[1][0].startswith('-')
-            and create_tokens[2] == ('&&', True, ())):
-        create_tokens = create_tokens[3:]
+    cd_index = 0
+    while cd_index < len(create_tokens):
+        word, operator, globs = create_tokens[cd_index]
+        if operator or globs or cd_index not in create_assignments or word.split('=', 1)[0] not in SAFE_ENV:
+            break
+        cd_index += 1
+    create_offset = 0
+    if (len(create_tokens) >= cd_index + 4
+            and create_tokens[cd_index] == ('cd', False, ())
+            and not create_tokens[cd_index + 1][1] and not create_tokens[cd_index + 1][2]
+            and create_tokens[cd_index + 1][0] and not create_tokens[cd_index + 1][0].startswith('-')
+            and create_tokens[cd_index + 2] == ('&&', True, ())):
+        create_offset = cd_index + 3
+        create_tokens = create_tokens[create_offset:]
+    for index, (word, _, _) in enumerate(create_tokens, start=create_offset):
+        if not re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', word):
+            break
+        if index not in create_assignments:
+            raise ValueError('quoted executable word is not a shell assignment')
     create_words, create_environment = literal_prefix(
         [word for word, _, _ in create_tokens], strict=True)
     if (not any(operator or globs for _, operator, globs in create_tokens)
