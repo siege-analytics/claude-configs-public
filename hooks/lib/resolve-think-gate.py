@@ -632,8 +632,9 @@ def task_bootstrap_help(workspace: str, session_id: str = "") -> str:
     directory = own_session_directory(workspace, sid)
     if not os.path.isabs(directory) or os.path.basename(os.path.normpath(directory)) != sid:
         directory = os.path.join(workspace, 'sessions', sid)
-    return (f"Use the Write tool to create {directory}/tasks/<task-slug>/think-gate.json. "
-            "Choose a stable unique non-hidden slug; no hash computation or GitHub ticket is required. "
+    return (f"Create {directory}/tasks/<task-slug>/think-gate.json. "
+            "For a new Task, choose a stable non-hidden task_id equal to the directory slug, or use task_slug(full-ticket). "
+            "Bind that exact identity in the host before Write, or prefix a literal Bash mkdir/printf write with CCP_TASK_ID='<identity>' when the host cannot bind Write. "
             "Set task_id (or the full ticket), sessionId, target repo_root, scope_paths and status for this task. "
             "Own-session task gate JSON and plans can be bootstrapped without another gate. "
             "Keep this Task gate in its own session/task directory. Never overwrite root signals or another Task. "
@@ -1172,7 +1173,7 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
     control_targets = [path for path in shape['paths'] if task_control_path(workspace, path)]
     if any(not task_control_matches(workspace, path, binding, session_id_from_env()) for path in control_targets):
         return {**shape, 'gate': None,
-                'error': 'Task control files require the matching explicit Task identity and valid session.'}
+                'error': 'Task control files require the matching explicit Task identity and valid session.\n' + task_bootstrap_help(workspace)}
     managed_shape = shape.get('self_managed_shape', not command)
     if managed_shape:
         directories = shape.get('directory_paths', [])
