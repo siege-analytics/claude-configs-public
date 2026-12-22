@@ -1020,6 +1020,27 @@ class Gates(unittest.TestCase):
         self.assertFalse(directory.exists())
         self.assertGate(2, 'rmdir ' + str(own / 'tasks'))  # persistent migration fence
 
+    def test_new_task_bootstrap_from_literal_bash_binding(self):
+        own = Path(self.env['CRAFT_SESSION_DIR'])
+        for identity, slug in (('receipt-review', 'receipt-review'),
+                               ('o/r#3308', r.task_slug('o/r#3308'))):
+            directory = own / 'tasks' / slug
+            data = dict(task_id=identity, sessionId='one', repo_root=str(self.repo),
+                        scope_paths=[str(self.a)], status='implementing')
+            prefix = 'CCP_TASK_ID=' + shlex.quote(identity) + ' '
+            self.assertGate(0, prefix + 'mkdir -p ' + shlex.quote(str(directory)), env=self.env)
+            directory.mkdir(parents=True)
+            file = directory / 'think-gate.json'
+            command = prefix + 'printf %s ' + shlex.quote(json.dumps(data)) + ' > '
+            wrong = own / 'tasks' / 'unrelated-slug' / 'think-gate.json'
+            rejected = self.hook(command + shlex.quote(str(wrong)), env=self.env)
+            self.assertEqual(rejected.returncode, 2, rejected.stderr)
+            self.assertIn('task_slug(full-ticket)', rejected.stderr)
+            self.assertIn('CCP_TASK_ID', rejected.stderr)
+            self.assertGate(0, command + shlex.quote(str(file)), env=self.env)
+            write(file, data)
+            self.assertGate(0, prefix + 'touch file', cwd=self.a, env=self.env)
+
     def test_self_management_exemption_cannot_escape_session_or_signal_shape(self):
         own = Path(self.env['CRAFT_SESSION_DIR'])
         for path in [self.ws / 'think-gate.json', self.ws / 'sessions/two/tasks/a/think-gate.json',

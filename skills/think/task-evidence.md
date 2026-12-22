@@ -14,8 +14,12 @@ Where the host requires a task signal, write it to
 Task binding identity is the explicit `task_id` when present, otherwise the
 full ticket reference. A `ticket` remains the GitHub metadata reference; multiple
 Tasks may reference the same ticket without sharing binding identity.
-Choose a stable unique non-hidden directory slug; the resolver reads each task directory's identity, not its spelling. The helper's `task_slug(identity)`
-provides a collision-safe default for writers migrating a legacy session file.
+For a new Task, choose a stable, unique, non-hidden `task_id` that equals the
+directory slug. This works without a ticket or hash. If using the full ticket
+as the identity, use the resolver helper's `task_slug(identity)` for the new
+directory. The resolver reads the identity in existing Task files; before a
+file exists, it requires its directory slug to match the identity or its
+deterministic slug.
 Never derive a path from an unset session variable or write to the workspace root.
 
 One session can have multiple tasks in the same repo. Declare absolute
@@ -97,12 +101,28 @@ plans/data. Bounded mkdir/rmdir may scaffold task directories. Other sessions,
 workspace-root signals, symlink escapes and opaque program execution are not
 exempt. Optional plain-task evidence belongs to the current host session; never borrow another task's evidence.
 
+When the host cannot bind Write/Edit, use a Bash command with the Task identity
+prefix for the same own-session lifecycle operation. For example, choose `task_id` and
+directory `receipt-review`, add the canonical ticket separately when applicable,
+and use two literal calls (substitute the verified absolute paths and host ID):
+
+```bash
+CCP_TASK_ID='receipt-review' mkdir -p /absolute/own-session/tasks/receipt-review
+CCP_TASK_ID='receipt-review' printf '%s' '{"task_id":"receipt-review","sessionId":"current-session-id","repo_root":"/absolute/owned-worktree","scope_paths":["/absolute/owned-worktree"],"status":"reviewing"}' > /absolute/own-session/tasks/receipt-review/think-gate.json
+```
+
+A turn-start prompt directive selects evidence companions only; it does not
+bind a later Write call. A Bash prefix binds that individual command and must
+match the identity in the new Task record. Use the actual Task's scope and state.
+
 Bootstrap the truthful task and scope, prepare enough to choose the approach, then transition the same gate to implementing. No ceremonial companion files are required. Dispose and clean up after completion.
 
-**Bootstrap without a ticket or shell helper.** Use the Write tool with the
+**Bootstrap without a ticket or shell helper.** When the host can bind Write
+to the exact Task identity, use the Write tool with the
 literal, host-resolved own session path and a stable directory such as
-`tasks/report-run/think-gate.json`. An explicit `task_id` is sufficient for an
-operational request; a hash-suffixed directory and a GitHub issue are not
+`tasks/report-run/think-gate.json` with `task_id` set to `report-run`.
+An explicit `task_id` is sufficient for an operational request; a hash-suffixed
+directory and a GitHub issue are not
 prerequisites. The gate's `repo_root` is the target project, not the Craft
 workspace. A different task's gate never supplies or blocks this task's
 authority. If the gate reports an unresolved or templated host binding, repair
