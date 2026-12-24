@@ -85,14 +85,51 @@ if not connection:
 elif connection != raw_connection:
     errors.append("llmConnection must be the exact configured connection slug without surrounding whitespace")
 
-review_like = bool(re.search(r'\b(review|hostile|security|bypass|regression|audit|approve|request_changes)\b', haystack))
+# Use the assigned role and objective, not incidental terms in a long brief.
+# Regression tests, self-review and fixing review findings are ordinary work.
+strong_roles = {"review", "reviewer", "review-only", "cross-review", "independent-review",
+                "hostile-review", "adversarial-review", "security", "security-review", "audit", "bypass", "approval"}
+role_labels = {re.sub(r"^role::?", "", label.strip().lower()) for label in raw_labels} if valid_labels else set()
+review_title = re.sub(r"\b(?:self[- ]review|review[- ](?:fix(?:es)?|findings|comments|notes|response|follow[- ]up|gate|ready))\b",
+                      "", name.lower())
+# Older callers use generic worker labels. Also recognize the leading task
+# directive after rule-binding text, without classifying the whole prompt.
+objective = ""
+for clause in re.split(r"(?<=[.!?])\s+|[\r\n]+", prompt):
+    clause = clause.strip().lower()
+    if not clause or re.match(r"^(?:ccp_task_id\b|model escalation:)", clause):
+        continue
+    if re.match(r"^(?:use|read|follow|consult|load|apply)\b", clause) and any(
+        token in clause for token in ("resolver.md", "rules_bundle", "rules bundle", "spawn-protocol", "session-coordination")
+    ):
+        continue
+    objective = re.sub(r"^(?:[-*]\s+)?(?:task|objective|assignment|role):\s*", "", clause)
+    break
+review_directive = re.match(
+    r"^(?:(?:you are |you're |act as )(?:an? )?|(?:perform |conduct ))?"
+    r"(?:(?:independent(?:ly)?|hostile|adversarial(?:ly)?|security|read-only) )*"
+    r"(?:review(?:er)?|audit|approve|request_changes)\b", objective
+) and not re.match(r"^review your own\b", objective)
+risk_directive = re.match(
+    r"^(?:implement|fix|change|repair|assess|review|audit) (?:the |an? )?"
+    r"(?:security|bypass|credential|authentication|authorization) (?:audit|review|fix|guard|control|policy|change|assessment)\b", objective
+)
+review_like = bool(role_labels & strong_roles or re.search(r"\b(?:review(?:er)?|hostile|security|bypass|audit|approval|approve|request_changes)\b", review_title)
+                   or review_directive or risk_directive)
+strong_effort = {"high", "xhigh", "max"}
 if review_like:
-    if thinking not in {"high", "xhigh", "max"}:
-        errors.append("review/security/bypass sessions require thinkingLevel high, xhigh, or max")
+    if thinking not in strong_effort:
+        errors.append("independent review/security/bypass assignments require thinkingLevel high, xhigh, or max")
     if re.search(r'\b(mini|haiku|flash|lite|gpt-4o)\b', model.lower()):
-        errors.append("review/security/bypass sessions must not use non-reasoning or weak models when stronger reasoning-capable models are available")
+        errors.append("independent review/security/bypass assignments must not use non-reasoning or weak models when stronger reasoning-capable models are available")
 elif not thinking:
     errors.append("thinkingLevel must be explicit, even if set to off for simple non-review work")
+elif model.lower().startswith("claude-") and (re.search(r"(?:^|-)opus(?:-|$)", model.lower()) or thinking in strong_effort):
+    # The connection remains explicit and model availability is host-specific.
+    # A declared escalation is budget guidance, never a task authority grant.
+    escalation = re.search(r"(?mi)^Model escalation:[ \t]*(\S[^\r\n]*)$", prompt)
+    if not escalation or escalation.group(1).strip().lower() in {"none", "n/a", "<reason>"}:
+        errors.append("routine Claude work defaults to an available Sonnet model at medium (low/off for simple work); discretionary Opus or high effort requires a concise Model escalation: reason tied to observed failure, material risk, or model availability")
 
 if not source_key_present:
     errors.append("enabledSourceSlugs must be explicit; use [] only when no external sources are needed")
@@ -188,7 +225,7 @@ if errors:
     print("", file=sys.stderr)
     print("Required: explicit permissionMode=allow-all, nonempty role labels, model, llmConnection, thinkingLevel, enabledSourceSlugs,", file=sys.stderr)
     print("and a prompt/attachment that binds child sessions to RULES_BUNDLE/RESOLVER/session-coordination rules.", file=sys.stderr)
-    print("Review/security/bypass sessions require high-or-higher reasoning and a strong reasoning-capable model.", file=sys.stderr)
+    print("Independent review/security/bypass assignments require high-or-higher reasoning. Ordinary Claude workers use economical models and proportional effort.", file=sys.stderr)
     sys.exit(2)
 
 sys.exit(0)

@@ -47,6 +47,60 @@ class Isolation(unittest.TestCase):
         result = self.guard(self.payload(self.child))
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_routine_implementation_with_review_follow_through_uses_medium(self):
+        request = self.payload(self.child, prompt=(
+            'Use RESOLVER.md and spawn-protocol. Implement the assigned correction. '
+            'Run regression tests, self-review, and obtain independent review. '
+            'Preserve security controls and do not bypass gates.'))
+        request['tool_input'].update(name='airflow-1384-review-fixes', labels=['pth-worker', '1384'])
+        result = self.guard(request)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        request['tool_input']['workingDirectory'] = str(self.repo)
+        self.assertEqual(self.guard(request).returncode, 2)
+
+    def test_routine_claude_expensive_selection_requires_reason(self):
+        request = self.payload(self.child)
+        for model, effort in (('claude-opus-5-5', 'medium'), ('claude-sonnet-5-5', 'high')):
+            with self.subTest(model=model, effort=effort):
+                request['tool_input'].update(model=model, thinkingLevel=effort)
+                result = self.guard(request)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn('Model escalation:', result.stderr)
+                simple_prompt = request['tool_input']['prompt']
+                request['tool_input']['prompt'] += '\nModel escalation: <reason>'
+                self.assertEqual(self.guard(request).returncode, 2)
+                request['tool_input']['prompt'] = simple_prompt + (
+                    '\nModel escalation: Sonnet medium failed the cross-repository parity check.')
+                self.assertEqual(self.guard(request).returncode, 0)
+                request['tool_input']['prompt'] = simple_prompt
+
+    def test_independent_review_and_security_still_require_strong_reasoning(self):
+        cases = (
+            ('Independent review', ['worker'], 'Inspect the diff; do not modify files.'),
+            ('Worker', ['role::reviewer'], 'Inspect the diff; do not modify files.'),
+            ('Worker', ['worker'], 'Review the exact diff; do not modify files.'),
+            ('Credential fix (security)', ['worker'], 'Read-only analysis of the proposed change.'),
+            ('Worker', ['worker'], 'Implement the security fix in the assigned worktree.'),
+        )
+        for name, labels, objective in cases:
+            with self.subTest(name=name, objective=objective):
+                request = self.payload(self.child, prompt='Use RESOLVER.md and spawn-protocol. ' + objective)
+                request['tool_input'].update(name=name, labels=labels)
+                result = self.guard(request)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn('thinkingLevel high', result.stderr)
+                request['tool_input'].update(thinkingLevel='high', model='claude-opus-5-5')
+                self.assertEqual(self.guard(request).returncode, 0)
+                request['tool_input']['model'] = 'claude-haiku-5'
+                self.assertEqual(self.guard(request).returncode, 2)
+
+    def test_simple_coordination_and_other_provider_routes(self):
+        request = self.payload(self.child, prompt='Use RESOLVER.md and spawn-protocol. Read-only inventory of pending work.')
+        request['tool_input'].update(name='Board reconcile', labels=['worker'], thinkingLevel='low')
+        self.assertEqual(self.guard(request).returncode, 0)
+        request['tool_input'].update(model='pi/gpt-6.2-astra', llmConnection='chatgpt-plus', thinkingLevel='high')
+        self.assertEqual(self.guard(request).returncode, 0)
+
     def test_canonical_checkout_is_not_isolation_even_with_magic_prompt(self):
         for suffix in ['', ' Create a git worktree first.', ' This is worktree-isolated.']:
             request = self.payload(self.repo)
