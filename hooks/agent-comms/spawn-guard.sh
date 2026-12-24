@@ -97,9 +97,10 @@ review_title = re.sub(r"\b(?:self[- ]review|review[- ](?:fix(?:es)?|findings|com
 # review instructions as the worker's role.
 review_directive = False
 risk_directive = False
+routine_directive = False
 assignment_prefix = re.compile(
     r"^(?:please\s+|(?:your (?:task|role|assignment) is(?: to)?|you are responsible for|you (?:are|will)|you're|act as)\s+|"
-    r"(?:perform|conduct|do|provide|carry out|undertake)\s+|(?:an?|the)\s+)+"
+    r"(?:perform|conduct|do|provide|carry out|undertake|run|return|report)\s+|(?:an?|the)\s+)+"
 )
 review_objective = re.compile(
     r"^(?:(?:independent(?:ly)?|hostile|adversarial(?:ly)?|security|read-only|code|cross-provider|formal)\s+)*"
@@ -110,8 +111,8 @@ risk_objective = re.compile(
     r"(?:security|bypass|credential|authentication|authorization)\b"
 )
 routine_objective = re.compile(
-    r"^(?:implement(?:ation)?|fix|edit|write|modify|test|run|extract|collect|label|create|"
-    r"summarize|return|research|worker|self[- ]review)\b"
+    r"^(?:implement|fix|edit|write|modify|test|extract|collect|label|create|"
+    r"summarize|research|inventory|status update|bookkeeping|housekeeping|self[- ]review|regression tests?)\b"
 )
 for clause in re.split(r"(?<=[.!?])\s+|[\r\n]+", prompt):
     clause = clause.strip().lower()
@@ -123,16 +124,27 @@ for clause in re.split(r"(?<=[.!?])\s+|[\r\n]+", prompt):
         continue
     objective = re.sub(r"^(?:[-*]\s+)?(?:task|objective|assignment|role):\s*", "", clause)
     objective = assignment_prefix.sub("", objective)
-    if re.match(r"^review your own\b", objective):
+    if objective in {"worker", "implementation worker", "research worker", "implementation", "research"}:
+        continue
+    if re.match(r"^(?:review your own|self[- ]review)\b", objective):
+        routine_directive = True
         break
     review_directive = bool(review_objective.match(objective) or re.search(
         r"\b(?:and|then)\s+(?:independently|adversarially)\s+review\b", objective))
     risk_directive = bool(risk_objective.match(objective) or re.match(
-        r"^(?:security|bypass|credential|authentication|authorization) (?:audit|review|assessment|analysis|fix|guard|policy|risk)\b", objective))
-    if review_directive or risk_directive or routine_objective.match(objective):
+        r"^(?:security|bypass|credential|authentication|authorization) (?:audit|review|assessment|analysis|fix|guard|policy|risk)\b", objective) or (
+        re.match(r"^(?:test|verify|check|assess|investigate|determine|demonstrate|reproduce|attempt)\b", objective)
+        and re.search(r"\bbypass(?:ed|ing|es)?\b", objective)
+    ))
+    routine_directive = bool(routine_objective.match(objective) or re.match(r"^(?:unit |integration )?tests?\b", objective))
+    if review_directive or risk_directive or routine_directive:
         break
+# Ambiguous legacy requests retain the old stronger-reasoning requirement.
+# Only a clearly assigned routine objective earns the incidental-word exception.
+legacy_review = not routine_directive and re.search(
+    r"\b(?:review|hostile|security|bypass(?:ed|ing|es)?|regression|audit|approve|request_changes)\b", haystack)
 review_like = bool(role_labels & strong_roles or re.search(r"\b(?:review(?:er)?|hostile|security|bypass|audit|approval|approve|request_changes)\b", review_title)
-                   or review_directive or risk_directive)
+                   or review_directive or risk_directive or legacy_review)
 strong_effort = {"high", "xhigh", "max"}
 if review_like:
     if thinking not in strong_effort:
