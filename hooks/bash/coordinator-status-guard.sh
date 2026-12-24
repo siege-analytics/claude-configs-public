@@ -232,6 +232,27 @@ if review_reply and re.match(r'^\s*gh\s+api\s', command):
         except ValueError as error:
             print('BLOCKED: invalid typed GitHub review reply: ' + str(error), file=sys.stderr)
             sys.exit(2)
+# A modeled REST sub-issue hierarchy edit is board housekeeping, not a
+# completion or state transition. The legacy token scan below would read its
+# `-F sub_issue_id=N` field as a `--body-file` alias. Accept only what the typed
+# parser accepts; authority stays with task-mutation-guard. A sub-issue endpoint
+# outside the modeled shape is refused here with the parser's reason.
+hierarchy_edit = getattr(task_actions, 'github_issue_hierarchy', None)
+if hierarchy_edit:
+    try:
+        hierarchy_tokens = task_actions.shell_tokens(command)
+    except ValueError:
+        hierarchy_tokens = []
+    if hierarchy_tokens and not any(operator or globs for _, operator, globs in hierarchy_tokens):
+        hierarchy_words = [word for word, _, _ in hierarchy_tokens]
+        while hierarchy_words and re.fullmatch(r'CCP_TASK_ID=[^\s=]+', hierarchy_words[0]):
+            hierarchy_words.pop(0)
+        try:
+            if hierarchy_edit(hierarchy_words, [() for _ in hierarchy_words]):
+                sys.exit(0)
+        except ValueError as error:
+            print('BLOCKED: unsupported GitHub sub-issue hierarchy edit: ' + str(error), file=sys.stderr)
+            sys.exit(2)
 normalized_command = command.replace("$(which gh)", "gh")
 
 try:

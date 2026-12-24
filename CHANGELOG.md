@@ -6,6 +6,10 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 - Reconcile existing exact-owned duplicate native skills in the standard shared user discovery root, and report preserved conflicts alongside the Codex installation receipt (#1804).
 
+### Added: Task-scoped REST sub-issue hierarchy edits (#1845)
+
+- Model literal `gh api` sub-issue add, remove and reprioritize calls as one Task-scoped remote mutation. Authority is the bound, implementing, current-session Task whose full ticket is the parent issue or the child issue (proven by a read-only issue-id lookup); `replace_parent=true` requires the child binding. The status guard no longer misreads `-F sub_issue_id=N` as a body file. GraphQL, `-f`/`--input`/header forms and every other `gh api` mutation stay refused; a single explicit `-X GET` keeps its existing classification (page sub-issue lists with a `?per_page=` query string, not `-f`/`-F` fields).
+
 ### Changed: lean unattended work guidance
 
 - Replace the repeated unattended-work procedures with one cross-vendor execution loop. Require the next eligible action after status replies, bound model wakeups, and verify re-entry before promising continuation.

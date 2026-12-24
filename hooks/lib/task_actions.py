@@ -1767,7 +1767,7 @@ def action(command: str, cwd: str) -> dict:
         # thinks; the targets found below still pick the owning task's gate.
         result.update(read_only=False, investigation=False, self_management=False,
                       veto="read-only-command: option writes or runs a program")
-        result["paths"] = result.get("paths") or ([] if result.get("metadata_only") or result.get('remote_actions') or result.get('review_actions') or result.get('metadata_posts') or result.get('remote_contact_only') else [canonical(cwd)])
+        result["paths"] = result.get("paths") or ([] if result.get("metadata_only") or result.get('remote_actions') or result.get('review_actions') or any(target.get('resource') == 'issue-hierarchy' for target in result.get('task_mutations') or []) or result.get('metadata_posts') or result.get('remote_contact_only') else [canonical(cwd)])
         # A vetoed command writes or runs a program: its cwd is unknown writes (#1152).
         result["fallback_paths"] = list(dict.fromkeys(list(result.get("fallback_paths") or []) + [canonical(cwd)]))
     return result
@@ -2260,6 +2260,100 @@ def github_issue_task_mutation(args):
         raise UnknownShape('issue close/reopen requires an exact owner/repository selector')
     return {'resource': 'issue', 'operation': operation, 'issue': int(number),
             'repository': repository.casefold()}
+
+
+_ISSUE_HIERARCHY_ENDPOINT = re.compile(
+    r'repos/([A-Za-z0-9][A-Za-z0-9-]*)/([A-Za-z0-9_.-]+)/issues/([1-9][0-9]*)/'
+    r'(sub_issues/priority|sub_issues|sub_issue)')
+_ISSUE_HIERARCHY_NAMED = re.compile(r'[^=\s]*(?:^|/)issues/[^/]*/sub_issues?(?:$|[/?#])', re.IGNORECASE)
+_ISSUE_HIERARCHY_OPERATIONS = {
+    # endpoint suffix: (operation, method, required fields, optional fields)
+    'sub_issues': ('add', 'POST', {'sub_issue_id'}, {'replace_parent'}),
+    'sub_issue': ('remove', 'DELETE', {'sub_issue_id'}, set()),
+    'sub_issues/priority': ('reprioritize', 'PATCH', {'sub_issue_id'}, {'after_id', 'before_id'}),
+}
+_ISSUE_HIERARCHY_ID = re.compile(r'[1-9][0-9]{0,15}')
+_ISSUE_HIERARCHY_MAX_ID = 2 ** 53
+
+
+def github_issue_hierarchy(args, globs=()):
+    """Model literal REST sub-issue hierarchy writes for explicit Task routing.
+
+    Returns None unless the command is exactly ``gh api`` with an endpoint that
+    names a sub-issue path (including near-miss spellings of one); every other
+    endpoint keeps its existing classification. Once the endpoint names a
+    sub-issue path, any deviation from the documented shape raises UnknownShape.
+    """
+    if args[:2] != ['gh', 'api'] or args[2:3] == ['graphql']:
+        return None
+    if not any(_ISSUE_HIERARCHY_NAMED.match(word) for word in args[2:] if not word.startswith('-')):
+        return None
+    # gh honors the last method flag, and clustered short flags (-iXPOST) can hide one.
+    # Only a lone, exactly spelled GET keeps its existing classification; every other
+    # spelling or mix of method flags is parsed (and refused) below.
+    method_words = [index for index in range(2, len(args))
+                    if args[index] == '--method' or args[index].startswith('--method=')
+                    or (args[index].startswith('-') and not args[index].startswith('--') and 'X' in args[index])]
+    if len(method_words) == 1:
+        word = args[method_words[0]]
+        if (word in {'-X', '--method'} and args[method_words[0] + 1:method_words[0] + 2] == ['GET']
+                or word == '--method=GET'):
+            return None
+    if any(globs):
+        raise UnknownShape('sub-issue hierarchy edits require literal arguments without globs')
+    method, endpoint, fields = '', '', {}
+    i = 2
+    while i < len(args):
+        word = args[i]
+        flag, equal, value = word.partition('=')
+        if flag in {'-X', '--method'} and not (flag == '-X' and equal):
+            if method:
+                raise UnknownShape('sub-issue hierarchy edits accept one explicit method')
+            if not equal:
+                i += 1
+                if i >= len(args):
+                    raise UnknownShape('sub-issue hierarchy method option requires a value')
+                value = args[i]
+            method = value
+        elif flag in {'-F', '--field'} and not (flag == '-F' and equal):
+            if not equal:
+                i += 1
+                if i >= len(args):
+                    raise UnknownShape('sub-issue hierarchy field option requires a value')
+                value = args[i]
+            key, sep, text = value.partition('=')
+            if not sep or key in fields:
+                raise UnknownShape('sub-issue hierarchy fields must be unique literal key=value pairs')
+            fields[key] = text
+        elif not word.startswith('-') and not endpoint:
+            endpoint = word
+        else:
+            raise UnknownShape('unsupported sub-issue hierarchy option; use only -X/--method and -F/--field')
+        i += 1
+    match = _ISSUE_HIERARCHY_ENDPOINT.fullmatch(endpoint)
+    if not match or match[2] in {'.', '..'}:
+        raise UnknownShape('sub-issue hierarchy edits require a literal repos/OWNER/REPO/issues/NUMBER endpoint')
+    operation, expected, required, optional = _ISSUE_HIERARCHY_OPERATIONS[match[4]]
+    if method != expected:
+        raise UnknownShape(f'sub-issue {operation} requires the explicit method {expected}')
+    if not required <= fields.keys() or not fields.keys() <= required | optional:
+        raise UnknownShape(f'sub-issue {operation} accepts only the fields {", ".join(sorted(required | optional))}')
+    ids = {}
+    for key in ('sub_issue_id', 'after_id', 'before_id'):
+        if key in fields:
+            if not _ISSUE_HIERARCHY_ID.fullmatch(fields[key]) or int(fields[key]) > _ISSUE_HIERARCHY_MAX_ID:
+                raise UnknownShape('sub-issue hierarchy ids must be literal positive integers')
+            ids[key] = int(fields[key])
+    if operation == 'reprioritize' and len(ids) != 2:
+        raise UnknownShape('sub-issue reprioritize requires exactly one of after_id or before_id')
+    replace_parent = False
+    if 'replace_parent' in fields:
+        if fields['replace_parent'] not in {'true', 'false'}:
+            raise UnknownShape('sub-issue replace_parent must be literal true or false')
+        replace_parent = fields['replace_parent'] == 'true'
+    return {'resource': 'issue-hierarchy', 'operation': operation, 'method': method,
+            'repository': (match[1] + '/' + match[2]).casefold(), 'issue': int(match[3]),
+            'replace_parent': replace_parent, **ids}
 
 
 def github_pr_task_mutation(args):
@@ -3545,11 +3639,27 @@ def _action(command: str, cwd: str) -> dict:
             # operations cannot borrow cwd/file authority, regardless of endpoint.
             reply = github_review_reply(args, effective)
             remote = github_metadata_target(args, effective) if reply is None else None
+            hierarchy = None
             if reply is None and remote is None:
+                try:
+                    hierarchy = github_issue_hierarchy(args, arg_globs)
+                except UnknownShape as error:
+                    # A sub-issue endpoint outside the exact modeled shape is a
+                    # tagged GitHub mutation: the resolver refuses it with or
+                    # without a Task binding rather than treating it as unmodeled
+                    # local syntax.
+                    reads = False
+                    unmodeled_github_mutations.append(str(error))
+                    self_managed = False
+                    args, arg_globs = [], []
+                    return
+            if reply is None and remote is None and hierarchy is None:
                 raise UnknownShape('Unsupported GitHub API mutation requires explicit remote authority; use a modeled review, project or metadata operation')
             reads = False
             if reply is not None:
                 review_actions.append(reply)
+            elif hierarchy is not None:
+                task_mutations.append(hierarchy)
             else:
                 remote_repos.append(remote)
             self_managed = False
