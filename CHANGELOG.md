@@ -8,7 +8,7 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ### Added: Task-scoped REST sub-issue hierarchy edits (#1845)
 
-- Model literal `gh api` sub-issue add, remove and reprioritize calls as one Task-scoped remote mutation. Authority is the bound, implementing, current-session Task whose full ticket is the parent issue or the child issue (proven by a read-only issue-id lookup); `replace_parent=true` requires the child binding. The status guard no longer misreads `-F sub_issue_id=N` as a body file. GraphQL, `-f`/`--input`/header forms and every other `gh api` mutation stay refused; a single explicit `-X GET` keeps its existing classification (page sub-issue lists with a `?per_page=` query string, not `-f`/`-F` fields).
+- Model literal `gh api` sub-issue add, remove and reprioritize calls as one Task-scoped remote mutation. Authority is the bound, implementing, current-session Task whose full ticket is the child issue (proven by a read-only issue-id lookup); add and `replace_parent=true` require that child binding, so a parent-only Task cannot add or reparent an opaque id. Remove and reprioritize may use the parent binding only when the parent's bounded read-only sub-issue list proves both the integer id and an exactly matching `repository_url`; any missing field, truncation, error or malformed list falls back to refusal. The status guard no longer misreads `-F sub_issue_id=N` as a body file. GraphQL, `-f`/`--input`/header forms and every other `gh api` mutation stay refused; a single explicit `-X GET` keeps its existing classification (page sub-issue lists with a `?per_page=` query string, not `-f`/`-F` fields).
 
 ### Changed: lean unattended work guidance
 

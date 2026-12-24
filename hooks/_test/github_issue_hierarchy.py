@@ -2,8 +2,8 @@
 """Task-scoped REST sub-issue hierarchy lane (#1845).
 
 Drives the real task-mutation-guard.sh and coordinator-status-guard.sh with a
-fake ``gh`` on PATH. The fake only answers the one read-only issue-id lookup the
-child binding needs; the hooks never execute the command they judge.
+fake ``gh`` on PATH. The fake only answers the read-only issue-id lookup (child
+binding) and the read-only parent sub-issue list (parent binding); the hooks never execute the command they judge.
 """
 import importlib.util
 import json
@@ -39,13 +39,31 @@ with open(os.environ["FAKE_GH_LOG"], "a") as log:
                           "host": os.environ.get("GH_HOST"), "repo": os.environ.get("GH_REPO")}}) + "\\n")
 answers = json.load(open(os.environ["FAKE_GH_MAP"]))
 want = ["api", "--method", "GET"]
-if sys.argv[1:4] != want or sys.argv[5:] != ["--jq", ".id"] or sys.argv[4] not in answers:
+if sys.argv[1:4] != want or sys.argv[5:] not in ([], ["--jq", ".id"]) or sys.argv[4] not in answers:
     sys.exit(99)
 answer = answers[sys.argv[4]]
 if answer == "FAIL":
     sys.exit(1)
 sys.stdout.write(answer)
 """
+
+
+LIST = f"repos/example/target/issues/{PARENT}/sub_issues?per_page=100&page="
+
+
+def entry(sub_id=CHILD_ID, repo="example/target", **kw):
+    row = {"id": sub_id, "number": 77, "repository_url": f"https://api.github.com/repos/{repo}"}
+    row.update(kw)
+    return row
+
+
+def rm(child=CHILD_ID, issue=PARENT):
+    return f"{BASE} -X DELETE repos/example/target/issues/{issue}/sub_issue -F sub_issue_id={child}"
+
+
+def pri(child=CHILD_ID, issue=PARENT):
+    return (f"{BASE} -X PATCH repos/example/target/issues/{issue}/sub_issues/priority "
+            f"-F sub_issue_id={child} -F after_id=777")
 
 
 def add(issue=PARENT, child=CHILD_ID, extra=""):
@@ -68,6 +86,7 @@ class HierarchyLane(unittest.TestCase):
         self.answers = scratch / "answers.json"
         self.answer({f"repos/example/target/issues/{CHILD}": str(CHILD_ID),
                      f"repos/example/target/issues/{PARENT}": "1000"})
+        self.listing([entry()])
         self.env = {key: value for key, value in self.f.env.items() if key != "CCP_TASK_ID"}
         self.env.update(PATH=str(scratch / "bin") + os.pathsep + os.environ["PATH"],
                         FAKE_GH_LOG=str(self.log), FAKE_GH_MAP=str(self.answers))
@@ -76,6 +95,13 @@ class HierarchyLane(unittest.TestCase):
         self.f.env.pop("CCP_TASK_ID", None)
 
     def answer(self, mapping):
+        self.answers.write_text(json.dumps(mapping))
+
+    def listing(self, *pages):
+        """Install parent sub-issue list pages (JSON-encoded unless already text)."""
+        mapping = json.loads(self.answers.read_text())
+        for number, page in enumerate(pages, 1):
+            mapping[LIST + str(number)] = page if isinstance(page, str) else json.dumps(page)
         self.answers.write_text(json.dumps(mapping))
 
     def lookups(self):
@@ -109,25 +135,124 @@ class HierarchyLane(unittest.TestCase):
 
     # ---- allowed shapes -------------------------------------------------
 
-    def test_parent_bound_task_edits_its_own_children_without_a_lookup(self):
+    def test_parent_bound_remove_and_reprioritize_are_proven_by_the_parent_list(self):
         for command in (
-                add(),
-                add(extra=" -F replace_parent=false"),
-                f"{BASE} --method POST {ENDPOINT['add']} --field sub_issue_id={CHILD_ID}",
-                f"{BASE} --method=POST {ENDPOINT['add']} --field=sub_issue_id={CHILD_ID}",
-                f"{BASE} {ENDPOINT['add']} -X POST -F sub_issue_id={CHILD_ID}",
-                f"{BASE} -X DELETE {ENDPOINT['remove']} -F sub_issue_id={CHILD_ID}",
-                f"{BASE} -X PATCH {ENDPOINT['reprioritize']} -F sub_issue_id={CHILD_ID} -F after_id=777",
+                rm(),
+                pri(),
+                f"{BASE} --method DELETE {ENDPOINT['remove']} --field sub_issue_id={CHILD_ID}",
+                f"{BASE} --method=DELETE {ENDPOINT['remove']} --field=sub_issue_id={CHILD_ID}",
+                f"{BASE} {ENDPOINT['remove']} -X DELETE -F sub_issue_id={CHILD_ID}",
                 f"{BASE} -X PATCH {ENDPOINT['reprioritize']} -F sub_issue_id={CHILD_ID} -F before_id=777",
-                f"{BASE} -X POST repos/Example/Target/issues/{PARENT}/sub_issues -F sub_issue_id={CHILD_ID}",
         ):
             with self.subTest(command=command):
+                self.log.unlink(missing_ok=True)
                 self.both(PARENT_TASK, command, 0)
-        self.assertEqual(self.lookups(), [], "a parent binding needs no network read")
+                calls = self.lookups()
+                self.assertEqual([c["argv"] for c in calls[:1]],
+                                 [["api", "--method", "GET", LIST + "1"]], calls)
+                self.assertEqual(calls[0]["cwd"], "/")
+                self.assertEqual(calls[0]["host"], "github.com")
+                self.assertIsNone(calls[0]["repo"])
+
+    def test_parent_list_proof_is_case_insensitive_on_the_repository_and_paginates(self):
+        self.listing([entry(5, "Example/Target")] + [entry(i) for i in range(100, 199)],
+                     [entry(CHILD_ID, "EXAMPLE/target")])
+        self.log.unlink(missing_ok=True)
+        self.guard(self.bound(PARENT_TASK, rm()), 0)
+        self.assertEqual([c["argv"][3] for c in self.lookups()], [LIST + "1", LIST + "2"])
+
+    def test_parent_bound_add_and_replace_parent_are_refused(self):
+        # Parent-only authority cannot prove which repository an opaque child id belongs to.
+        for command in (add(), add(extra=" -F replace_parent=false"), add(extra=" -F replace_parent=true"),
+                        f"{BASE} --method POST {ENDPOINT['add']} --field sub_issue_id={CHILD_ID}",
+                        add(child=987654321)):
+            with self.subTest(command=command):
+                self.guard(self.bound(PARENT_TASK, command), 2, expect="child issue Task with an id proof")
+        self.guard(add(), 2, env={**self.env, "CCP_TASK_ID": PARENT_TASK},
+                   expect="child issue Task with an id proof")
+        self.assertEqual(self.lookups(), [], "a refused parent-bound add must not reach the network")
+
+    def test_parent_list_proof_fails_closed(self):
+        url = "https://api.github.com/repos/example/target"
+        cases = {
+            "entry absent": [entry(1)],
+            "empty list": [],
+            "other repository entry": [entry(repo="example/other")],
+            "other owner entry": [entry(repo="other/target")],
+            "repository_url missing": [{"id": CHILD_ID, "number": 77}],
+            "repository_url null": [entry(repository_url=None)],
+            "only nested repository": [{"id": CHILD_ID, "number": 77, "repository": {"full_name": "example/target"}}],
+            "id missing": [{"number": 77, "repository_url": url}],
+            "id as string": [entry(str(CHILD_ID))],
+            "id as boolean": [entry(True)],
+            "another entry lacks repository_url": [entry(), {"id": 9, "number": 3}],
+            "another entry not an object": [entry(), 5],
+            "non-list body": {"id": CHILD_ID, "repository_url": url},
+            "invalid json": "not json",
+            "empty body": "",
+            "list error": "FAIL",
+            "oversized page": [entry(1000 + i) for i in range(101)] + [entry()],
+            "repository substring": [entry(repo="example/target-two")],
+            "same id in two repositories": [entry(), entry(repo="example/other")],
+            "other repository entry listed first": [entry(repo="example/other"), entry()],
+            "malformed entry listed before the match": [5, entry()],
+            "entry lacking repository_url listed before the match": [{"id": 9, "number": 3}, entry()],
+            "full page without the id and no next page": [entry(1000 + i) for i in range(100)],
+        }
+        for label, body in cases.items():
+            for command in (rm(), pri()):
+                with self.subTest(label=label, command=command):
+                    self.listing(body)
+                    self.guard(self.bound(PARENT_TASK, command), 2, expect="could not prove")
+        self.listing([entry()])
+        self.guard(self.bound(PARENT_TASK, rm()), 0)
+
+    def test_parent_list_truncated_at_the_page_bound_fails_closed(self):
+        def full(base):
+            return [entry(base + i) for i in range(100)]
+        pages = [full(1000 * n) for n in range(1, 11)] + [[entry()]]
+        self.listing(*pages)
+        self.log.unlink(missing_ok=True)
+        self.guard(self.bound(PARENT_TASK, rm()), 2, expect="could not prove")
+        self.assertEqual([c["argv"][3] for c in self.lookups()], [LIST + str(n) for n in range(1, 11)],
+                         "the list read is bounded to ten pages")
+        # Control: the same id inside the bound is proven.
+        pages[9] = pages[9][:99] + [entry()]
+        self.listing(*pages)
+        self.guard(self.bound(PARENT_TASK, rm()), 0)
+
+    def test_parent_list_pagination_edges(self):
+        full = [entry(1000 + i) for i in range(100)]
+        # A malformed entry on page 1 refuses even though the match sits on page 2.
+        self.listing(full[:99] + [{"id": 9, "number": 3}], [entry()])
+        self.guard(self.bound(PARENT_TASK, rm()), 2, expect="could not prove")
+        # A full page then a short page without the id refuses (short-page branch).
+        self.listing(full, [entry(1)])
+        self.guard(self.bound(PARENT_TASK, rm()), 2, expect="could not prove")
+        # A full page then an empty page refuses.
+        self.listing(full, [])
+        self.guard(self.bound(PARENT_TASK, rm()), 2, expect="could not prove")
+        # A match on the second page, after a full first page, is proven.
+        self.listing(full, [entry()])
+        self.guard(self.bound(PARENT_TASK, rm()), 0)
+
+    def test_parent_list_is_not_read_for_authority_failures(self):
+        data = json.loads((self.parent / "think-gate.json").read_text())
+        f.write(self.parent / "think-gate.json", {**data, "status": "designing"})
+        self.guard(self.bound(PARENT_TASK, rm()), 2)
+        f.write(self.parent / "think-gate.json", data)
+        self.guard(self.bound(PARENT_TASK, rm().replace("example/target", "other/target")), 2,
+                   expect="repository must match")
+        self.assertEqual(self.lookups(), [])
+        self.guard(self.bound(PARENT_TASK, rm()), 0)
+        self.assertEqual(len(self.lookups()), 1)
 
     def test_environment_binding_alone_also_selects_the_task(self):
-        env = {**self.env, "CCP_TASK_ID": PARENT_TASK}
+        env = {**self.env, "CCP_TASK_ID": CHILD_TASK}
         self.guard(add(), 0, env=env)
+        env = {**self.env, "CCP_TASK_ID": PARENT_TASK}
+        self.guard(rm(), 0, env=env)
+        self.guard(add(), 2, env=env)
 
     def test_child_bound_task_is_proven_by_one_read_only_id_lookup(self):
         commands = (
@@ -164,17 +289,19 @@ class HierarchyLane(unittest.TestCase):
                 f.write(self.parent / "think-gate.json", {**data, "role": role})
                 self.guard(self.bound(PARENT_TASK, add()), 2, expect="role does not authorize")
         f.write(self.parent / "think-gate.json", data)
-        self.guard(self.bound(PARENT_TASK, add()), 0)
+        self.guard(self.bound(PARENT_TASK, rm()), 0)
 
     def test_unknown_foreign_session_and_nonissue_tasks_are_refused(self):
         self.guard(self.bound("missing-task", add()), 2)
+        self.answer({f"repos/example/target/issues/{CHILD}": str(CHILD_ID),
+                     "repos/example/target/issues/99": str(CHILD_ID)})
         self.f.task("example/target#99", self.f.repo, sid="two", artifacts=False)
-        self.guard(self.bound("example/target#99", add(issue=99)), 2)
+        self.guard(self.bound("example/target#99", add()), 2)
         self.f.task("operational-report", self.f.repo, artifacts=False, slug="operational-report")
         self.guard(self.bound("operational-report", add()), 2, expect="full owner/repo#number issue ticket")
         # Control: the identical Task in the current session is the only difference.
         self.f.task("example/target#99", self.f.repo, sid="one", artifacts=False)
-        self.guard(self.bound("example/target#99", add(issue=99)), 0)
+        self.guard(self.bound("example/target#99", add()), 0)
 
     def test_repository_and_ticket_must_match_exactly(self):
         self.guard(self.bound(PARENT_TASK, f"{BASE} -X POST repos/other/target/issues/{PARENT}/sub_issues -F sub_issue_id={CHILD_ID}"),
@@ -185,8 +312,9 @@ class HierarchyLane(unittest.TestCase):
         self.guard(self.bound(PARENT_TASK, add(issue=OTHER)), 2, expect="does not identify the bound Task ticket")
 
     def test_replace_parent_true_needs_the_child_binding(self):
-        self.guard(self.bound(PARENT_TASK, add(extra=" -F replace_parent=true")), 2, expect="replace_parent=true")
+        self.guard(self.bound(PARENT_TASK, add(extra=" -F replace_parent=true")), 2, expect="reparenting")
         self.assertEqual(self.lookups(), [])
+        self.guard(self.bound(CHILD_TASK, add(extra=" -F replace_parent=true")), 0)
 
     def test_child_id_proof_fails_closed(self):
         key = f"repos/example/target/issues/{CHILD}"
@@ -301,11 +429,17 @@ class HierarchyLane(unittest.TestCase):
                 with self.subTest(label=label, task=task):
                     self.guard(self.bound(task, command), 2)
 
-    def test_parent_binding_cannot_prove_the_childs_repository(self):
-        # Documented residual risk: REST has no issue-by-id read, so a parent-bound
-        # add accepts any literal id. Pin it so a change here is a conscious one.
-        self.guard(self.bound(PARENT_TASK, add(child=987654321)), 0)
-        self.assertEqual(self.lookups(), [])
+    def test_child_bound_remove_and_reprioritize_keep_the_id_proof_not_the_list(self):
+        self.listing("FAIL")  # a broken list must not matter to a child binding
+        for command in (rm(), pri()):
+            with self.subTest(command=command):
+                self.log.unlink(missing_ok=True)
+                self.guard(self.bound(CHILD_TASK, command), 0)
+                self.assertEqual([c["argv"] for c in self.lookups()],
+                                 [["api", "--method", "GET", f"repos/example/target/issues/{CHILD}", "--jq", ".id"]])
+                self.answer({f"repos/example/target/issues/{CHILD}": "555001"})
+                self.guard(self.bound(CHILD_TASK, command), 2, expect="does not identify")
+                self.answer({f"repos/example/target/issues/{CHILD}": str(CHILD_ID)})
 
     def test_explicit_get_of_the_hierarchy_keeps_its_existing_classification(self):
         for command in (f"{BASE} -X GET {ENDPOINT['add']} -f per_page=100",
