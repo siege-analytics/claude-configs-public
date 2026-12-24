@@ -47,6 +47,87 @@ class Isolation(unittest.TestCase):
         result = self.guard(self.payload(self.child))
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_routine_implementation_with_review_follow_through_uses_medium(self):
+        request = self.payload(self.child, prompt=(
+            'Use RESOLVER.md and spawn-protocol. Implement the assigned correction. '
+            'Run regression tests, self-review, and obtain independent review. '
+            'Preserve security controls and do not bypass gates.'))
+        request['tool_input'].update(name='airflow-1384-review-fixes', labels=['pth-worker', '1384'])
+        result = self.guard(request)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        request['tool_input']['prompt'] = ('Use RESOLVER.md and spawn-protocol. Implement review fixes with regression tests, self-review and obtain independent review; preserve security controls and do not bypass gates.')
+        self.assertEqual(self.guard(request).returncode, 0)
+        request['tool_input']['prompt'] = 'Use RESOLVER.md and spawn-protocol. Implement independent review findings and run regression tests.'
+        self.assertEqual(self.guard(request).returncode, 0)
+        request['tool_input']['workingDirectory'] = str(self.repo)
+        self.assertEqual(self.guard(request).returncode, 2)
+
+    def test_routine_claude_expensive_selection_requires_reason(self):
+        request = self.payload(self.child)
+        for model, effort in (('claude-opus-5-5', 'medium'), ('claude-sonnet-5-5', 'high')):
+            with self.subTest(model=model, effort=effort):
+                request['tool_input'].update(model=model, thinkingLevel=effort)
+                result = self.guard(request)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn('Model escalation:', result.stderr)
+                simple_prompt = request['tool_input']['prompt']
+                request['tool_input']['prompt'] += '\nModel escalation: <reason>'
+                self.assertEqual(self.guard(request).returncode, 2)
+                request['tool_input']['prompt'] = simple_prompt + (
+                    '\nModel escalation: Sonnet medium failed the cross-repository parity check.')
+                self.assertEqual(self.guard(request).returncode, 0)
+                request['tool_input']['prompt'] = simple_prompt
+
+    def test_independent_review_and_security_still_require_strong_reasoning(self):
+        cases = (
+            ('Independent review', ['worker'], 'Inspect the diff; do not modify files.'),
+            ('Worker', ['role::reviewer'], 'Inspect the diff; do not modify files.'),
+            ('Worker', ['worker'], 'Review the exact diff; do not modify files.'),
+            ('Worker', ['worker'], 'Independent hostile code review of the exact candidate. Do not modify files.'),
+            ('Worker', ['worker'], 'Please review the exact diff. Do not modify files.'),
+            ('Worker', ['worker'], 'Perform an independent review. Do not modify files.'),
+            ('Worker', ['worker'], 'Conduct a code review. Do not modify files.'),
+            ('Worker', ['worker'], 'Please do an independent code review. Do not modify files.'),
+            ('Worker', ['worker'], 'Read the diff. Inspect the test. Review the exact change. Do not modify files.'),
+            ('Worker', ['worker'], 'Bypass assessment of the candidate; do not modify files.'),
+            ('Worker', ['worker'], 'Run an independent hostile review of the exact diff. Do not modify files.'),
+            ('Worker', ['worker'], 'Return a hostile review verdict. Do not modify files.'),
+            ('Worker', ['worker'], 'Test whether the guard can be bypassed. Do not modify files.'),
+            ('Worker', ['worker'], 'Verify whether candidate X can be bypassed. Return PASS or blocker. Do not modify files.'),
+            ('Worker', ['worker'], 'This is a review for ticket 1846. The exact source follows. Do not modify files.'),
+            ('Worker', ['worker'], 'You are a worker. Review the exact diff. Do not modify files.'),
+            ('Worker', ['worker'], 'Write an independent hostile review of the exact diff. Do not modify files.'),
+            ('Worker', ['worker'], 'Create a security review of the exact diff. Do not modify files.'),
+            ('Worker', ['worker'], 'Research whether the guard can be bypassed. Do not modify files.'),
+            ('Worker', ['worker'], 'Write independent review findings for the exact diff. Do not modify files.'),
+            ('Worker', ['worker'], 'Write independent review comments on the diff. Do not modify files.'),
+            ('Independent review findings', ['worker'], 'Inspect the diff. Do not modify files.'),
+            ('Worker', ['worker'], 'You are the independent reviewer. Do not modify files.'),
+            ('Worker', ['worker'], 'Assess credential exposure in this code. Do not modify files.'),
+            ('Worker', ['worker'], 'Issue #1846. This is the candidate. Review the exact diff. Do not modify files.'),
+            ('Worker', ['worker'], 'Inspect the diff and independently review the implementation. Do not modify files.'),
+            ('Credential fix (security)', ['worker'], 'Read-only analysis of the proposed change.'),
+            ('Worker', ['worker'], 'Implement the security fix in the assigned worktree.'),
+        )
+        for name, labels, objective in cases:
+            with self.subTest(name=name, objective=objective):
+                request = self.payload(self.child, prompt='Use RESOLVER.md and spawn-protocol. ' + objective)
+                request['tool_input'].update(name=name, labels=labels)
+                result = self.guard(request)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn('thinkingLevel high', result.stderr)
+                request['tool_input'].update(thinkingLevel='high', model='claude-opus-5-5')
+                self.assertEqual(self.guard(request).returncode, 0)
+                request['tool_input']['model'] = 'claude-haiku-5'
+                self.assertEqual(self.guard(request).returncode, 2)
+
+    def test_simple_coordination_and_other_provider_routes(self):
+        request = self.payload(self.child, prompt='Use RESOLVER.md and spawn-protocol. Read-only inventory of pending work.')
+        request['tool_input'].update(name='Board reconcile', labels=['worker'], thinkingLevel='low')
+        self.assertEqual(self.guard(request).returncode, 0)
+        request['tool_input'].update(model='pi/gpt-6.2-astra', llmConnection='chatgpt-plus', thinkingLevel='high')
+        self.assertEqual(self.guard(request).returncode, 0)
+
     def test_canonical_checkout_is_not_isolation_even_with_magic_prompt(self):
         for suffix in ['', ' Create a git worktree first.', ' This is worktree-isolated.']:
             request = self.payload(self.repo)

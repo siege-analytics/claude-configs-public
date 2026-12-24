@@ -85,14 +85,100 @@ if not connection:
 elif connection != raw_connection:
     errors.append("llmConnection must be the exact configured connection slug without surrounding whitespace")
 
-review_like = bool(re.search(r'\b(review|hostile|security|bypass|regression|audit|approve|request_changes)\b', haystack))
+# Use the assigned role and objective, not incidental terms in a long brief.
+# Regression tests, self-review and fixing review findings are ordinary work.
+strong_roles = {"review", "reviewer", "review-only", "cross-review", "independent-review",
+                "hostile-review", "adversarial-review", "security", "security-review", "audit", "bypass", "approval"}
+role_labels = {re.sub(r"^role::?", "", label.strip().lower()) for label in raw_labels} if valid_labels else set()
+review_title = re.sub(
+    r"\b(?:self[- ]review|review[- ]fix(?:es)?|"
+    r"(?:fix|implement|address|resolve|apply|respond[- ]to)[- ]+(?:review[- ](?:findings|comments|notes|response|follow[- ]up)))\b",
+    "", name.lower())
+# Older callers use generic worker labels. Recognize a direct assignment
+# after context or policy-binding clauses, without treating later testing and
+# review instructions as the worker's role.
+review_directive = False
+risk_directive = False
+routine_directive = False
+assignment_prefix = re.compile(
+    r"^(?:please\s+|(?:your (?:task|role|assignment) is(?: to)?|you are responsible for|you (?:are|will)|you're|act as)\s+|"
+    r"(?:perform|conduct|do|provide|carry out|undertake|run|return|report)\s+|(?:an?|the)\s+)+"
+)
+review_objective = re.compile(
+    r"^(?:(?:independent(?:ly)?|hostile|adversarial(?:ly)?|security|read-only|code|cross-provider|formal)\s+)*"
+    r"(?:review(?:er)?|audit|approve|request_changes)\b"
+)
+risk_objective = re.compile(
+    r"^(?:implement|fix|change|repair|assess|investigate|analyze|review|audit)\s+(?:(?:an?|the)\s+)?"
+    r"(?:security|bypass|credential|authentication|authorization)\b"
+)
+routine_objective = re.compile(
+    r"^(?:implement|fix|edit|write|modify|test|extract|collect|label|create|"
+    r"summarize|research|inventory|status update|bookkeeping|housekeeping|self[- ]review|regression tests?)\b"
+)
+for clause in re.split(r"(?<=[.!?])\s+|[\r\n]+", prompt):
+    clause = clause.strip().lower()
+    if not clause or re.match(r"^(?:ccp_task_id\b|model escalation:)", clause):
+        continue
+    if re.match(r"^(?:use|read|follow|consult|load|apply)\b", clause) and any(
+        token in clause for token in ("resolver.md", "rules_bundle", "rules bundle", "spawn-protocol", "session-coordination")
+    ):
+        continue
+    objective = re.sub(r"^(?:[-*]\s+)?(?:task|objective|assignment|role):\s*", "", clause)
+    objective = assignment_prefix.sub("", objective)
+    if objective in {"worker", "implementation worker", "research worker", "implementation", "research"}:
+        continue
+    if re.match(r"^(?:review your own|self[- ]review)\b", objective):
+        routine_directive = True
+        break
+    review_directive = bool(review_objective.match(objective) or re.search(
+        r"\b(?:and|then)\s+(?:independently|adversarially)\s+review\b", objective))
+    risk_directive = bool(risk_objective.match(objective) or re.match(
+        r"^(?:security|bypass|credential|authentication|authorization) (?:audit|review|assessment|analysis|fix|guard|policy|risk)\b", objective) or (
+        re.match(r"^(?:test|verify|check|assess|investigate|determine|demonstrate|reproduce|attempt)\b", objective)
+        and re.search(r"\bbypass(?:ed|ing|es)?\b", objective)
+    ))
+    routine_directive = bool(routine_objective.match(objective) or re.match(r"^(?:unit |integration )?tests?\b", objective))
+    if routine_directive:
+        # A routine leading verb alone is insufficient: "write a hostile
+        # review" and "research whether a guard can be bypassed" are real
+        # review/security assignments. Remove only recognizable follow-through
+        # phrases before checking the rest of the primary task sentence.
+        task_intent = re.sub(
+            r"\b(?:self[- ]review|review[- ]fix(?:es)?|"
+            r"(?:implement|fix|address|resolve|apply|incorporate|respond to|based on) (?:the )?"
+            r"(?:(?:existing|previous|prior|independent|hostile|security|code) )*review[- ](?:findings|comments|notes|response|follow[- ]up)|"
+            r"(?:obtain|request|seek|get|arrange|await|pass|undergo|with) (?:an? |the )?"
+            r"(?:(?:independent|hostile|security|code) )*review|"
+            r"(?:do not|never|without) bypass(?:ing)?|"
+            r"(?:preserve|retain|respect) (?:existing )?security (?:controls|gates|policies|invariants))\b",
+            "", objective
+        )
+        if re.search(r"\b(?:review(?:er)?|hostile|security|bypass(?:ed|ing|es)?|audit|approve|request_changes)\b", task_intent):
+            review_directive = True
+            routine_directive = False
+    if review_directive or risk_directive or routine_directive:
+        break
+# Ambiguous legacy requests retain the old stronger-reasoning requirement.
+# Only a clearly assigned routine objective earns the incidental-word exception.
+legacy_review = not routine_directive and re.search(
+    r"\b(?:review|hostile|security|bypass(?:ed|ing|es)?|regression|audit|approve|request_changes)\b", haystack)
+review_like = bool(role_labels & strong_roles or re.search(r"\b(?:review(?:er)?|hostile|security|bypass|audit|approval|approve|request_changes)\b", review_title)
+                   or review_directive or risk_directive or legacy_review)
+strong_effort = {"high", "xhigh", "max"}
 if review_like:
-    if thinking not in {"high", "xhigh", "max"}:
-        errors.append("review/security/bypass sessions require thinkingLevel high, xhigh, or max")
+    if thinking not in strong_effort:
+        errors.append("independent review/security/bypass assignments require thinkingLevel high, xhigh, or max")
     if re.search(r'\b(mini|haiku|flash|lite|gpt-4o)\b', model.lower()):
-        errors.append("review/security/bypass sessions must not use non-reasoning or weak models when stronger reasoning-capable models are available")
+        errors.append("independent review/security/bypass assignments must not use non-reasoning or weak models when stronger reasoning-capable models are available")
 elif not thinking:
     errors.append("thinkingLevel must be explicit, even if set to off for simple non-review work")
+elif model.lower().startswith("claude-") and (re.search(r"(?:^|-)opus(?:-|$)", model.lower()) or thinking in strong_effort):
+    # The connection remains explicit and model availability is host-specific.
+    # A declared escalation is budget guidance, never a task authority grant.
+    escalation = re.search(r"(?mi)^Model escalation:[ \t]*(\S[^\r\n]*)$", prompt)
+    if not escalation or escalation.group(1).strip().lower() in {"none", "n/a", "<reason>"}:
+        errors.append("routine Claude work defaults to an available Sonnet model at medium (low/off for simple work); discretionary Opus or high effort requires a concise Model escalation: reason tied to observed failure, material risk, or model availability")
 
 if not source_key_present:
     errors.append("enabledSourceSlugs must be explicit; use [] only when no external sources are needed")
@@ -188,7 +274,7 @@ if errors:
     print("", file=sys.stderr)
     print("Required: explicit permissionMode=allow-all, nonempty role labels, model, llmConnection, thinkingLevel, enabledSourceSlugs,", file=sys.stderr)
     print("and a prompt/attachment that binds child sessions to RULES_BUNDLE/RESOLVER/session-coordination rules.", file=sys.stderr)
-    print("Review/security/bypass sessions require high-or-higher reasoning and a strong reasoning-capable model.", file=sys.stderr)
+    print("Independent review/security/bypass assignments require high-or-higher reasoning. Ordinary Claude workers use economical models and proportional effort.", file=sys.stderr)
     sys.exit(2)
 
 sys.exit(0)
