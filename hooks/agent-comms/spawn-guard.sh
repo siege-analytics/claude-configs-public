@@ -90,8 +90,10 @@ elif connection != raw_connection:
 strong_roles = {"review", "reviewer", "review-only", "cross-review", "independent-review",
                 "hostile-review", "adversarial-review", "security", "security-review", "audit", "bypass", "approval"}
 role_labels = {re.sub(r"^role::?", "", label.strip().lower()) for label in raw_labels} if valid_labels else set()
-review_title = re.sub(r"\b(?:self[- ]review|review[- ](?:fix(?:es)?|findings|comments|notes|response|follow[- ]up|gate|ready))\b",
-                      "", name.lower())
+review_title = re.sub(
+    r"\b(?:self[- ]review|review[- ]fix(?:es)?|"
+    r"(?:fix|implement|address|resolve|apply|respond[- ]to)[- ]+(?:review[- ](?:findings|comments|notes|response|follow[- ]up)))\b",
+    "", name.lower())
 # Older callers use generic worker labels. Recognize a direct assignment
 # after context or policy-binding clauses, without treating later testing and
 # review instructions as the worker's role.
@@ -143,7 +145,9 @@ for clause in re.split(r"(?<=[.!?])\s+|[\r\n]+", prompt):
         # review/security assignments. Remove only recognizable follow-through
         # phrases before checking the rest of the primary task sentence.
         task_intent = re.sub(
-            r"\b(?:self[- ]review|review[- ](?:fix(?:es)?|findings|comments|notes|response|follow[- ]up|gate|ready)|"
+            r"\b(?:self[- ]review|review[- ]fix(?:es)?|"
+            r"(?:implement|fix|address|resolve|apply|incorporate|respond to|based on) (?:the )?"
+            r"(?:(?:existing|previous|prior|independent|hostile|security|code) )*review[- ](?:findings|comments|notes|response|follow[- ]up)|"
             r"(?:obtain|request|seek|get|arrange|await|pass|undergo|with) (?:an? |the )?"
             r"(?:(?:independent|hostile|security|code) )*review|"
             r"(?:do not|never|without) bypass(?:ing)?|"

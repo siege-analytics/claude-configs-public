@@ -57,6 +57,8 @@ class Isolation(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         request['tool_input']['prompt'] = ('Use RESOLVER.md and spawn-protocol. Implement review fixes with regression tests, self-review and obtain independent review; preserve security controls and do not bypass gates.')
         self.assertEqual(self.guard(request).returncode, 0)
+        request['tool_input']['prompt'] = 'Use RESOLVER.md and spawn-protocol. Implement independent review findings and run regression tests.'
+        self.assertEqual(self.guard(request).returncode, 0)
         request['tool_input']['workingDirectory'] = str(self.repo)
         self.assertEqual(self.guard(request).returncode, 2)
 
@@ -97,6 +99,9 @@ class Isolation(unittest.TestCase):
             ('Worker', ['worker'], 'Write an independent hostile review of the exact diff. Do not modify files.'),
             ('Worker', ['worker'], 'Create a security review of the exact diff. Do not modify files.'),
             ('Worker', ['worker'], 'Research whether the guard can be bypassed. Do not modify files.'),
+            ('Worker', ['worker'], 'Write independent review findings for the exact diff. Do not modify files.'),
+            ('Worker', ['worker'], 'Write independent review comments on the diff. Do not modify files.'),
+            ('Independent review findings', ['worker'], 'Inspect the diff. Do not modify files.'),
             ('Worker', ['worker'], 'You are the independent reviewer. Do not modify files.'),
             ('Worker', ['worker'], 'Assess credential exposure in this code. Do not modify files.'),
             ('Worker', ['worker'], 'Issue #1846. This is the candidate. Review the exact diff. Do not modify files.'),
