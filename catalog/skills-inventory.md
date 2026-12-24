@@ -7,8 +7,8 @@ This report describes committed source evidence. Missing references or tests do 
 ## Summary
 
 - Source items: **200**
-- Characters: **2,468,425**
-- Estimated tokens: **617,180** (character/4 estimate)
+- Characters: **2,468,725**
+- Estimated tokens: **617,255** (character/4 estimate)
 - Unknown owners: **196**
 - Unknown lifecycle states: **198**
 - Without tracked source references: **0**
@@ -35,7 +35,7 @@ This report describes committed source evidence. Missing references or tests do 
 | on-demand | 15 | 43,064 | 10,771 |
 | project | 4 | 56,042 | 14,012 |
 | reference | 69 | 1,296,327 | 324,109 |
-| unclassified | 112 | 1,072,992 | 268,288 |
+| unclassified | 112 | 1,073,292 | 268,363 |
 
 ## Largest source items
 
