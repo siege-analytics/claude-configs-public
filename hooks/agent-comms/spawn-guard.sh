@@ -137,6 +137,22 @@ for clause in re.split(r"(?<=[.!?])\s+|[\r\n]+", prompt):
         and re.search(r"\bbypass(?:ed|ing|es)?\b", objective)
     ))
     routine_directive = bool(routine_objective.match(objective) or re.match(r"^(?:unit |integration )?tests?\b", objective))
+    if routine_directive:
+        # A routine leading verb alone is insufficient: "write a hostile
+        # review" and "research whether a guard can be bypassed" are real
+        # review/security assignments. Remove only recognizable follow-through
+        # phrases before checking the rest of the primary task sentence.
+        task_intent = re.sub(
+            r"\b(?:self[- ]review|review[- ](?:fix(?:es)?|findings|comments|notes|response|follow[- ]up|gate|ready)|"
+            r"(?:obtain|request|seek|get|arrange|await|pass|undergo|with) (?:an? |the )?"
+            r"(?:(?:independent|hostile|security|code) )*review|"
+            r"(?:do not|never|without) bypass(?:ing)?|"
+            r"(?:preserve|retain|respect) (?:existing )?security (?:controls|gates|policies|invariants))\b",
+            "", objective
+        )
+        if re.search(r"\b(?:review(?:er)?|hostile|security|bypass(?:ed|ing|es)?|audit|approve|request_changes)\b", task_intent):
+            review_directive = True
+            routine_directive = False
     if review_directive or risk_directive or routine_directive:
         break
 # Ambiguous legacy requests retain the old stronger-reasoning requirement.

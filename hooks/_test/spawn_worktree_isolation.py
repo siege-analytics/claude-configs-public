@@ -55,6 +55,8 @@ class Isolation(unittest.TestCase):
         request['tool_input'].update(name='airflow-1384-review-fixes', labels=['pth-worker', '1384'])
         result = self.guard(request)
         self.assertEqual(result.returncode, 0, result.stderr)
+        request['tool_input']['prompt'] = ('Use RESOLVER.md and spawn-protocol. Implement review fixes with regression tests, self-review and obtain independent review; preserve security controls and do not bypass gates.')
+        self.assertEqual(self.guard(request).returncode, 0)
         request['tool_input']['workingDirectory'] = str(self.repo)
         self.assertEqual(self.guard(request).returncode, 2)
 
@@ -92,6 +94,9 @@ class Isolation(unittest.TestCase):
             ('Worker', ['worker'], 'Verify whether candidate X can be bypassed. Return PASS or blocker. Do not modify files.'),
             ('Worker', ['worker'], 'This is a review for ticket 1846. The exact source follows. Do not modify files.'),
             ('Worker', ['worker'], 'You are a worker. Review the exact diff. Do not modify files.'),
+            ('Worker', ['worker'], 'Write an independent hostile review of the exact diff. Do not modify files.'),
+            ('Worker', ['worker'], 'Create a security review of the exact diff. Do not modify files.'),
+            ('Worker', ['worker'], 'Research whether the guard can be bypassed. Do not modify files.'),
             ('Worker', ['worker'], 'You are the independent reviewer. Do not modify files.'),
             ('Worker', ['worker'], 'Assess credential exposure in this code. Do not modify files.'),
             ('Worker', ['worker'], 'Issue #1846. This is the candidate. Review the exact diff. Do not modify files.'),
