@@ -92,9 +92,27 @@ strong_roles = {"review", "reviewer", "review-only", "cross-review", "independen
 role_labels = {re.sub(r"^role::?", "", label.strip().lower()) for label in raw_labels} if valid_labels else set()
 review_title = re.sub(r"\b(?:self[- ]review|review[- ](?:fix(?:es)?|findings|comments|notes|response|follow[- ]up|gate|ready))\b",
                       "", name.lower())
-# Older callers use generic worker labels. Also recognize the leading task
-# directive after rule-binding text, without classifying the whole prompt.
-objective = ""
+# Older callers use generic worker labels. Recognize a direct assignment
+# after context or policy-binding clauses, without treating later testing and
+# review instructions as the worker's role.
+review_directive = False
+risk_directive = False
+assignment_prefix = re.compile(
+    r"^(?:please\s+|(?:your (?:task|role|assignment) is(?: to)?|you are responsible for|you (?:are|will)|you're|act as)\s+|"
+    r"(?:perform|conduct|do|provide|carry out|undertake)\s+|(?:an?|the)\s+)+"
+)
+review_objective = re.compile(
+    r"^(?:(?:independent(?:ly)?|hostile|adversarial(?:ly)?|security|read-only|code|cross-provider|formal)\s+)*"
+    r"(?:review(?:er)?|audit|approve|request_changes)\b"
+)
+risk_objective = re.compile(
+    r"^(?:implement|fix|change|repair|assess|investigate|analyze|review|audit)\s+(?:(?:an?|the)\s+)?"
+    r"(?:security|bypass|credential|authentication|authorization)\b"
+)
+routine_objective = re.compile(
+    r"^(?:implement(?:ation)?|fix|edit|write|modify|test|run|extract|collect|label|create|"
+    r"summarize|return|research|worker|self[- ]review)\b"
+)
 for clause in re.split(r"(?<=[.!?])\s+|[\r\n]+", prompt):
     clause = clause.strip().lower()
     if not clause or re.match(r"^(?:ccp_task_id\b|model escalation:)", clause):
@@ -104,16 +122,15 @@ for clause in re.split(r"(?<=[.!?])\s+|[\r\n]+", prompt):
     ):
         continue
     objective = re.sub(r"^(?:[-*]\s+)?(?:task|objective|assignment|role):\s*", "", clause)
-    break
-review_directive = re.match(
-    r"^(?:(?:you are |you're |act as )(?:an? )?|(?:perform |conduct ))?"
-    r"(?:(?:independent(?:ly)?|hostile|adversarial(?:ly)?|security|read-only) )*"
-    r"(?:review(?:er)?|audit|approve|request_changes)\b", objective
-) and not re.match(r"^review your own\b", objective)
-risk_directive = re.match(
-    r"^(?:implement|fix|change|repair|assess|review|audit) (?:the |an? )?"
-    r"(?:security|bypass|credential|authentication|authorization) (?:audit|review|fix|guard|control|policy|change|assessment)\b", objective
-)
+    objective = assignment_prefix.sub("", objective)
+    if re.match(r"^review your own\b", objective):
+        break
+    review_directive = bool(review_objective.match(objective) or re.search(
+        r"\b(?:and|then)\s+(?:independently|adversarially)\s+review\b", objective))
+    risk_directive = bool(risk_objective.match(objective) or re.match(
+        r"^(?:security|bypass|credential|authentication|authorization) (?:audit|review|assessment|analysis|fix|guard|policy|risk)\b", objective))
+    if review_directive or risk_directive or routine_objective.match(objective):
+        break
 review_like = bool(role_labels & strong_roles or re.search(r"\b(?:review(?:er)?|hostile|security|bypass|audit|approval|approve|request_changes)\b", review_title)
                    or review_directive or risk_directive)
 strong_effort = {"high", "xhigh", "max"}
