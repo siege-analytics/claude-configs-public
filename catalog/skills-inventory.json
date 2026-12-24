@@ -6309,10 +6309,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 20648,
-      "content_sha256": "28976a7c0e61b1dc7eeb111fda0507d6613ae17914adb363a2b15da377778d1d",
+      "characters": 21527,
+      "content_sha256": "cc0a0225218f45b8feb9a59006a93ed3665126f545836e501d3441a9e37e6be7",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 5162,
+      "estimated_tokens": 5382,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -8907,7 +8907,8 @@
       "test_evidence": [
         "bin/_test/data_scope_test.py",
         "bin/_test/frontmatter_validation_test.py",
-        "bin/_test/resolve_load_set_test.py"
+        "bin/_test/resolve_load_set_test.py",
+        "hooks/_test/spawn_worktree_isolation.py"
       ],
       "tier": "unclassified",
       "tier_basis": "no committed tier metadata",
@@ -12256,6 +12257,7 @@
         "hooks/_test/progressive_loading.test.sh",
         "hooks/_test/quoted_publication_metadata.py",
         "hooks/_test/review_risk_policy.test.sh",
+        "hooks/_test/spawn_worktree_isolation.py",
         "hooks/_test/tier_trailer_aggregation_1168.test.sh",
         "hooks/_test/transformation_fixture_scope.py",
         "scripts/discipline/tests/fixtures/fail-esm-branch-range-multi-commit.md",
@@ -13327,9 +13329,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2464013,
+    "characters": 2464892,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 616077,
+    "estimated_tokens": 616297,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13350,7 +13352,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1296327,
-      "unclassified": 1068580
+      "unclassified": 1069459
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13362,7 +13364,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324109,
-      "unclassified": 267185
+      "unclassified": 267405
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,
