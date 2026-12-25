@@ -175,6 +175,9 @@ def main(argv=None):
                     message = registration.git(repo, 'show', '-s', '--format=%B', commit)
                     operations.append({'type': 'ticket-commit', 'message': message.strip()})
         for operation in operations:
+            if operation['type'] == 'ticket-commit' and re.search('(?i)(?:^|[\\s="\\x27(])(?:file://)?(?:/|~/)(?:[^\\r\\n]*/)?(?:\\.craft-agent/workspaces/[^/\\s]+/sessions/|\\.codex/sessions/|\\.claude/projects/|sessions/[0-9]{6}-[a-z0-9-]+/)', operation['message']):
+                print('native-git: private local session path in commit message; cite a repository-relative artifact or ticket URL', file=sys.stderr)
+                return 1
             result = explain(bound, operation)
             if result['decision']['policy'] != 'allow':
                 print('native-git: policy denied ' + json.dumps(result, sort_keys=True), file=sys.stderr)

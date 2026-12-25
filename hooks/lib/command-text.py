@@ -652,8 +652,8 @@ def _publication_mask(command, cwd, depth):
 
 def publication_trigger(command, cwd, depth=0):
     """A resolved effect, proven non-trigger, or plausible unresolved trigger."""
-    from task_actions import UnknownShape
-    command = _publication_continuations(command)
+    from task_actions import UnknownShape, literal_cat_heredoc
+    command = _publication_continuations(literal_cat_heredoc(command))
     try:
         effects = publication_effects(command, os.path.realpath(cwd or os.getcwd()), depth)
         targets = set(item['cwd'] for item in effects)

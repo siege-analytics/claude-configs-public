@@ -1761,6 +1761,19 @@ def action(command: str, cwd: str) -> dict:
     if verdict == 0:
         return {"read_only": True, "investigation": False, "self_management": False, "paths": [],
                 "binding": "", "proven_by": "read-only-command"}
+    helper = str(Path(__file__).resolve().parents[2] / 'bin/new-task-gate.py')
+    if re.match(r'^\s*python3\s+([\'\"]?)' + re.escape(helper) + r'\1(?:\s|$)', command):
+        from task_gate_bootstrap import parse_words
+        try:
+            tokens = shell_tokens(command)
+            if '\\' in command or not tokens or any(operator or globs for _, operator, globs in tokens):
+                raise UnknownShape('new-task-gate needs one literal invocation')
+            bootstrap = parse_words([word for word, _, _ in tokens])
+            if bootstrap:
+                return {'read_only': False, 'paths': [], 'task_gate_bootstrap': bootstrap,
+                        'binding': bootstrap['task_id']}
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            return {'read_only': False, 'paths': [], 'task_gate_bootstrap_error': str(error), 'error': str(error)}
     result = _action(command, cwd)
     if verdict == 3:
         # A veto is never a read or an investigation, whatever the local reader
@@ -2046,6 +2059,35 @@ def github_review_reply(args, cwd: str):
     return {'kind': 'reply-review-comment', 'repository': match[1], 'number': int(match[2]), 'comment_id': int(match[3])}
 
 
+def github_pr_approval(args):
+    """A single REST approval pinned by GitHub to an immutable commit."""
+    if args[:2] != ['gh', 'api'] or len(args) < 3:
+        return None
+    match = re.fullmatch(r'repos/([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+)/pulls/([1-9][0-9]*)/reviews', args[2])
+    if not match:
+        return None
+    fields = {}
+    method = None
+    for index in range(3, len(args), 2):
+        if index + 1 >= len(args):
+            raise UnknownShape('Pinned approval requires literal option/value pairs')
+        flag, value = args[index:index + 2]
+        if flag in {'-X', '--method'} and method is None:
+            method = value
+        elif flag in {'-f', '--raw-field'}:
+            key, equal, value = value.partition('=')
+            if not equal or key not in {'event', 'commit_id', 'body'} or key in fields or not value:
+                raise UnknownShape('Pinned approval allows exactly event, commit_id and optional body')
+            fields[key] = value
+        else:
+            raise UnknownShape('Pinned approval requires literal raw fields and optional POST')
+    if (method not in {None, 'POST'} or fields.get('event') != 'APPROVE'
+            or not re.fullmatch(r'[0-9a-f]{40}', fields.get('commit_id', ''))):
+        raise UnknownShape('Pinned approval requires event=APPROVE and a full commit_id')
+    return {'kind': 'approve-pr', 'repository': match[1].casefold(),
+            'number': int(match[2]), 'head': fields['commit_id']}
+
+
 def github_pr_proposal(args, cwd: str):
     """A literal source-review proposal; never a merge or local file mutation."""
     if args[:3] != ['gh', 'pr', 'create']:
@@ -2054,20 +2096,20 @@ def github_pr_proposal(args, cwd: str):
     # Other forms retain ordinary Task-scope/destructive checks, not remote
     # metadata authority. Inspect flag positions, never flag-looking text values.
     required = {'--repo', '--base', '--head', '--title', '--body-file'}
-    aliases = {'-R': '--repo', '-B': '--base', '-H': '--head', '-t': '--title', '-F': '--body-file', '-b': '--body'}
+    aliases = {'-R': '--repo', '-B': '--base', '-H': '--head', '-t': '--title', '-F': '--body-file', '-b': '--body', '-l': '--label'}
     present, index = set(), 3
     while index < len(args):
         flag, equal, _ = args[index].partition('=')
         flag = aliases.get(flag, flag)
-        if flag in required or flag == '--body':
+        if flag in required or flag in {'--body', '--label'}:
             present.add(flag)
             if not equal:
                 index += 1
         index += 1
     if not required.issubset(present):
         return None
-    fields, draft = {}, False
-    aliases = {'-R': '--repo', '-B': '--base', '-H': '--head', '-t': '--title', '-F': '--body-file'}
+    fields, draft, labels = {}, False, []
+    aliases = {'-R': '--repo', '-B': '--base', '-H': '--head', '-t': '--title', '-F': '--body-file', '-l': '--label'}
     index = 3
     while index < len(args):
         word = args[index]
@@ -2075,7 +2117,7 @@ def github_pr_proposal(args, cwd: str):
         flag = aliases.get(flag, flag)
         if flag == '--draft' and not equal and not draft:
             draft = True
-        elif flag in {'--repo', '--base', '--head', '--title', '--body-file'}:
+        elif flag in {'--repo', '--base', '--head', '--title', '--body-file', '--label'}:
             if flag in fields:
                 raise UnknownShape('duplicate PR proposal field')
             if not equal:
@@ -2085,7 +2127,15 @@ def github_pr_proposal(args, cwd: str):
                 value = args[index]
             if not value:
                 raise UnknownShape('empty PR proposal field')
-            fields[flag] = value
+            if flag == '--label':
+                names = value.split(',')
+                if any(not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 _./:#-]{0,49}', name) for name in names):
+                    raise UnknownShape('invalid literal PR label name')
+                labels.extend(names)
+                if len(labels) > 10 or len(set(labels)) != len(labels):
+                    raise UnknownShape('PR proposal allows up to ten distinct labels')
+            else:
+                fields[flag] = value
         else:
             raise UnknownShape('unsupported PR proposal option; use literal source-review fields')
         index += 1
@@ -3440,7 +3490,74 @@ def _project_execution_wrapper(args: list[str]):
         raise UnknownShape('opaque inline execution has unbounded mutation targets')
     return dispatch, targets
 
+def literal_cat_heredoc(command):
+    """Remove only a proven literal cat heredoc from publication inspection.
+
+    The actual write remains visible to the task guard. Shell stdin, unquoted
+    expansion and commands following the delimiter must retain inspection.
+    """
+    header, newline, rest = command.partition('\n')
+    if not newline or '<<' not in header or '\\' in header:
+        return command
+    # The shared heredoc lexer distinguishes an actual operator from a
+    # delimiter-shaped string inside a quoted output path. Never infer the
+    # expansion semantics from a regex anywhere in the header.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('literal_cat_heredoc_lexer', Path(__file__).with_name('classify-catalog-command.py'))
+    catalog = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(catalog)
+    declarations, malformed, _ = catalog._find_heredoc_specs(header)
+    if malformed or len(declarations) != 1:
+        return command
+    _, _, delimiter, strip_tabs, quoted = declarations[0]
+    if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', delimiter):
+        return command
+    assignments = set()
+    try:
+        tokens = shell_tokens(header, assignment_words=assignments)
+    except UnknownShape:
+        return command
+    prefix, index = [], 0
+    if tokens and 0 in assignments and tokens[0][0].startswith('CCP_TASK_ID=') and not tokens[0][2]:
+        prefix = ['CCP_TASK_ID=' + shlex.quote(tokens[0][0].split('=', 1)[1])]
+        index += 1
+    if index >= len(tokens) or tokens[index] not in [('cat', False, ()), ('/bin/cat', False, ()), ('/usr/bin/cat', False, ())]:
+        return command
+    # Exactly one input heredoc and at most one literal output redirect. No
+    # options, pipelines, companions or arbitrary environment assignments.
+    prefix.append(tokens[index][0])
+    output, heredoc, index = [], False, index + 1
+    while index < len(tokens):
+        operator, is_operator, _ = tokens[index]
+        if not is_operator or index + 1 >= len(tokens):
+            return command
+        value, is_operator, globs = tokens[index + 1]
+        if is_operator or globs:
+            return command
+        if operator == '<<' and not heredoc and value == ('-' if strip_tabs else '') + delimiter:
+            heredoc = True
+        elif operator in {'>', '>>', '>|'} and not output:
+            output = [operator, shlex.quote(value)]
+        else:
+            return command
+        index += 2
+    if not heredoc:
+        return command
+    lines = rest.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        candidate = line.removesuffix('\n')
+        if strip_tabs:
+            candidate = candidate.lstrip('\t')
+        if candidate == delimiter:
+            body = ''.join(lines[:index])
+            if not quoted and ('$' in body or '`' in body or ('\\' + '\n') in body):
+                return command  # unquoted here-document expands and joins escaped newlines
+            return ' '.join([*prefix, *output]) + '\n' + ''.join(lines[index + 1:])
+    return command
+
+
 def _action(command: str, cwd: str) -> dict:
+    command = literal_cat_heredoc(command)
     try:
         tokens = shell_tokens(command)
         host_policy = _ssh_hosts_command(tokens, cwd)
@@ -3461,6 +3578,7 @@ def _action(command: str, cwd: str) -> dict:
     self_managed = True
     directory_paths = []
     directory_removals = []
+    subtree_writes = []
     file_removals = []  # rm operands: unlinking a name never writes the file (#1100)
     file_paths = []
     # #1152: cwd proxies for writes the parser cannot model ("unknown writes"),
@@ -3543,7 +3661,7 @@ def _action(command: str, cwd: str) -> dict:
         elif args[:2] == ['gh', 'api'] and released_read_verdict(shlex.join(args)) != 0:
             # Existing text metadata is the only modeled API write. Unknown API
             # operations cannot borrow cwd/file authority, regardless of endpoint.
-            reply = github_review_reply(args, effective)
+            reply = github_pr_approval(args) or github_review_reply(args, effective)
             remote = github_metadata_target(args, effective) if reply is None else None
             if reply is None and remote is None:
                 raise UnknownShape('Unsupported GitHub API mutation requires explicit remote authority; use a modeled review, project or metadata operation')
@@ -3718,6 +3836,12 @@ def _action(command: str, cwd: str) -> dict:
             if args[0] not in {'touch', 'mkdir', 'rm', 'rmdir', 'cp', 'mv', 'tee', 'chmod', 'chown', 'git'}:
                 path_operands = [x.split('=', 1)[-1] if '=' in x else x for x in scanned[1:]]
                 paths.extend(canonical(x, effective) for x in path_operands if '/' in x and '://' not in x and not x.startswith('-'))
+                if args[0] == 'rsync':
+                    # rsync accepts options after destinations, and can remove
+                    # source files. Keep its explicit local operands; never
+                    # derive a subtree effect from the fallback cwd.
+                    subtree_writes.extend(canonical(value, effective) for value in path_operands
+                                          if value and not value.startswith('-') and ':' not in value)
             if os.path.basename(args[0]) == "git" or args[0] in {"env", "command"}:
                 # The operation-policy guards use this same literal boundary.
                 # A valid task does not turn an unresolved alias into authority.
@@ -3809,8 +3933,16 @@ def _action(command: str, cwd: str) -> dict:
                     aliases = [] if source_writes else _copy_alias_targets(sources, args[1:], effective)
                     operands = (sources if source_writes else aliases) + targets
                     directory_paths.extend(copied_directories)
+                    if any(os.path.isdir(canonical(source, effective)) for source in sources):
+                        subtree_writes.extend(targets)
+                    if args[0] == 'mv':
+                        subtree_writes.extend(canonical(source, effective) for source in sources)
                 elif args[0] in {'chmod', 'chown'} and not has_reference:
                     operands = operands[1:]  # the first operand is the mode/owner
+                if args[0] in {'chmod', 'chown'} and any(
+                        option == '--recursive' or option.startswith('-') and not option.startswith('--') and 'R' in option[1:]
+                        for option in args[1:]):
+                    subtree_writes.extend(canonical(value, effective) for value in operands)
                 operands = operands + option_paths
                 paths.extend(canonical(x, effective) for x in operands)
                 if args[0] in {"mkdir", "rmdir"}:
@@ -3948,6 +4080,7 @@ def _action(command: str, cwd: str) -> dict:
     return {"read_only": reads and not diagnostic and bool(tokens) and not unmodeled_github_mutations,
             "investigation": reads and diagnostic,
             "self_managed_shape": self_managed and not diagnostic, "directory_paths": [p for p in directory_paths if p not in file_paths], "directory_removals": directory_removals,
+            "subtree_writes": list(dict.fromkeys(subtree_writes)),
             # A path only removed, never also written in the same command (#1100).
             "file_removals": [p for p in file_removals if paths.count(p) == file_removals.count(p)],
             "paths": list(dict.fromkeys(paths or ([] if (remote_repos or remote_actions or task_mutations or review_actions or remote_hosts or metadata_posts) and not (remote_hosts and not remote_only) else [effective]))),

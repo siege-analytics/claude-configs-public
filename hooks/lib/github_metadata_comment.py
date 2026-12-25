@@ -15,6 +15,18 @@ def metadata_comment(command, cwd, *, details=None):
         lexed = task_actions.shell_tokens(command)
     except ValueError:
         return None  # Unparsed syntax never gains this lane; preserve old checks.
+    # Hub tool calls may use a literal cd to the owning checkout before
+    # opening an issue. Resolve the relative body against that actual cwd;
+    # other compound metadata/state commands retain their existing checks.
+    offset = 0
+    while offset < len(lexed) and lexed[offset][0].startswith('CCP_TASK_ID=') and not any(lexed[offset][1:]):
+        offset += 1
+    if (len(lexed) >= offset + 6 and lexed[offset] == ('cd', False, ())
+            and not any(lexed[offset + 1][1:]) and not lexed[offset + 1][0].startswith('-')
+            and lexed[offset + 2] == ('&&', True, ())
+            and [word for word, _, _ in lexed[offset + 3:offset + 6]] == ['gh', 'issue', 'create']):
+        cwd = os.path.join(cwd or os.getcwd(), lexed[offset + 1][0])
+        lexed = lexed[:offset] + lexed[offset + 3:]
     words = [word for word, _, _ in lexed]
     if any(operator for _, operator, _ in lexed) and any(
             words[i].rsplit('/', 1)[-1] == 'gh' and words[i + 1] in {'issue', 'pr'}

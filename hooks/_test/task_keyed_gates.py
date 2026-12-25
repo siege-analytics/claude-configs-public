@@ -2,6 +2,7 @@
 """Real resolver/hook isolation, classifier and cap acceptance for #1051."""
 import concurrent.futures
 import importlib.util
+import hashlib
 import json
 import os
 import re
@@ -1020,6 +1021,30 @@ class Gates(unittest.TestCase):
         self.assertFalse(directory.exists())
         self.assertGate(2, 'rmdir ' + str(own / 'tasks'))  # persistent migration fence
 
+    def test_ticket_message_rejects_private_session_path(self):
+        from git_command import ticket_reference, UnknownShape
+        for path in ['~/.codex/sessions/2026/12/24/rollout.jsonl', '/home/fixture/.craft-agent/workspaces/demo/sessions/261224-lucid-fox/data/review.md', '/sessions/261224-lucid-fox/data/report.md', 'file:///home/fixture/.claude/projects/demo/receipt.jsonl']:
+            with self.subTest(path=path):
+                with self.assertRaises(UnknownShape):
+                    ticket_reference('Refs #1866\nSelf-Review-Source: ' + path)
+        self.assertTrue(ticket_reference('Refs #1866\nSelf-Review-Source: plans/report.md'))
+
+    def test_installed_new_task_helper_creates_only_planned_record(self):
+        identity = 'example/target#1866'
+        command = shlex.join(['python3', str(ROOT / 'bin/new-task-gate.py'), '--id', identity,
+                              '--repo', str(self.repo), '--claim', 'Repair the guard', '--scope', str(self.a)])
+        result = self.hook(command, cwd=self.ws)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        proc = subprocess.run(shlex.split(command), cwd=self.ws, env=self.env, text=True, capture_output=True, timeout=15)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        gate = self.ws / 'sessions/one/tasks' / r.task_slug(identity) / 'think-gate.json'
+        saved = json.loads(gate.read_text())
+        self.assertEqual(saved['status'], 'planned')
+        self.assertEqual(saved['scope_paths'], [str(self.a)])
+        self.assertEqual(self.hook(command, cwd=self.ws).returncode, 2)
+        self.assertEqual(self.hook(command.replace(str(self.repo), str(self.repo / 'missing'), 1), cwd=self.ws).returncode, 2)
+        self.assertEqual(self.hook('CCP_TASK_ID=' + identity + ' touch changed', cwd=self.a).returncode, 2)
+
     def test_new_task_bootstrap_from_literal_bash_binding(self):
         own = Path(self.env['CRAFT_SESSION_DIR'])
         for identity, slug in (('receipt-review', 'receipt-review'),
@@ -1040,6 +1065,76 @@ class Gates(unittest.TestCase):
             self.assertGate(0, command + shlex.quote(str(file)), env=self.env)
             write(file, data)
             self.assertGate(0, prefix + 'touch file', cwd=self.a, env=self.env)
+
+    def test_own_existing_data_directory_is_not_cross_session(self):
+        own = (self.ws / 'sessions/one/data').resolve(); own.mkdir()
+        other = (self.ws / 'sessions/two/data').resolve(); other.mkdir(parents=True)
+        self.assertGate(0, 'cd ' + shlex.quote(str(own)) + ' && python3 script.py')
+        result = self.assertGate(2, 'cd ' + shlex.quote(str(other)) + ' && python3 script.py')
+        self.assertIn('Cross-session paths require', result.stderr)
+
+    def test_finite_repo_list_loop_never_proves_other_effects(self):
+        for loop in [
+            'for r in o/a o/b; do gh pr list --repo $r --json number; done',
+            'for repo in o/a o/b; do\n gh issue list -R "${repo}" --json number\ndone',
+        ]:
+            with self.subTest(loop=loop):
+                self.assertTrue(r.action(loop, str(self.repo))['read_only'])
+        for loop in [
+            'for PATH in o/a; do gh pr list --repo "$PATH"; done',
+            'for r in o/a; do gh pr list --repo "$r" --web; done',
+            'for r in o/a; do gh pr list --repo "$r"; touch marker; done',
+            'for r in o/a; do gh pr list --repo "$r" > marker; done',
+            'for r in $(echo o/a); do gh pr list --repo "$r"; done',
+        ]:
+            with self.subTest(loop=loop):
+                self.assertFalse(r.action(loop, str(self.repo))['read_only'])
+
+    def test_literal_cat_heredoc_retains_task_binding_and_write_target(self):
+        target = self.a / 'notes.md'
+        command = "CCP_TASK_ID='o/r#1866' cat > " + shlex.quote(str(target)) + " <<'EOF'\ngh pr create --base main\n$(git push)\nEOF"
+        shape = r.action(command, str(self.repo))
+        self.assertFalse(shape['read_only'])
+        self.assertEqual(shape['binding'], 'o/r#1866')
+        self.assertEqual(shape['paths'], [str(target.resolve())])
+        self.task('o/r#1866', self.a, status='implementing', artifacts=False)
+        self.assertGate(0, command)
+        foreign = command.replace(str(target), str(self.b / 'notes.md'))
+        self.assertGate(2, foreign)
+        allowed = self.repo / 'allowedq'; allowed.mkdir()
+        actual = self.repo / 'allowed\\q'; actual.mkdir()
+        self.task('o/r#1867', allowed, status='implementing', artifacts=False)
+        misleading = f'cat > "{actual}/notes.md"' + " <<'EOF'\ncontent\nEOF"
+        from task_actions import literal_cat_heredoc
+        self.assertEqual(literal_cat_heredoc(misleading), misleading)
+        self.assertGate(2, misleading)
+
+    def test_sha_pinned_readonly_script_snapshot(self):
+        own = (self.ws / 'sessions/one/data').resolve(); own.mkdir()
+        other = (self.ws / 'sessions/two/data').resolve(); other.mkdir(parents=True)
+        script = own / 'reader.sh'; script.write_text('#!/usr/bin/env bash\necho verified\n')
+        digest = hashlib.sha256(script.read_bytes()).hexdigest()
+        reader = str((LIB / 'read-only-command.py').resolve())
+        argv = ['python3', reader, '--run-script', str(script), '--sha256', digest]
+        command = shlex.join(argv)
+        self.task('read-script', self.repo, status='designing', artifacts=False)
+        self.assertGate(0, command)
+        result = subprocess.run(argv, env=self.env, capture_output=True, text=True, cwd=self.repo, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'verified')
+        marker = own / 'unexpected'; script.write_text('touch ' + shlex.quote(str(marker)) + '\n')
+        bad_digest = hashlib.sha256(script.read_bytes()).hexdigest()
+        for bad in [argv, [*argv[:-1], bad_digest]]:
+            with self.subTest(argv=bad):
+                self.assertFalse(r.action(shlex.join(bad), str(self.repo))['read_only'])
+                result = subprocess.run(bad, env=self.env, capture_output=True, text=True, cwd=self.repo, timeout=10)
+                self.assertEqual(result.returncode, 2)
+        foreign = other / 'reader.sh'; foreign.write_text('echo forbidden\n')
+        wrong_owner = [*argv[:3], str(foreign), '--sha256', hashlib.sha256(foreign.read_bytes()).hexdigest()]
+        self.assertFalse(r.action(shlex.join(wrong_owner), str(self.repo))['read_only'])
+        result = subprocess.run(wrong_owner, env=self.env, capture_output=True, text=True, cwd=self.repo, timeout=10)
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(marker.exists())
 
     def test_self_management_exemption_cannot_escape_session_or_signal_shape(self):
         own = Path(self.env['CRAFT_SESSION_DIR'])
@@ -1738,6 +1833,35 @@ class GraphQLReview(unittest.TestCase):
             data.update(role=role, authorized_by='Existing assigned PR comment/review scope; AGENTS direct posting rule')
             path.write_text(json.dumps(data))
         return path
+
+    def test_exact_pinned_approval_requires_operator_policy_and_review_task(self):
+        path = self.gate('reviewing', 'reviewer')
+        task = json.loads(path.read_text()); task['review_head'] = 'a' * 40; path.write_text(json.dumps(task))
+        pr = self.node['pullRequest']; pr.update(state='OPEN', isDraft=False, author={'login':'operator'})
+        self.proof.write_text(json.dumps({'data': {'viewer': {'login': 'agent[bot]'}, 'repository': {'pullRequest': pr}}}))
+        self.g.env['HOME'] = str(self.g.ws / 'operator-home')
+        policy = Path(self.g.env['HOME']) / '.claude/github-pr-policy.json'
+        policy.parent.mkdir(parents=True)
+        cmd = 'gh api repos/siege-analytics/synthetic/pulls/99/reviews -f event=APPROVE -f commit_id=' + 'a' * 40
+        self.assertEqual(self.g.hook(cmd).returncode, 2)
+        write(policy, {'schema_version':1, 'grants':[{'repository':'siege-analytics/synthetic','actors':['agent[bot]'],'authors':['operator']}]}); policy.chmod(0o600)
+        result = self.g.hook(cmd)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for bad in [cmd.replace('a'*40, 'b'*40), cmd.replace('APPROVE','COMMENT'), 'env -u GH_TOKEN ' + cmd, cmd+'; gh issue list', 'cd /tmp && '+cmd, cmd+' -f commit_id='+'a'*40]:
+            with self.subTest(bad=bad):
+                self.assertEqual(self.g.hook(bad).returncode, 2)
+        self.assertEqual(self.g.hook(cmd, env={**self.g.env, 'GH_REPO':'other/repo'}).returncode, 2)
+        self.assertEqual(self.g.hook(cmd, env={k:v for k,v in self.g.env.items() if k!='CCP_TASK_ID'}).returncode, 2)
+        for bad_author in (None, {'login':None}, {'login':'agent[bot]'}):
+            pr['author'] = bad_author
+            self.proof.write_text(json.dumps({'data': {'viewer': {'login':'agent[bot]'}, 'repository': {'pullRequest':pr}}}))
+            self.assertEqual(self.g.hook(cmd).returncode, 2)
+        pr['author'] = {'login':'operator'}
+        self.proof.write_text(json.dumps({'data': {'viewer': {'login':'agent[bot]'}, 'repository': {'pullRequest':pr}}}))
+        policy.write_text('{invalid')
+        self.assertEqual(self.g.hook(cmd).returncode, 2)
+        task['review_head'] = 'b'*40; path.write_text(json.dumps(task))
+        self.assertEqual(self.g.hook(cmd).returncode, 2)
 
     def test_structural_queries_are_reads_with_literal_variables_and_data(self):
         commands = [self.command(self.query, ' -f owner=siege-analytics -f name=synthetic -F pr=99 --jq .data'),

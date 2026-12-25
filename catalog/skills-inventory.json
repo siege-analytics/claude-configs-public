@@ -6309,10 +6309,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 21527,
-      "content_sha256": "cc0a0225218f45b8feb9a59006a93ed3665126f545836e501d3441a9e37e6be7",
+      "characters": 23598,
+      "content_sha256": "865cacd239bdf850d6c02af85f4f97946c64bbd6c0ce9b7947de36900e96f67a",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 5382,
+      "estimated_tokens": 5900,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6327,6 +6327,7 @@
         "catalog/generated-source-authority.json",
         "catalog/skill-lifecycle-bootstrap.json",
         "catalog/skill-lifecycle-legacy.json",
+        "craft-agent/README.md",
         "docs/instruction-architecture.md",
         "hooks/_test/coordination_alias.test.sh",
         "plans/coordination-dispatch-1187.md",
@@ -6348,7 +6349,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 180,
+      "lines": 204,
       "owner": [
         "unknown"
       ],
@@ -12603,6 +12604,7 @@
         "catalog/generated-source-authority.json",
         "catalog/skill-lifecycle-bootstrap.json",
         "catalog/skill-lifecycle-legacy.json",
+        "craft-agent/README.md",
         "docs/instruction-architecture.md",
         "skills/_session-coordination-rules.md",
         "skills/_work-item-ownership-rules.md",
@@ -12801,10 +12803,10 @@
     },
     {
       "canonical_source": "skills/think/SKILL.md",
-      "characters": 6015,
-      "content_sha256": "4c50ec4c3abfce0ff1554d3fbcfe7703b0d042a7dfb37ee66e5acf09eba67db2",
+      "characters": 6570,
+      "content_sha256": "2ac1216ab971fc1f522a431dabebe200bd549336d22ee13047b97bbe0e845819",
       "description": "Understand a requested change and choose a proportionate implementation approach. Use for features, fixes, refactors and architecture decisions; keep preparation brief when the approach is clear.",
-      "estimated_tokens": 1504,
+      "estimated_tokens": 1643,
       "frontmatter_name": "think",
       "generated_outputs": [
         "dist/nested/skills/think",
@@ -12851,7 +12853,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 40,
+      "lines": 42,
       "owner": [
         "unknown"
       ],
@@ -12860,9 +12862,9 @@
         "completeness": 0,
         "cross_references": 100.0,
         "grade": "F",
-        "provenance": 0,
+        "provenance": 20,
         "structure": 100.0,
-        "total": 50.0
+        "total": 55.0
       },
       "rule_definitions": [],
       "slug": "think",
@@ -13329,9 +13331,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2468725,
+    "characters": 2471351,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 617255,
+    "estimated_tokens": 617912,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13352,7 +13354,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1296327,
-      "unclassified": 1073292
+      "unclassified": 1075918
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13364,7 +13366,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324109,
-      "unclassified": 268363
+      "unclassified": 269020
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,

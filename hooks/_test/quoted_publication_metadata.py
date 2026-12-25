@@ -69,6 +69,31 @@ class QuotedPublicationMetadata(unittest.TestCase):
             with self.subTest(reader_or_data=command):
                 self.assertEqual(self.classify(command)['kind'], 'none')
 
+    def test_literal_cat_heredoc_and_bounded_list_loop(self):
+        inert = ["cat > notes.txt <<EOF\ngh pr create --base main --head sample\nEOF",
+                 "cat <<'EOF' > notes.txt\n$(git push)\nEOF",
+                 "cat > notes.txt <<-EOF\n\tgh pr merge 1\n\tEOF",
+                 'for r in electinfo/enterprise electinfo/airflow; do gh pr list --repo "$r" --json number,title; done',
+                 'for r in electinfo/enterprise electinfo/airflow; do\n gh pr list --repo "$r" --json number,title\ndone',
+                 "CCP_TASK_ID='a' cat > notes.txt <<'EOF'\ngh pr create --base main\nEOF"]
+        for command in inert:
+            with self.subTest(command=command):
+                self.assertEqual(self.classify(command)['kind'], 'none')
+                for hook in (*HOOKS, 'pr-base-guard.sh'):
+                    result = self.hook(hook, command)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+        active = ["cat > notes.txt <<EOF\n$(git push)\nEOF",
+                  "cat > \"notes <<'EOF' x\" <<EOF\n$(git push)\nEOF",
+                  "cat > notes.txt <<EOF\n" + "\\" + "\nEOF\necho '$(git push)'\nEOF",
+                  "cat > notes.txt <<EOF\ntext\nEOF\ngit push",
+                  "bash <<'EOF'\ngit push\nEOF",
+                  'for r in electinfo/enterprise; do gh pr list --repo "$r"; gh pr create --base main --head sample; done']
+        for command in active:
+            with self.subTest(command=command):
+                self.assertNotEqual(self.classify(command)['kind'], 'none')
+                for hook in HOOKS:
+                    self.assertEqual(self.hook(hook, command).returncode, 2)
+
     def test_dynamic_executable_positions_survive_all_known_wrappers(self):
         wrappers = ['', 'command ', 'env ', 'env -i ', 'env --ignore-environment ',
                     'env -u HOME ', 'command env ', 'time ', 'time -p ', 'exec ', 'timeout 20 ',

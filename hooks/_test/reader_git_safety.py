@@ -42,6 +42,20 @@ class Safety(unittest.TestCase):
         self.assertIn("git version", result.stdout)
         self.g.assertGate(0, "git --version && git init", cwd=self.g.ws, env=self.env)
 
+    def test_pr_policy_protects_file_without_blocking_repository_root(self):
+        policy = Path(self.env['HOME']) / '.claude/github-pr-policy.json'
+        policy.parent.mkdir(); policy.write_text('{"schema_version":1,"grants":[]}')
+        self.g.assertGate(0, "git --version && git init", cwd=self.g.ws, env=self.env)
+        self.g.assertGate(2, f"printf %s x > {shlex.quote(str(policy))}", cwd=self.g.ws, env=self.env)
+        self.g.assertGate(2, f"rm -rf {shlex.quote(str(policy.parent))}", cwd=self.g.ws, env=self.env)
+        payload = self.g.ws / 'payload'; payload.mkdir()
+        for command in [f'mv {shlex.quote(str(policy.parent))} {shlex.quote(str(payload))}',
+                        f'cp -r {shlex.quote(str(payload))}/. {shlex.quote(str(policy.parent))}',
+                        f'rsync -a --delete {shlex.quote(str(payload))}/ {shlex.quote(str(policy.parent))}/',
+                        f'rsync -a {shlex.quote(str(payload))}/ {shlex.quote(str(policy.parent))}/ --delete',
+                        f'chmod -R 777 {shlex.quote(str(policy.parent))}']:
+            self.g.assertGate(2, command, cwd=self.g.ws, env=self.env)
+
     def test_no_optional_locks_global_preserves_reads_and_mutation_denials(self):
         import task_actions
         target = shlex.quote(str(self.repo))

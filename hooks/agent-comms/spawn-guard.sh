@@ -43,7 +43,11 @@ thinking = str(tool_input.get("thinkingLevel") or "")
 parent_directory = payload.get("cwd") or os.getcwd()
 if not isinstance(parent_directory, str):
     parent_directory = os.getcwd()
-raw_working_directory = tool_input.get("workingDirectory")
+# Craft selects worktreePath before workingDirectory and starts coding mode
+# there. Validate exactly the effective path rather than the ignored field.
+raw_worktree = tool_input.get("worktreePath")
+path_field = "worktreePath" if raw_worktree is not None else "workingDirectory"
+raw_working_directory = raw_worktree if raw_worktree is not None else tool_input.get("workingDirectory")
 literal_absolute_directory = (
     isinstance(raw_working_directory, str)
     and os.path.isabs(raw_working_directory)
@@ -112,6 +116,10 @@ risk_objective = re.compile(
     r"^(?:implement|fix|change|repair|assess|investigate|analyze|review|audit)\s+(?:(?:an?|the)\s+)?"
     r"(?:security|bypass|credential|authentication|authorization)\b"
 )
+# Relay tasks transmit existing results; they do not supply a new verdict.
+relay_objective = re.compile(
+    r"^(?:relay|forward|transmit|deliver|send|notify|pass along)\b"
+)
 routine_objective = re.compile(
     r"^(?:implement|fix|edit|write|modify|test|extract|collect|label|create|"
     r"summarize|research|inventory|status update|bookkeeping|housekeeping|self[- ]review|regression tests?)\b"
@@ -138,8 +146,19 @@ for clause in re.split(r"(?<=[.!?])\s+|[\r\n]+", prompt):
         re.match(r"^(?:test|verify|check|assess|investigate|determine|demonstrate|reproduce|attempt)\b", objective)
         and re.search(r"\bbypass(?:ed|ing|es)?\b", objective)
     ))
-    routine_directive = bool(routine_objective.match(objective) or re.match(r"^(?:unit |integration )?tests?\b", objective))
-    if routine_directive:
+    relay_directive = bool(relay_objective.match(objective))
+    routine_directive = bool(relay_directive or routine_objective.match(objective) or re.match(r"^(?:unit |integration )?tests?\b", objective))
+    if relay_directive and not review_directive and not risk_directive:
+        # Relaying a prior review/security result is routine; an instruction
+        # to perform a new review or assess a bypass still requires high effort.
+        additional = re.search(
+            r"\b(?:and|then)\s+(?:(?:independently|adversarially)\s+)?"
+            r"(?:review|audit|approve|request_changes|assess|investigate|verify)\b", objective
+        )
+        if additional:
+            review_directive = True
+            routine_directive = False
+    elif routine_directive:
         # A routine leading verb alone is insufficient: "write a hostile
         # review" and "research whether a guard can be bypassed" are real
         # review/security assignments. Remove only recognizable follow-through
@@ -154,7 +173,18 @@ for clause in re.split(r"(?<=[.!?])\s+|[\r\n]+", prompt):
             r"(?:preserve|retain|respect) (?:existing )?security (?:controls|gates|policies|invariants))\b",
             "", objective
         )
-        if re.search(r"\b(?:review(?:er)?|hostile|security|bypass(?:ed|ing|es)?|audit|approve|request_changes)\b", task_intent):
+        review_artifact = re.match(
+            r"^(?:write|create|draft|prepare)\s+(?:(?:an?|the|independent|hostile|adversarial|security|code|formal)\s+)*"
+            r"(?:review|audit)\b", task_intent
+        )
+        risk_inquiry = re.match(r"^(?:research|test|verify|check|assess|investigate|determine|demonstrate|reproduce|attempt)\b", task_intent) and re.search(
+            r"\bbypass(?:ed|ing|es)?\b", task_intent
+        )
+        additional_review = re.search(
+            r"\b(?:and|then)\s+(?:(?:independently|adversarially)\s+)?(?:review|audit|approve|request_changes)\b",
+            task_intent,
+        )
+        if review_artifact or risk_inquiry or additional_review:
             review_directive = True
             routine_directive = False
     if review_directive or risk_directive or routine_directive:
@@ -163,8 +193,9 @@ for clause in re.split(r"(?<=[.!?])\s+|[\r\n]+", prompt):
 # Only a clearly assigned routine objective earns the incidental-word exception.
 legacy_review = not routine_directive and re.search(
     r"\b(?:review|hostile|security|bypass(?:ed|ing|es)?|regression|audit|approve|request_changes)\b", haystack)
-review_like = bool(role_labels & strong_roles or re.search(r"\b(?:review(?:er)?|hostile|security|bypass|audit|approval|approve|request_changes)\b", review_title)
-                   or review_directive or risk_directive or legacy_review)
+review_like = bool(role_labels & strong_roles or review_directive or risk_directive or legacy_review
+                   or (not routine_directive and re.search(
+                       r"\b(?:review(?:er)?|hostile|security|bypass|audit|approval|approve|request_changes)\b", review_title)))
 strong_effort = {"high", "xhigh", "max"}
 if review_like:
     if thinking not in strong_effort:
@@ -229,16 +260,18 @@ def git_workspace(directory):
 if write_like and not read_only_declared:
     try:
         if working_directory is None:
-            raise ValueError("write-capable child requires an explicit absolute workingDirectory; pass the actual existing path instead of relative, tilde, unexpanded HOME, or inherited defaults")
+            raise ValueError("write-capable child requires an explicit absolute workingDirectory or worktreePath; pass the actual existing path instead of relative, tilde, unexpanded HOME, or inherited defaults")
         if not os.path.exists(working_directory):
-            raise ValueError("workingDirectory does not exist; prepare it before spawning the writer")
+            raise ValueError(f"{path_field} does not exist; prepare it before spawning the writer")
         if not os.path.isdir(working_directory):
-            raise ValueError("workingDirectory is not a directory")
+            raise ValueError(f"{path_field} is not a directory")
         target = git_workspace(working_directory)
+        if raw_worktree is not None and target is None:
+            raise ValueError("worktreePath must identify a Git worktree; use workingDirectory for non-Git tasks")
         if target is not None:
             root, git_dir, common_dir = target
             if git_dir == common_dir:
-                raise ValueError("workingDirectory is a primary Git checkout, not an isolated linked worktree")
+                raise ValueError(f"{path_field} is a primary Git checkout, not an isolated linked worktree")
             # Git's per-worktree backpointer binds this admin directory to its
             # registered root. Copying a .git pointer elsewhere proves nothing.
             descriptor = os.open(os.path.join(git_dir, "gitdir"), os.O_RDONLY | os.O_NONBLOCK)
@@ -253,12 +286,12 @@ if write_like and not read_only_declared:
                 os.close(descriptor)
             registered = os.path.realpath(os.path.join(git_dir, os.fsdecode(pointer).rstrip("\n")))
             if registered != os.path.realpath(os.path.join(root, ".git")) or os.path.commonpath([working_directory, root]) != root:
-                raise ValueError("workingDirectory does not match the registered Git worktree root")
+                raise ValueError(f"{path_field} does not match the registered Git worktree root")
             parent = git_workspace(os.path.realpath(parent_directory))
             if parent is not None and parent[0] == root:
-                raise ValueError("child workingDirectory reuses the parent's Git worktree")
+                raise ValueError(f"child {path_field} reuses the parent's Git worktree")
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        errors.append(str(error) + "; prepare a separate registered Git worktree and pass its workingDirectory before spawning, or keep an explicitly read-only assignment")
+        errors.append(str(error) + "; prepare a separate registered Git worktree and pass its workingDirectory or worktreePath before spawning, or keep a read-only assignment")
 
 if re.search(r'\bsend_agent_message\b|\bset_session_status\b|\breply back\b|\breturn findings\b', haystack):
     if "send_agent_message" not in haystack:
