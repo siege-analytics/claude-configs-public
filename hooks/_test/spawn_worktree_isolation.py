@@ -62,6 +62,46 @@ class Isolation(unittest.TestCase):
         request['tool_input']['workingDirectory'] = str(self.repo)
         self.assertEqual(self.guard(request).returncode, 2)
 
+    def test_routine_worker_and_messenger_incidental_review_words(self):
+        cases = (
+            ('Review findings courier', ['messenger'],
+             'Relay the independent review finding about the admin flag and bypass to the hub.'),
+            ('Guard review follow-through', ['pth-worker'],
+             'Fix the argument parser reported by the reviewer to support the admin flag option.'),
+            ('Review note relay', ['worker'],
+             'Send the existing review verdict to the accountable owner.'),
+        )
+        for name, labels, objective in cases:
+            with self.subTest(name=name):
+                request = self.payload(self.child, prompt='Use RESOLVER.md and spawn-protocol. ' + objective)
+                request['tool_input'].update(name=name, labels=labels, thinkingLevel='medium')
+                self.assertEqual(self.guard(request).returncode, 0)
+                # An explicit reviewer label still requires strong reasoning.
+                request['tool_input']['labels'].append('role::reviewer')
+                self.assertEqual(self.guard(request).returncode, 2)
+        request = self.payload(self.child, prompt=(
+            'Use RESOLVER.md and spawn-protocol. Relay the existing review verdict and then independently review the diff.'))
+        request['tool_input'].update(name='Courier', labels=['messenger'], thinkingLevel='low')
+        self.assertIn('thinkingLevel high', self.guard(request).stderr)
+
+    def test_native_worktree_path_matches_host_precedence(self):
+        request = self.payload()
+        request['tool_input']['worktreePath'] = str(self.child)
+        self.assertEqual(self.guard(request).returncode, 0)
+        # Craft selects worktreePath when both fields are supplied.
+        request['tool_input']['workingDirectory'] = str(self.repo)
+        self.assertEqual(self.guard(request).returncode, 0)
+        request['tool_input'].update(worktreePath=str(self.repo), workingDirectory=str(self.child))
+        result = self.guard(request)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('worktreePath is a primary Git checkout', result.stderr)
+        plain = self.base / 'plain'
+        plain.mkdir()
+        request['tool_input']['worktreePath'] = str(plain)
+        self.assertIn('worktreePath must identify a Git worktree', self.guard(request).stderr)
+        request['tool_input']['worktreePath'] = '../child-slot'
+        self.assertIn('explicit absolute workingDirectory or worktreePath', self.guard(request).stderr)
+
     def test_routine_claude_expensive_selection_requires_reason(self):
         request = self.payload(self.child)
         for model, effort in (('claude-opus-5-5', 'medium'), ('claude-sonnet-5-5', 'high')):

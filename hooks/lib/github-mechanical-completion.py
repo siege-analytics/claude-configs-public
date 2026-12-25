@@ -188,10 +188,16 @@ def verify(command, cwd, body):
         require(value.get('base', {}).get('repo', {}).get('full_name', '').lower() == repo.lower(), 'PR base repository mismatch')
         return value
 
+    from github_pr_policy import operator_pr_grant
+
+    def permitted_author(value):
+        author = value.get('user', {}).get('login')
+        return isinstance(author, str) and (author == viewer or operator_pr_grant(repo, viewer, author))
+
     if action == 'ready':
         value = pr(number)
         require(value.get('state') == 'open' and value.get('draft') is True, 'PR must be an open draft')
-        require(value.get('user', {}).get('login') == viewer, 'PR author is another GitHub actor; obtain its owner signoff')
+        require(permitted_author(value), 'PR author needs current actor ownership or operator-installed repo/actor/author grant')
         head = value.get('head', {})
         require(head.get('repo', {}).get('full_name', '').lower() == repo.lower(), 'own PR must originate in the selected PR repository')
         require(head.get('ref') == git(task_root, 'branch', '--show-current') and head.get('sha') == git(task_root, 'rev-parse', 'HEAD'), 'PR head does not match this task worktree branch and commit')
@@ -230,7 +236,7 @@ def verify(command, cwd, body):
     else:
         require(nomination[1].lower() == 'superseded' and int(nomination[2]) != number, 'PR close needs a distinct superseding PR')
         target = pr(number)
-        require(target.get('state') == 'open' and target.get('user', {}).get('login') == viewer, 'superseded PR must be open and owned by this GitHub actor')
+        require(target.get('state') == 'open' and permitted_author(target), 'superseded PR must be open with current actor ownership or operator-installed grant')
         require(target.get('base', {}).get('ref') == base, 'superseding and target PR base branches differ')
         require(reference(source.get('body'), number, repo, 'supersede', 'pull') and (reference(source.get('body'), task_number, repo) or reference(source.get('body'), task_number, repo, 'reference')), 'landed PR lacks exact supersession and own-task ticket relationships')
     return True

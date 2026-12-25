@@ -254,8 +254,8 @@ expect_block \
   "$HOOK" \
   "$(payload "awk 'BEGIN{ \"id\" | getline r; print r}'")"
 
-expect_block \
-  "unsupported awk filter syntax remains outside the read-only grammar" \
+expect_pass \
+  "bounded awk record-count filter is read-only" \
   "$HOOK" \
   "$(payload "awk 'NR<10' README.md")"
 

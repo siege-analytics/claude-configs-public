@@ -30,6 +30,24 @@ class Proposals(unittest.TestCase):
             result = subprocess.run(['bash', str(fixture.ROOT / 'hooks/bash/destructive-guard.sh')], input=json.dumps(payload), env=self.env, text=True, capture_output=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_issue_creation_from_literal_task_worktree(self):
+        body = self.repo / 'issue.md'; body.write_text('Scope: follow-up evidence.\n')
+        command = 'cd ' + shlex.quote(str(self.repo)) + ' && gh issue create --repo electinfo/fec-api --title follow-up --body-file issue.md --label docs'
+        result = self.hook(command, cwd=self.ws)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = fixture.craft_payload(tool_name='Bash', cwd=str(self.ws), tool_input={'command': command})
+        result = subprocess.run(['bash', str(fixture.ROOT / 'hooks/bash/coordinator-status-guard.sh')], input=json.dumps(payload), env=self.env, text=True, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for bad in [command.replace('electinfo/fec-api', 'foreign/repo'), command + ' && gh issue close 31']:
+            self.assertEqual(self.hook(bad, cwd=self.ws).returncode, 2)
+
+    def test_bounded_labels_on_own_proposal(self):
+        for option in ['--label bug', '-l "needs review" --label docs', '--label bug,docs']:
+            result = self.hook(self.command + ' ' + option, cwd=self.ws)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        for option in ['--label bug,bug', '--label --admin', '--label ' + ','.join('l'+str(i) for i in range(11))]:
+            self.assertEqual(self.hook(self.command + ' ' + option, cwd=self.ws).returncode, 2)
+
     def test_promotion_proposal_can_open_main_review_venue(self):
         fixture.fixture_git('-C', self.repo, 'checkout', '-q', '-b', 'promote/3133-release',
                             check=True, timeout=20)

@@ -1099,6 +1099,17 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
             label = 'Queue enqueue denied: ' if re.match(r'^\s*gh\s+api\s', command) else 'Pinned merge denied: '
             return {'read_only': False, 'paths': [], 'gate': None, 'error': label + str(exc)}
     shape = action(command, cwd) if command else {"read_only": False, "paths": [canonical(ti.get("file_path") or ti.get("notebook_path") or ti.get("path") or cwd, cwd)]}
+    if shape.get('task_gate_bootstrap_error'):
+        return {**shape, 'gate': None, 'error': 'Planned Task bootstrap: ' + shape['task_gate_bootstrap_error']}
+    if shape.get('task_gate_bootstrap'):
+        from task_gate_bootstrap import destination
+        try:
+            from types import SimpleNamespace
+            resolver_context = SimpleNamespace(**globals())
+            file, _ = destination(resolver_context, workspace, shape['task_gate_bootstrap'])
+            return {**shape, 'paths': [str(file)], 'self_management': True, 'error': ''}
+        except (OSError, ValueError, KeyError) as error:
+            return {**shape, 'gate': None, 'error': 'Planned Task bootstrap: ' + str(error)}
     host_policy_request = shape.get("ssh_host_policy_command")
     if host_policy_request and host_policy_request.get("operation") != "list":
         if not _latest_user_ssh_hosts_command(workspace, host_policy_request):
@@ -1112,6 +1123,12 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
                          canonical(os.path.join(os.path.expanduser('~'), '.claude', 'ssh-host-allowlist.json'))}
     if not shape.get('read_only') and any(canonical(path) in host_policy_paths for path in shape['paths']):
         return {**shape, 'gate': None, 'error': 'SSH host-list changes require the operator-authorized ssh-hosts command.'}
+    from github_pr_policy import policy_path
+    pr_policy = canonical(str(policy_path()))
+    protected_subtrees = shape.get('directory_removals', []) + shape.get('file_removals', []) + shape.get('subtree_writes', [])
+    if (not shape.get('read_only') and (pr_policy in {canonical(path) for path in shape['paths']}
+            or any(_within(pr_policy, canonical(path)) for path in protected_subtrees))):
+        return {**shape, 'gate': None, 'error': 'GitHub PR authority policy is operator-installed; ordinary Task writes cannot change it.'}
     if shape.get('unmodeled_github_mutations'):
         return {**shape, 'gate': None,
                 'error': 'GitHub mutation requires a supported Task-scoped route or an explicit direct-operator authorization marker.'}
@@ -1166,7 +1183,7 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
     if shape.get('review_actions'):
         if shape.get('remote_actions'):
             return {**shape, 'gate': None, 'error': 'Split review and project remote operations; each has its own grant.'}
-        remote = select_review_task(workspace, shape, cwd)
+        remote = select_review_task(workspace, shape, cwd, command)
         if not remote.get('gate') or not shape['paths']:
             return {**shape, **remote, 'remote_only_authorized': bool(remote.get('gate')) and not shape['paths']}
         local = select_task(workspace, shape['paths'], shape.get('binding') or task_binding())
@@ -1221,7 +1238,8 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
             return {**shape, 'gate': None,
                     'error': 'Task control files require a valid current session and explicit Task identity.'}
         if not binding and any(session_tree_path(workspace, path)
-                               and not own_session_path(workspace, path)
+                               and not own_session_path(workspace, path, directory=(
+                                   path == own_session_data_root(workspace) and os.path.isdir(path)))
                                for path in shape['paths']):
             return {**shape, 'gate': None,
                     'error': 'Cross-session paths require the owning session and Task binding.'}
@@ -1516,7 +1534,7 @@ def select_metadata_post_task(workspace: str, shape: dict) -> dict:
     return {'gate': owners[0], 'error': ''}
 
 
-def select_review_task(workspace: str, shape: dict, cwd: str) -> dict:
+def select_review_task(workspace: str, shape: dict, cwd: str, command: str = '') -> dict:
     """A review write uses the existing own-task grant, never cwd authority."""
     def deny(message):
         return {'gate': None, 'error': 'GitHub review scope: ' + message}
@@ -1529,6 +1547,22 @@ def select_review_task(workspace: str, shape: dict, cwd: str) -> dict:
     if len(shape['review_actions']) != 1:
         return deny('one bounded review operation per invocation required')
     target = shape['review_actions'][0]
+    approval = target['kind'] == 'approve-pr'
+    if approval and (not binding or shape.get('paths') or shape.get('remote_repos') or shape.get('remote_hosts')
+                     or shape.get('metadata_posts') or shape.get('task_mutations')):
+        return deny('approval needs one literal action and explicit own Task binding')
+    if approval:
+        from task_actions import github_pr_approval, shell_tokens
+        try:
+            tokens = shell_tokens(command)
+            if (tokens and tokens[0][0].startswith('CCP_TASK_ID=') and not any(tokens[0][1:])
+                    and tokens[0][0].split('=', 1)[1] == binding):
+                tokens = tokens[1:]
+            if ('\\' in command or not tokens or any(op or globs for _, op, globs in tokens)
+                    or github_pr_approval([word for word, _, _ in tokens]) != target):
+                return deny('approval must be a single literal gh command; ambient or inline actor changes are unsupported')
+        except ValueError:
+            return deny('approval must be a single literal gh command')
     query = ('query($id:ID!){node(id:$id){... on PullRequestReviewThread{'
              'id __typename viewerCanResolve isResolved pullRequest{number body headRefOid '
              'repository{nameWithOwner} closingIssuesReferences(first:100){nodes{number repository{nameWithOwner}}}}}}}')
@@ -1552,6 +1586,22 @@ def select_review_task(workspace: str, shape: dict, cwd: str) -> dict:
                     or node.get('id') != target['thread_id'] or node.get('viewerCanResolve') is not True):
                 return deny('thread identity or current resolution permission does not match')
             pr = node['pullRequest']
+        elif approval:
+            repository, number = target['repository'], target['number']
+            owner, name = repository.split('/')
+            approval_query = ('query($owner:String!,$name:String!,$pr:Int!){viewer{login} repository(owner:$owner,name:$name){pullRequest(number:$pr){number body headRefOid state isDraft author{login} repository{nameWithOwner} closingIssuesReferences(first:100){nodes{number repository{nameWithOwner}}}}}}')
+            response = read(['api', 'graphql', '-f', 'query=' + approval_query, '-f', 'owner=' + owner, '-f', 'name=' + name, '-F', 'pr=' + str(number)])
+            if response.get('errors'):
+                return deny('GitHub approval identity lookup returned errors')
+            info = response['data']
+            pr = info['repository']['pullRequest']
+            actor = info['viewer']['login']
+            author = pr['author']['login']
+            from github_pr_policy import operator_pr_grant
+            if (pr.get('state') != 'OPEN' or pr.get('isDraft') is not False
+                    or pr.get('headRefOid') != target['head'] or actor.casefold() == author.casefold()
+                    or not operator_pr_grant(repository, actor, author)):
+                return deny('approval requires an open ready PR, exact current head, distinct review actor and operator-installed repo/actor/author grant')
         else:
             repository, number = target['repository'], target['number']
             comment = read(['api', 'repos/' + repository + '/pulls/comments/' + str(target['comment_id'])])
@@ -1571,7 +1621,7 @@ def select_review_task(workspace: str, shape: dict, cwd: str) -> dict:
         if (not isinstance(repository, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+', repository)
                 or type(pr['number']) is not int or pr['number'] < 1):
             return deny('invalid thread repository/PR identity')
-        if target['kind'] == 'reply-review-comment' and (repository.casefold() != target['repository'].casefold() or pr['number'] != target['number']):
+        if target['kind'] in {'reply-review-comment', 'approve-pr'} and (repository.casefold() != target['repository'].casefold() or pr['number'] != target['number']):
             return deny('actual PR identity differs from the reply target')
         tickets = {repository.lower() + '#' + str(pr['number'])}
         links = pr.get('closingIssuesReferences', {})
@@ -1602,6 +1652,14 @@ def select_review_task(workspace: str, shape: dict, cwd: str) -> dict:
             if not binding or task_identity(data) == binding: owners.append(gate)
         if len(owners) != 1: return deny('one unambiguous own task bound to this PR or its linked ticket required')
         gate = owners[0]; data = gate['data']; role = str(data.get('role', '')).lower()
+        if approval:
+            if (data.get('status') not in {'reviewing', 'verifying', 'implementing'}
+                    or role not in {'reviewer', 'review-only'}
+                    or not isinstance(data.get('authorized_by'), str) or not data['authorized_by'].strip()
+                    or data.get('review_head') != target['head']):
+                return deny('approval needs the explicit authorized review Task with its exact review_head')
+            return {'gate': gate, 'review_target': {'repository': repository, 'number': pr['number'],
+                                                   'operation': 'approve-pr', 'head': target['head']}, 'error': ''}
         if re.search(r'read.only|review.only', role) or role == 'reviewer':
             return deny('read-only/review-only assignment cannot post or resolve without its existing comment-only grant')
         status = data.get('status')
@@ -1610,7 +1668,7 @@ def select_review_task(workspace: str, shape: dict, cwd: str) -> dict:
             return deny('existing author or explicit comment-only review grant required; planned/read-only work is insufficient')
         return {'gate': gate, 'review_target': {'repository': repository, 'number': pr['number'],
                                                'operation': target['kind']}, 'error': ''}
-    except (OSError, ValueError, TypeError, KeyError, ImportError) as error:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, ImportError) as error:
         return deny('cannot verify actual thread/PR/task binding: ' + str(error))
 
 
