@@ -6309,10 +6309,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 23598,
-      "content_sha256": "865cacd239bdf850d6c02af85f4f97946c64bbd6c0ce9b7947de36900e96f67a",
+      "characters": 24637,
+      "content_sha256": "9e1aec0abe7f8f8f0ee52af179136c3d8de128da48e8cad3d1f7ac39aca1da29",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 5900,
+      "estimated_tokens": 6160,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6349,7 +6349,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 204,
+      "lines": 218,
       "owner": [
         "unknown"
       ],
@@ -9446,6 +9446,7 @@
         "bin/_test/protected_policy_test.py",
         "bin/_test/resolve_load_set_test.py",
         "bin/_test/scanner_source_test.py",
+        "bin/_test/session_hierarchy_test.py",
         "bin/_test/skill_inventory_test.py",
         "hooks/_test/catalog_guard.test.sh",
         "hooks/_test/progressive_loading.test.sh",
@@ -13331,9 +13332,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2471351,
+    "characters": 2472390,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 617912,
+    "estimated_tokens": 618172,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13354,7 +13355,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1296327,
-      "unclassified": 1075918
+      "unclassified": 1076957
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13366,7 +13367,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324109,
-      "unclassified": 269020
+      "unclassified": 269280
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,

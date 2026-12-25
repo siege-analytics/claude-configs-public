@@ -143,11 +143,14 @@ are supplied; pass only the intended effective path.
 
 Pass the minimal explicit `enabledSourceSlugs` set when the host exposes it,
 including `[]` for source-free work, so a new task does not inherit every MCP
-tool schema from workspace defaults. Use `codingMode: true` for engineering
-outcomes on hosts that support it. Load only the task's relevant skills; enable
-another source when a concrete acceptance criterion requires it. Check actual
-first-turn input and cache-read counts before increasing concurrency or rotating
-sessions. A fresh transcript alone does not eliminate fixed prompt/tool cost.
+tool schema from workspace defaults. On Craft versions that hide session
+management in Coding mode, use `codingMode: false` for a hub or coordinator
+whose outcome requires managing other sessions. Verify callable list, get-info,
+send-by-ID, label, archive and spawn tools on its first turn. Use
+`codingMode: true` for engineering outcome workers that do not need those tools.
+Load only the task's relevant skills; enable another source when a concrete
+acceptance criterion requires it. Check actual first-turn input and cache-read
+counts before increasing concurrency or rotating sessions. A fresh transcript alone does not eliminate fixed prompt/tool cost.
 
 Bound coordination polling and tool churn. For a CI run, session, deployment, or other external operation, start it once and use the host's completion event or bounded wait when available; while it runs, advance independent work. If only manual checks are available, make one initial check and at most one later recheck without a new signal. Do not repeat `sleep`, status/time reads, or agent messages to watch for a change. After two unchanged checks, record the dependency and next signal, then move to independent acceptance criteria. Recheck on a real event, changed state, or when the result becomes necessary for the next action. Batch read-only inspection and messaging when that reduces repeated context loading. Repeated tool calls must each produce evidence needed for a distinct next decision or implementation step.
 
@@ -156,6 +159,17 @@ For any automatic per-outcome age checkpoint **D**, apply the full bounded-renew
 ## Thread and session lifecycle
 
 **session-coordination:8. Retire sessions after their work and handoff are complete.** Keep one discoverable current owner for each active outcome. Do not maintain duplicate or spare owner sessions. Retire a predecessor only after its successor accepts the outcome and active children, durable state, and return routes transfer. Durable state includes files the predecessor owns: transfer and verify the required contents in the successor's session or a durable project location; references to an ancestor path do not transfer data. Keep the source until the copy is validated, and never copy credentials into a handoff. Archive a session only after confirming it owns no active work, unmerged change, unresolved return, required evidence, or live operation. Preserve its useful handoff first and use supported host controls; never infer disposability from title, age, label, or status alone. Follow `[skill:stalled-session-recovery]` for the copy manifest and validation steps.
+
+When continuing a Craft hub into a new session, retain the old transcript and
+verify the handoff, actual model, connection, mode and tool visibility. Update
+the canonical dispatch roster and inform peers of the successor's exact ID.
+Native continuation does not transfer child parentage or redirect previous
+session IDs. Transfer settled child ownership through supported host controls
+and verify the new parents; retain the predecessor's active work and monitors
+until custody is accepted. An archived predecessor can still receive messages:
+recheck its live state and child ownership after the routing handoff. If it has
+resumed work, preserve that work and make the active predecessor visible until
+the handoff is safe. Dispatch each outcome from one accountable owner.
 
 After those retirement checks pass, apply the host's deletion marker (Craft's
 `delete-me`) and archive the exact retired session through supported controls.
