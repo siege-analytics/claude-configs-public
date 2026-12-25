@@ -76,6 +76,53 @@ def github_origin_repo(cwd):
 
 
 
+def operator_pr_transition(resolver, workspace, binding, repo, number, action, flags):
+    """Ready/close an operator-authored PR on an allowlisted repository (#1865).
+
+    Applies only when the bound own-session Task pins this exact PR with
+    pr_pin; otherwise None keeps the existing own-actor proof unchanged.
+    Once a pin selects this route, every failure denies (no fallback).
+    """
+    if not binding:
+        return None
+    owners = [gate for gate in resolver._session_thinks(workspace) if resolver.task_identity(gate['data']) == binding]
+    if not any(resolver.operator_pr_pin(gate['data'], repo, number) for gate in owners):
+        return None
+    require(len(owners) == 1, 'operator PR transition needs one unambiguous current-session Task')
+    data = owners[0]['data']
+    pin = resolver.operator_pr_pin(data, repo, number)
+    require(data.get('status') == 'implementing', 'operator PR transition needs an implementing Task')
+    role = str(data.get('role', '')).casefold()
+    require(not re.search(r'read.only|review.only', role) and role not in {'reviewer', 'observer', 'comment-only'},
+            'the selected Task role does not authorize PR state changes')
+    # Same session-label boundary as the own-actor proof below.
+    directory = Path(resolver.own_session_directory(workspace, resolver.session_id_from_env()))
+    metadata = {}
+    if (directory/'session.jsonl').exists():
+        with (directory/'session.jsonl').open() as f:
+            metadata = json.loads(f.readline(65537))
+    labels = metadata.get('labels', [])
+    require(isinstance(labels, list) and not set(labels) & {'role::reviewer', 'role::observer'}, 'review-only session role cannot ready or close items')
+    require('--repo' in flags and set(flags) <= ({'--repo'} if action == 'ready' else {'--repo', '--comment'}),
+            'operator PR transition needs a literal --repo and no other option (close may add --comment)')
+    require(not os.environ.get('GH_REPO'), 'ambient GH_REPO is unsupported for operator PR transitions')
+    policy = resolver.operator_pr_policy()
+    require(resolver.operator_pr_allowed(repo, action, policy), repo + ' is not on the installed operator-owned ' + action + ' allowlist')
+    value = read([f'repos/{repo}/pulls/{number}'])
+    require(type(value.get('number')) is int and value['number'] == number and item_url_matches(value.get('html_url'), repo, 'pull', number),
+            'GitHub PR identity does not match')
+    require(str(value.get('base', {}).get('repo', {}).get('full_name', '')).casefold() == repo.casefold(), 'PR base repository mismatch')
+    author = value.get('user', {}).get('login')
+    require(isinstance(author, str) and author.casefold() in {login.casefold() for login in policy['operator_logins']},
+            'PR is not authored by an operator login in the installed policy')
+    head = value.get('head', {}).get('sha')
+    require(isinstance(head, str) and re.fullmatch(r'[0-9a-fA-F]{40}', head) and head.casefold() == pin['head_sha'].casefold(),
+            'live PR head differs from the Task-pinned head_sha; re-review and re-pin the current head')
+    require(value.get('state') == 'open', 'operator PR transition needs an open PR')
+    require(action != 'ready' or value.get('draft') is True, 'PR must be an open draft')
+    return True
+
+
 def verify(command, cwd, body):
     """Return False outside the exact grammar; proof failures are diagnostic."""
     if not re.match(r'^\s*(?:gh\s+(?:pr\s+ready|(?:issue|pr)\s+close)\s|cd\s|CCP_TASK_ID=)', command):
@@ -129,6 +176,10 @@ def verify(command, cwd, body):
     ambient_binding = resolver.task_binding()
     require(not command_binding or not ambient_binding or command_binding == ambient_binding, 'conflicting command and current task bindings')
     binding = command_binding or ambient_binding
+    if kind == 'pr':
+        routed = operator_pr_transition(resolver, workspace, binding, repo, number, action, flags)
+        if routed is not None:
+            return routed
     candidates = []; ready_candidates = []
     for gate in resolver.find_all_gates(workspace):
         data = gate['data']

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "host": "github.com",
+  "authority_source": "Operator instructions on siege-analytics/claude-configs-public#1865 (2026-12-24/25): approve releases, and ready or close operator-authored PRs, on operator-owned repositories with a Task-pinned head; merge keeps its existing pinned route",
+  "operator_logins": [
+    "dheerajchand"
+  ],
+  "operations": {
+    "approve": [
+      "electinfo/*",
+      "siege-analytics/claude-configs-public",
+      "siege-analytics/siege_utilities"
+    ],
+    "ready": [
+      "electinfo/*",
+      "siege-analytics/claude-configs-public",
+      "siege-analytics/siege_utilities"
+    ],
+    "close": [
+      "electinfo/*",
+      "siege-analytics/claude-configs-public",
+      "siege-analytics/siege_utilities"
+    ]
+  }
+}

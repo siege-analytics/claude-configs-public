@@ -44,6 +44,7 @@
     "^hooks/lib/hub-concurrency-policy\\.json$",
     "^hooks/lib/ssh-host-allowlist\\.json$",
     "(^|/)github-project-policy\\.json$",
+    "(^|/)github-operator-pr-policy\\.json$",
     "^hooks/lib/(detect-host|gate-registry|scope-check|command-text|hook-path)\\.sh$",
     "^hooks/resolver/.*(gate|guard|enforcement)",
     "^hooks/settings-snippet\\.json$",

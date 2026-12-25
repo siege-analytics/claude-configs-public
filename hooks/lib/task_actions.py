@@ -2046,6 +2046,40 @@ def github_review_reply(args, cwd: str):
     return {'kind': 'reply-review-comment', 'repository': match[1], 'number': int(match[2]), 'comment_id': int(match[3])}
 
 
+def github_pr_approval(args):
+    """One literal CLI approval of one PR in an explicit repository (#1865).
+
+    Only `gh pr review N --approve --repo owner/name` (any order; `--repo=`
+    or `-R` spellings) is modeled. Bodies, other review modes, short or
+    repeated flags, URL/branch selectors and host-qualified repositories are
+    unmodeled, so the resolver denies them. Authority is resolved separately.
+    """
+    if args[:3] != ['gh', 'pr', 'review'] or '--approve' not in args[3:]:
+        return None
+    number, repository, approve, index = '', '', 0, 3
+    while index < len(args):
+        word = args[index]; index += 1
+        if word == '--approve':
+            approve += 1
+        elif word in {'--repo', '-R'} or word.startswith('--repo='):
+            if repository:
+                raise UnknownShape('PR approval requires exactly one --repo selector')
+            if '=' in word:
+                repository = word.split('=', 1)[1]
+            elif index < len(args):
+                repository = args[index]; index += 1
+        elif not number and re.fullmatch(r'[1-9][0-9]*', word):
+            number = word
+        else:
+            raise UnknownShape('PR approval supports only one numeric PR, --approve and one literal --repo owner/name; '
+                               'bodies, other review modes and selectors are unsupported')
+    if approve != 1 or not number:
+        raise UnknownShape('PR approval requires one numeric PR and exactly one --approve')
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9_.-]+', repository):
+        raise UnknownShape('PR approval requires a literal --repo owner/name selector')
+    return {'kind': 'approve-pull-request', 'repository': repository.casefold(), 'number': int(number)}
+
+
 def github_pr_proposal(args, cwd: str):
     """A literal source-review proposal; never a merge or local file mutation."""
     if args[:3] != ['gh', 'pr', 'create']:
@@ -3641,6 +3675,25 @@ def _action(command: str, cwd: str) -> dict:
                 self_managed = False
                 args, arg_globs = [], []
                 return
+            if args[:3] != ['gh', 'pr', 'review'] and any(
+                    os.path.basename(word) == 'gh' and args[i + 1:i + 3] == ['pr', 'review'] and '--approve' in args[i + 3:]
+                    for i, word in enumerate(args)):
+                # Assignment prefixes (GH_HOST=, GH_TOKEN=), env/command/sudo
+                # wrappers and path-qualified gh would escape the ambient
+                # override and identity checks of the modeled approval.
+                unmodeled_github_mutations.append('PR approval must invoke plain gh without environment assignments or wrappers')
+            try:
+                approval = github_pr_approval(args)
+            except UnknownShape as error:
+                # An approval spelling outside the modeled grammar is denied
+                # by the resolver; it never falls back to cwd or Task scope.
+                approval = None
+                unmodeled_github_mutations.append(str(error))
+            if approval is not None:
+                review_actions.append(approval)
+                self_managed = False
+                args, arg_globs = [], []
+                return
             try:
                 task_mutation = github_issue_task_mutation(args)
                 if task_mutation is None:
@@ -3931,6 +3984,11 @@ def _action(command: str, cwd: str) -> dict:
                 raise UnknownShape("unsupported shell operator")
             i += 1
         finish(pipeline=piped)
+        if (any(target.get('kind') == 'approve-pull-request' for target in review_actions)
+                and any(op for _, op, _ in tokens)):
+            # Tagged, not raised: an unresolved-shape error could otherwise
+            # take the unbound task_gate_absent path in the resolver.
+            unmodeled_github_mutations.append('PR approval must be one standalone command without shell operators or redirects')
         if pipelined_directory and any(target.get('resource') == 'pr' and target.get('operation') == 'create'
                                       for target in metadata_posts):
             raise UnknownShape('source PR proposals require a parent-shell cwd; split pipelined cd from the proposal')
