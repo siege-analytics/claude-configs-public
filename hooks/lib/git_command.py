@@ -378,6 +378,8 @@ def authorized(cwd):
 
 def ticket_reference(message):
     """The existing platform-neutral traceability grammar, applied per message."""
+    if re.search('(?i)(?:^|[\\s="\\x27(])(?:file://)?(?:/|~/)(?:[^\\r\\n]*/)?(?:\\.craft-agent/workspaces/[^/\\s]+/sessions/|\\.codex/sessions/|\\.claude/projects/|sessions/[0-9]{6}-[a-z0-9-]+/)', message):
+        raise UnknownShape('Private local session path in commit message; cite a repository-relative artifact or ticket URL')
     for match in re.finditer(r"\[no-ticket:[ \t]+Reason:([^]]*?);[ \t]*Evidence:([^]]*?);[ \t]*Falsification:([^]]*)\]", message):
         if all(value.strip() for value in match.groups()):
             return True

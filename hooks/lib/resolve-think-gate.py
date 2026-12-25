@@ -1099,6 +1099,17 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
             label = 'Queue enqueue denied: ' if re.match(r'^\s*gh\s+api\s', command) else 'Pinned merge denied: '
             return {'read_only': False, 'paths': [], 'gate': None, 'error': label + str(exc)}
     shape = action(command, cwd) if command else {"read_only": False, "paths": [canonical(ti.get("file_path") or ti.get("notebook_path") or ti.get("path") or cwd, cwd)]}
+    if shape.get('task_gate_bootstrap_error'):
+        return {**shape, 'gate': None, 'error': 'Planned Task bootstrap: ' + shape['task_gate_bootstrap_error']}
+    if shape.get('task_gate_bootstrap'):
+        from task_gate_bootstrap import destination
+        try:
+            from types import SimpleNamespace
+            resolver_context = SimpleNamespace(**globals())
+            file, _ = destination(resolver_context, workspace, shape['task_gate_bootstrap'])
+            return {**shape, 'paths': [str(file)], 'self_management': True, 'error': ''}
+        except (OSError, ValueError, KeyError) as error:
+            return {**shape, 'gate': None, 'error': 'Planned Task bootstrap: ' + str(error)}
     host_policy_request = shape.get("ssh_host_policy_command")
     if host_policy_request and host_policy_request.get("operation") != "list":
         if not _latest_user_ssh_hosts_command(workspace, host_policy_request):
@@ -1112,6 +1123,12 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
                          canonical(os.path.join(os.path.expanduser('~'), '.claude', 'ssh-host-allowlist.json'))}
     if not shape.get('read_only') and any(canonical(path) in host_policy_paths for path in shape['paths']):
         return {**shape, 'gate': None, 'error': 'SSH host-list changes require the operator-authorized ssh-hosts command.'}
+    from github_pr_policy import policy_path
+    pr_policy = canonical(str(policy_path()))
+    protected_subtrees = shape.get('directory_removals', []) + shape.get('file_removals', []) + shape.get('subtree_writes', [])
+    if (not shape.get('read_only') and (pr_policy in {canonical(path) for path in shape['paths']}
+            or any(_within(pr_policy, canonical(path)) for path in protected_subtrees))):
+        return {**shape, 'gate': None, 'error': 'GitHub PR authority policy is operator-installed; ordinary Task writes cannot change it.'}
     if shape.get('unmodeled_github_mutations'):
         return {**shape, 'gate': None,
                 'error': 'GitHub mutation requires a supported Task-scoped route or an explicit direct-operator authorization marker.'}
@@ -1166,7 +1183,7 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
     if shape.get('review_actions'):
         if shape.get('remote_actions'):
             return {**shape, 'gate': None, 'error': 'Split review and project remote operations; each has its own grant.'}
-        remote = select_review_task(workspace, shape, cwd)
+        remote = select_review_task(workspace, shape, cwd, command)
         if not remote.get('gate') or not shape['paths']:
             return {**shape, **remote, 'remote_only_authorized': bool(remote.get('gate')) and not shape['paths']}
         local = select_task(workspace, shape['paths'], shape.get('binding') or task_binding())
@@ -1221,7 +1238,8 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
             return {**shape, 'gate': None,
                     'error': 'Task control files require a valid current session and explicit Task identity.'}
         if not binding and any(session_tree_path(workspace, path)
-                               and not own_session_path(workspace, path)
+                               and not own_session_path(workspace, path, directory=(
+                                   path == own_session_data_root(workspace) and os.path.isdir(path)))
                                for path in shape['paths']):
             return {**shape, 'gate': None,
                     'error': 'Cross-session paths require the owning session and Task binding.'}
@@ -1516,7 +1534,7 @@ def select_metadata_post_task(workspace: str, shape: dict) -> dict:
     return {'gate': owners[0], 'error': ''}
 
 
-def select_review_task(workspace: str, shape: dict, cwd: str) -> dict:
+def select_review_task(workspace: str, shape: dict, cwd: str, command: str = '') -> dict:
     """A review write uses the existing own-task grant, never cwd authority."""
     def deny(message):
         return {'gate': None, 'error': 'GitHub review scope: ' + message}
@@ -1529,8 +1547,22 @@ def select_review_task(workspace: str, shape: dict, cwd: str) -> dict:
     if len(shape['review_actions']) != 1:
         return deny('one bounded review operation per invocation required')
     target = shape['review_actions'][0]
-    if target['kind'] == 'approve-pull-request':
-        return select_pr_approval_task(workspace, shape, target, binding)
+    approval = target['kind'] == 'approve-pr'
+    if approval and (not binding or shape.get('paths') or shape.get('remote_repos') or shape.get('remote_hosts')
+                     or shape.get('metadata_posts') or shape.get('task_mutations')):
+        return deny('approval needs one literal action and explicit own Task binding')
+    if approval:
+        from task_actions import github_pr_approval, shell_tokens
+        try:
+            tokens = shell_tokens(command)
+            if (tokens and tokens[0][0].startswith('CCP_TASK_ID=') and not any(tokens[0][1:])
+                    and tokens[0][0].split('=', 1)[1] == binding):
+                tokens = tokens[1:]
+            if ('\\' in command or not tokens or any(op or globs for _, op, globs in tokens)
+                    or github_pr_approval([word for word, _, _ in tokens]) != target):
+                return deny('approval must be a single literal gh command; ambient or inline actor changes are unsupported')
+        except ValueError:
+            return deny('approval must be a single literal gh command')
     query = ('query($id:ID!){node(id:$id){... on PullRequestReviewThread{'
              'id __typename viewerCanResolve isResolved pullRequest{number body headRefOid '
              'repository{nameWithOwner} closingIssuesReferences(first:100){nodes{number repository{nameWithOwner}}}}}}}')
@@ -1554,6 +1586,22 @@ def select_review_task(workspace: str, shape: dict, cwd: str) -> dict:
                     or node.get('id') != target['thread_id'] or node.get('viewerCanResolve') is not True):
                 return deny('thread identity or current resolution permission does not match')
             pr = node['pullRequest']
+        elif approval:
+            repository, number = target['repository'], target['number']
+            owner, name = repository.split('/')
+            approval_query = ('query($owner:String!,$name:String!,$pr:Int!){viewer{login} repository(owner:$owner,name:$name){pullRequest(number:$pr){number body headRefOid state isDraft author{login} repository{nameWithOwner} closingIssuesReferences(first:100){nodes{number repository{nameWithOwner}}}}}}')
+            response = read(['api', 'graphql', '-f', 'query=' + approval_query, '-f', 'owner=' + owner, '-f', 'name=' + name, '-F', 'pr=' + str(number)])
+            if response.get('errors'):
+                return deny('GitHub approval identity lookup returned errors')
+            info = response['data']
+            pr = info['repository']['pullRequest']
+            actor = info['viewer']['login']
+            author = pr['author']['login']
+            from github_pr_policy import operator_pr_grant
+            if (pr.get('state') != 'OPEN' or pr.get('isDraft') is not False
+                    or pr.get('headRefOid') != target['head'] or actor.casefold() == author.casefold()
+                    or not operator_pr_grant(repository, actor, author)):
+                return deny('approval requires an open ready PR, exact current head, distinct review actor and operator-installed repo/actor/author grant')
         else:
             repository, number = target['repository'], target['number']
             comment = read(['api', 'repos/' + repository + '/pulls/comments/' + str(target['comment_id'])])
@@ -1573,7 +1621,7 @@ def select_review_task(workspace: str, shape: dict, cwd: str) -> dict:
         if (not isinstance(repository, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+', repository)
                 or type(pr['number']) is not int or pr['number'] < 1):
             return deny('invalid thread repository/PR identity')
-        if target['kind'] == 'reply-review-comment' and (repository.casefold() != target['repository'].casefold() or pr['number'] != target['number']):
+        if target['kind'] in {'reply-review-comment', 'approve-pr'} and (repository.casefold() != target['repository'].casefold() or pr['number'] != target['number']):
             return deny('actual PR identity differs from the reply target')
         tickets = {repository.lower() + '#' + str(pr['number'])}
         links = pr.get('closingIssuesReferences', {})
@@ -1604,6 +1652,14 @@ def select_review_task(workspace: str, shape: dict, cwd: str) -> dict:
             if not binding or task_identity(data) == binding: owners.append(gate)
         if len(owners) != 1: return deny('one unambiguous own task bound to this PR or its linked ticket required')
         gate = owners[0]; data = gate['data']; role = str(data.get('role', '')).lower()
+        if approval:
+            if (data.get('status') not in {'reviewing', 'verifying', 'implementing'}
+                    or role not in {'reviewer', 'review-only'}
+                    or not isinstance(data.get('authorized_by'), str) or not data['authorized_by'].strip()
+                    or data.get('review_head') != target['head']):
+                return deny('approval needs the explicit authorized review Task with its exact review_head')
+            return {'gate': gate, 'review_target': {'repository': repository, 'number': pr['number'],
+                                                   'operation': 'approve-pr', 'head': target['head']}, 'error': ''}
         if re.search(r'read.only|review.only', role) or role == 'reviewer':
             return deny('read-only/review-only assignment cannot post or resolve without its existing comment-only grant')
         status = data.get('status')
@@ -1612,141 +1668,8 @@ def select_review_task(workspace: str, shape: dict, cwd: str) -> dict:
             return deny('existing author or explicit comment-only review grant required; planned/read-only work is insufficient')
         return {'gate': gate, 'review_target': {'repository': repository, 'number': pr['number'],
                                                'operation': target['kind']}, 'error': ''}
-    except (OSError, ValueError, TypeError, KeyError, ImportError) as error:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, ImportError) as error:
         return deny('cannot verify actual thread/PR/task binding: ' + str(error))
-
-
-OPERATOR_PR_REPOSITORY = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]*/(?:\*|(?!\.\.?$)[A-Za-z0-9_.-]+)')
-# Merge is deliberately not a policy operation: pinned merges keep their
-# existing Task, checkout, publication and protected-branch routes.
-OPERATOR_PR_OPERATIONS = frozenset({'approve', 'ready', 'close'})
-
-
-def operator_pr_policy(path: str = '') -> dict:
-    """Installed operator-owned repository policy for pinned PR actions (#1865).
-
-    Fixed path next to the hook source; no environment, Task or cwd selection.
-    Repository entries are `owner/*` or exact `owner/name` per operation, and
-    operator logins name the GitHub accounts whose PRs may be readied/closed.
-    """
-    path = path or os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'github-operator-pr-policy.json'))
-    if canonical(path) != os.path.abspath(path):
-        raise ValueError('operator PR policy must be a regular installed file, not a symlink')
-    def unique(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError('duplicate operator PR policy key: ' + key)
-            result[key] = value
-        return result
-    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-    with os.fdopen(fd, encoding='utf-8') as source:
-        info = os.fstat(source.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
-            raise ValueError('operator PR policy must be a bounded regular installed file')
-        data = json.loads(source.read(65537), object_pairs_hook=unique)
-    if (not isinstance(data, dict) or set(data) != {'schema_version', 'host', 'authority_source', 'operator_logins', 'operations'}
-            or type(data['schema_version']) is not int or data['schema_version'] != 1 or data['host'] != 'github.com'
-            or not isinstance(data['authority_source'], str) or not data['authority_source'].strip()):
-        raise ValueError('invalid operator PR policy schema')
-    logins = data['operator_logins']
-    if (not isinstance(logins, list) or not logins
-            or any(not isinstance(login, str) or not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?', login) for login in logins)
-            or len({login.casefold() for login in logins}) != len(logins)):
-        raise ValueError('operator PR policy needs unique literal GitHub user logins')
-    operations = data['operations']
-    if not isinstance(operations, dict) or not operations or not set(operations) <= OPERATOR_PR_OPERATIONS:
-        raise ValueError('operator PR policy operations are limited to approve, ready and close')
-    for repositories in operations.values():
-        if (not isinstance(repositories, list) or not repositories
-                or any(not isinstance(entry, str) or not OPERATOR_PR_REPOSITORY.fullmatch(entry) for entry in repositories)
-                or len({entry.casefold() for entry in repositories}) != len(repositories)):
-            raise ValueError('operator PR policy repositories must be unique owner/* or owner/name entries')
-    return {'operator_logins': logins, 'operations': operations}
-
-
-def operator_pr_allowed(repository: str, operation: str, policy: dict) -> bool:
-    """Exact owner/name, or an owner/* entry for that owner and operation; never a partial match."""
-    if not isinstance(repository, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9_.-]+', repository):
-        return False
-    owner = repository.split('/')[0].casefold()
-    return any(entry.casefold() in {repository.casefold(), owner + '/*'}
-               for entry in policy['operations'].get(operation, []))
-
-
-def operator_pr_pin(data: dict, repository: str, number: int):
-    """The Task's strict pr_pin for exactly this PR, or None."""
-    pin = data.get('pr_pin')
-    if (not isinstance(pin, dict) or set(pin) != {'repository', 'number', 'head_sha'}
-            or not isinstance(pin['repository'], str) or pin['repository'].casefold() != repository.casefold()
-            or type(pin['number']) is not int or pin['number'] != number
-            or not isinstance(pin['head_sha'], str) or not re.fullmatch(r'[0-9a-fA-F]{40}', pin['head_sha'])):
-        return None
-    return pin
-
-
-def select_pr_approval_task(workspace: str, shape: dict, target: dict, binding: str) -> dict:
-    """A pinned CLI approval on an allowlisted repository, from one own implementing Task.
-
-    The caller already proved the session identity, binding consistency, the
-    absence of GH_HOST/GH_REPO overrides and exactly one review operation.
-    """
-    def deny(message):
-        return {'gate': None, 'error': 'GitHub PR approval scope: ' + message}
-    if (shape.get('paths') or shape.get('remote_repos') or shape.get('remote_actions') or shape.get('task_mutations')
-            or shape.get('metadata_posts') or shape.get('remote_hosts')):
-        return deny('approve in its own standalone command; no local or other remote operation may share it')
-    if not binding:
-        return deny('select the exact Task (CCP_TASK_ID) that pins this approval')
-    try:
-        policy = operator_pr_policy()
-    except (OSError, ValueError, TypeError) as error:
-        return deny('cannot validate installed operator PR policy: ' + str(error))
-    repository, number = target['repository'], target['number']
-    if not operator_pr_allowed(repository, 'approve', policy):
-        return deny(repository + ' is not on the installed operator-owned approval allowlist')
-    owners = [gate for gate in _session_thinks(workspace) if task_identity(gate['data']) == binding]
-    if len(owners) != 1:
-        return deny('one unambiguous current-session Task is required')
-    gate = owners[0]; data = gate['data']
-    if data.get('status') != 'implementing':
-        return deny('the selected Task must be implementing; planned or review-only work is insufficient')
-    role = str(data.get('role', '')).casefold()
-    if re.search(r'read.only|review.only', role) or role in {'reviewer', 'observer', 'comment-only'}:
-        return deny('the selected Task role does not authorize PR approval')
-    pin = operator_pr_pin(data, repository, number)
-    if pin is None:
-        return deny('the selected Task must pin pr_pin {repository, number, head_sha} for exactly this PR')
-    owner, name = repository.split('/')
-    query = ('query($owner:String!,$name:String!,$pr:Int!){repository(owner:$owner,name:$name){pullRequest(number:$pr){'
-             'number headRefOid state repository{nameWithOwner}}}}')
-    try:
-        import importlib.util
-        import time
-        spec = importlib.util.spec_from_file_location('review_reader', os.path.join(os.path.dirname(__file__), 'craft-settings-router.py'))
-        runner = importlib.util.module_from_spec(spec); spec.loader.exec_module(runner)
-        remaining = 3.0
-        start = time.monotonic()
-        code, output, _ = runner.execute_hook(shlex.join(['gh', 'api', 'graphql', '-f', 'query=' + query, '-f', 'owner=' + owner,
-                                                          '-f', 'name=' + name, '-F', 'pr=' + str(number)]),
-                                              b'', dict(os.environ), remaining)
-        if code or len(output.encode()) > 65536 or time.monotonic() - start > remaining:
-            raise ValueError('bounded PR identity lookup failed')
-        pr = json.loads(output)['data']['repository']['pullRequest']
-        if not isinstance(pr, dict) or not isinstance(pr.get('repository'), dict):
-            return deny('missing live PR identity')
-        actual = pr['repository'].get('nameWithOwner')
-        if not isinstance(actual, str) or actual.casefold() != repository or type(pr.get('number')) is not int or pr['number'] != number:
-            return deny('live PR identity differs from the literal approval target')
-        head = pr.get('headRefOid')
-        if not isinstance(head, str) or not re.fullmatch(r'[0-9a-fA-F]{40}', head) or head.casefold() != pin['head_sha'].casefold():
-            return deny('live PR head differs from the Task-pinned head_sha; re-review and re-pin the current head')
-        if pr.get('state') != 'OPEN':
-            return deny('only an open PR can be approved')
-    except (OSError, ValueError, TypeError, KeyError, ImportError) as error:
-        return deny('cannot verify live PR identity/head: ' + str(error))
-    return {'gate': gate, 'error': '', 'review_target': {'repository': actual, 'number': number,
-                                                          'operation': target['kind'], 'head': head.casefold()}}
 
 
 def project_policy() -> list:

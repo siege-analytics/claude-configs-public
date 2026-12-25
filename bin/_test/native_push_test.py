@@ -111,6 +111,14 @@ class NativePush(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(self.refs(), before)
 
+    def test_private_session_path_is_denied_at_commit_and_publication(self):
+        message = VALID + '\nSelf-Review-Source: ~/.codex/sessions/2026/12/24/rollout.jsonl'
+        path = self.repo / 'message.txt'; path.write_text(message)
+        result = self.run_cmd([str(self.package / '.githooks/commit-msg'), str(path)], ok=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.commit('private-ref.md', message)
+        self.push(deny=True)
+
     def test_bad_interior_and_repaired_push(self):
         self.bad_interior(); result = self.push(deny=True)
         self.assertIn('Self-Review-Source', result.stderr)

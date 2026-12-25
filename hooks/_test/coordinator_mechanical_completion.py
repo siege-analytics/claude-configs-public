@@ -119,6 +119,19 @@ else:sys.exit(99)
     def test_own_ready(self):
         self.hook('gh pr ready 50 --repo example/target',0)
 
+    def test_operator_owned_pr_ready_with_private_policy(self):
+        self.mode.write_text('other')
+        command = 'gh pr ready 50 --repo example/target'
+        self.env['HOME'] = str(self.f.ws / 'operator-home')
+        self.hook(command, 2)
+        policy = Path(self.env['HOME']) / '.claude/github-pr-policy.json'
+        policy.parent.mkdir(parents=True)
+        policy.write_text(json.dumps({'schema_version':1,'grants':[{'repository':'example/target','actors':['agent'],'authors':['other']}]}))
+        policy.chmod(0o600)
+        self.hook(command, 0)
+        policy.chmod(0o644)
+        self.hook(command, 2)
+
     def central_task(self):
         shutil.rmtree(self.f.ws/'sessions/one/tasks')
         subprocess.run(['git','-C',str(self.f.repo),'branch','-m','fix/3304'],check=True,timeout=15)

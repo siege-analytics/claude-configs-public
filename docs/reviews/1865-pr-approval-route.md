@@ -1,5 +1,11 @@
 # Operator-owned PR actions review (#1865)
 
+## Reconciliation with current develop
+
+This is the historical review of the bundled commit `dcfffe61aac8b70b149035c1e116e9b9ae95e1a6` against `e6e71c03323de59abf6c0c484dbb58d93e3bdad8`. The normal merge of current develop (`aa0302cb88bccde8496def30ffe969fa6a5e92e8`) retains the already-reviewed implementation from #1867 and the v3.5.181 promotion (#1868). The approval, ready/close, merge and repository policy contracts below describe the earlier candidate only.
+
+The effective implementation requires an independently installed private policy with exact repository and actor/author grants, an authorized review Task pinned to `review_head`, and a literal REST approval carrying the exact `commit_id`. Its existing operator-ready/close proof rules and pinned merge protections remain effective, including the scaffold exclusion. The historical wildcard policy, unpinned-submit CLI approval and weaker transition proof are excluded from the reconciled tree. No approval by Steve or Adam is required. The current hook and policy files are byte-identical to develop; regression evidence for the reconciled tree is recorded in the draft PR.
+
 ## Assumptions
 
 Issue #1865 records the operator instructions. The first, from 2026-12-24, reads "If it's on one of my repos, remove the guard. I should be able to approve my releases". The operator then directed "Fix the guard". The hub relayed a wider operator decision on 2026-12-25: on operator-owned repositories, agents may approve a PR, and may mark ready, merge and close a PR authored by the operator's GitHub account. All of these run under the existing own-Task gate with a pinned head.

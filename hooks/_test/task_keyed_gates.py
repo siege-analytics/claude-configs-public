@@ -2,6 +2,7 @@
 """Real resolver/hook isolation, classifier and cap acceptance for #1051."""
 import concurrent.futures
 import importlib.util
+import hashlib
 import json
 import os
 import re
@@ -1020,6 +1021,30 @@ class Gates(unittest.TestCase):
         self.assertFalse(directory.exists())
         self.assertGate(2, 'rmdir ' + str(own / 'tasks'))  # persistent migration fence
 
+    def test_ticket_message_rejects_private_session_path(self):
+        from git_command import ticket_reference, UnknownShape
+        for path in ['~/.codex/sessions/2026/12/24/rollout.jsonl', '/home/fixture/.craft-agent/workspaces/demo/sessions/261224-lucid-fox/data/review.md', '/sessions/261224-lucid-fox/data/report.md', 'file:///home/fixture/.claude/projects/demo/receipt.jsonl']:
+            with self.subTest(path=path):
+                with self.assertRaises(UnknownShape):
+                    ticket_reference('Refs #1866\nSelf-Review-Source: ' + path)
+        self.assertTrue(ticket_reference('Refs #1866\nSelf-Review-Source: plans/report.md'))
+
+    def test_installed_new_task_helper_creates_only_planned_record(self):
+        identity = 'example/target#1866'
+        command = shlex.join(['python3', str(ROOT / 'bin/new-task-gate.py'), '--id', identity,
+                              '--repo', str(self.repo), '--claim', 'Repair the guard', '--scope', str(self.a)])
+        result = self.hook(command, cwd=self.ws)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        proc = subprocess.run(shlex.split(command), cwd=self.ws, env=self.env, text=True, capture_output=True, timeout=15)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        gate = self.ws / 'sessions/one/tasks' / r.task_slug(identity) / 'think-gate.json'
+        saved = json.loads(gate.read_text())
+        self.assertEqual(saved['status'], 'planned')
+        self.assertEqual(saved['scope_paths'], [str(self.a)])
+        self.assertEqual(self.hook(command, cwd=self.ws).returncode, 2)
+        self.assertEqual(self.hook(command.replace(str(self.repo), str(self.repo / 'missing'), 1), cwd=self.ws).returncode, 2)
+        self.assertEqual(self.hook('CCP_TASK_ID=' + identity + ' touch changed', cwd=self.a).returncode, 2)
+
     def test_new_task_bootstrap_from_literal_bash_binding(self):
         own = Path(self.env['CRAFT_SESSION_DIR'])
         for identity, slug in (('receipt-review', 'receipt-review'),
@@ -1040,6 +1065,76 @@ class Gates(unittest.TestCase):
             self.assertGate(0, command + shlex.quote(str(file)), env=self.env)
             write(file, data)
             self.assertGate(0, prefix + 'touch file', cwd=self.a, env=self.env)
+
+    def test_own_existing_data_directory_is_not_cross_session(self):
+        own = (self.ws / 'sessions/one/data').resolve(); own.mkdir()
+        other = (self.ws / 'sessions/two/data').resolve(); other.mkdir(parents=True)
+        self.assertGate(0, 'cd ' + shlex.quote(str(own)) + ' && python3 script.py')
+        result = self.assertGate(2, 'cd ' + shlex.quote(str(other)) + ' && python3 script.py')
+        self.assertIn('Cross-session paths require', result.stderr)
+
+    def test_finite_repo_list_loop_never_proves_other_effects(self):
+        for loop in [
+            'for r in o/a o/b; do gh pr list --repo $r --json number; done',
+            'for repo in o/a o/b; do\n gh issue list -R "${repo}" --json number\ndone',
+        ]:
+            with self.subTest(loop=loop):
+                self.assertTrue(r.action(loop, str(self.repo))['read_only'])
+        for loop in [
+            'for PATH in o/a; do gh pr list --repo "$PATH"; done',
+            'for r in o/a; do gh pr list --repo "$r" --web; done',
+            'for r in o/a; do gh pr list --repo "$r"; touch marker; done',
+            'for r in o/a; do gh pr list --repo "$r" > marker; done',
+            'for r in $(echo o/a); do gh pr list --repo "$r"; done',
+        ]:
+            with self.subTest(loop=loop):
+                self.assertFalse(r.action(loop, str(self.repo))['read_only'])
+
+    def test_literal_cat_heredoc_retains_task_binding_and_write_target(self):
+        target = self.a / 'notes.md'
+        command = "CCP_TASK_ID='o/r#1866' cat > " + shlex.quote(str(target)) + " <<'EOF'\ngh pr create --base main\n$(git push)\nEOF"
+        shape = r.action(command, str(self.repo))
+        self.assertFalse(shape['read_only'])
+        self.assertEqual(shape['binding'], 'o/r#1866')
+        self.assertEqual(shape['paths'], [str(target.resolve())])
+        self.task('o/r#1866', self.a, status='implementing', artifacts=False)
+        self.assertGate(0, command)
+        foreign = command.replace(str(target), str(self.b / 'notes.md'))
+        self.assertGate(2, foreign)
+        allowed = self.repo / 'allowedq'; allowed.mkdir()
+        actual = self.repo / 'allowed\\q'; actual.mkdir()
+        self.task('o/r#1867', allowed, status='implementing', artifacts=False)
+        misleading = f'cat > "{actual}/notes.md"' + " <<'EOF'\ncontent\nEOF"
+        from task_actions import literal_cat_heredoc
+        self.assertEqual(literal_cat_heredoc(misleading), misleading)
+        self.assertGate(2, misleading)
+
+    def test_sha_pinned_readonly_script_snapshot(self):
+        own = (self.ws / 'sessions/one/data').resolve(); own.mkdir()
+        other = (self.ws / 'sessions/two/data').resolve(); other.mkdir(parents=True)
+        script = own / 'reader.sh'; script.write_text('#!/usr/bin/env bash\necho verified\n')
+        digest = hashlib.sha256(script.read_bytes()).hexdigest()
+        reader = str((LIB / 'read-only-command.py').resolve())
+        argv = ['python3', reader, '--run-script', str(script), '--sha256', digest]
+        command = shlex.join(argv)
+        self.task('read-script', self.repo, status='designing', artifacts=False)
+        self.assertGate(0, command)
+        result = subprocess.run(argv, env=self.env, capture_output=True, text=True, cwd=self.repo, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'verified')
+        marker = own / 'unexpected'; script.write_text('touch ' + shlex.quote(str(marker)) + '\n')
+        bad_digest = hashlib.sha256(script.read_bytes()).hexdigest()
+        for bad in [argv, [*argv[:-1], bad_digest]]:
+            with self.subTest(argv=bad):
+                self.assertFalse(r.action(shlex.join(bad), str(self.repo))['read_only'])
+                result = subprocess.run(bad, env=self.env, capture_output=True, text=True, cwd=self.repo, timeout=10)
+                self.assertEqual(result.returncode, 2)
+        foreign = other / 'reader.sh'; foreign.write_text('echo forbidden\n')
+        wrong_owner = [*argv[:3], str(foreign), '--sha256', hashlib.sha256(foreign.read_bytes()).hexdigest()]
+        self.assertFalse(r.action(shlex.join(wrong_owner), str(self.repo))['read_only'])
+        result = subprocess.run(wrong_owner, env=self.env, capture_output=True, text=True, cwd=self.repo, timeout=10)
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(marker.exists())
 
     def test_self_management_exemption_cannot_escape_session_or_signal_shape(self):
         own = Path(self.env['CRAFT_SESSION_DIR'])
@@ -1739,6 +1834,35 @@ class GraphQLReview(unittest.TestCase):
             path.write_text(json.dumps(data))
         return path
 
+    def test_exact_pinned_approval_requires_operator_policy_and_review_task(self):
+        path = self.gate('reviewing', 'reviewer')
+        task = json.loads(path.read_text()); task['review_head'] = 'a' * 40; path.write_text(json.dumps(task))
+        pr = self.node['pullRequest']; pr.update(state='OPEN', isDraft=False, author={'login':'operator'})
+        self.proof.write_text(json.dumps({'data': {'viewer': {'login': 'agent[bot]'}, 'repository': {'pullRequest': pr}}}))
+        self.g.env['HOME'] = str(self.g.ws / 'operator-home')
+        policy = Path(self.g.env['HOME']) / '.claude/github-pr-policy.json'
+        policy.parent.mkdir(parents=True)
+        cmd = 'gh api repos/siege-analytics/synthetic/pulls/99/reviews -f event=APPROVE -f commit_id=' + 'a' * 40
+        self.assertEqual(self.g.hook(cmd).returncode, 2)
+        write(policy, {'schema_version':1, 'grants':[{'repository':'siege-analytics/synthetic','actors':['agent[bot]'],'authors':['operator']}]}); policy.chmod(0o600)
+        result = self.g.hook(cmd)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for bad in [cmd.replace('a'*40, 'b'*40), cmd.replace('APPROVE','COMMENT'), 'env -u GH_TOKEN ' + cmd, cmd+'; gh issue list', 'cd /tmp && '+cmd, cmd+' -f commit_id='+'a'*40]:
+            with self.subTest(bad=bad):
+                self.assertEqual(self.g.hook(bad).returncode, 2)
+        self.assertEqual(self.g.hook(cmd, env={**self.g.env, 'GH_REPO':'other/repo'}).returncode, 2)
+        self.assertEqual(self.g.hook(cmd, env={k:v for k,v in self.g.env.items() if k!='CCP_TASK_ID'}).returncode, 2)
+        for bad_author in (None, {'login':None}, {'login':'agent[bot]'}):
+            pr['author'] = bad_author
+            self.proof.write_text(json.dumps({'data': {'viewer': {'login':'agent[bot]'}, 'repository': {'pullRequest':pr}}}))
+            self.assertEqual(self.g.hook(cmd).returncode, 2)
+        pr['author'] = {'login':'operator'}
+        self.proof.write_text(json.dumps({'data': {'viewer': {'login':'agent[bot]'}, 'repository': {'pullRequest':pr}}}))
+        policy.write_text('{invalid')
+        self.assertEqual(self.g.hook(cmd).returncode, 2)
+        task['review_head'] = 'b'*40; path.write_text(json.dumps(task))
+        self.assertEqual(self.g.hook(cmd).returncode, 2)
+
     def test_structural_queries_are_reads_with_literal_variables_and_data(self):
         commands = [self.command(self.query, ' -f owner=siege-analytics -f name=synthetic -F pr=99 --jq .data'),
                     self.command('query {repository(owner:"mutation",name:"enqueuePullRequest"){name}} # mutation {bad}'),
@@ -1892,364 +2016,6 @@ class GraphQLReview(unittest.TestCase):
         for command in bad:
             self.assertEqual(self.g.hook(command).returncode, 2, command)
         self.assertFalse((self.g.ws / 'outside-scope').exists())
-
-
-class PullRequestApproval(unittest.TestCase):
-    """#1865: one literal CLI approval on an allowlisted repository, pinned in the own Task."""
-    HEAD = 'b' * 40
-    TASK = 'electinfo/enterprise#3032'
-
-    def setUp(self):
-        self.g = Gates(methodName='runTest')
-        self.g.setUp()
-        self.addCleanup(self.g.tearDown)
-        self.proof = self.g.ws / 'approval-proof.json'
-        self.calls = self.g.ws / 'gh-calls.jsonl'
-        self.pr = {'number': 12, 'headRefOid': self.HEAD, 'state': 'OPEN',
-                   'repository': {'nameWithOwner': 'electinfo/enterprise'}}
-        self.save_proof()
-        binaries = self.g.ws / 'bin'; binaries.mkdir()
-        gh = binaries / 'gh'
-        gh.write_text('#!' + sys.executable + '\nimport json,pathlib,sys\n'
-                      'with open(' + repr(str(self.calls)) + ', "a") as log: log.write(json.dumps(sys.argv[1:]) + "\\n")\n'
-                      'sys.stdout.write(pathlib.Path(' + repr(str(self.proof)) + ').read_text())\n')
-        gh.chmod(0o755)
-        self.g.env['PATH'] = str(binaries) + os.pathsep + self.g.env.get('PATH', '')
-        self.approve = 'gh pr review 12 --repo electinfo/enterprise --approve'
-
-    def save_proof(self):
-        self.proof.write_text(json.dumps({'data': {'repository': {'pullRequest': self.pr}}}))
-
-    def gate(self, pin=True, status='implementing', identity=None, **fields):
-        identity = identity or self.TASK
-        path = self.g.task(identity, self.g.repo, status=status) / 'think-gate.json'
-        data = json.loads(path.read_text())
-        if pin:
-            data['pr_pin'] = {'repository': 'electinfo/enterprise', 'number': 12, 'head_sha': self.HEAD}
-            if isinstance(pin, dict):
-                data['pr_pin'].update(pin)
-        data.update(fields)
-        path.write_text(json.dumps(data))
-        return path
-
-    def assertHook(self, code, command, env=None):
-        result = self.g.hook(command, env=env)
-        self.assertEqual(result.returncode, code, (command, result.stderr))
-        return result
-
-    def test_parser_models_one_literal_approval_as_a_review_action(self):
-        sys.path.insert(0, str(LIB))
-        import task_actions
-        for command in (self.approve, 'gh pr review --approve 12 -R electinfo/enterprise',
-                        'gh pr review 12 --repo=Electinfo/Enterprise --approve',
-                        'CCP_TASK_ID=electinfo/enterprise#3032 gh pr review 12 --approve --repo electinfo/enterprise'):
-            shape = task_actions.action(command, str(self.g.repo))
-            self.assertFalse(shape['read_only'], command)
-            self.assertEqual(shape['unmodeled_github_mutations'], [], command)
-            self.assertEqual(shape['paths'], [], command)
-            self.assertEqual(shape['review_actions'], [{'kind': 'approve-pull-request',
-                                                        'repository': 'electinfo/enterprise', 'number': 12}], command)
-        merge = task_actions.action('gh pr merge 12 --repo electinfo/enterprise --merge --match-head-commit ' + self.HEAD, str(self.g.repo))
-        self.assertEqual(merge['review_actions'], [])
-        self.assertEqual(merge['task_mutations'][0]['operation'], 'merge')
-        self.assertEqual(merge['task_mutations'][0]['head'], self.HEAD)
-        for command in ('gh pr review 12 --repo electinfo/enterprise --comment -b fine',
-                        'gh pr review 12 --repo electinfo/enterprise --request-changes -b no'):
-            self.assertEqual(task_actions.action(command, str(self.g.repo))['review_actions'], [], command)
-
-    def test_pinned_own_task_approves_allowlisted_repository(self):
-        self.gate()
-        for command in (self.approve, 'gh pr review --approve 12 -R electinfo/enterprise',
-                        'gh pr review 12 --repo=electinfo/enterprise --approve',
-                        'CCP_TASK_ID=' + self.TASK + ' gh pr review 12 --approve --repo Electinfo/Enterprise'):
-            self.assertHook(0, command)
-        reads = [json.loads(line) for line in self.calls.read_text().splitlines()]
-        self.assertTrue(reads)
-        for argv in reads:
-            self.assertEqual(argv[:2], ['api', 'graphql'])
-            self.assertIn('owner=electinfo', argv)
-            self.assertIn('name=enterprise', argv)
-            self.assertIn('pr=12', argv)
-        siege = 'siege-analytics/claude-configs-public'
-        self.gate(pin={'repository': siege, 'number': 1866})
-        self.pr.update(number=1866, repository={'nameWithOwner': siege}); self.save_proof()
-        self.assertHook(0, 'gh pr review 1866 --repo ' + siege + ' --approve')
-
-    def test_missing_gate_pin_binding_or_grant_is_denied(self):
-        self.assertHook(2, self.approve)  # no Task at all
-        self.gate(pin=False)
-        self.assertHook(2, self.approve)  # Task without an approval pin
-        env = {k: v for k, v in self.g.env.items() if k != 'CCP_TASK_ID'}
-        self.gate()
-        self.assertHook(2, self.approve, env=env)  # no explicit Task binding
-        self.assertHook(0, self.approve)
-        self.assertHook(2, 'CCP_TASK_ID=electinfo/enterprise#9999 ' + self.approve)  # conflicting binding
-        for status, role in [('designing', None), ('reviewing', None), ('verifying', None),
-                             ('implementing', 'read-only'), ('implementing', 'review-only'),
-                             ('implementing', 'reviewer'), ('implementing', 'observer'),
-                             ('implementing', 'comment-only')]:
-            fields = {'role': role, 'authorized_by': 'existing review grant'} if role else {}
-            self.gate(status=status, **fields)
-            self.assertHook(2, self.approve)
-        self.gate()
-        self.assertHook(2, self.approve, env={**self.g.env, 'CRAFT_SESSION_DIR': str(self.g.ws / 'sessions/foreign')})
-
-    def test_pin_must_match_target_and_live_head(self):
-        for pin in ({'head_sha': 'c' * 40}, {'number': 13}, {'repository': 'electinfo/other'},
-                    {'head_sha': 'b' * 39}, {'head_sha': 'b' * 40 + 'extra'}, {'number': '12'},
-                    {'extra': 'field'}):
-            self.gate(pin=pin)
-            self.assertHook(2, self.approve)
-        self.gate()
-        self.assertHook(0, self.approve)
-        self.pr['headRefOid'] = 'd' * 40; self.save_proof()
-        self.assertHook(2, self.approve)  # PR head moved after the pin
-        self.pr['headRefOid'] = self.HEAD
-        self.pr['state'] = 'CLOSED'; self.save_proof()
-        self.assertHook(2, self.approve)
-        self.pr['state'] = 'OPEN'
-        self.pr['repository']['nameWithOwner'] = 'electinfo/other'; self.save_proof()
-        self.assertHook(2, self.approve)  # live PR identity differs from the literal target
-        self.pr['repository']['nameWithOwner'] = 'electinfo/enterprise'
-        self.pr['number'] = 13; self.save_proof()
-        self.assertHook(2, self.approve)
-        self.pr['number'] = 12; self.save_proof()
-        self.proof.write_text('{bad JSON')
-        self.assertHook(2, self.approve)
-        self.proof.write_text(' ' * 70000)
-        self.assertHook(2, self.approve)
-
-    def test_repository_outside_allowlist_is_denied(self):
-        for repository in ('other/foreign', 'siege-analytics/not-on-the-allowlist', 'electinfo-fork/enterprise'):
-            self.gate(pin={'repository': repository})
-            self.pr['repository']['nameWithOwner'] = repository; self.save_proof()
-            self.assertHook(2, 'gh pr review 12 --repo ' + repository + ' --approve')
-
-    def test_ambient_overrides_are_denied(self):
-        self.gate()
-        for override in ({'GH_REPO': 'electinfo/enterprise'}, {'GH_REPO': 'other/foreign'},
-                         {'GH_HOST': 'other.example'}):
-            self.assertHook(2, self.approve, env={**self.g.env, **override})
-
-    def test_other_review_flags_two_actions_and_composition_are_denied(self):
-        self.gate()
-        outside = self.g.ws / 'outside-scope'
-        bad = [self.approve + ' --request-changes', self.approve + ' -r', self.approve + ' --comment',
-               self.approve + ' -b looks-good', self.approve + ' --body looks-good', self.approve + ' --body-file x.md',
-               self.approve + ' -F x.md', self.approve + ' --approve', self.approve + ' 13',
-               'gh pr review 12 --repo electinfo/enterprise -a', 'gh pr review 12 --approve',
-               'gh pr review 12 --repo github.com/electinfo/enterprise --approve',
-               'gh pr review 12 --repo electinfo/enterprise --repo electinfo/other --approve',
-               'gh -R electinfo/enterprise pr review 12 --approve',
-               'gh pr review https://github.com/electinfo/enterprise/pull/12 --approve',
-               'gh pr review 12 --repo electinfo/enterprise --approve --web',
-               self.approve + '; ' + self.approve,
-               self.approve + ' && gh pr merge 12 --repo electinfo/enterprise --merge --match-head-commit ' + self.HEAD,
-               self.approve + ' && gh pr review 13 --repo electinfo/enterprise --approve',
-               'cd ' + shlex.quote(str(self.g.repo)) + ' && ' + self.approve,
-               self.approve + ' | cat', self.approve + ' > ' + shlex.quote(str(outside)),
-               self.approve + ' 2>/dev/null', self.approve + '; touch ' + shlex.quote(str(outside)),
-               'gh pr review 12 --repo "$REPO" --approve', 'gh pr review "$(echo 12)" --repo electinfo/enterprise --approve',
-               'gh pr edit 12 --repo electinfo/enterprise --body verified; ' + self.approve]
-        for command in bad:
-            self.assertHook(2, command)
-        self.assertFalse(outside.exists())
-
-    def test_inline_environment_and_wrapped_gh_cannot_reach_approval(self):
-        self.gate()
-        bound = 'CCP_TASK_ID=' + self.TASK + ' '
-        for command in ('GH_HOST=other.example ' + self.approve, bound + 'GH_HOST=other.example ' + self.approve,
-                        'GH_REPO=electinfo/enterprise ' + self.approve, bound + 'GH_TOKEN=other ' + self.approve,
-                        'env GH_HOST=other.example ' + self.approve, 'command ' + self.approve, 'sudo ' + self.approve,
-                        '/usr/bin/' + self.approve, bound + '/usr/bin/' + self.approve, '! ' + self.approve):
-            self.assertHook(2, command)
-
-    def test_policy_is_strict_installed_data(self):
-        installed = r.operator_pr_policy()
-        self.assertEqual(installed['operator_logins'], ['dheerajchand'])
-        self.assertEqual(set(installed['operations']), {'approve', 'ready', 'close'})
-        self.assertNotIn('merge', installed['operations'])  # merge keeps its existing pinned route
-        for operation in ('approve', 'ready', 'close'):
-            self.assertIn('electinfo/*', installed['operations'][operation])
-        allowed = ['electinfo/*', 'siege-analytics/claude-configs-public']
-        valid = {'schema_version': 1, 'host': 'github.com', 'authority_source': 'operator instruction',
-                 'operator_logins': ['dheerajchand'], 'operations': {'approve': allowed, 'close': ['electinfo/*']}}
-        policy = self.g.ws / 'policy.json'
-        policy.write_text(json.dumps(valid))
-        loaded = r.operator_pr_policy(str(policy))
-        self.assertEqual(loaded['operations'], valid['operations'])
-        self.assertTrue(r.operator_pr_allowed('ELECTINFO/Enterprise', 'approve', loaded))
-        self.assertTrue(r.operator_pr_allowed('siege-analytics/claude-configs-public', 'approve', loaded))
-        self.assertFalse(r.operator_pr_allowed('siege-analytics/claude-configs-public', 'close', loaded))
-        self.assertFalse(r.operator_pr_allowed('electinfo/enterprise', 'ready', loaded))  # operation absent
-        self.assertFalse(r.operator_pr_allowed('electinfo/enterprise', 'merge', loaded))
-        for repository in ('siege-analytics/other', 'electinfo', 'electinfo/a/b', 'electinfox/a', '*/x', ''):
-            self.assertFalse(r.operator_pr_allowed(repository, 'approve', loaded), repository)
-        def approve_entries(entries):
-            return {**valid, 'operations': {'approve': entries}}
-        bad = [{**valid, 'extra': 1}, {**valid, 'schema_version': 2}, {**valid, 'host': 'other.example'},
-               {**valid, 'authority_source': ' '}, {**valid, 'operations': {}},
-               {**valid, 'operations': {'merge': ['electinfo/*']}}, {**valid, 'operations': {'approve': allowed, 'admin': allowed}},
-               approve_entries([]), approve_entries(['*/*']), approve_entries(['electinfo/ent*']), approve_entries(['electinfo']), approve_entries(['electinfo/*', 'Electinfo/*']),
-               approve_entries(['github.com/electinfo/enterprise']), approve_entries('electinfo/*'),
-               {**valid, 'operator_logins': []}, {**valid, 'operator_logins': ['dheerajchand', 'DheerajChand']},
-               {**valid, 'operator_logins': ['bad login']}, {**valid, 'operator_logins': ['app[bot]']},
-               {**valid, 'operator_logins': 'dheerajchand'}, [valid]]
-        for data in bad:
-            policy.write_text(json.dumps(data))
-            with self.assertRaises(ValueError, msg=data):
-                r.operator_pr_policy(str(policy))
-        policy.write_text('{"schema_version":1,"schema_version":1}')
-        with self.assertRaises(ValueError):
-            r.operator_pr_policy(str(policy))
-        link = self.g.ws / 'policy-link.json'
-        policy.write_text(json.dumps(valid)); link.symlink_to(policy)
-        with self.assertRaises(ValueError):
-            r.operator_pr_policy(str(link))
-        policy.write_text(' ' * 70000)
-        with self.assertRaises(ValueError):
-            r.operator_pr_policy(str(policy))
-
-
-class OperatorPullRequestTransitions(unittest.TestCase):
-    """#1865: ready/close an operator-authored PR on an allowlisted repository, pinned in the own Task."""
-    HEAD = 'c' * 40
-    TASK = 'electinfo/enterprise#3032'
-    REPO = 'electinfo/enterprise'
-
-    def setUp(self):
-        self.g = Gates(methodName='runTest')
-        self.g.setUp()
-        self.addCleanup(self.g.tearDown)
-        fixture_git('-C', self.g.repo, 'remote', 'add', 'origin', 'https://github.com/electinfo/enterprise.git', check=True)
-        self.proof = self.g.ws / 'pr-proof.json'
-        self.calls = self.g.ws / 'gh-calls.jsonl'
-        self.pr = {'number': 12, 'html_url': 'https://github.com/electinfo/enterprise/pull/12', 'state': 'open', 'draft': True,
-                   'user': {'login': 'dheerajchand'}, 'head': {'sha': self.HEAD, 'ref': 'release/1', 'repo': {'full_name': self.REPO}},
-                   'base': {'ref': 'main', 'repo': {'full_name': self.REPO}}, 'body': ''}
-        self.save()
-        binaries = self.g.ws / 'bin'; binaries.mkdir()
-        gh = binaries / 'gh'
-        gh.write_text('#!' + sys.executable + '\nimport json,pathlib,sys\n'
-                      'a=sys.argv[1:]\n'
-                      'with open(' + repr(str(self.calls)) + ', "a") as log: log.write(json.dumps(a) + "\\n")\n'
-                      'if a[:3]==["api","--hostname","github.com"] and a[3].startswith("repos/"):\n'
-                      ' sys.stdout.write(pathlib.Path(' + repr(str(self.proof)) + ').read_text())\n'
-                      'elif "viewer" in " ".join(a):\n'
-                      ' sys.stdout.write(json.dumps({"data":{"viewer":{"login":"electinfo-platform[bot]"}}}))\n'
-                      'else:\n'
-                      ' sys.exit(99)\n')
-        gh.chmod(0o755)
-        self.g.env['PATH'] = str(binaries) + os.pathsep + self.g.env.get('PATH', '')
-        self.ready = 'gh pr ready 12 --repo electinfo/enterprise'
-        self.close = "gh pr close 12 --repo electinfo/enterprise --comment 'Closing the operator-authored duplicate.\nRollout: N/A: no deployment.'"
-
-    def save(self):
-        self.proof.write_text(json.dumps(self.pr))
-
-    def gate(self, pin=True, status='implementing', **fields):
-        path = self.g.task(self.TASK, self.g.repo, status=status) / 'think-gate.json'
-        data = json.loads(path.read_text())
-        if pin:
-            data['pr_pin'] = {'repository': self.REPO, 'number': 12, 'head_sha': self.HEAD}
-            if isinstance(pin, dict):
-                data['pr_pin'].update(pin)
-        data.update(fields)
-        path.write_text(json.dumps(data))
-        return path
-
-    def guard(self, name, command, env=None):
-        payload = craft_payload(tool_name='Bash', cwd=str(self.g.repo), tool_input={'command': command})
-        return subprocess.run(['bash', str(ROOT / 'hooks/bash' / name)], input=json.dumps(payload),
-                              env=dict(self.g.env if env is None else env), text=True, capture_output=True, timeout=120)
-
-    def assertTask(self, code, command, env=None):
-        result = self.guard('task-mutation-guard.sh', command, env)
-        self.assertEqual(result.returncode, code, (command, result.stderr))
-
-    def test_pinned_operator_pr_ready_and_close_pass_task_and_status_guards(self):
-        self.gate()
-        for command in (self.ready, self.close, 'CCP_TASK_ID=' + self.TASK + ' ' + self.ready):
-            self.assertTask(0, command)
-            result = self.guard('coordinator-status-guard.sh', command)
-            self.assertEqual(result.returncode, 0, (command, result.stderr))
-        self.pr['draft'] = False; self.save()
-        self.assertTask(0, self.close)  # close does not require a draft
-        siege = 'siege-analytics/siege_utilities'
-        self.gate(pin={'repository': siege})
-        self.pr.update(html_url='https://github.com/' + siege + '/pull/12', draft=True,
-                       base={'ref': 'develop', 'repo': {'full_name': siege}}); self.save()
-        self.assertTask(0, 'gh pr ready 12 --repo ' + siege)
-
-    def test_existing_status_evidence_and_merge_rules_are_unchanged(self):
-        self.gate()
-        bare_close = 'gh pr close 12 --repo electinfo/enterprise'
-        self.assertTask(0, bare_close)
-        # Closing still needs the existing rollout evidence or N/A in the status guard.
-        self.assertEqual(self.guard('coordinator-status-guard.sh', bare_close).returncode, 2)
-        sys.path.insert(0, str(LIB))
-        import task_actions
-        shape = task_actions.action('gh pr merge 12 --repo electinfo/enterprise --merge --match-head-commit ' + self.HEAD, str(self.g.repo))
-        self.assertEqual(shape['task_mutations'][0]['operation'], 'merge')
-        self.assertEqual(shape['review_actions'], [])
-
-    def test_unpinned_foreign_or_stale_transitions_are_denied(self):
-        self.assertTask(2, self.ready)  # no Task
-        self.gate(pin=False)
-        self.assertTask(2, self.ready)  # existing own-actor proof: operator is not the acting bot
-        self.gate(pin={'number': 13})
-        self.assertTask(2, self.ready)  # pin for another PR keeps the existing proof, which denies
-        for pin in ({'head_sha': 'd' * 40}, {'head_sha': 'c' * 39}, {'extra': 1}):
-            self.gate(pin=pin)
-            self.assertTask(2, self.ready)
-        self.gate()
-        self.assertTask(0, self.ready)
-        for change in ({'user': {'login': 'someone-else'}}, {'user': {'login': 'electinfo-platform[bot]'}},
-                       {'head': {'sha': 'd' * 40, 'ref': 'release/1', 'repo': {'full_name': self.REPO}}},
-                       {'state': 'closed'}, {'draft': False}, {'number': 13},
-                       {'html_url': 'https://github.com/other/enterprise/pull/12'},
-                       {'base': {'ref': 'main', 'repo': {'full_name': 'other/enterprise'}}}):
-            original = json.loads(json.dumps(self.pr))
-            self.pr.update(change); self.save()
-            self.assertTask(2, self.ready)
-            self.pr = original; self.save()
-        self.proof.write_text('{bad')
-        self.assertTask(2, self.ready)
-
-    def test_repository_outside_allowlist_is_denied(self):
-        for repository in ('other/foreign', 'siege-analytics/not-on-the-allowlist'):
-            self.gate(pin={'repository': repository})
-            self.pr.update(html_url='https://github.com/' + repository + '/pull/12',
-                           base={'ref': 'main', 'repo': {'full_name': repository}}); self.save()
-            for command in ('gh pr ready 12 --repo ' + repository, 'gh pr close 12 --repo ' + repository):
-                self.assertTask(2, command)
-
-    def test_grant_binding_overrides_options_and_composition_are_denied(self):
-        self.gate()
-        env = {k: v for k, v in self.g.env.items() if k != 'CCP_TASK_ID'}
-        self.assertTask(2, self.ready, env=env)
-        self.assertTask(2, self.ready, env={**self.g.env, 'GH_REPO': self.REPO})
-        self.assertTask(2, self.ready, env={**self.g.env, 'GH_HOST': 'other.example'})
-        for status, role in [('designing', None), ('reviewing', None), ('implementing', 'reviewer'),
-                             ('implementing', 'read-only'), ('implementing', 'comment-only')]:
-            self.gate(status=status, **({'role': role} if role else {}))
-            self.assertTask(2, self.ready)
-        self.gate()
-        session = self.g.ws / 'sessions/one/session.jsonl'
-        original = session.read_text()
-        for label in ('role::reviewer', 'role::observer'):
-            write(session, {**json.loads(original), 'labels': [label]})
-            self.assertTask(2, self.ready)
-        session.write_text(original)
-        self.assertTask(0, self.ready)
-        for command in ('gh pr ready 12', 'gh pr ready 12 --repo electinfo/enterprise --undo',
-                        "gh pr ready 12 --repo electinfo/enterprise --comment 'x'",
-                        'gh pr close 12 --repo electinfo/enterprise --delete-branch', 'gh pr close 12 --repo electinfo/enterprise -d',
-                        self.ready + '; ' + self.ready, self.ready + ' && ' + self.close,
-                        self.ready + ' > ' + shlex.quote(str(self.g.ws / 'out')),
-                        'gh pr ready "$N" --repo electinfo/enterprise'):
-            self.assertTask(2, command)
-        self.assertFalse((self.g.ws / 'out').exists())
 
 
 if __name__ == '__main__':

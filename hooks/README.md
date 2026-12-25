@@ -24,9 +24,9 @@ behavior; the skill explains the correct behavior.
 | `git/decomposition-guard.sh` | `skills/ticket-decomposition/SKILL.md`, `skills/testing-frameworks/SKILL.md` (testing.layers `source:` globs) | **Warns** (V1 non-blocking, always exit 0) on `git push`, `gh pr create`/`merge`, `glab mr create`/`merge` when the pushed diff's touched source files span more than one architectural layer per the project's `testing.layers` `source:` globs in PROJECT.md. Each file maps to exactly one layer (longest-literal-prefix wins); files matching no `source:` glob (tests, docs, config) are layer-neutral and never counted. Override: `[multi-layer-ok: <reason>]` trailer in the latest commit body. Silent no-op when the project declares no `source:` globs. Mechanical backstop for the one-ticket/PR-per-layer doctrine; promotes to a block after the false-positive rate is observed. |
 | `write/branch-guard.sh` | git-workflow/develop-guard at write time (not just commit time) | `Write` tool calls to files in a git repo on `main`/`master`/`develop`/`staging`, or in detached HEAD. Carve-outs: session-managed `plans/` and `data/` dirs, `~/.claude/`, `~/.craft-agent/`, files outside any git repo. Composes with `write/write-guard.sh` (path-pattern-based). Closes the git-perimeter coverage gap for silent file mutations that bypass push-time hooks. |
 | `bash/destructive-guard.sh` | narrow destructive Bash patterns at PreToolUse | Blocks independently dangerous shapes such as recursive deletion of root/home, force-push to protected branches, hook/signature bypass, world-writable recursion, non-local SQL writes, cloud object deletion, and Kubernetes changes. Routine GitHub/HTTP/resource mutations are not globally denied here; task and action-specific hooks decide them. |
-| `bash/task-mutation-guard.sh` | a selected Task's own `think-gate.json` lifecycle and path scope | Enforces only the explicitly bound Task: implementing status, current-session ownership, and that Task's declared scope. No selected Task gate means no workspace-wide stop; unrelated Task gates cannot stop the action. A malformed selected binding fails closed only for that Task. Missing hook context without a selected Task is logged and passed to independent action-specific guards. Operator-owned repository actions (#1865) use the explicitly bound implementing Task whose gate pins `pr_pin: {repository, number, head_sha}`, a repository listed for that operation in `hooks/github-operator-pr-policy.json`, no `GH_REPO`/`GH_HOST` override and a bounded live read showing the open PR's current head equals the pin. A CLI approval is admitted only as one standalone `gh pr review N --repo owner/name --approve`. `gh pr ready N --repo owner/name` and `gh pr close N --repo owner/name [--comment ...]` are additionally admitted for PRs authored by a policy `operator_logins` account; the coordinator status guard still requires close rollout evidence. Merge is not a policy operation and keeps its existing pinned `--merge --match-head-commit` route. |
+| `bash/task-mutation-guard.sh` | a selected Task's own `think-gate.json` lifecycle and path scope | Enforces only the explicitly bound Task: implementing status, current-session ownership, and that Task's declared scope. No selected Task gate means no workspace-wide stop; unrelated Task gates cannot stop the action. A malformed selected binding fails closed only for that Task. Missing hook context without a selected Task is logged and passed to independent action-specific guards. |
 | `bash/coordinator-status-guard.sh` | coordinator status evidence gate (#609) | Blocks `gh issue`, `gh pr`, and matching `gh api` status-transition comments/issue closes without required evidence. Verified own draft review requests and landed mechanical closes can replace invented owner wording (#1218); applicable merge/branch and deploy/UAT/rollout evidence remains required. Also blocks completion claims that still name unresolved blockers, blocked-state updates without an explicit failure reason, future-plan gate comments that substitute promises for evidence, and uninspectable status bodies from stdin, shell expansion, unreadable body files, API payload files, or editor/web-supplied bodies. |
-| `agent-comms/spawn-guard.sh` | child-session rule binding and worktree gate (#609, #248, #1724) | Blocks `mcp__session__spawn_session` calls that rely on inherited defaults or omit the child rule contract. Requires explicit allow-all permission, model, `llmConnection`, thinking level, enabled source list, and RULES_BUNDLE/RESOLVER/session-coordination binding in prompt or attachments. Independent review/security/bypass roles or primary assignments require high-or-higher reasoning and non-weak reasoning-capable models. Routine Claude work defaults to Sonnet medium (low/off for simple work); discretionary Opus or high effort requires a concise `Model escalation: <reason>` declaration. Incidental self-review, regression tests and fixing review findings do not force a higher tier. Write-capable child sessions in a Git repo must target a separate registered linked worktree, verified from Git metadata rather than prompt phrases or directory naming. Prepare it before spawning and pass its explicit absolute workingDirectory; sibling paths are valid. Explicit read-only review and existing non-Git work directories retain their existing routes. |
+| `agent-comms/spawn-guard.sh` | child-session rule binding and worktree gate (#609, #248, #1724) | Blocks `mcp__session__spawn_session` calls that rely on inherited defaults or omit the child rule contract. Requires explicit allow-all permission, model, `llmConnection`, thinking level, enabled source list, and RULES_BUNDLE/RESOLVER/session-coordination binding in prompt or attachments. Independent review/security/bypass roles or primary assignments require high-or-higher reasoning and non-weak reasoning-capable models. Routine Claude work defaults to Sonnet medium (low/off for simple work); discretionary Opus or high effort requires a concise `Model escalation: <reason>` declaration. Incidental self-review, regression tests, fixing review findings, and relaying an existing verdict do not force a higher tier. Write-capable child sessions in a Git repo must target a separate registered linked worktree, verified from Git metadata rather than prompt phrases or directory naming. Prepare it before spawning and pass its explicit absolute workingDirectory or worktreePath; Craft gives worktreePath precedence when both are present. Sibling paths are valid. Explicit read-only review and existing non-Git work directories retain their existing routes. |
 | `write/ticket-propagation-guard.sh` | artifact-to-ticket propagation (#251) | `Write`/`Edit` to `plans/*.md` or `docs/investigations/*.md` when the body contains org-qualified ticket references (`siege-analytics/repo#N`, `electinfo/repo#N`, or full GitHub URLs) but the YAML frontmatter lacks `ticket_refs:` (with entries) or `propagation-deferred: <reason>` (non-empty, non-boolean). Escapes: `scratch-*` filename prefix for exploratory drafts; `propagation-deferred:` with a real reason for workspace-only artifacts. First content-aware Write guard in the stack. |
 | `agent-comms/no-slug-form-outbound.sh` | parser-drop guard (LESSON 323a0f5) | `mcp__session__send_agent_message` calls whose body contains `[skill:slug]` or `[rule:slug]` literal forms (host parser silently drops the carrier message). Use the angle-bracket form `[skill:<name>]` instead. |
 | `resolver/standing-order-guard.sh` | RESOLVER.md universal check #12 (standing-order continuity) | Injects shift-work directive on every `UserPromptSubmit` when a session-scoped `standing-order.json` exists and `active` is true. Resolution order: explicit env override, signal/session directory, `<workspace>/sessions/<session-id>/` using env or hook input JSON session id, then legacy `<workspace>/standing-order.json`. Ensures standing orders survive loop prompts, stacked messages, and context compaction without cross-session overwrites. Fail-open: silent when no signal file or `active: false`. Craft Agent uses this same-session hook; the package ships no periodic prompt-session watchdog. |
@@ -177,10 +177,34 @@ mutations. Split multi-owner actions. Artifact identity matching is exact:
 `org/repo#2` is neither `org/repo#20` nor `other/repo#2`.
 
 Positively recognized read-only shell commands/pipelines bypass gate lookup,
-including cmp, quoted grep and restricted `python3 -I -c` JSON/AST reads.
-The classifier never executes Python; unsupported AST/shell syntax remains
-mutation-gated. Shell substitutions/groups are rejected when targets cannot be
-resolved. A task gate constrains only a matching task and declared scope;
+including `cmp`, quoted `grep`, `jq .field file.json`, `awk -F: '{print $1}' file`,
+`awk 'NR<10' file`, and a finite loop over literal repository slugs:
+
+```bash
+for r in electinfo/enterprise electinfo/airflow; do gh pr list --repo "$r" --json number,title; done
+```
+
+A literal `cat > notes.md <<'EOF'` here-document keeps its file write under the
+Task guard. Command-shaped text in the input body does not trigger a publication
+check. Executable substitutions in expanding here-documents retain inspection.
+
+To run a longer sequence of verified reads from a protected-branch checkout,
+store it in the current session's own `data/` directory. Compute its SHA-256
+with `shasum -a 256 <absolute-file>`, then use a literal installed helper path,
+literal script path and the exact digest:
+
+```bash
+python3 /absolute/installed/hooks/lib/read-only-command.py --run-script /absolute/session/data/readers.sh --sha256 EXACT_SHA256
+```
+
+The helper accepts one literal supported read command per line (including the
+finite repo-list loop above), up to 100 commands and 64 KiB. Blank and comment
+lines are permitted. It reads and hashes the script again at execution, validates
+all commands before running any, and invokes the verified arguments directly
+with a two-minute total execution budget. Use direct read filters for ordinary JSON, text and hash inspection. Arbitrary
+Python inline programs, Python heredocs, opaque shell scripts and unsupported
+shell expansions still require their established authorization route. A task gate
+constrains only a matching task and declared scope;
 an unrelated or gate-less task does not inherit a global mutation stop.
 Write/Edit/MultiEdit/NotebookEdit targets use the same task authority. Git
 mutations use the repository toplevel's owner, never a nested directory's gate;
@@ -289,3 +313,19 @@ this observed context. Missing identity and conflicting overrides are deliberate
 negative/override fixtures only. Set variables in the **hook host**, not a child
 shell. A successful shell resolver run is not hook-host execution evidence.
 The compatibility transcript fallback remains a separately documented follow-up.
+
+### Operator-owned PR lifecycle and pinned approval
+
+The host operator may install a private, mode-0600 `~/.claude/github-pr-policy.json` outside the scaffold. Its shape is `{"schema_version":1,"grants":[{"repository":"owner/repo","actors":["review-app[bot]"],"authors":["operator-login"]}]}`. Use exact GitHub repository and login identities verified for that host. Without a matching grant, existing same-actor lifecycle checks apply and the new approval route is unavailable. The Task guard rejects modeled direct writes and explicit subtree mutations targeting the policy file. Host filesystem permissions retain their own boundary. The scaffold production promotion remains governed by its existing review and merge rules.
+
+A repository grant lets an existing implementing Task mark an operator-authored PR ready or close a demonstrably superseded PR when the existing exact worktree/ticket/head or supersession proofs pass. Merges continue to require the existing pinned merge path, protected checks and source evidence. An independent reviewer Task with role `reviewer` or `review-only`, an explicit `authorized_by` and `review_head` matching the full reviewed SHA may submit one approval with the exact command:
+
+```sh
+CCP_TASK_ID='owner/repo#123' gh api repos/owner/repo/pulls/456/reviews -f event=APPROVE -f commit_id=0123456789abcdef0123456789abcdef01234567
+```
+
+The REST `commit_id` pins the review to the inspected commit. This path requires an open ready PR, a distinct authenticated actor, matching operator policy, one Task bound to the actual PR or linked issue, and the current remote head. An unpinned CLI approval, alternate actor/environment wrapper or combined command is unsupported. GitHub's own access and review restrictions still apply. The scope-proved proposal lane also accepts up to ten distinct literal `--label` values; issue creation supports a literal title and body file in an existing Task checkout, including a single literal `cd` prefix.
+
+If an installation token receives 403 for `commits/<sha>/status` or `check-runs`, determine the exact failing endpoint and live installation repository list before changing any hook. Use the already authorized CI provider's exact-SHA run evidence where available; a provider ACL refusal requires installation access (Commit statuses or Checks read, and Pull requests write for PR mutations). Adding a repo to a hook policy cannot make a GitHub installation token valid for a repo outside that installation.
+
+Commit-message guards reject concrete private local Craft/Codex/Claude session paths. Store review evidence in a repository-relative artifact or a durable ticket URL and cite that reference in `Self-Review-Source`.

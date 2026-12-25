@@ -73,9 +73,11 @@ fi
 # approximation. Long/short aliases share one semantic count.
 ROUTE_PARSE=$(python3 -c 'import re,sys,os
 sys.path.insert(0,os.path.abspath(sys.argv[2]))
-from task_actions import shell_tokens,UnknownShape
+from task_actions import shell_tokens,UnknownShape,literal_cat_heredoc,_released_read_classifier
 try:
- command=sys.argv[1]; out=[]; quote=""; escaped=False; word_start=True; i=0
+ command=literal_cat_heredoc(sys.argv[1]);
+ if _released_read_classifier().finite_github_list(command) is not None: print("none"); raise SystemExit
+ out=[]; quote=""; escaped=False; word_start=True; i=0
  while i<len(command):
   c=command[i]
   if escaped: out.append(c); escaped=False; word_start=False; i+=1; continue
