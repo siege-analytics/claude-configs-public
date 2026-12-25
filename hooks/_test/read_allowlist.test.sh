@@ -43,7 +43,7 @@ for c in 'which lilypond' 'sed -n 1,20p /etc/hostname' 'git -C /tmp log --onelin
          'for f in a b; do echo $f; done' 'rg -n TODO src' 'git grep -n TODO' 'git log -u -1' 'timeout 30 git status' 'nice ls -la' 'sort -k2,2 f' "find . -name '*.md'" 'ls *.md' 'echo "$HOME"' 'date -u +%F' 'git fetch origin --quiet' \
          'ls -la /tmp | head -5' 'grep -rn foo . 2>/dev/null | wc -l' 'gh pr view 12 --json state' \
          'gh api graphql -f query="query { viewer { login } }"' 'gh api repos/o/r/pulls/1' 'find . -maxdepth 2 -name "*.md" | sort' \
-         'cd /tmp && git status -sb' 'jq .a f.json'; do expect allow "$O" "$c"; done
+         'cd /tmp && git status -sb' 'jq .a f.json' "awk 'NR<10' README.md"; do expect allow "$O" "$c"; done
 echo "== a selected designing Task scopes mutations; this is not a workspace-wide gate =="
 expect_taskless allow "$O" 'touch taskless.txt' # no Task leaves ordinary mutations to independent guards
 while IFS= read -r c; do [[ -n "$c" ]] && expect block "$O" "$c"; done <<'EOF'
@@ -172,7 +172,6 @@ cat f 2>/dev/null/../../tmp/x
 sed -n '1,2p' -i README.md
 sed -n '1,2p' README.md -i
 curl -s https://example.test
-awk 'NR<10' README.md
 uniq a /etc/b
 X=1 ls
 echo hi > /tmp/x

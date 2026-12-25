@@ -55,6 +55,86 @@ canary proves delivery**. A `UserPromptSubmit` canary proves only prompt-hook
 delivery, not tool-hook delivery. Keep local policy/registration checks and live
 backend callback canaries as separate acceptance stages.
 
+## Native session housekeeping and messaging
+
+Craft 0.16.5's installed application defines the following session tools. Use
+these when they are exposed by your active backend. Their presence in an
+application bundle alone does not prove that a particular connection exposes
+or executes them. A backend without a tool can use the equivalent supported
+workspace UI, or receive an explicit operator handoff to a host with that tool.
+Do not rewrite session storage or use undocumented endpoints.
+
+### Retire completed children
+
+The accountable hub may retire its own completed children under the existing
+task grant after the checks in `skills/_session-coordination-rules.md`, including
+a check that their evidence is not still cited by an open PR. For each exact
+child session ID:
+
+1. Query `get_session_info` with that `sessionId` and verify the parent/child
+   relationship in host metadata or the session tree. Confirm acceptance,
+   terminal status, no live operation, and no unmerged local-only changes or
+   unresolved return. Check `list_background_tasks` for that child when exposed.
+2. Read the child's declared task, durable receipt and worktree/PR references.
+   Inspect the open PR bodies, comments and reviews in its assigned repositories
+   for that session ID and any paths inside its session directory. Include
+   open PRs named in the task even if a different repository owns them. Use
+   bounded read-only `gh pr list`, `gh pr view`, or `gh api` reads with explicit
+   repository and PR selectors, paginate results when necessary. If access fails,
+   ancestry is uncertain, evidence is missing, or an open PR still depends on
+   its files, retain the child until disposition. A prior deletion marker is
+   insufficient evidence.
+3. If required evidence belongs in a durable receipt or project location,
+   preserve it with the copy/verification procedure in
+   `skills/stalled-session-recovery/SKILL.md`. Update references to the durable
+   evidence before removing the session from the active tree.
+4. With `get_session_info`, read the child's current labels and preserve them
+   when adding the configured `delete-me` label. Call `set_session_labels` with
+   `{"sessionId":"<exact-child-id>","labels":["<existing-label>","delete-me"]}`.
+   `labels` replaces the complete array; supply every current label, including
+   valued labels. Read the labels back. If already marked, leave the marker
+   alone after verifying the retirement evidence. If a retained child is
+   already marked, clear only `delete-me` and preserve the other labels.
+5. For an unarchived completed child, call `archive_session` with
+   `{"sessionId":"<exact-child-id>","archived":true}` and read back the archive
+   state. An archived child only needs the marker update if eligible. The
+   marker is an operator-visible deletion candidate, not an instruction to
+   delete the session.
+
+These supported controls apply to workers and reviewers as well as bounded
+maintenance runs. The native label and archive operations take the selected
+session's stable ID. They require no role-name rewrite or direct change to
+`session.jsonl`. They are scoped to the hub's own children unless the operator
+has authorized wider retirement.
+
+### Send by stable session ID
+
+Use `send_agent_message` from the accountable session directly with
+`{"sessionId":"<exact-peer-id>","message":"<bounded result or request>"}`.
+The installed native implementation returns a delivered, queued, or steered
+result. An idle recipient starts a turn; a busy recipient may receive the
+message into its turn or queue it. Delivery is distinct from acknowledgement
+and acceptance. Use the current `get_session_info` or session tree to resolve
+an ambiguous ID before sending. Retain the ID across turns. Do not spawn a
+messenger simply to resolve a name or transient socket. If the active backend
+lacks `send_agent_message`, use an exposed host messaging route or the durable
+task-board return receipt, and record the exact missing tool.
+
+### Read a peer's receipt
+
+For a known, task-relevant peer, use its exact workspace/session data path.
+A narrow, read-only listing is supported by the existing command classifier:
+
+```bash
+find /absolute/workspace/sessions/exact-peer-id/data -maxdepth 1 -type f -name 'receipt-*.md' -print
+```
+
+Resolve the actual path with host metadata before substituting it. Read the
+specific receipt with the Read tool or a literal `cat` command. This grants
+only scoped read access to evidence the peer published for the shared task. It
+does not make a cross-session write permissible or authorize reading private
+captures, credentials, transcripts, or unrelated sessions.
+
 ## How CA blocking works
 
 Craft has a `UserPromptSubmit` path, but Craft 0.15.9 does not run

@@ -12,9 +12,16 @@ recognise is "not proven read-only" and the gate falls back to its normal
 behaviour. It never authorizes a mutation; it only spares a read the cost of
 a task gate (siege#1051, #1057; electinfo#348).
 """
+import hashlib
+import importlib.util
+import os
+from pathlib import Path
 import re
 import shlex
+import stat
+import subprocess
 import sys
+import time
 from urllib.parse import urlsplit
 sys.dont_write_bytecode = True
 
@@ -485,11 +492,20 @@ def find_ok(args):
 def awk_ok(args):
     """Parse only inline record-copy / stdout-print rules, never general awk.
 
-    Each rule is an optional /regex/ followed by a nonempty brace block.
-    Statements copy $0 to ordinary lowercase scalars, or print NR and scalars
-    already named by such copies. No option, call, special-variable assignment,
-    expression, external program, file-program or output destination is parsed.
+    Each rule is an optional /regex/ followed by a nonempty brace block. Statements copy $0 to ordinary
+    lowercase scalars or print fields, NR/NF and previously copied scalars.
+    A record-count predicate alone is the ordinary implicit-print filter.
+    Only a one-character field separator is accepted as an option. No call,
+    special-variable assignment, external program or output target is parsed.
     """
+    if args and args[0] == '-F':
+        if len(args) < 3 or len(args[1]) != 1:
+            return False
+        args = args[2:]
+    elif args and args[0].startswith('-F'):
+        if len(args[0]) != 3:
+            return False
+        args = args[1:]
     if not args or not args[0] or len(args[0]) > 8192:
         return False
     for operand in args[1:]:
@@ -498,6 +514,9 @@ def awk_ok(args):
                 or operand.startswith(('/inet/', '/inet4/', '/inet6/'))):
             return False
     program, tokens, i = args[0], [], 0
+    predicate = r'(?:NR|FNR|NF)\s*(?:<=|>=|==|!=|<|>)\s*[0-9]{1,9}'
+    if re.fullmatch(predicate, program.strip()):
+        return True
     while i < len(program):
         char = program[i]
         if char in ' \t':
@@ -517,9 +536,12 @@ def awk_ok(args):
                 return False
             i += 1
             tokens.append(program[start:i])
-        elif program.startswith('$0', i):
-            tokens.append('$0')
-            i += 2
+        elif char == '$':
+            field = re.match(r'\$[0-9]{1,4}(?![0-9])', program[i:])
+            if field is None:
+                return False
+            tokens.append(field[0])
+            i += len(field[0])
         elif char in '{}=,;':
             tokens.append(char)
             i += 1
@@ -536,6 +558,10 @@ def awk_ok(args):
                  'toupper', 'atan2', 'cos', 'sin', 'exp', 'log', 'sqrt', 'int',
                  'rand', 'srand'}
     assigned, printed, i = set(), False, 0
+
+    def printable(token):
+        return token in assigned | {'NR', 'FNR', 'NF'} or re.fullmatch(r'\$[0-9]{1,4}', token) is not None
+
     while i < len(tokens):
         if tokens[i].startswith('/'):
             i += 1
@@ -546,14 +572,17 @@ def awk_ok(args):
         while i < len(tokens) and tokens[i] != '}':
             if tokens[i] == 'print':
                 i += 1
-                if i == len(tokens) or tokens[i] not in assigned | {'NR'}:
+                if i == len(tokens):
                     return False
-                i += 1
-                while i < len(tokens) and tokens[i] == ',':
-                    i += 1
-                    if i == len(tokens) or tokens[i] not in assigned | {'NR'}:
+                if tokens[i] not in {';', '}'}:
+                    if not printable(tokens[i]):
                         return False
                     i += 1
+                    while i < len(tokens) and tokens[i] == ',':
+                        i += 1
+                        if i == len(tokens) or not printable(tokens[i]):
+                            return False
+                        i += 1
                 printed = True
             else:
                 name = tokens[i]
@@ -769,9 +798,111 @@ def veto_only_unsafe(w, args):
 
 
 
+def finite_github_list(command):
+    """Return concrete commands for the bounded repo-list loop.
+
+    One loop, literal owner/repo words, one gh pr/issue list and exactly one
+    repository variable operand. No arbitrary expansion, shell pipeline or
+    command substitution enters this proof.
+    """
+    slug = r'[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*'
+    match = re.fullmatch(r'\s*for (r|repo|repository|repo_slug) in (' + slug
+                         + r'(?:[ \t]+' + slug + r'){0,63})[ \t]*(?:;|\n)\s*do\s+(gh (?:pr|issue) list[ \t]+[^\r\n]+?)[ \t]*(?:;|\n)\s*done\s*', command)
+    if match is None:
+        return None
+    name, repositories, body = match.groups()
+    variable = r'\$(?:' + re.escape(name) + r'|\{' + re.escape(name) + r'\})'
+    repo_argument = re.compile(r'(?<!\S)(--repo|-R)[ \t]+(?:"' + variable
+                               + r'"|' + variable + r')(?=\s|$)')
+    if len(list(repo_argument.finditer(body))) != 1:
+        return None
+    # Replacing only the repository argument retains quoting and all other
+    # syntax for the ordinary classifier. Reject compound command bodies and
+    # additional expansion, including any shell continuation or heredoc.
+    concrete = []
+    for repository in repositories.split():
+        candidate = repo_argument.sub(lambda value: value[1] + ' ' + repository, body)
+        segments = segment_expansions(candidate)
+        if (len(segments) != 1 or segments[0][1] or re.search(r'\$\(|`|<\(|>\(|<<|[<>]', candidate)
+                or main(candidate) != 0):
+            return None
+        concrete.append(candidate)
+    return concrete
+
+
+def readonly_script_commands(path, digest):
+    """Read, hash and parse one own-session script snapshot as literal argv.
+
+    The snapshot is never passed to a shell. Each executable and its options
+    must satisfy the existing read-only grammar. The execution entrypoint
+    repeats this validation after hook inspection, so replacement of a file
+    between the two accesses cannot introduce a new program.
+    """
+    from task_actions import shell_tokens
+    workspace = os.environ.get('CRAFT_AGENT_WORKSPACE')
+    if not workspace or not os.path.isabs(workspace) or not re.fullmatch(r'[a-f0-9]{64}', digest):
+        raise ValueError('read-only script requires a host-bound workspace and exact SHA-256')
+    spec = importlib.util.spec_from_file_location('script_session_resolver', Path(__file__).with_name('resolve-think-gate.py'))
+    resolver = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(resolver)
+    root = resolver.own_session_data_root(workspace)
+    candidate = Path(path)
+    if (not root or not candidate.is_absolute() or str(candidate) != os.path.abspath(path)
+            or str(candidate.resolve()) != str(candidate)
+            or not candidate.is_relative_to(root)):
+        raise ValueError('read-only script must be an exact regular file in the owning session data directory')
+    fd = os.open(candidate, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 65536:
+            raise ValueError('read-only script must be a bounded singly linked regular file')
+        data = stream.read(65537)
+    if len(data) > 65536 or hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError('read-only script SHA-256 mismatch')
+    commands = []
+    for line in data.decode('utf-8').splitlines():
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        for command in finite_github_list(line) or [line]:
+            tokens = shell_tokens(command)
+            if not tokens or any(operator or globs for _, operator, globs in tokens):
+                raise ValueError('script lines must contain one literal read command or a bounded repo-list loop')
+            words = [word for word, _, _ in tokens]
+            if (words[0] in SHELL_WORDS | {'for', 'cd', 'command', 'sleep'} or not simple_ok(words)
+                    or main(command) != 0):
+                raise ValueError('script command is outside the read-only argv grammar')
+            commands.append(words)
+            if len(commands) > 100:
+                raise ValueError('read-only script exceeds 100 commands')
+    if not commands:
+        raise ValueError('read-only script contains no verified read commands')
+    return commands
+
+
+def readonly_script_invocation(command):
+    """The installed helper only, never a general Python -c/script exemption."""
+    if re.search(r'[$`<>&|;\\\r\n]', command):
+        return False
+    try:
+        words = shlex.split(command)
+        if (len(words) != 6 or words[0] not in {'python3', '/usr/bin/python3'}
+                or words[1] != str(Path(__file__).resolve())
+                or words[2] != '--run-script' or words[4] != '--sha256'):
+            return False
+        readonly_script_commands(words[3], words[5])
+        return True
+    except (OSError, ValueError, ImportError, RuntimeError):
+        return False
+
+
 def main(command):
     if not command.strip():
         return 1
+    if command.lstrip().startswith(("python3 ", "/usr/bin/python3 ")) and readonly_script_invocation(command):
+        return 0
+    if command.lstrip().startswith("for ") and finite_github_list(command) is not None:
+        return 0
     if re.search(r"\$\(|`|<\(|>\(|<<", command):
         return 1
     # A verb whose options can write must not receive anything bash will expand
@@ -904,4 +1035,17 @@ def unsafe(words):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else ""))
+    if len(sys.argv) == 5 and sys.argv[1] == '--run-script' and sys.argv[3] == '--sha256':
+        try:
+            commands = readonly_script_commands(sys.argv[2], sys.argv[4])
+            deadline = time.monotonic() + 120
+            for command in commands:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise ValueError('read-only script exceeded its execution budget')
+                subprocess.run(command, check=True, timeout=min(remaining, 60))
+        except (OSError, ValueError, ImportError, RuntimeError, subprocess.SubprocessError) as error:
+            print(f'read-only script refused: {error}', file=sys.stderr)
+            sys.exit(2)
+        sys.exit(0)
+    sys.exit(main(sys.argv[1] if len(sys.argv) == 2 else ""))

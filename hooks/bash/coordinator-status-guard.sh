@@ -69,6 +69,7 @@ from pathlib import Path
 command = sys.argv[1]
 sys.path.insert(0, sys.argv[2])
 import task_actions
+command = task_actions.literal_cat_heredoc(command)
 from task_actions import action as classify_action
 import os
 # Standalone descriptive CLI posts are metadata, not workflow transitions.
@@ -219,6 +220,21 @@ if len(github_reads) > 1 and not all(github_reads):
 # A reply's prose is not a workflow transition. Reuse that typed interface
 # when present in the combined source; never inspect arbitrary POST bodies as
 # grants or duplicate its GitHub lookup/role authorization here.
+# Exact pinned approval is independently authorized by UMG. Its optional
+# body cannot supply transition evidence or alter its target.
+try:
+    approval_tokens = task_actions.shell_tokens(command)
+except ValueError:
+    approval_tokens = []
+try:
+    if approval_tokens and approval_tokens[0][0].startswith('CCP_TASK_ID=') and not any(approval_tokens[0][1:]):
+        approval_tokens = approval_tokens[1:]
+    if approval_tokens and not any(operator or globs for _, operator, globs in approval_tokens):
+        if task_actions.github_pr_approval([word for word, _, _ in approval_tokens]):
+            sys.exit(0)
+except ValueError as error:
+    print('BLOCKED: invalid pinned GitHub approval: ' + str(error), file=sys.stderr)
+    sys.exit(2)
 review_reply = getattr(task_actions, 'github_review_reply', None)
 if review_reply and re.match(r'^\s*gh\s+api\s', command):
     try:

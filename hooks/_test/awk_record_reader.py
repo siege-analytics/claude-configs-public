@@ -45,6 +45,17 @@ class RecordReader(unittest.TestCase):
                                          env=self.f.env, timeout=30)
                 self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
 
+    def test_literal_field_and_record_count_filters(self):
+        for program in ['{print $1,NF}', '{print $0}', '{print}', 'NR<10']:
+            with self.subTest(program=program):
+                self.assertTrue(reader.awk_ok([program, str(self.source)]))
+                result = self.classify('awk ' + shlex.quote(program) + ' ' + shlex.quote(str(self.source)))
+                self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(reader.awk_ok(['-F', ':', '{print $1}']))
+        self.assertTrue(reader.awk_ok(['-F:', '{print $1}']))
+        for program in ['{print $1 > "out"}', '{print $1 | "cat"}', '{print $0; system($1)}', 'NR<10 {system($0)}']:
+            self.assertFalse(reader.awk_ok([program]))
+
     def test_program_and_argument_negatives_never_execute(self):
         for args in [[], ['-f', str(self.source)], ['-v', 'x=1', PROGRAM],
                      [PROGRAM, 'var=value'], [PROGRAM, '-option'],
