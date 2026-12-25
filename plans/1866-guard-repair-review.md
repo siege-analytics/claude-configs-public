@@ -24,3 +24,7 @@ The staged-source fingerprint scanner reported inherited AST heuristics and fail
 ## Remaining runtime evidence
 
 The new configuration must pass hosted validation, canonical promotion and exact-main package installation. Live installation access for Theodolite and Commit statuses read permission require the GitHub App owner path. Native session label and deletion commands were verified through the EI remote session API; agent-tool exposure and the new guarded routes still require post-install canaries.
+
+## Hosted validation follow-up
+
+The review-risk checker found a changed invocation-site digest after the existing PR-base guard import gained its heredoc and bounded-reader helpers. Independent remeasurement found the same 121 invocation sites and the same dependency edges. Exactly one import line changed. The new Task initializer and PR policy modules now carry a Tier C floor and audited dependency membership. Refreshed the required risk, progressive-loading, skill inventory and generated-source authority artifacts using their generators; the freshness checks pass. The change preserves the dependency-removal and duplication checks.

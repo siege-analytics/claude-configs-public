@@ -27,6 +27,9 @@ AUDITED_ENFORCEMENT_DEPENDENCIES = AUTHORITY_DEPENDENCY_FLOOR + [
  "hooks/lib/branch_source.py",
  "hooks/git/native-branch-source.py",
  "bin/prepare-task-branch.py",
+ "bin/new-task-gate.py",
+ "hooks/lib/github_pr_policy.py",
+ "hooks/lib/task_gate_bootstrap.py",
  "hooks/_test/branch_sources.py",
  "hooks/_test/branch_sources.test.sh",
  "hooks/lib/github-mechanical-completion.py",
@@ -322,7 +325,7 @@ hooks/write/branch-guard.sh|hooks/lib/hook-path.sh
 hooks/write/write-guard.sh|hooks/lib/hook-path.sh
 """.strip().splitlines()
 }
-REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "02dfb2f970044d07d59dc322a3bbcc20a71a4fc6d1b5ccd5d92d31a02c665669"
+REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "fe83796a34fc277dee8fe827da634ffc4084a1f7ed2c423e18bd768f6815899a"
 REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "5aa1b553e208e9b8647ee7b3f047796d8b9bb777d84db1f8d46760b507b42d54"
 REQUIRED_HELPER_USE_COUNTS = {
  (source,target):int(count) for source,target,count in (

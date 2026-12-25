@@ -7,8 +7,8 @@ This report describes committed source evidence. Missing references or tests do 
 ## Summary
 
 - Source items: **200**
-- Characters: **2,468,725**
-- Estimated tokens: **617,255** (character/4 estimate)
+- Characters: **2,471,351**
+- Estimated tokens: **617,912** (character/4 estimate)
 - Unknown owners: **196**
 - Unknown lifecycle states: **198**
 - Without tracked source references: **0**
@@ -35,7 +35,7 @@ This report describes committed source evidence. Missing references or tests do 
 | on-demand | 15 | 43,064 | 10,771 |
 | project | 4 | 56,042 | 14,012 |
 | reference | 69 | 1,296,327 | 324,109 |
-| unclassified | 112 | 1,073,292 | 268,363 |
+| unclassified | 112 | 1,075,918 | 269,020 |
 
 ## Largest source items
 
@@ -64,8 +64,8 @@ This report describes committed source evidence. Missing references or tests do 
 | `commit` | skill | 24,372 | 6,093 | `skills/commit/SKILL.md` |
 | `shelves--data-intensive` | reference-shelf | 23,688 | 5,922 | `skills/shelves/systems-architecture/data-intensive/SKILL.md` |
 | `hostile-review` | skill | 23,661 | 5,916 | `skills/hostile-review/SKILL.md` |
+| `session-coordination` | rule | 23,598 | 5,900 | `skills/_session-coordination-rules.md` |
 | `shelves--cro-methodology` | reference-shelf | 22,720 | 5,680 | `skills/shelves/marketing/cro-methodology/SKILL.md` |
-| `shelves--mom-test` | reference-shelf | 21,794 | 5,449 | `skills/shelves/product/mom-test/SKILL.md` |
 
 ## Evidence gaps
 
