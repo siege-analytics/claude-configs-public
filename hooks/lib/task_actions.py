@@ -3578,6 +3578,7 @@ def _action(command: str, cwd: str) -> dict:
     self_managed = True
     directory_paths = []
     directory_removals = []
+    subtree_writes = []
     file_removals = []  # rm operands: unlinking a name never writes the file (#1100)
     file_paths = []
     # #1152: cwd proxies for writes the parser cannot model ("unknown writes"),
@@ -3835,6 +3836,12 @@ def _action(command: str, cwd: str) -> dict:
             if args[0] not in {'touch', 'mkdir', 'rm', 'rmdir', 'cp', 'mv', 'tee', 'chmod', 'chown', 'git'}:
                 path_operands = [x.split('=', 1)[-1] if '=' in x else x for x in scanned[1:]]
                 paths.extend(canonical(x, effective) for x in path_operands if '/' in x and '://' not in x and not x.startswith('-'))
+                if args[0] == 'rsync':
+                    # rsync accepts options after destinations, and can remove
+                    # source files. Keep its explicit local operands; never
+                    # derive a subtree effect from the fallback cwd.
+                    subtree_writes.extend(canonical(value, effective) for value in path_operands
+                                          if value and not value.startswith('-') and ':' not in value)
             if os.path.basename(args[0]) == "git" or args[0] in {"env", "command"}:
                 # The operation-policy guards use this same literal boundary.
                 # A valid task does not turn an unresolved alias into authority.
@@ -3926,8 +3933,16 @@ def _action(command: str, cwd: str) -> dict:
                     aliases = [] if source_writes else _copy_alias_targets(sources, args[1:], effective)
                     operands = (sources if source_writes else aliases) + targets
                     directory_paths.extend(copied_directories)
+                    if any(os.path.isdir(canonical(source, effective)) for source in sources):
+                        subtree_writes.extend(targets)
+                    if args[0] == 'mv':
+                        subtree_writes.extend(canonical(source, effective) for source in sources)
                 elif args[0] in {'chmod', 'chown'} and not has_reference:
                     operands = operands[1:]  # the first operand is the mode/owner
+                if args[0] in {'chmod', 'chown'} and any(
+                        option == '--recursive' or option.startswith('-') and not option.startswith('--') and 'R' in option[1:]
+                        for option in args[1:]):
+                    subtree_writes.extend(canonical(value, effective) for value in operands)
                 operands = operands + option_paths
                 paths.extend(canonical(x, effective) for x in operands)
                 if args[0] in {"mkdir", "rmdir"}:
@@ -4065,6 +4080,7 @@ def _action(command: str, cwd: str) -> dict:
     return {"read_only": reads and not diagnostic and bool(tokens) and not unmodeled_github_mutations,
             "investigation": reads and diagnostic,
             "self_managed_shape": self_managed and not diagnostic, "directory_paths": [p for p in directory_paths if p not in file_paths], "directory_removals": directory_removals,
+            "subtree_writes": list(dict.fromkeys(subtree_writes)),
             # A path only removed, never also written in the same command (#1100).
             "file_removals": [p for p in file_removals if paths.count(p) == file_removals.count(p)],
             "paths": list(dict.fromkeys(paths or ([] if (remote_repos or remote_actions or task_mutations or review_actions or remote_hosts or metadata_posts) and not (remote_hosts and not remote_only) else [effective]))),

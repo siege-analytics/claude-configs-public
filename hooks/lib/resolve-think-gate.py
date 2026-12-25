@@ -1125,7 +1125,9 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
         return {**shape, 'gate': None, 'error': 'SSH host-list changes require the operator-authorized ssh-hosts command.'}
     from github_pr_policy import policy_path
     pr_policy = canonical(str(policy_path()))
-    if not shape.get('read_only') and any(_within(pr_policy, canonical(path)) for path in shape['paths']):
+    protected_subtrees = shape.get('directory_removals', []) + shape.get('file_removals', []) + shape.get('subtree_writes', [])
+    if (not shape.get('read_only') and (pr_policy in {canonical(path) for path in shape['paths']}
+            or any(_within(pr_policy, canonical(path)) for path in protected_subtrees))):
         return {**shape, 'gate': None, 'error': 'GitHub PR authority policy is operator-installed; ordinary Task writes cannot change it.'}
     if shape.get('unmodeled_github_mutations'):
         return {**shape, 'gate': None,

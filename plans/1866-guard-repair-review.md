@@ -28,3 +28,5 @@ The new configuration must pass hosted validation, canonical promotion and exact
 ## Hosted validation follow-up
 
 The review-risk checker found a changed invocation-site digest after the existing PR-base guard import gained its heredoc and bounded-reader helpers. Independent remeasurement found the same 121 invocation sites and the same dependency edges. Exactly one import line changed. The new Task initializer and PR policy modules now carry a Tier C floor and audited dependency membership. Refreshed the required risk, progressive-loading, skill inventory and generated-source authority artifacts using their generators; the freshness checks pass. The change preserves the dependency-removal and duplication checks.
+
+Hosted reader test coverage found an ancestor-path false positive in the private policy protection. The fix distinguishes repository-root bookkeeping from actual direct file, removal, copy, move, sync and recursive permission effects on the policy subtree. The fixture proves `git --version && git init` remains eligible while the modeled policy-changing operations are denied.
