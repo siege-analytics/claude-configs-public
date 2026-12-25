@@ -12919,6 +12919,7 @@
         "hooks/_test/task_mutation_guard_no_global_block.test.sh",
         "hooks/_test/test_evidence.py",
         "hooks/_test/test_guard.test.sh",
+        "hooks/_test/test_receipt_reads.py",
         "hooks/_test/think_package.test.sh",
         "hooks/_test/universal_mutation_gate.test.sh",
         "hooks/_test/universal_mutation_gate_831.test.sh",

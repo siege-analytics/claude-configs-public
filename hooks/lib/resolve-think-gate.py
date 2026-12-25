@@ -1101,6 +1101,8 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
     shape = action(command, cwd) if command else {"read_only": False, "paths": [canonical(ti.get("file_path") or ti.get("notebook_path") or ti.get("path") or cwd, cwd)]}
     if shape.get('task_gate_bootstrap_error'):
         return {**shape, 'gate': None, 'error': 'Planned Task bootstrap: ' + shape['task_gate_bootstrap_error']}
+    if shape.get('test_receipt_error'):
+        return {**shape, 'gate': None, 'error': 'Cannot resolve test receipt action: ' + shape['error']}
     if shape.get('task_gate_bootstrap'):
         from task_gate_bootstrap import destination
         try:

@@ -131,6 +131,16 @@ class ReceiptReads(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertFalse(self.marker.exists())
 
+    def test_receipt_record_hint_is_scoped_to_its_invocation(self):
+        ordinary = "python3 -B ordinary.py && printf '%s\\n' record --repo --output --think-gate"
+        self.assertEqual(self.f.hook(ordinary).returncode, 0)
+        self.assertEqual(self.f.hook("python3 -c record --repo --output --think-gate").returncode, 0)
+        renamed = ['python3', '-I', '-B', str(self.f.ws / 'renamed.py'), 'record',
+                   '--repo', str(self.f.repo), '--output', str(self.marker),
+                   '--think-gate', str(self.receipt)]
+        self.assertEqual(self.f.hook(shlex.join(renamed)).returncode, 2)
+        self.assertFalse(self.marker.exists())
+
     def test_reader_interpreter_and_registered_provider_integrity(self):
         import task_actions
         with patch('shutil.which', return_value='/untrusted/python3'):

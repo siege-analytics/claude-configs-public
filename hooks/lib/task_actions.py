@@ -1866,7 +1866,13 @@ def _test_receipt_record(tokens, cwd: str):
     after task selection. Diagnostic reads do not establish publication authority.
     """
     words = [word for word, _, _ in tokens]
-    invocation = list(words)
+    # Receipt-shaped option names in a later shell command are not part of
+    # this invocation's operand list.
+    invocation = []
+    for word, operator, _ in tokens:
+        if operator:
+            break
+        invocation.append(word)
     while invocation and invocation[0].startswith("CCP_TASK_ID="):
         invocation.pop(0)
     script = 1
@@ -1876,9 +1882,14 @@ def _test_receipt_record(tokens, cwd: str):
                                    or os.path.isabs(invocation[0]) and os.path.realpath(invocation[0]) == os.path.realpath(sys.executable))
     executable_producer = bool(invocation) and os.path.basename(invocation[0]) == "test-evidence.py"
     script_producer = python and script < len(invocation) and os.path.basename(invocation[script]) == "test-evidence.py"
-    option_names = {word.partition("=")[0] for word in words}
+    record_fields = invocation[script + 2:]
+    if "--" in record_fields:
+        record_fields = record_fields[:record_fields.index("--")]
+    option_names = {word.partition("=")[0] for word in record_fields}
     candidate = executable_producer or script_producer or (
-        python and "record" in words and {"--think-gate", "--output", "--repo"} <= option_names)
+        python and script < len(invocation) and not invocation[script].startswith('-')
+        and invocation[script + 1:script + 2] == ["record"]
+        and {"--think-gate", "--output", "--repo"} <= option_names)
     if not candidate:
         return None
     if any("\0" in word for word in words) or any(operator or glob for _, operator, glob in tokens):
@@ -3566,11 +3577,17 @@ def _action(command: str, cwd: str) -> dict:
         scanner = _scanner_execution(tokens, cwd)
         if scanner is not None:
             return scanner
-        receipt = _test_receipt_record(tokens, cwd)
-        if receipt is not None:
-            return receipt
     except UnknownShape as e:
         return {"read_only": False, "paths": [canonical(cwd)], "error": str(e)}
+    try:
+        receipt = _test_receipt_record(tokens, cwd)
+    except UnknownShape as e:
+        # Positive recognition of the reserved provider is a protection request,
+        # even when its options cannot be modeled as an authorized operation.
+        return {"read_only": False, "paths": [canonical(cwd)], "error": str(e),
+                "test_receipt_error": True}
+    if receipt is not None:
+        return receipt
 
     paths = []
     reads = True
