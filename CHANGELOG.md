@@ -15,6 +15,7 @@ All notable changes to this project are documented here. Versioning follows [Sem
 ### Fixed: literal curl download output path (#1866)
 
 - Model a literal `curl [benign options] -o FILE https://HOST/PATH` as a write to its output file only, authorized by the bound Task's scope. Values of `-A`, `--max-time`, `--retry` and the other modelled options are consumed, not read as paths. Uploads, config files, `-O`/`-J` remote-name writes, credentials, expansion, unknown or abbreviated options, non-https or non-literal URLs, several URLs, `--next`, `..`/symlink/hard-link outputs and an implicit curlrc keep the generic model, where the session cwd stays a write target.
+- Fail closed on three command-line contexts the literal-curl lane cannot see (follow-up to the lane above): a curl without a leading `-q`/`--disable` that follows any redirect or mutation in the same command line (an earlier command may have written a curlrc); a double-quoted backslash that the tokenizer drops but Bash keeps (`"a\q"`); and a relative `-o` after a `cd` that is pipelined or not joined by `&&` (Bash runs a pipelined `cd` in a subshell, and `;`/`||` run curl in the original directory when `cd` fails). Standalone literal downloads and `cd DIR && curl ... -o rel URL` keep the lane.
 
 ### Changed: lean unattended work guidance
 

@@ -63,11 +63,16 @@ def child_helper_removal(words, environment=None):
     return args[7:], CHILD_HELPER_REMOVALS
 
 
-def shell_tokens(command: str, *, inspection_comments=False, inspection_expansions=False, quoted_words=None, assignment_words=None) -> list[tuple[str, bool, tuple[int, ...]]]:
+def shell_tokens(command: str, *, inspection_comments=False, inspection_expansions=False, quoted_words=None, assignment_words=None,
+                 lossy_words=None) -> list[tuple[str, bool, tuple[int, ...]]]:
     """Preserve operators and positions of unquoted glob characters.
 
     Reader/diagnostic classification decides whether a glob word is safe;
-    mutation operands still require explicit concrete paths.
+    mutation operands still require explicit concrete paths. `lossy_words`
+    collects the index of each token whose double-quoted backslash this
+    tokenizer dropped but Bash keeps (inside double quotes a backslash only
+    escapes `$`, a backtick, `"`, another backslash or a newline), so the
+    token differs from the argument the shell passes (#1866).
     """
     tokens = []
     word = ""
@@ -100,6 +105,8 @@ def shell_tokens(command: str, *, inspection_comments=False, inspection_expansio
                     i += 1
                     continue
                 raise UnknownShape("escaped newline or incomplete escape")
+            if lossy_words is not None and quote == '"' and command[i] not in '$`"\\':
+                lossy_words.append(len(tokens))
             word += command[i]
             active = True
             fd_literal = False
@@ -3593,20 +3600,28 @@ def _curlrc_candidates() -> list[str]:
     return names
 
 
-def _curl_download_target(args: list[str], cwd: str):
+def _curl_download_target(args: list[str], cwd: str, *, earlier_effects: bool = False, directory_uncertain: bool = False):
     """Canonical output file of a fully modelled literal curl download, else None.
 
     Returns None (generic model, cwd stays a target) for anything not proven:
     one https URL, exactly one -o/--output file, only benign flags and
     value-taking options, no credentials. Raises UnknownShape only when the
-    output path itself has write aliases that scope containment cannot see.
+    output path itself has write aliases that scope containment cannot see, or
+    when a relative output hangs on a `cd` whose effect is not guaranteed.
+
+    `earlier_effects`: an earlier command of the same command line, or a later
+    element of the same pipeline (which starts together with this curl), may
+    have written files or the environment, so the classification-time curlrc
+    check below proves nothing for this curl; only a leading -q is a bound then.
+    `directory_uncertain`: the effective directory came through a `cd` that is
+    pipelined or not joined to the next command by `&&` (#1866).
     """
     if not args or args[0] != 'curl':
         return None
     rest = args[1:]
     if rest[:1] in (['-q'], ['--disable']):
         rest = rest[1:]
-    elif any(os.path.exists(name) for name in _curlrc_candidates()):
+    elif earlier_effects or any(os.path.exists(name) for name in _curlrc_candidates()):
         return None  # an implicit curlrc may add outputs, URLs or credentials
     outputs, urls, index = [], [], 0
 
@@ -3669,6 +3684,12 @@ def _curl_download_target(args: list[str], cwd: str):
     if (not output or output.startswith(('-', '~', '=')) or output.endswith('/') or _CURL_OUTPUT_FORBIDDEN.search(output)
             or '..' in output.split('/') or output.endswith(('/.', '/..')) or output in {'.', '..'}):
         return None
+    if directory_uncertain and not output.startswith('/'):
+        # Bash runs a pipelined cd in a subshell (zsh keeps the last pipeline
+        # element in the current shell), and `;`/`||` run the next command in
+        # the original directory when the cd fails. The generic model has the
+        # same gap for other commands; this lane does not add authority on it.
+        raise UnknownShape('relative curl output after a pipelined or unconditional cd; use an absolute output path or join the cd with &&')
     target = canonical(output, cwd)
     if target.startswith(('/dev/', '/proc/')):
         return None  # descriptors and devices alias whatever the process holds open
@@ -3843,8 +3864,9 @@ def literal_cat_heredoc(command):
 
 def _action(command: str, cwd: str) -> dict:
     command = literal_cat_heredoc(command)
+    lossy_words = []
     try:
-        tokens = shell_tokens(command)
+        tokens = shell_tokens(command, lossy_words=lossy_words)
         host_policy = _ssh_hosts_command(tokens, cwd)
         if host_policy is not None:
             return host_policy
@@ -3885,9 +3907,13 @@ def _action(command: str, cwd: str) -> dict:
     effective = canonical(cwd)
     binding = ""
     pipelined_directory = False
+    # #1866: curl lane inputs that only the command line as a whole can show.
+    earlier_effects = False  # an earlier command may have written a file or the environment
+    uncertain_directory = False  # a cd that is pipelined, skippable by ||, or not joined to its successor by &&
+    previous_op = ''  # operator that introduced the command now being finished
 
-    def finish(*, pipeline=False):
-        nonlocal args, arg_globs, effective, reads, binding, diagnostic, self_managed, mutation_commands, commit_commands, pipelined_directory, unmodeled_github_mutations
+    def finish(*, pipeline=False, follow=''):
+        nonlocal args, arg_globs, effective, reads, binding, diagnostic, self_managed, mutation_commands, commit_commands, pipelined_directory, unmodeled_github_mutations, uncertain_directory
         if not args:
             return
         while args and args[0].startswith("CCP_TASK_ID="):
@@ -3930,6 +3956,8 @@ def _action(command: str, cwd: str) -> dict:
             if len(args) != 2 or args[1].startswith("-") or arg_globs[1]:
                 raise UnknownShape("unsupported cd; use an explicit concrete path")
             pipelined_directory = pipelined_directory or pipeline
+            # `a || cd D && curl`: the cd is skipped whenever `a` succeeds.
+            uncertain_directory = uncertain_directory or pipeline or follow != '&&' or previous_op == '||'
             effective = canonical(args[1], effective)
         elif args[:3] == ['gh', 'api', 'graphql']:
             target = github_graphql(args)
@@ -4102,7 +4130,14 @@ def _action(command: str, cwd: str) -> dict:
             # file. Option values (-A, --max-time, ...) are consumed by that
             # parser, so they are neither paths nor glob characters; anything
             # unmodelled stays on the generic path below with cwd as a target.
-            download = _curl_download_target(args, effective) if not any(arg_globs) else None
+            # A word whose double-quoted backslash was dropped (the shell keeps
+            # it) or an earlier command that may have changed curl's
+            # configuration also leaves the generic model in force.
+            # A curl that is not the last pipeline element starts together with
+            # the later elements, so one of them may write its configuration.
+            download = (_curl_download_target(args, effective, earlier_effects=earlier_effects or follow == '|',
+                                              directory_uncertain=uncertain_directory)
+                        if not any(arg_globs) and not lossy_words else None)
             if download is not None:
                 paths.append(download)
                 file_paths.append(download)
@@ -4353,8 +4388,12 @@ def _action(command: str, cwd: str) -> dict:
                     paths.append(canonical(target, effective))
                     file_paths.append(canonical(target, effective))
             elif value in {"&&", ";", "|", "||"}:
-                finish(pipeline=piped or value == "|")
+                finish(pipeline=piped or value == "|", follow=value)
                 piped = value == "|"
+                previous_op = value
+                # Readers and cd leave the filesystem and environment alone;
+                # any redirect, mutation or modelled write may not (#1866).
+                earlier_effects = earlier_effects or not reads or mutation_commands > 0
             else:
                 raise UnknownShape("unsupported shell operator")
             i += 1
