@@ -36,6 +36,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import sys
 import glob
 import stat
@@ -1142,6 +1143,8 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
                     'error': 'Split issue state changes from local or other remote mutations.'}
         if shape['task_mutations'][0].get('resource') == 'pr':
             return {**shape, **select_pr_task_mutation(workspace, shape, command, cwd)}
+        if shape['task_mutations'][0].get('resource') == 'issue-hierarchy':
+            return {**shape, **select_issue_hierarchy_task_mutation(workspace, shape)}
         return {**shape, **select_issue_task_mutation(workspace, shape)}
     if shape.get("error"):
         # Scope checking is opt-in. Failure to model ordinary unbound local
@@ -2169,7 +2172,7 @@ def select_issue_task_mutation(workspace: str, shape: dict) -> dict:
             or os.environ.get('GH_REPO')):
         return deny('ambient GH_HOST/GH_REPO overrides are not supported for issue state changes.')
     mutations = shape.get('task_mutations', [])
-    if len(mutations) != 1:
+    if len(mutations) != 1 or mutations[0].get('resource') != 'issue':
         return deny('one literal issue state change per invocation is required.')
     target = mutations[0]
     owners = [gate for gate in _session_thinks(workspace)
@@ -2192,6 +2195,140 @@ def select_issue_task_mutation(workspace: str, shape: dict) -> dict:
     return {'gate': gate, 'error': '', 'remote_only_authorized': True,
             'task_mutation': {'repository': match[1].casefold(), 'issue': target['issue'],
                               'operation': target['operation']}}
+
+
+def _github_read_only_get(endpoint: str, *extra: str) -> str | None:
+    """Run one read-only ``gh api --method GET`` with the hook's own identity.
+
+    argv only, cwd ``/``, GH_HOST forced to github.com, GH_REPO removed, stdin
+    closed, 10 s timeout. Any failure returns None.
+    """
+    gh = shutil.which('gh')
+    if not gh:
+        return None
+    environment = dict(os.environ)
+    environment['GH_HOST'] = 'github.com'
+    environment.pop('GH_REPO', None)
+    try:
+        result = subprocess.run(
+            [gh, 'api', '--method', 'GET', endpoint, *extra],
+            capture_output=True, text=True, timeout=10, cwd='/', env=environment,
+            stdin=subprocess.DEVNULL)
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return None
+    if result.returncode or len(result.stdout) > 4_000_000:
+        return None
+    return result.stdout
+
+
+def _github_issue_database_id(repository: str, number: int) -> int | None:
+    """Read one issue's immutable numeric id; anything but one decimal line is unproven."""
+    output = _github_read_only_get(f'repos/{repository}/issues/{number}', '--jq', '.id')
+    if output is None:
+        return None
+    lines = output.splitlines()
+    if len(lines) != 1 or not re.fullmatch(r'[1-9][0-9]{0,15}', lines[0]):
+        return None
+    return int(lines[0])
+
+
+_SUB_ISSUE_LIST_PAGE_SIZE = 100
+_SUB_ISSUE_LIST_PAGE_BOUND = 10
+
+
+def _github_parent_lists_sub_issue(repository: str, parent: int, sub_issue_id: int) -> bool:
+    """True only when the parent's own sub-issue list proves membership and repository.
+
+    Documented list shape (GET repos/O/R/issues/N/sub_issues): an array of Issue
+    objects whose ``id`` (integer) and ``repository_url`` (string) are required.
+    Every entry read must expose both and the matching entry's repository_url must
+    equal the bound repository exactly; any missing field, malformed page, error,
+    timeout, or exhausted page bound without finding the entry fails closed.
+    """
+    expected = f'https://api.github.com/repos/{repository}'.casefold()
+    for page in range(1, _SUB_ISSUE_LIST_PAGE_BOUND + 1):
+        output = _github_read_only_get(
+            f'repos/{repository}/issues/{parent}/sub_issues'
+            f'?per_page={_SUB_ISSUE_LIST_PAGE_SIZE}&page={page}')
+        if output is None:
+            return False
+        try:
+            entries = json.loads(output)
+        except ValueError:
+            return False
+        if not isinstance(entries, list) or len(entries) > _SUB_ISSUE_LIST_PAGE_SIZE:
+            return False
+        found = False
+        for entry in entries:
+            if (not isinstance(entry, dict) or type(entry.get('id')) is not int
+                    or not isinstance(entry.get('repository_url'), str)):
+                return False
+            if entry['id'] == sub_issue_id:
+                if entry['repository_url'].casefold() != expected:
+                    return False
+                found = True
+        if found:
+            return True
+        if len(entries) < _SUB_ISSUE_LIST_PAGE_SIZE:
+            return False
+    return False
+
+
+def select_issue_hierarchy_task_mutation(workspace: str, shape: dict) -> dict:
+    """Authorize one REST sub-issue edit for the bound parent or child issue Task."""
+    def deny(message):
+        return {'gate': None, 'error': 'GitHub sub-issue Task scope: ' + message}
+    if not session_id_from_env():
+        return deny('verified current-session identity required.')
+    binding = shape.get('binding') or task_binding()
+    if not binding:
+        return deny('select the exact parent or child issue Task before editing sub-issues.')
+    if shape.get('binding') and task_binding() and shape['binding'] != task_binding():
+        return deny('conflicting explicit Task bindings.')
+    if ((os.environ.get('GH_HOST') or 'github.com').casefold() != 'github.com'
+            or os.environ.get('GH_REPO')):
+        return deny('ambient GH_HOST/GH_REPO overrides are not supported for sub-issue edits.')
+    mutations = shape.get('task_mutations', [])
+    if len(mutations) != 1 or mutations[0].get('resource') != 'issue-hierarchy':
+        return deny('one literal sub-issue edit per invocation is required.')
+    target = mutations[0]
+    owners = [gate for gate in _session_thinks(workspace)
+              if task_identity(gate['data']) == binding]
+    if len(owners) != 1:
+        return deny('one unambiguous current-session Task is required.')
+    gate = owners[0]
+    data = gate['data']
+    ticket = data.get('ticket') or data.get('task_id', '')
+    match = re.fullmatch(r'([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+)#([1-9][0-9]*)', ticket) if isinstance(ticket, str) else None
+    if not match:
+        return deny('the bound Task needs a full owner/repo#number issue ticket.')
+    if match[1].casefold() != target['repository']:
+        return deny('the sub-issue repository must match the bound Task ticket repository.')
+    if data.get('status') != 'implementing':
+        return deny('the bound Task must be implementing.')
+    role = str(data.get('role', '')).casefold()
+    if re.search(r'read.only|review.only', role) or role in {'reviewer', 'observer', 'comment-only'}:
+        return deny('the bound Task role does not authorize sub-issue edits.')
+    number = int(match[2])
+    if number == target['issue']:
+        # Parent binding: only remove/reprioritize, and only when the parent's own
+        # sub-issue list proves the child id and its repository.
+        if target['operation'] == 'add' or target.get('replace_parent'):
+            return deny('adding or reparenting a sub-issue needs the child issue Task with an id proof; a parent Task cannot prove which repository an opaque child id belongs to.')
+        if not _github_parent_lists_sub_issue(match[1], number, target['sub_issue_id']):
+            return deny('the parent sub-issue list could not prove this id and its repository; bind the child issue Task instead.')
+        binding_kind = 'parent'
+    else:
+        proven = _github_issue_database_id(match[1], number)
+        if proven is None:
+            return deny('could not prove the bound child issue id; the Task ticket must be the parent issue (remove/reprioritize) or the child issue.')
+        if proven != target['sub_issue_id']:
+            return deny('sub_issue_id does not identify the bound Task ticket; the Task ticket must be the parent issue (remove/reprioritize) or the child issue.')
+        binding_kind = 'child'
+    return {'gate': gate, 'error': '', 'remote_only_authorized': True,
+            'task_mutation': {'repository': target['repository'], 'issue': target['issue'],
+                              'operation': target['operation'], 'sub_issue_id': target['sub_issue_id'],
+                              'binding': binding_kind}}
 
 
 def select_pr_task_mutation(workspace: str, shape: dict, command: str = '', cwd: str = '') -> dict:
