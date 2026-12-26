@@ -1075,7 +1075,12 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
     ti = payload.get("tool_input") or {}
     command = ti.get("command", "")
     cwd = payload.get("cwd") or os.getcwd()
-    if isinstance(command, str) and re.match(r'^\s*gh\s+(?:pr\s+merge|api\s+graphql)(?:\s|$)', command):
+    # Route the complete gh API command family through the exact queue parser
+    # before the ordinary task gate. In particular, gh's global
+    # `--hostname github.com` flag may appear between `api` and `graphql`.
+    # Unsupported API mutations still fall through to ordinary fail-closed
+    # classification; this only makes the narrow pinned queue parser reachable.
+    if isinstance(command, str) and re.match(r'^\s*gh\s+(?:pr\s+merge|api)(?:\s|$)', command):
         try:
             import importlib.util
             spec = importlib.util.spec_from_file_location('merge_queue', os.path.join(os.path.dirname(__file__), 'github-merge-queue.py'))
