@@ -31,6 +31,12 @@ CASES = (
     ("foreign-host", "review this signature and error path", "git@other-host:siege-analytics/siege_utilities.git"),
     ("shelf", "[skill:shelves--clean-code]", "other/repo"),
     ("unknown", "write a friendly greeting", "other/repo"),
+    ("production-delivery", "Deploy the dashboard to production and verify it works.", EXACT_REPO),
+    ("production-closeout", "Close the production delivery ticket.", "other/repo"),
+    ("production-after-staging", "Deploy it to staging and then deploy it to production.", "other/repo"),
+    ("staging-only", "Deploy the application to staging.", "other/repo"),
+    ("local-deployment", "Verify the local deployment.", "other/repo"),
+    ("production-review", "Review this production SQL query.", "other/repo"),
 )
 
 
@@ -138,6 +144,13 @@ def main() -> None:
 
             project = results["project-all"]
             assert project["project"] == "siege-utilities", (form, project)
+            for case_id in ("production-delivery", "production-closeout", "production-after-staging"):
+                result = results[case_id]
+                assert "production-acceptance" in {item["slug"] for item in result["selected"]}, (form, case_id, result)
+            assert results["production-delivery"]["project"] == "siege-utilities", (form, results["production-delivery"])
+            for case_id in ("staging-only", "local-deployment", "production-review"):
+                result = results[case_id]
+                assert "production-acceptance" not in {item["slug"] for item in result["selected"]}, (form, case_id, result)
             assert PROJECT_SOURCES <= {item["source_path"] for item in project["selected"]}, (form, project)
             for source in PROJECT_SOURCES:
                 # Provenance is canonical and intentionally not the package location.

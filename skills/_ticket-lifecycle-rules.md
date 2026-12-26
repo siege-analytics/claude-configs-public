@@ -71,6 +71,8 @@ Closing or marking Done requires all applicable evidence:
 
 If any evidence is missing, the ticket remains in the appropriate active state (`In Review`, `In Testing`, or `Blocked`).
 
+For production-bound delivery, apply [skill:production-acceptance] before marking the delivery parent Done. A completed implementation child may close at its stated boundary; the parent retains the delivery owner, next action and pending evidence.
+
 Do not invent an operator signoff requirement for a mechanical fixed or
 superseded close. Verify the fixing/superseding PR's merged state, merge commit,
 repository, accepted base and exact canonical reference/fixing or supersession

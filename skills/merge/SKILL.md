@@ -75,6 +75,8 @@ If execution fails, inspect current durable state before retrying: the merge may
 
 Observe the actual merge result and resulting commit/tree. Verify any required post-merge checks, release publication or deployment separately; a merged PR alone is not proof of delivery.
 
+When the assigned outcome includes production delivery, the accountable owner follows [skill:production-acceptance] through the remaining eligible release steps and target behavior verification. A merge-only assignment returns its evidence and next action to the delivery owner.
+
 Update the work item and give the next responsible actor the resulting commit, scope, verification and remaining dependencies. Follow the project's ticket and session-status policy. If the source contains an authorized hotfix or release-only change, perform any project-required synchronization through its reviewed path.
 
 Clean up only fully merged branches within your authority that are unused and not retained. Keep active worker branches, main/integration branches and audit-retained branches. Cleanup is not a condition of declaring a verified merge complete. [skill:compound] is advisory.
