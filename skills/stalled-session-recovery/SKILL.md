@@ -83,22 +83,12 @@ continue with supported in-session compaction unless a concrete host failure
 prevents continuation; record that failure before using the single emergency
 successor exception above.
 
-Make the handoff lean. Transfer the objective and acceptance criteria, current
-state, next executable step, decisions and action-specific holds, active
-operation/return route, and links to the durable artifacts. Transfer only
-unfinished child sessions that still own work or a pending return, and only
-reparent them after verifying the host supports it. Do not copy whole session
-directories, transcripts, caches, tool-output archives, or every historical
-artifact into the successor. Keep predecessor artifacts available by reference;
-copy only a small, necessary evidence file when the host cannot expose the
-original. Mark completed, duplicate, or already-retiring children for their
-own verified cleanup rather than inheriting them as active work. Retire the
-predecessor after successor acceptance, useful work, and verified thread/return
-transfer. If that fails, the predecessor remains owner and continues the task.
-Before transfer, update or verify the canonical project task record once with
-the latest verified state, next action, owner, return condition, and evidence
-links. Apply [rule:session-coordination]'s wiki-first memory guidance; do not
-turn the handoff into a transcript summary or a per-turn journal.
+Record the objective, acceptance criteria, current owner, next action, scoped
+holds, pending returns and evidence links once on the canonical task. Give
+the successor that record. Keep predecessor artifacts accessible by reference.
+Copy only necessary evidence the host cannot expose to the successor. Leave
+transcripts, caches and historical session directories in place. For hub
+rotation, apply [Archiving](#archiving) to the predecessor’s visible spokes.
 
 Do not use an LLM sweep to scan transcripts or respawn the whole fleet. Outside
 this outcome-owner rotation policy, elapsed time, transcript bytes, a Working label, or a
@@ -516,21 +506,13 @@ directly when delegation would add more startup, context, and supervision than
 delivery value. Do not recreate dedicated PTH, FTH, WC, DT, TC, or steward
 shells merely to preserve an older workspace shape.
 
-When converting a legacy tree, accept unfinished work by exact session/outcome
-ID from its durable task record. Prefer Craft's `spawn_session` from the new
-hub to create each needed spoke under its actual owner; include the hub's exact
-session ID as the child's return target and pass only the compact, accepted
-handoff. Do not create a root session and hope a later drag will parent it.
-Keep the predecessor as owner until the hub has read the handoff, the spawned
-child acknowledges the accepted scope, and useful non-overlapping work is
-visible. If Craft exposes a supported native reparent action, use it only for
-an already-active child whose exact outcome was accepted. If the native action
-is absent, continue through a spawned successor and the durable baton. Preserve
-reviewers as independent sessions and keep completed, held, unrelated, or
-unknown work with its recorded owner. Verify the resulting tree, exact work
-result, and return route before marking a predecessor for deletion. Migration
-does not mean bulk reparenting, transcript import, or recreating the old role
-hierarchy.
+When converting a legacy tree, use exact session and outcome IDs from the
+task record. Create a needed spoke with Craft’s `spawn_session` from the
+accountable hub and give it that hub’s exact return ID. Keep independent
+reviewers separate. For an existing spoke, prefer verified native reparenting.
+If unavailable, keep the predecessor responsible until the new child accepts
+its scoped handoff and completes useful work. Apply [Archiving](#archiving)
+before retiring the old hub.
 
 When the work uses [skill:drive-while-away]'s bounded checkpoint journal, read it
 alongside the last coherent transcript. Have the coordinator record supersession
@@ -550,10 +532,23 @@ A minimal respawn prompt is a liability. Include, at minimum:
 
 ## Archiving
 
-Retire the predecessor only after the durable handoff is accepted, concurrent
-ownership is settled, and the successor has produced a useful turn. Elapsed
-time, context percentage, transcript size or a warning alone does not authorize
-deletion.
+Before archiving a hub, list its visible direct children by native parent ID.
+On Craft, archiving a parent leaves each visible child at the top of the list.
+
+- For unfinished work or a pending return, confirm the receiving hub accepts
+  it. Verify the child’s native parent and the route for its result after
+  transfer. A protected reader may still own a return while idle.
+- For a completed spoke, verify the result reached its owner and its evidence
+  is retained, then use the normal reversible archive procedure. Apply the same check
+  to a spoke with children of its own.
+- For a protected or unresolved spoke, preserve its recorded owner and
+  visibility. Defer the parent archive while it would strand that spoke.
+  Keep the successor moving on accepted work with one owner per outcome.
+
+Re-read the visible tree before and after archiving. Account for every child,
+including any created during handoff. Retire the predecessor after the successor
+accepts the durable handoff and completes useful work. Elapsed time, context
+size or a warning alone does not authorize deletion.
 Once the handoff is settled, apply the host's retirement/deletion-candidate
 label only to a session confirmed obsolete and retire it so it is visibly superseded;
 preserve transcript and handoff history rather than physically deleting it
