@@ -58,6 +58,18 @@ exact diff of the merged branch against develop. Verdict: **no must-fix.**
 - No conflict markers; both `native_session_bootstrap_1866.py` (24 tests) and
   `curl_output_path.py` (17 tests) pass.
 
+## Round 9: second post-merge review
+
+develop advanced again to `44451d7871493be7e2eff8e28de6b66ba9b53fc7` (the curl lane
+command-line hardening) and was merged additively without conflict. Verdict: **no
+must-fix.** The helper-execution check still runs in `action()` before the only place
+the curl model runs; the new curl context flags only make the model decline sooner,
+which sends the command to the stricter generic path. Cross-session `-o` writes (absolute,
+relative, `../`), a write onto the own task gate, `curl ... && python3 <helper>` and an
+env prefix after `;` are all still refused, and the helper path inside a curl command
+does not trip the detector. `native_session_bootstrap_1866.py` (24) and
+`curl_output_path.py` (25) pass.
+
 ## Residual limits the reviewer agreed are documented, not defects
 
 - Indirection through a variable or command substitution, stdin piped into a shell
