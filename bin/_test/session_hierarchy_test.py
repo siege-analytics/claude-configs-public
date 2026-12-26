@@ -68,6 +68,17 @@ class SessionHierarchyTest(unittest.TestCase):
         self.assertIn("an archived predecessor can still receive messages", coordination)
         self.assertIn("preserve that work and make the active predecessor visible", coordination)
 
+    def test_coding_mode_returns_use_the_declared_receipt(self):
+        coordination = (ROOT / "skills/_session-coordination-rules.md").read_text().lower()
+        tandem = (ROOT / "skills/_tandem-agent-rules.md").read_text().lower()
+        review = (ROOT / "skills/cross-review/SKILL.md").read_text().lower()
+        self.assertIn("choose an explicit receipt\nreturn path at dispatch", coordination)
+        self.assertIn("the hub reads that exact receipt", coordination)
+        self.assertIn("do not spawn a messenger", coordination)
+        self.assertIn("where exposed, or their explicitly authorized own-session receipt", tandem)
+        self.assertIn("designate the reviewer's own permitted", review)
+        self.assertIn("do not send a messenger", review)
+
     def test_automatic_rotation_is_bounded_without_pausing_the_mission(self):
         coordination = (ROOT / "skills/_session-coordination-rules.md").read_text().lower()
         recovery = (ROOT / "skills/stalled-session-recovery/SKILL.md").read_text().lower()

@@ -24,6 +24,13 @@ Avoid spawning a messenger for this native operation. For published peer
 receipts in a shared task, resolve the exact data directory and use a narrow
 read-only listing, e.g. `find /absolute/workspace/sessions/exact-peer-id/data -maxdepth 1 -type f -name 'receipt-*.md' -print`.
 Read the named evidence only; this does not grant cross-session write access.
+When the worker's host mode hides native messaging, choose an explicit receipt
+return path at dispatch: the worker writes its own named `receipt-*.md` in its
+session data when authorized, then finishes. The hub reads that exact receipt
+on completion or after verified idle status; a failed legacy send does not
+mean no result exists. Use the terminal result through supported host reads
+if the worker cannot write a receipt. Do not spawn a messenger, retry stale
+peer names, or switch an engineering worker's mode solely to deliver a receipt.
 See [skill:stalled-session-recovery] for accepting legacy work,
 child creation, selective handoff, verification, and retirement.
 

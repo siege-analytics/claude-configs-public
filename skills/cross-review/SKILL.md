@@ -101,17 +101,21 @@ unbound reviewer.
 
 ### Step 6: Request findings delivery
 
-After spawning, send a follow-up message only for clarification. The reviewer
-must return findings to the parent through `send_agent_message`; the parent,
-which remains hook-bound, posts any ticket comment after reviewing the proposed
-body.
+After spawning, if native messaging is exposed, send a follow-up message only
+for clarification. The reviewer returns findings to the parent through `send_agent_message` where exposed.
+When host mode hides that tool, designate the reviewer's own permitted
+`receipt-*.md` path or supported terminal-result route at dispatch. The parent
+reads the exact completed result and posts any ticket comment after reviewing
+the proposed body. Do not send a messenger to compensate for a missing tool.
 
 ```
 send_agent_message(
   sessionId: "<spawned-session-id>",
   message: "When done, send findings back to parent session <parent-session-id>
-            via send_agent_message. Do not call gh issue comment or mutate
-            issue/PR status directly. Then call set_session_status done."
+            via send_agent_message where exposed, otherwise the designated
+            own-session receipt or supported terminal-result route. Do not
+            call gh issue comment or mutate issue/PR status directly. Set
+            session status done if that tool is available, then stop."
 )
 ```
 
@@ -131,23 +135,24 @@ Review the attached file using the review methodology in review-skill.md.
 - File under review: <filename>
 - Ticket: <ticket-ref> (if provided)
 - Author's provider: <current-provider> — you are reviewing from <reviewer-provider>
+- Return route: <native message or exact permitted own-session receipt/terminal result>
 
 ## Output
 
 1. Produce your findings in the format specified by the review skill.
-2. Send findings back to the parent/coordinator session with `send_agent_message` unless this prompt explicitly grants external `comment-only` posting.
+2. Send findings back with `send_agent_message` where exposed, otherwise use the designated own-session receipt or supported terminal-result route, unless this prompt explicitly grants external `comment-only` posting.
 3. If external `comment-only` posting is granted, post exactly the reviewed findings; do not mutate code, branch state, PR status, labels, or merge state.
-4. When complete, set your session status to done and include a baton/terminal-state message.
+4. When complete, set your session status to done if exposed and include the terminal result.
 
 ## Rules
 
 - Follow the attached RULES_BUNDLE/RESOLVER/session-coordination rules.
-- You are a reviewer, not an implementer. Do not modify any files.
+- You are a reviewer, not an implementer. Write only the designated own-session receipt if expressly authorized; do not modify source or other files.
 - Cite file:line for every finding.
 - Rate severity per the review skill's scale.
-- Return findings to parent via send_agent_message by default; post ticket/PR comments directly only if this role contract explicitly grants `comment-only` external posting.
+- Return findings through the declared native message or own-session receipt/terminal route; post ticket/PR comments directly only if this role contract explicitly grants `comment-only` external posting.
 - Review-only means no source edits, commits, pushes, merges, reverts, implementation PRs, or spawned implementers.
-- When complete, call set_session_status done and send a terminal baton message.
+- When complete, call set_session_status done if exposed and deliver the terminal result once.
 - Do not add AI/assistant attribution to any output.
 ```
 
@@ -170,7 +175,7 @@ findings to the ticket from the hook-bound parent runtime.
 
 ## Incorporating Results
 
-When findings arrive (via `send_agent_message` reply or ticket comment), the coordinator remains responsible for the gate:
+When findings arrive (via native reply, named receipt, supported terminal result, or ticket comment), the coordinator remains responsible for the gate:
 
 1. Read the findings
 2. Triage by severity: S1 findings block merge, S2 findings get tickets, S3 findings are tracked

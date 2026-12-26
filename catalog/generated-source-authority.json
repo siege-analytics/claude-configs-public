@@ -737,29 +737,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "57356fdb8eecf3cb79109dd3a996f2ac033d3d5fd99d19ba131c6aded36bb9c9"
+          "tree_sha256": "558c278ae845776f00fd6f04fe863a2cb31169636d64b3e002a85df413ebbd5c"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "57356fdb8eecf3cb79109dd3a996f2ac033d3d5fd99d19ba131c6aded36bb9c9"
+          "tree_sha256": "558c278ae845776f00fd6f04fe863a2cb31169636d64b3e002a85df413ebbd5c"
         },
         "flat": {
           "destination": "dist/flat/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "57356fdb8eecf3cb79109dd3a996f2ac033d3d5fd99d19ba131c6aded36bb9c9"
+          "tree_sha256": "558c278ae845776f00fd6f04fe863a2cb31169636d64b3e002a85df413ebbd5c"
         },
         "nested": {
           "destination": "dist/nested/skills/_session-coordination-rules.md",
           "file_count": 1,
-          "tree_sha256": "57356fdb8eecf3cb79109dd3a996f2ac033d3d5fd99d19ba131c6aded36bb9c9"
+          "tree_sha256": "558c278ae845776f00fd6f04fe863a2cb31169636d64b3e002a85df413ebbd5c"
         }
       },
       "canonical_source": "skills/_session-coordination-rules.md",
       "kind": "rule",
       "slug": "session-coordination",
       "source_file_count": 1,
-      "source_tree_sha256": "60e7627a83dfbaa0769cf63cb86b757446700f81c6908a69bb71d4187f2b27ad"
+      "source_tree_sha256": "c8c8fe09101d6dc40c1fe56007e50980e36e06dbfd740c90850587ee5e8e7aa1"
     },
     {
       "artifacts": {
@@ -853,29 +853,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_tandem-agent-rules.md",
           "file_count": 1,
-          "tree_sha256": "df0bed5e5ee701c6b6e4244e4ceb4858d089e44a784cd24f8168070f67307760"
+          "tree_sha256": "cc939b07223f620cda805273e0d3433cbff767d8b35c6ad66d85245c1f756dff"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_tandem-agent-rules.md",
           "file_count": 1,
-          "tree_sha256": "df0bed5e5ee701c6b6e4244e4ceb4858d089e44a784cd24f8168070f67307760"
+          "tree_sha256": "cc939b07223f620cda805273e0d3433cbff767d8b35c6ad66d85245c1f756dff"
         },
         "flat": {
           "destination": "dist/flat/skills/_tandem-agent-rules.md",
           "file_count": 1,
-          "tree_sha256": "df0bed5e5ee701c6b6e4244e4ceb4858d089e44a784cd24f8168070f67307760"
+          "tree_sha256": "cc939b07223f620cda805273e0d3433cbff767d8b35c6ad66d85245c1f756dff"
         },
         "nested": {
           "destination": "dist/nested/skills/_tandem-agent-rules.md",
           "file_count": 1,
-          "tree_sha256": "df0bed5e5ee701c6b6e4244e4ceb4858d089e44a784cd24f8168070f67307760"
+          "tree_sha256": "cc939b07223f620cda805273e0d3433cbff767d8b35c6ad66d85245c1f756dff"
         }
       },
       "canonical_source": "skills/_tandem-agent-rules.md",
       "kind": "rule",
       "slug": "tandem-agent",
       "source_file_count": 1,
-      "source_tree_sha256": "f33fc26b6c250baebcfcc978a9c5828ccc28e21a6e5cc937957ecc7692b4a3b8"
+      "source_tree_sha256": "f1d6f01bbd00c6459ddb6d6735023e4e28d26f5ad102e5428d248e33cf587060"
     },
     {
       "artifacts": {
@@ -1636,29 +1636,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/cross-review",
           "file_count": 1,
-          "tree_sha256": "b0b8051c28a70b47b905b0463e7acee1d897d32ccd456dcaea02336e83244f5c"
+          "tree_sha256": "c8d6670b4f8380529615846e26c6f09ee92d406be19245eca88234060447425b"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/cross-review",
           "file_count": 1,
-          "tree_sha256": "b0b8051c28a70b47b905b0463e7acee1d897d32ccd456dcaea02336e83244f5c"
+          "tree_sha256": "c8d6670b4f8380529615846e26c6f09ee92d406be19245eca88234060447425b"
         },
         "flat": {
           "destination": "dist/flat/skills/cross-review",
           "file_count": 1,
-          "tree_sha256": "b0b8051c28a70b47b905b0463e7acee1d897d32ccd456dcaea02336e83244f5c"
+          "tree_sha256": "c8d6670b4f8380529615846e26c6f09ee92d406be19245eca88234060447425b"
         },
         "nested": {
           "destination": "dist/nested/skills/cross-review",
           "file_count": 1,
-          "tree_sha256": "b0b8051c28a70b47b905b0463e7acee1d897d32ccd456dcaea02336e83244f5c"
+          "tree_sha256": "c8d6670b4f8380529615846e26c6f09ee92d406be19245eca88234060447425b"
         }
       },
       "canonical_source": "skills/cross-review/SKILL.md",
       "kind": "skill",
       "slug": "cross-review",
       "source_file_count": 1,
-      "source_tree_sha256": "dd89105714db9e9a72bb69e6891648eb6f0a021fbb03460fe68cc89f689325f7"
+      "source_tree_sha256": "e5c6ed4c9720c3fd7b40525b5a604e1b5a9db2b928c781e022a011d0420a589b"
     },
     {
       "artifacts": {
