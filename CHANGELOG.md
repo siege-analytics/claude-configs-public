@@ -6,6 +6,10 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 - Reconcile existing exact-owned duplicate native skills in the standard shared user discovery root, and report preserved conflicts alongside the Codex installation receipt (#1804).
 
+### Fixed: literal curl download output path (#1866)
+
+- Model a literal `curl [benign options] -o FILE https://HOST/PATH` as a write to its output file only, authorized by the bound Task's scope. Values of `-A`, `--max-time`, `--retry` and the other modelled options are consumed, not read as paths. Uploads, config files, `-O`/`-J` remote-name writes, credentials, expansion, unknown or abbreviated options, non-https or non-literal URLs, several URLs, `--next`, `..`/symlink/hard-link outputs and an implicit curlrc keep the generic model, where the session cwd stays a write target.
+
 ### Changed: lean unattended work guidance
 
 - Replace the repeated unattended-work procedures with one cross-vendor execution loop. Require the next eligible action after status replies, bound model wakeups, and verify re-entry before promising continuation.
