@@ -3398,6 +3398,135 @@ def _venv_targets(args: list[str], cwd: str):
     return directories, []
 
 
+# #1866: a literal `curl ... -o FILE https://HOST/PATH` download. Only the
+# options below are modelled; every other option (uploads, config files,
+# remote-name writes, auth, --next, abbreviations) leaves the generic model in
+# force, where the cwd stays a write target. Values are consumed, never read
+# as paths. curl does not accept --long=value, so that form is not modelled.
+_CURL_SHORT_FLAGS = frozenset('sSfLg46')
+_CURL_SHORT_VALUES = {'o': 'output', 'A': 'text', 'm': 'number', 'H': 'header', 'X': 'get'}
+_CURL_LONG_FLAGS = frozenset({
+    '--silent', '--show-error', '--fail', '--fail-with-body', '--location', '--compressed',
+    '--globoff', '--no-progress-meter', '--ipv4', '--ipv6', '--http1.1'})
+_CURL_LONG_VALUES = {
+    '--output': 'output', '--user-agent': 'text', '--header': 'header', '--max-time': 'number',
+    '--connect-timeout': 'number', '--retry': 'integer', '--retry-delay': 'integer',
+    '--retry-max-time': 'integer', '--max-redirs': 'integer', '--request': 'get'}
+_CURL_HEADERS = frozenset({'accept', 'accept-language', 'accept-encoding', 'user-agent'})
+# Keyword and common token-shape screen: it cannot prove a literal is not a
+# secret, so a hit only leaves the shape unmodelled (generic model).
+_CURL_SECRET = re.compile(r'authorization|bearer|passw|secret|token|api[_-]?key|access[_-]?key|credential|cookie'
+                          r'|\bgh[pousr]_[A-Za-z0-9]|\bgithub_pat_|\bAKIA[0-9A-Z]{8}|\beyJ[A-Za-z0-9_-]{8}|\bsk-[A-Za-z0-9]{8}|\bxox[abposr]-',
+                          re.I)
+_CURL_URL = re.compile(r"https://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?"
+                       r"(?:[/?#][A-Za-z0-9._~:/?#&=%+,;@!*()'-]*)?")
+_CURL_OUTPUT_FORBIDDEN = re.compile(r'[\x00-\x1f\x7f*?\[\]{}$`\\#;&|<>!"\']')
+
+
+def _curlrc_candidates() -> list[str]:
+    # Classification-time view from the hook's environment: it cannot see a
+    # curlrc created earlier in the same command or a different HOME the
+    # command's shell will use; only `-q` first disables curlrc for certain.
+    home = os.environ.get('HOME') or os.path.expanduser('~')
+    names = []
+    if os.environ.get('CURL_HOME'):
+        names.append(os.path.join(os.environ['CURL_HOME'], '.curlrc'))
+    if os.environ.get('XDG_CONFIG_HOME'):
+        names.append(os.path.join(os.environ['XDG_CONFIG_HOME'], 'curlrc'))
+    names += [os.path.join(home, '.curlrc'), os.path.join(home, '.config', 'curlrc')]
+    return names
+
+
+def _curl_download_target(args: list[str], cwd: str):
+    """Canonical output file of a fully modelled literal curl download, else None.
+
+    Returns None (generic model, cwd stays a target) for anything not proven:
+    one https URL, exactly one -o/--output file, only benign flags and
+    value-taking options, no credentials. Raises UnknownShape only when the
+    output path itself has write aliases that scope containment cannot see.
+    """
+    if not args or args[0] != 'curl':
+        return None
+    rest = args[1:]
+    if rest[:1] in (['-q'], ['--disable']):
+        rest = rest[1:]
+    elif any(os.path.exists(name) for name in _curlrc_candidates()):
+        return None  # an implicit curlrc may add outputs, URLs or credentials
+    outputs, urls, index = [], [], 0
+
+    def value_ok(kind: str, value: str) -> bool:
+        if kind == 'output':
+            return True
+        if kind == 'get':
+            return value == 'GET'
+        if kind == 'number':
+            return re.fullmatch(r'[0-9]{1,6}(?:\.[0-9]{1,3})?', value) is not None
+        if kind == 'integer':
+            return re.fullmatch(r'[0-9]{1,6}', value) is not None
+        # An unquoted leading ~ or = (zsh =cmd) is expanded by the shell, so
+        # the literal seen here is not what curl would receive.
+        if (re.search(r'[\x00-\x1f\x7f]', value) or value.startswith(('@', '~', '='))
+                or _CURL_SECRET.search(value)):
+            return False
+        if kind == 'header':
+            return value.partition(':')[0].strip().lower() in _CURL_HEADERS
+        return True  # text (user agent): a literal string, never a path
+
+    while index < len(rest):
+        token = rest[index]
+        index += 1
+        if token.startswith('--'):
+            if token in _CURL_LONG_FLAGS:
+                continue
+            kind = _CURL_LONG_VALUES.get(token)
+            if kind is None or index >= len(rest):
+                return None
+            value, index = rest[index], index + 1
+        elif token.startswith('-') and len(token) > 1:
+            kind = value = None
+            for position, letter in enumerate(token[1:], 1):
+                if letter in _CURL_SHORT_FLAGS:
+                    continue
+                if letter not in _CURL_SHORT_VALUES:
+                    return None
+                kind = _CURL_SHORT_VALUES[letter]
+                value = token[position + 1:]
+                if not value:
+                    if index >= len(rest):
+                        return None
+                    value, index = rest[index], index + 1
+                break
+            if kind is None:
+                continue
+        else:
+            urls.append(token)
+            continue
+        if not value_ok(kind, value):
+            return None
+        if kind == 'output':
+            outputs.append(value)
+    if len(outputs) != 1 or len(urls) != 1:
+        return None
+    url, output = urls[0], outputs[0]
+    if not _CURL_URL.fullmatch(url) or _CURL_SECRET.search(url) or '@' in url.split('/', 3)[2]:
+        return None
+    if (not output or output.startswith(('-', '~', '=')) or output.endswith('/') or _CURL_OUTPUT_FORBIDDEN.search(output)
+            or '..' in output.split('/') or output.endswith(('/.', '/..')) or output in {'.', '..'}):
+        return None
+    target = canonical(output, cwd)
+    if target.startswith(('/dev/', '/proc/')):
+        return None  # descriptors and devices alias whatever the process holds open
+    try:
+        info = os.stat(target)
+    except FileNotFoundError:
+        return target
+    except OSError as exc:
+        raise UnknownShape('cannot inspect curl output; use a fresh explicit file') from exc
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise UnknownShape('curl output has unproven write aliases; use a fresh single-link file')
+    return target
+
+
 def bounded_write_targets(args: list[str], cwd: str):
     """Explicit destinations for a fully modelled bounded command, else None."""
     return _tar_targets(args, cwd) if os.path.basename(args[0]) in {'tar', 'bsdtar', 'gtar'} else _venv_targets(args, cwd)
@@ -3810,6 +3939,17 @@ def _action(command: str, cwd: str) -> dict:
                                        f"(allowed: {', '.join(sorted(allowed)) or 'none'}); "
                                        "only the operator can add a host (#1160)")
                 remote_hosts.append(host)
+                self_managed = False
+                args, arg_globs = [], []
+                return
+            # #1866: a fully modelled literal curl download writes only its -o
+            # file. Option values (-A, --max-time, ...) are consumed by that
+            # parser, so they are neither paths nor glob characters; anything
+            # unmodelled stays on the generic path below with cwd as a target.
+            download = _curl_download_target(args, effective) if not any(arg_globs) else None
+            if download is not None:
+                paths.append(download)
+                file_paths.append(download)
                 self_managed = False
                 args, arg_globs = [], []
                 return
