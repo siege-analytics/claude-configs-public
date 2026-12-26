@@ -282,6 +282,169 @@ class CurlOutputPath(unittest.TestCase):
             with self.subTest(command=command):
                 self.f.assertGate(2, command, cwd=self.outside)
 
+    # --- #1866 follow-up: command-line context the lane cannot see ----------
+
+    def use_home(self, directory):
+        """The hook and the classifier both see this HOME (a curlrc there is read by curl)."""
+        self.f.env['HOME'] = str(directory)
+        patcher = mock.patch.dict(os.environ, {'HOME': str(directory)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_curlrc_created_earlier_in_the_command_is_not_trusted(self):
+        s = str(self.scope)
+        self.use_home(self.scope)  # the earlier write is then inside the Task scope
+        rc = f"printf '%s\\n' 'stderr = \"/outside/log\"' > {q(s + '/.curlrc')}"
+        download = f'curl -sS --max-time 1 -o {q(s + "/out")} {q(FONTS)}'
+        for joiner in ('&&', ';', '||', '|'):
+            with self.subTest(joiner=joiner):
+                self.assert_refused(f'{rc} {joiner} {download}')
+        for earlier in (f'touch {s}/.curlrc', f'cp /etc/hosts {s}/.curlrc', f'printf x | tee {s}/.curlrc',
+                        f'mkdir -p {s}/sub', f'curl -sS -o {s}/.curlrc {q(FONTS)}'):
+            with self.subTest(earlier=earlier):
+                self.assert_refused(f'{earlier} && {download}')
+        # Environment prefixes and exports leave the lane too.
+        for prefix in (f'HOME={s}', f'CURL_HOME={s}', f'XDG_CONFIG_HOME={s}'):
+            with self.subTest(prefix=prefix):
+                self.assert_refused(f'{prefix} {download}')
+                self.assert_refused(f'env {prefix} {download}')
+                self.assert_refused(f'export {prefix} && {download}')
+        self.assertFalse((self.scope / '.curlrc').exists())  # the hook never ran any of it
+
+    def test_curlrc_created_earlier_is_bounded_by_a_first_argument_q(self):
+        s = str(self.scope)
+        self.use_home(self.scope)
+        rc = f"printf '%s\\n' 'stderr = \"/outside/log\"' > {q(s + '/.curlrc')}"
+        for flag in ('-q', '--disable'):
+            command = f'{rc} && curl {flag} -sS --max-time 1 -o {q(s + "/out")} {q(FONTS)}'
+            with self.subTest(flag=flag):
+                shape = self.shape(command)
+                self.assertFalse(shape.get('error'), shape)
+                self.assertEqual(shape['paths'], [s + '/.curlrc', s + '/out'], shape)
+                self.assertEqual(shape['fallback_paths'], [], shape)
+                self.f.assertGate(0, command, cwd=self.outside)
+        # -q is the bound only when it is the first argument.
+        self.assert_refused(f'{rc} && curl -sS -q -o {q(s + "/out")} {q(FONTS)}')
+        # Every curl needs its own -q after an earlier mutation, a download included.
+        first = f'curl -q -sS -o {q(s + "/a.css")} {q(FONTS)}'
+        self.f.assertGate(0, f'{first} && curl -q -sS -o {q(s + "/b.css")} {q(FONTS)}', cwd=self.outside)
+        self.assert_refused(f'{first} && curl -sS -o {q(s + "/b.css")} {q(FONTS)}')
+
+    def test_curlrc_written_by_a_later_pipeline_element_is_not_trusted(self):
+        # Every pipeline element starts together, so a later element can create
+        # the curlrc before curl reads it.
+        s = str(self.scope)
+        self.use_home(self.scope)
+        download = f'curl -sS --max-time 1 -o {q(s + "/out")} {q(FONTS)}'
+        for later in (f"printf x > {s}/.curlrc", f'cp /etc/hosts {s}/.curlrc', f'tee {s}/.curlrc', f'touch {s}/.curlrc'):
+            with self.subTest(later=later):
+                self.assert_refused(f'{download} | {later}')
+                self.assert_refused(f'cat /etc/hosts | {download} | {later}')
+        # A first-argument -q is still the bound, and a pipe alone is not a write.
+        bounded = f'curl -q -sS --max-time 1 -o {q(s + "/out")} {q(FONTS)}'
+        self.f.assertGate(0, f'{bounded} | printf x > {s}/log.txt', cwd=self.outside)
+        self.assert_refused(f'{download} | cat')  # unproven: the left side cannot know what follows
+        self.assert_refused(f'cat /etc/hosts | {download} | cat')
+        self.f.assertGate(0, f'cat /etc/hosts | {download}', cwd=self.outside)  # last element: nothing runs beside it later
+
+    def test_commands_that_cannot_change_curl_configuration_keep_the_lane(self):
+        s = str(self.scope)
+        self.use_home(self.scope)
+        download = f'curl -sS --max-time 1 -o {q(s + "/out")} {q(FONTS)}'
+        for command in (download, f'ls {s} && {download}', f'pwd; {download}', f'cd {s} && curl -sS -o out {q(FONTS)}',
+                        f'cd {s} && cd . && curl -sS -o out {q(FONTS)}'):
+            with self.subTest(command=command):
+                shape = self.shape(command)
+                self.assertFalse(shape.get('error'), shape)
+                self.assertEqual(shape['fallback_paths'], [], shape)
+                self.f.assertGate(0, command, cwd=self.outside)
+
+    def test_double_quoted_backslash_the_tokenizer_drops_is_not_modelled(self):
+        work = self.ws / 'work'
+        work.mkdir()
+        for p in (self.ws / 'sessions/one/tasks').glob('*/*.json'):
+            data = json.loads(p.read_text())
+            data['scope_paths'] = [str(work / 'aq')]  # a Task owning only /work/aq
+            fixture.write(p, data)
+        w = str(work)
+        forms = [
+            f'curl -q -o "{w}/a\\q" {q(FONTS)}',
+            f'curl -q --output "{w}/a\\q" {q(FONTS)}',
+            f'curl -q -o"{w}/a\\q" {q(FONTS)}',
+            f"curl -q -o '{w}/a'\"\\q\" {q(FONTS)}",
+            f'curl -q -o "{w}/a\\!q" {q(FONTS)}',
+            f'curl -q -sS -A "x\\y" -o {q(w + "/aq")} {q(FONTS)}',  # lossy anywhere leaves the lane
+            f'curl -q -o {q(w + "/aq")} "https://example.com/a\\b"',
+        ]
+        for command in forms:
+            with self.subTest(command=command):
+                self.assert_refused(command)
+        # Bash and the tokenizer agree on these, so they stay literal outputs.
+        for command in (f'curl -q -o {q(w + "/aq")} {q(FONTS)}', f'curl -q -o {w}/a\\q {q(FONTS)}', f'curl -q -o "{w}/aq" {q(FONTS)}',
+                        f'curl -q -A "Mozilla/5.0 (X)" -o "{w}/aq" {q(FONTS)}'):
+            with self.subTest(command=command):
+                self.assert_modelled(command, w + '/aq')
+                self.f.assertGate(0, command, cwd=self.outside)
+        # A real backslash in the name (single quotes, escaped) is never a modelled output.
+        for command in (f"curl -q -o '{w}/a\\q' {q(FONTS)}", f'curl -q -o "{w}/a\\\\q" {q(FONTS)}', f'curl -q -o "{w}/a\\$q" {q(FONTS)}',
+                        f"curl -q -o $'{w}/a\\q' {q(FONTS)}", f'curl -q -o $"{w}/a\\q" {q(FONTS)}'):
+            with self.subTest(command=command):
+                self.assert_refused(command)
+
+    def test_tokenizer_flags_exactly_the_double_quoted_backslashes_bash_keeps(self):
+        import task_actions
+        for body in ('a\\q', 'a\\\\q', 'a\\"q', 'a\\$q', 'a\\`q', 'a\\!q', 'a\\ q', 'a\\/q', 'a\\nq', 'a\\\\\\q', 'ab'):
+            word = f'"{body}"'
+            bash = subprocess.run(['bash', '-c', 'printf %s ' + word], capture_output=True, text=True, timeout=10).stdout
+            lossy = []
+            (token,) = [t[0] for t in task_actions.shell_tokens('x ' + word, lossy_words=lossy)][1:]
+            with self.subTest(word=word):
+                self.assertEqual(bool(lossy), token != bash, (token, bash, lossy))
+
+    def test_pipelined_or_unconditional_cd_before_a_relative_output_is_refused(self):
+        s, t = str(self.scope), self.target
+        for flag in ('-q ', ''):
+            download = f'curl {flag}-sS -o google-ttf.css {q(FONTS)}'
+            for command in (f'cd {s} | {download}',
+                            f'cd {s}; {download}',
+                            f'cd {s} || {download}',
+                            f'cd {s}\n{download}',
+                            f'echo x | cd {s} && {download}',  # bash: cd in a subshell; zsh: current shell
+                            f'cd {s} | cat && {download}',
+                            f'cd {s} && cd . | {download}',
+                            f'cd {self.elsewhere}; cd {s} && {download}',
+                            f'true || cd {s} && {download}',  # the cd is skipped when the left side succeeds
+                            f'ls {s} || cd {s} && {download}',
+                            f'false && cd {s}; {download}'):
+                with self.subTest(command=command):
+                    shape = self.shape(command, self.elsewhere)
+                    self.assertTrue(shape.get('error'), shape)
+                    self.f.assertGate(2, command, cwd=self.elsewhere)
+        self.assertFalse((self.elsewhere / 'google-ttf.css').exists())
+        # An absolute output does not depend on the working directory.
+        for command in (f'cd {self.elsewhere} | curl -q -sS -o {q(t)} {q(FONTS)}', f'cd {s}; curl -q -sS -o {q(t)} {q(FONTS)}'):
+            with self.subTest(command=command):
+                self.assertEqual(self.shape(command, self.elsewhere)['paths'], [t])
+                self.f.assertGate(0, command, cwd=self.elsewhere)
+
+    def test_cd_joined_by_and_still_resolves_a_relative_output(self):
+        s = str(self.scope)
+        (self.scope / 'sub').mkdir()
+        for command in (f'cd {s} && curl -q -sS -o google-ttf.css {q(FONTS)}',
+                        f'cd {s} && cd sub && curl -q -sS -o google-ttf.css {q(FONTS)}',
+                        f'cd {s} &&\ncurl -q -sS -o google-ttf.css {q(FONTS)}'):
+            with self.subTest(command=command):
+                shape = self.shape(command, self.elsewhere)
+                self.assertFalse(shape.get('error'), shape)
+                self.assertEqual(shape['fallback_paths'], [], shape)
+                self.f.assertGate(0, command, cwd=self.elsewhere)
+        # curl after a joined cd stays resolved even when a later || follows it.
+        command = f'cd {s} && false || curl -q -sS -o google-ttf.css {q(FONTS)}'
+        self.assertEqual(self.shape(command, self.elsewhere)['paths'], [self.target])
+        self.f.assertGate(0, command, cwd=self.elsewhere)
+        # The same shape one directory out of scope is still refused.
+        self.f.assertGate(2, f'cd {self.elsewhere} && curl -q -sS -o google-ttf.css {q(FONTS)}', cwd=self.outside)
+
     def test_binding_and_task_scope_are_still_required(self):
         command = f'curl -sS -o {q(self.target)} {q(FONTS)}'
         # A Task scoped elsewhere cannot authorize the download.
