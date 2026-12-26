@@ -99,3 +99,114 @@ test('uncertain review admission remains reserved when the mission and owner cha
   f.state.reservations = {};
   assert.equal((await f.run()).status,'no-ready-action');
 });
+
+test('a looping review symlink leaves an independent ready action eligible', async t => {
+  const f = reviewFixture(t);
+  f.fs.symlinkSync(f.file, f.file);
+  f.manifest.actions.push({...f.manifest.actions[0], id:'independent', event:{kind:'ready'}});
+  f.transport.send = async () => ({accepted:true,messageId:'independent-message'});
+  assert.equal((await f.run()).action, 'independent');
+  assert.deepEqual(Object.keys(f.state.reservations), ['independent']);
+  assert.deepEqual(f.fs.readdirSync(f.receipts), []);
+});
+
+test('an unexpected evidence stat failure is reported without blocking later actions', async t => {
+  const f = reviewFixture(t);
+  f.transport.reviews.present = () => { throw Object.assign(Error('stat denied'), {code:'EACCES'}); };
+  f.manifest.actions.push({...f.manifest.actions[0], id:'independent', event:{kind:'ready'}});
+  f.transport.send = async () => ({accepted:true,messageId:'independent-message'});
+  const result = await f.run();
+  assert.equal(result.action, 'independent');
+  assert.deepEqual(result.evidenceErrors, [{action:'review-ready',code:'EACCES'}]);
+  assert.deepEqual(Object.keys(f.state.reservations), ['independent']);
+});
+
+test('a failed pre-send persist releases the never-sent review reservation', async t => {
+  const f = reviewFixture(t);
+  f.fs.writeFileSync(f.file, 'Review result');
+  for (const writeBeforeError of [false, true]) {
+    let writes = 0;
+    let saved;
+    const persist = value => {
+      if (++writes === 1) {
+        if (writeBeforeError) saved = JSON.parse(JSON.stringify(value));
+        throw Error('pre-send persist failed');
+      }
+      saved = JSON.parse(JSON.stringify(value));
+    };
+    await assert.rejects(tick(f.manifest, f.state, f.transport, persist, () => now), /pre-send persist failed/);
+    assert.equal(f.sent.length, 0);
+    assert.deepEqual(f.fs.readdirSync(f.receipts), []);
+    assert.deepEqual(f.state.reservations, {});
+    assert.deepEqual(saved.reservations, {});
+  }
+  assert.equal((await f.run()).status, 'submitted');
+  assert.deepEqual(f.sent, ['root']);
+});
+
+test('a stale pre-send state entry recovers after rollback persistence also failed', async t => {
+  const f = reviewFixture(t);
+  f.fs.writeFileSync(f.file, 'Review result');
+  let saved;
+  let writes = 0;
+  const persist = value => {
+    if (++writes === 1) saved = JSON.parse(JSON.stringify(value));
+    throw Error('storage unavailable');
+  };
+  await assert.rejects(tick(f.manifest, f.state, f.transport, persist, () => now), /storage unavailable/);
+  assert.equal(f.sent.length, 0);
+  assert.equal(saved.reservations['review-ready'].status, 'pre-send');
+  assert.deepEqual(f.fs.readdirSync(f.receipts), []);
+  f.state.reservations = saved.reservations;
+  const originalHead = f.event.head;
+  f.event.head = '01234567' + 'f'.repeat(32);
+  assert.equal((await f.run()).status, 'no-ready-action');
+  assert.equal(f.sent.length, 0);
+  f.event.head = originalHead;
+  f.manifest.maxDispatches = 1;
+  assert.equal((await f.run()).status, 'submitted');
+  assert.deepEqual(f.sent, ['root']);
+  assert.equal((await f.run()).status, 'budget-exhausted');
+});
+
+test('persistence failure after send cannot replay a durable review receipt', async t => {
+  const f = reviewFixture(t);
+  f.fs.writeFileSync(f.file, 'Review result');
+  let saved;
+  const persist = value => {
+    if (saved) throw Error('storage unavailable after send');
+    saved = JSON.parse(JSON.stringify(value));
+  };
+  await assert.rejects(tick(f.manifest, f.state, f.transport, persist, () => now), /storage unavailable after send/);
+  assert.deepEqual(f.sent, ['root']);
+  assert.equal(saved.reservations['review-ready'].status, 'pre-send');
+  assert.equal(f.fs.readdirSync(f.receipts).length, 1);
+  f.state.reservations = saved.reservations;
+  assert.equal((await f.run()).status, 'no-ready-action');
+  f.manifest.missionId = f.state.missionId = 'next-window';
+  f.state.reservations = {};
+  assert.equal((await f.run()).status, 'no-ready-action');
+  assert.deepEqual(f.sent, ['root']);
+});
+
+test('an unreadable pre-send receipt stays reserved without blocking an independent action', async t => {
+  const f = reviewFixture(t);
+  f.fs.writeFileSync(f.file, 'Review result');
+  let saved;
+  const persist = value => {
+    if (saved) throw Error('storage unavailable after send');
+    saved = JSON.parse(JSON.stringify(value));
+  };
+  await assert.rejects(tick(f.manifest, f.state, f.transport, persist, () => now), /storage unavailable after send/);
+  f.state.reservations = saved.reservations;
+  const prior = f.state.reservations['review-ready'];
+  f.transport.reviews.hasReservation = () => { throw Object.assign(Error('receipt stat failed'), {code:'EIO'}); };
+  f.manifest.actions.push({...f.manifest.actions[0], id:'independent', event:{kind:'ready'}});
+  f.transport.send = async () => ({accepted:true,messageId:'independent-message'});
+  const result = await f.run();
+  assert.equal(result.action, 'independent');
+  assert.deepEqual(result.evidenceErrors, [{action:'review-ready',code:'EIO'}]);
+  assert.deepEqual(f.state.reservations['review-ready'], prior);
+  assert.equal(f.fs.readdirSync(f.receipts).length, 1);
+  assert.equal((await f.run()).status, 'budget-exhausted');
+});

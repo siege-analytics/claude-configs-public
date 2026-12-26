@@ -309,6 +309,27 @@ history before any manual redelivery. The owner checks the actual verdict and
 current PR head and records its disposition on the existing task. Registration
 or notification alone does not approve a PR.
 
+An unavailable review artifact does not prevent other named actions from
+running. Unexpected evidence lookup errors are reported for the affected action.
+If mission-state persistence fails before the send, the script releases its own
+known-unsent receipt and restores the action for retry. A recovered pre-send
+state entry is retryable only for that same assignment after its receipt has
+been released. Preserve every receipt once a send starts, including reserved or
+uncertain ones, and reconcile native history before manual redelivery.
+
+Before registering a `review-file` action, verify that the installed matcher
+supports it. For rollback, stop the matcher through the host's automation
+controls and wait for any active tick to finish. Reconcile pending review-file
+assignments, receipts, native admissions and task dispositions. Retain all
+receipt and mission-state files. Atomically install a manifest compatible with
+the restored script, omitting unsupported review-file events while preserving
+the mission ID, existing action IDs and retained admission history. Return
+outstanding review results through the supported owner handoff. Then restore
+the verified older script and observe compatible action delivery before
+reenabling its schedule. Merely setting `enabled: false` in a manifest with
+unsupported events cannot make it compatible, because validation precedes the
+enabled check.
+
 Use the host's supported script action with a bounded timeout and a metadata
 check cadence appropriate to the named events. Disable the matcher when the
 window is closed. An event that is not ready does not invoke an LLM. Test
