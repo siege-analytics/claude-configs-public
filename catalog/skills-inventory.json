@@ -606,7 +606,6 @@
       "cascading-documentation",
       "coderabbit-response",
       "consolidate",
-      "cross-review",
       "decision-to-ticket",
       "distill-lessons",
       "engagement-post-mortem",
@@ -6309,10 +6308,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 23598,
-      "content_sha256": "865cacd239bdf850d6c02af85f4f97946c64bbd6c0ce9b7947de36900e96f67a",
+      "characters": 25180,
+      "content_sha256": "94b1582137f1e9bbc13d95ae599fe2c94fa0e205afe5cc9187102c3f8d252879",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 5900,
+      "estimated_tokens": 6295,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6349,7 +6348,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 204,
+      "lines": 225,
       "owner": [
         "unknown"
       ],
@@ -6772,10 +6771,10 @@
     },
     {
       "canonical_source": "skills/_tandem-agent-rules.md",
-      "characters": 7644,
-      "content_sha256": "e8a520fbf623b9b5de799759142768415f6e48846b9e31c45d38e7ddddfac430",
+      "characters": 7785,
+      "content_sha256": "118b2c9c9c2b0f04e99e05784f7206da87b731a8bfaf876b2eb33564b4151846",
       "description": "Always-on. Rules for coordinator, reviewer, and implementer agents working in tandem. Requires explicit role contracts, active collaborator supervision, review-only boundaries, authorization gates before role changes, durable handoffs, and re-review after implementation. No override flag except explicit operator authorization recorded in the work item or coordinator message.",
-      "estimated_tokens": 1911,
+      "estimated_tokens": 1947,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_tandem-agent-rules.md",
@@ -6784,6 +6783,7 @@
       "generated_outputs_verified": true,
       "inbound_source_references": [
         "RESOLVER.md",
+        "bin/_test/session_hierarchy_test.py",
         "catalog/generated-source-authority.json",
         "catalog/skill-lifecycle-bootstrap.json",
         "catalog/skill-lifecycle-legacy.json",
@@ -9446,6 +9446,7 @@
         "bin/_test/protected_policy_test.py",
         "bin/_test/resolve_load_set_test.py",
         "bin/_test/scanner_source_test.py",
+        "bin/_test/session_hierarchy_test.py",
         "bin/_test/skill_inventory_test.py",
         "hooks/_test/catalog_guard.test.sh",
         "hooks/_test/progressive_loading.test.sh",
@@ -9834,10 +9835,10 @@
     },
     {
       "canonical_source": "skills/cross-review/SKILL.md",
-      "characters": 11997,
-      "content_sha256": "a19d9f7222f07f6923ac616ec6ee8104b54c00d8bfa723ba6f9020a07fd6897d",
+      "characters": 12702,
+      "content_sha256": "96453f1fdd9b3885a15aadfd14750ef34594ffb49e2ede779d24261ab969e9c0",
       "description": "Multi-provider code review dispatcher. Discovers available LLM connections, selects an alternate provider (Claude\u2194Codex, Codex\u2194Gemini, etc.), and spawns a review session on that provider using a portable review skill. Falls back to same-provider review or the MCP cross-review server when no alternate is available.",
-      "estimated_tokens": 3000,
+      "estimated_tokens": 3176,
       "frontmatter_name": "cross-review",
       "generated_outputs": [
         "dist/nested/skills/cross-review",
@@ -9845,6 +9846,7 @@
       ],
       "generated_outputs_verified": true,
       "inbound_source_references": [
+        "bin/_test/session_hierarchy_test.py",
         "catalog/generated-source-authority.json",
         "catalog/skill-lifecycle-bootstrap.json",
         "catalog/skill-lifecycle-legacy.json",
@@ -9859,7 +9861,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 281,
+      "lines": 286,
       "owner": [
         "unknown"
       ],
@@ -9875,7 +9877,9 @@
       "rule_definitions": [],
       "slug": "cross-review",
       "source_path": "skills/cross-review/SKILL.md",
-      "test_evidence": [],
+      "test_evidence": [
+        "bin/_test/session_hierarchy_test.py"
+      ],
       "tier": "unclassified",
       "tier_basis": "no committed tier metadata",
       "verification": "unknown"
@@ -12918,6 +12922,7 @@
         "hooks/_test/task_mutation_guard_no_global_block.test.sh",
         "hooks/_test/test_evidence.py",
         "hooks/_test/test_guard.test.sh",
+        "hooks/_test/test_receipt_reads.py",
         "hooks/_test/think_package.test.sh",
         "hooks/_test/universal_mutation_gate.test.sh",
         "hooks/_test/universal_mutation_gate_831.test.sh",
@@ -13331,9 +13336,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2471351,
+    "characters": 2473779,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 617912,
+    "estimated_tokens": 618519,
     "item_count": 200,
     "kind_counts": {
       "project-rule": 1,
@@ -13354,7 +13359,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1296327,
-      "unclassified": 1075918
+      "unclassified": 1078346
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13366,11 +13371,11 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324109,
-      "unclassified": 269020
+      "unclassified": 269627
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 196,
     "without_source_references_count": 0,
-    "without_test_evidence_count": 100
+    "without_test_evidence_count": 99
   }
 }

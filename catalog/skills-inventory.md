@@ -7,12 +7,12 @@ This report describes committed source evidence. Missing references or tests do 
 ## Summary
 
 - Source items: **200**
-- Characters: **2,471,351**
-- Estimated tokens: **617,912** (character/4 estimate)
+- Characters: **2,473,779**
+- Estimated tokens: **618,519** (character/4 estimate)
 - Unknown owners: **196**
 - Unknown lifecycle states: **198**
 - Without tracked source references: **0**
-- Without heuristic test evidence: **100**
+- Without heuristic test evidence: **99**
 - Duplicate rule IDs: **0**
 - Current build-rubric D/F grades: **155**
 - Quality grades: C: 4, D: 22, F: 133, unknown: 41
@@ -35,7 +35,7 @@ This report describes committed source evidence. Missing references or tests do 
 | on-demand | 15 | 43,064 | 10,771 |
 | project | 4 | 56,042 | 14,012 |
 | reference | 69 | 1,296,327 | 324,109 |
-| unclassified | 112 | 1,075,918 | 269,020 |
+| unclassified | 112 | 1,078,346 | 269,627 |
 
 ## Largest source items
 
@@ -56,6 +56,7 @@ This report describes committed source evidence. Missing references or tests do 
 | `shelves--high-performance-django` | reference-shelf | 25,890 | 6,473 | `skills/shelves/django/high-performance-django/SKILL.md` |
 | `writing-tests` | rule | 25,880 | 6,470 | `skills/_writing-tests-rules.md` |
 | `shelves--contagious` | reference-shelf | 25,741 | 6,436 | `skills/shelves/marketing/contagious/SKILL.md` |
+| `session-coordination` | rule | 25,180 | 6,295 | `skills/_session-coordination-rules.md` |
 | `shelves--django-design-patterns` | reference-shelf | 25,160 | 6,290 | `skills/shelves/django/django-design-patterns/SKILL.md` |
 | `shelves--obviously-awesome` | reference-shelf | 24,799 | 6,200 | `skills/shelves/strategy/obviously-awesome/SKILL.md` |
 | `shelves--negotiation` | reference-shelf | 24,710 | 6,178 | `skills/shelves/sales/negotiation/SKILL.md` |
@@ -64,7 +65,6 @@ This report describes committed source evidence. Missing references or tests do 
 | `commit` | skill | 24,372 | 6,093 | `skills/commit/SKILL.md` |
 | `shelves--data-intensive` | reference-shelf | 23,688 | 5,922 | `skills/shelves/systems-architecture/data-intensive/SKILL.md` |
 | `hostile-review` | skill | 23,661 | 5,916 | `skills/hostile-review/SKILL.md` |
-| `session-coordination` | rule | 23,598 | 5,900 | `skills/_session-coordination-rules.md` |
 | `shelves--cro-methodology` | reference-shelf | 22,720 | 5,680 | `skills/shelves/marketing/cro-methodology/SKILL.md` |
 
 ## Evidence gaps
@@ -73,7 +73,7 @@ This report describes committed source evidence. Missing references or tests do 
 - Unknown owners: 196
 - Unknown lifecycle: 198
 - No tracked source references: 0
-- No heuristic test evidence: 100
+- No heuristic test evidence: 99
 
 These are Phase 1 inputs, not automatic retirement decisions.
 

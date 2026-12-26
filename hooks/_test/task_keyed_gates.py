@@ -1851,7 +1851,21 @@ class GraphQLReview(unittest.TestCase):
             with self.subTest(bad=bad):
                 self.assertEqual(self.g.hook(bad).returncode, 2)
         self.assertEqual(self.g.hook(cmd, env={**self.g.env, 'GH_REPO':'other/repo'}).returncode, 2)
+        self.assertEqual(self.g.hook(cmd, env={**self.g.env, 'GH_HOST':'other.example'}).returncode, 2)
         self.assertEqual(self.g.hook(cmd, env={k:v for k,v in self.g.env.items() if k!='CCP_TASK_ID'}).returncode, 2)
+        # A preflight head read cannot pin gh pr review's eventual submission.
+        self.assertEqual(self.g.hook('gh pr review 99 --repo siege-analytics/synthetic --approve').returncode, 2)
+        # The historical candidate's wildcard policy must not replace an exact grant.
+        write(policy, {'schema_version':1, 'grants':[{'repository':'siege-analytics/*','actors':['agent[bot]'],'authors':['operator']}]})
+        self.assertEqual(self.g.hook(cmd).returncode, 2)
+        write(policy, {'schema_version':1, 'grants':[{'repository':'siege-analytics/synthetic','actors':['agent[bot]'],'authors':['operator']}]})
+        for state, draft in [('OPEN', True), ('CLOSED', False)]:
+            pr.update(state=state, isDraft=draft)
+            self.proof.write_text(json.dumps({'data': {'viewer': {'login':'agent[bot]'}, 'repository': {'pullRequest':pr}}}))
+            self.assertEqual(self.g.hook(cmd).returncode, 2)
+        pr.update(state='OPEN', isDraft=False)
+        self.proof.write_text(json.dumps({'data': {'viewer': {'login':'agent[bot]'}, 'repository': {'pullRequest':pr}}}))
+        self.assertEqual(self.g.hook(cmd).returncode, 0)
         for bad_author in (None, {'login':None}, {'login':'agent[bot]'}):
             pr['author'] = bad_author
             self.proof.write_text(json.dumps({'data': {'viewer': {'login':'agent[bot]'}, 'repository': {'pullRequest':pr}}}))

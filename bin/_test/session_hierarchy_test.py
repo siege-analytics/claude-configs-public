@@ -59,6 +59,26 @@ class SessionHierarchyTest(unittest.TestCase):
         self.assertIn("live `isprocessing` state", controls)
         self.assertIn("then set the existing `delete-me` label and verify both values", controls)
 
+    def test_craft_hub_mode_and_continuation_preserve_live_ownership(self):
+        coordination = (ROOT / "skills/_session-coordination-rules.md").read_text().lower()
+        self.assertIn("`codingmode: false` for a hub or coordinator", coordination)
+        self.assertIn("verify callable list, get-info,", coordination)
+        self.assertIn("update\nthe canonical dispatch roster", coordination)
+        self.assertIn("native continuation does not transfer child parentage", coordination)
+        self.assertIn("an archived predecessor can still receive messages", coordination)
+        self.assertIn("preserve that work and make the active predecessor visible", coordination)
+
+    def test_coding_mode_returns_use_the_declared_receipt(self):
+        coordination = (ROOT / "skills/_session-coordination-rules.md").read_text().lower()
+        tandem = (ROOT / "skills/_tandem-agent-rules.md").read_text().lower()
+        review = (ROOT / "skills/cross-review/SKILL.md").read_text().lower()
+        self.assertIn("choose an explicit receipt\nreturn path at dispatch", coordination)
+        self.assertIn("the hub reads that exact receipt", coordination)
+        self.assertIn("do not spawn a messenger", coordination)
+        self.assertIn("where exposed, or their explicitly authorized own-session receipt", tandem)
+        self.assertIn("designate the reviewer's own permitted", review)
+        self.assertIn("do not send a messenger", review)
+
     def test_automatic_rotation_is_bounded_without_pausing_the_mission(self):
         coordination = (ROOT / "skills/_session-coordination-rules.md").read_text().lower()
         recovery = (ROOT / "skills/stalled-session-recovery/SKILL.md").read_text().lower()

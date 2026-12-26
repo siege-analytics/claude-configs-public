@@ -36,7 +36,7 @@ Vague assent such as "looks good" does not itself expand a review-only role. A s
 
 ## Direct posting policy
 
-Default: spawned reviewers report to the coordinator via `send_agent_message`; the coordinator posts external PR/ticket comments after checking the body. A reviewer may post directly to GitHub/Linear/etc. only when the role contract explicitly grants `comment-only` external posting and forbids code mutation. Direct comment permission is not implementation permission.
+Default: spawned reviewers report to the coordinator via `send_agent_message` where exposed, or their explicitly authorized own-session receipt return path when native messaging is hidden. The coordinator reads the completed result and posts external PR/ticket comments after checking the body. A reviewer may post directly to GitHub/Linear/etc. only when the role contract explicitly grants `comment-only` external posting and forbids code mutation. Direct comment permission is not implementation permission.
 
 ## Pause/resume protocol
 
