@@ -39,6 +39,25 @@ fix was re-reviewed. No secret value appeared in any report.
   exit 2 through the real task-mutation hook, the removed function has no remaining
   reference, and the 24-test suite passes.
 
+## Round 8: post-merge review
+
+develop advanced to `e1fe3b160ce5514b4b94863c0ca8eef1c575dd26` (the literal curl
+output-path repair). It was merged additively (only the CHANGELOG conflicted; both
+entries kept; the skill inventory regenerated and unchanged). The reviewer examined the
+exact diff of the merged branch against develop. Verdict: **no must-fix.**
+
+- The helper-execution check in `action()` runs before the curl model in `_action`,
+  so the curl `-o` model cannot pre-empt it; `curl ... && python3 <helper>` and an env
+  prefix after `;` are still refused.
+- A curl `-o` into another session's tree (absolute, relative and `../`) still exits 2
+  through the cross-session guard; `-o` onto the own session's task gate is blocked as
+  a Task control file.
+- A helper path in a curl `-o`, URL or `/tmp` output does not trip the detector.
+  `curl -o <helper path>` is allowed, exactly like `touch` and `cp` onto the scaffold
+  path at baseline (outside any Task scope), so it is not a regression.
+- No conflict markers; both `native_session_bootstrap_1866.py` (24 tests) and
+  `curl_output_path.py` (17 tests) pass.
+
 ## Residual limits the reviewer agreed are documented, not defects
 
 - Indirection through a variable or command substitution, stdin piped into a shell
