@@ -21,6 +21,18 @@ def main():
  assert a==M.select(manifest,inventory,"review this Python pull request", "github.com/siege-analytics/siege_utilities")
  coordination=M.select(manifest,inventory,"Consolidate duplicate Workspace Config sessions, respawn the steward and transfer its workers to the successor")
  assert coordination["state"]=="matched" and [x["slug"] for x in coordination["selected"]]==["session-coordination"]
+ for prompt in ("Respawn the foreman and transfer its pending spokes to its successor.", "Respawn the FTH.", "Respawn the hub."):
+  coordination=M.select(manifest,inventory,prompt)
+  assert coordination["state"]=="matched" and [x["slug"] for x in coordination["selected"]]==["session-coordination"],(prompt,coordination)
+ for prompt in ("Read the foreman dashboard.", "Inspect FTH activity.", "Respawn the foremanship process.", "Respawn the FTHelper process."):
+  unrelated=M.select(manifest,inventory,prompt)
+  assert not any(x["slug"]=="session-coordination" for x in unrelated["selected"]),(prompt,unrelated)
+ # Foreman also names a Ruby process manager. Screen only the ambiguous alias.
+ for prompt in ("Respawn the Foreman process in the Ruby application.", "Respawn the foreman-service."):
+  result=M.select(manifest,inventory,prompt)
+  assert "session-coordination" not in [x["slug"] for x in result["selected"]],(prompt,result)
+ mixed=M.select(manifest,inventory,"Respawn the foreman process and transfer child sessions to their owner.")
+ assert "session-coordination" in [x["slug"] for x in mixed["selected"]],mixed
  for prompt in ("Update?", "Status?", "Continue.", "Resume.", "Where are you in the plan?", "Keep going.", "Resume the work.", "You stopped again.", "Why did you stop?", "Do not stop until deployment is verified.", "What is your next authorized action?"):
   continuity=M.select(manifest,inventory,prompt)
   assert continuity["state"]=="matched" and [x["slug"] for x in continuity["selected"]]==["autonomy"],(prompt,continuity)

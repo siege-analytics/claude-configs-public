@@ -268,9 +268,10 @@ a mission ID, a start and expiry (at most two hours apart), an explicit enabled
 flag, a maximum of six dispatches, role-to-existing-root bindings, and at most
 six concrete work actions. Each role binds the exact session ID, model and
 connection. Every action has a unique ID, role, bounded outcome instruction and
-either an explicitly ready event or a `child-final` event with the exact child
-and parent IDs, prior message timestamp and prior final-message ID (null when
-none was observed). No new sessions are created. A child-final event requires a
+one of three events. Use `ready` for an already actionable outcome,
+`review-file` for an assigned PR review as described below, or `child-final`
+with the exact child and parent IDs, prior message timestamp and prior
+final-message ID (null when none was observed). No new sessions are created. A child-final event requires a
 new final message from the identified child, the owner still idle, and no later
 owner activity suggesting a native return was already consumed.
 
@@ -286,6 +287,48 @@ operator recovery. The script records an admission receipt only on affirmative
 RPC acknowledgement, never claims that the model completed work, and does not
 replay ambiguous admission. The metadata-to-send race is not atomic; verify
 actual delivery and useful output through the host.
+
+For a PR review assignment, use a `review-file` event when the reader can write
+a result to its own session data directory. Bind the current parent and child,
+the full PR head, and the exact filename before assigning the read. For example:
+
+```json
+{"kind":"review-file","sessionId":"reader-id","parentId":"foreman-id","head":"0123456789abcdef0123456789abcdef01234567","artifact":"review-123-01234567.md"}
+```
+
+An idle reader's regular, nonempty file triggers one notification to the idle
+parent even if the parent has handled another task in the meantime. To recover an already completed review, enroll its existing file only after
+checking that its exact verdict is still outstanding. The same reader, PR head
+and filename identify one result even if the file is rewritten. For a required
+second independent review of the same head, bind the other assigned reader.
+A different file from a reused reader does not satisfy the assignment. The matcher checks
+the path without reading the review text. It reserves the reader, revision and
+file on disk before sending, across mission renewals and parent transfers.
+A reserved or uncertain result requires reconciliation against native message
+history before any manual redelivery. The owner checks the actual verdict and
+current PR head and records its disposition on the existing task. Registration
+or notification alone does not approve a PR.
+
+An unavailable review artifact does not prevent other named actions from
+running. Unexpected evidence lookup errors are reported for the affected action.
+If mission-state persistence fails before the send, the script releases its own
+known-unsent receipt and restores the action for retry. A recovered pre-send
+state entry is retryable only for that same assignment after its receipt has
+been released. Preserve every receipt once a send starts, including reserved or
+uncertain ones, and reconcile native history before manual redelivery.
+
+Before registering a `review-file` action, verify that the installed matcher
+supports it. For rollback, stop the matcher through the host's automation
+controls and wait for any active tick to finish. Reconcile pending review-file
+assignments, receipts, native admissions and task dispositions. Retain all
+receipt and mission-state files. Atomically install a manifest compatible with
+the restored script, omitting unsupported review-file events while preserving
+the mission ID, existing action IDs and retained admission history. Return
+outstanding review results through the supported owner handoff. Then restore
+the verified older script and observe compatible action delivery before
+reenabling its schedule. Merely setting `enabled: false` in a manifest with
+unsupported events cannot make it compatible, because validation precedes the
+enabled check.
 
 Use the host's supported script action with a bounded timeout and a metadata
 check cadence appropriate to the named events. Disable the matcher when the

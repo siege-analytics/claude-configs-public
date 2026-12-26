@@ -24,3 +24,189 @@ test('expiry during metadata check and owner becoming busy cannot dispatch',asyn
 
 test('cross-workspace metadata and stale final identity cannot dispatch',async()=>{for(const change of [t=>t.sessions.root.workspaceId='other',t=>t.sessions.worker.workspaceId='other',t=>t.sessions.worker.lastFinalMessageId='old-final']){const t=setup();change(t);assert.equal((await t.run()).status,'no-ready-action');}});
 test('admission without acknowledgement identity is unknown and not replayed',async()=>{const t=setup();t.transport.send=async()=>({accepted:true});assert.equal((await t.run()).status,'admission-unknown');assert.equal((await t.run()).status,'no-ready-action');});
+
+function reviewFixture(t) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const {tmpdir} = require('node:os');
+  const {reviewFiles} = require('./mission-continuation.cjs');
+  const workspace = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'mission-review-')));
+  t.after(() => fs.rmSync(workspace, {recursive:true, force:true}));
+  const data = path.join(workspace, 'sessions/worker/data');
+  const receipts = path.join(workspace, 'mission-continuation');
+  fs.mkdirSync(data, {recursive:true});
+  fs.mkdirSync(receipts);
+  const fixture = setup();
+  const event = {kind:'review-file', sessionId:'worker', parentId:'root',
+    head:'0123456789abcdef0123456789abcdef01234567', artifact:'review-123-01234567.md'};
+  fixture.manifest.actions[0].event = event;
+  fixture.sessions.root.lastMessageAt = 800;
+  fixture.transport.reviews = reviewFiles(workspace, receipts);
+  return {...fixture, fs, path, data, receipts, event, file:path.join(data, event.artifact)};
+}
+
+test('later unrelated parent activity cannot consume an exact review receipt', async t => {
+  const f = reviewFixture(t);
+  f.fs.writeFileSync(f.file, 'Changes required.');
+  let message;
+  f.transport.send = async (id, body) => { message = body; return {accepted:true,messageId:'admitted'}; };
+  assert.equal((await f.run()).status, 'submitted');
+  assert.ok(message.includes('sessions/worker/data/' + f.event.artifact));
+  assert.ok(message.includes(f.event.head));
+  const [receipt] = f.fs.readdirSync(f.receipts);
+  assert.equal(JSON.parse(f.fs.readFileSync(f.path.join(f.receipts, receipt))).messageId, 'admitted');
+  f.manifest.missionId = f.state.missionId = 'next-window';
+  f.state.reservations = {};
+  assert.equal((await f.run()).status, 'no-ready-action');
+});
+
+test('review waits for the requested physical file from the bound idle reader', async t => {
+  const f = reviewFixture(t);
+  const other = f.path.join(f.data, 'review-222-abcdef01.md');
+  f.fs.writeFileSync(other, 'A different assignment');
+  assert.equal((await f.run()).status, 'no-ready-action');
+  f.fs.symlinkSync(other, f.file);
+  assert.equal((await f.run()).status, 'no-ready-action');
+  f.fs.unlinkSync(f.file);
+  f.fs.writeFileSync(f.file, '');
+  assert.equal((await f.run()).status, 'no-ready-action');
+  f.fs.writeFileSync(f.file, 'Review result');
+  for (const change of [{parentSessionId:'retired'}, {workspaceId:'other'}, {isArchived:true}, {isProcessing:true}]) {
+    const old = f.sessions.worker;
+    f.sessions.worker = {...old,...change};
+    assert.equal((await f.run()).status,'no-ready-action');
+    f.sessions.worker = old;
+  }
+  assert.equal(f.fs.readdirSync(f.receipts).length, 0);
+});
+
+test('review validation rejects traversal, invalid PR number and mismatched head', async t => {
+  const f = reviewFixture(t);
+  for (const artifact of ['../review-123-01234567.md','review-0-01234567.md','review-123-76543210.md']) {
+    f.event.artifact = artifact;
+    assert.throws(() => validate(f.manifest), /invalid review/);
+  }
+});
+
+test('uncertain review admission remains reserved when the mission and owner change', async t => {
+  const f = reviewFixture(t);
+  f.fs.writeFileSync(f.file, 'Review result');
+  f.transport.send = async () => { throw Error('lost response'); };
+  assert.equal((await f.run()).status,'admission-unknown');
+  f.manifest.missionId = f.state.missionId = 'successor-mission';
+  f.manifest.owners.product.sessionId = f.event.parentId = f.sessions.worker.parentSessionId = 'new-root';
+  f.sessions['new-root'] = {...f.sessions.root,id:'new-root'};
+  f.state.reservations = {};
+  assert.equal((await f.run()).status,'no-ready-action');
+});
+
+test('a looping review symlink leaves an independent ready action eligible', async t => {
+  const f = reviewFixture(t);
+  f.fs.symlinkSync(f.file, f.file);
+  f.manifest.actions.push({...f.manifest.actions[0], id:'independent', event:{kind:'ready'}});
+  f.transport.send = async () => ({accepted:true,messageId:'independent-message'});
+  assert.equal((await f.run()).action, 'independent');
+  assert.deepEqual(Object.keys(f.state.reservations), ['independent']);
+  assert.deepEqual(f.fs.readdirSync(f.receipts), []);
+});
+
+test('an unexpected evidence stat failure is reported without blocking later actions', async t => {
+  const f = reviewFixture(t);
+  f.transport.reviews.present = () => { throw Object.assign(Error('stat denied'), {code:'EACCES'}); };
+  f.manifest.actions.push({...f.manifest.actions[0], id:'independent', event:{kind:'ready'}});
+  f.transport.send = async () => ({accepted:true,messageId:'independent-message'});
+  const result = await f.run();
+  assert.equal(result.action, 'independent');
+  assert.deepEqual(result.evidenceErrors, [{action:'review-ready',code:'EACCES'}]);
+  assert.deepEqual(Object.keys(f.state.reservations), ['independent']);
+});
+
+test('a failed pre-send persist releases the never-sent review reservation', async t => {
+  const f = reviewFixture(t);
+  f.fs.writeFileSync(f.file, 'Review result');
+  for (const writeBeforeError of [false, true]) {
+    let writes = 0;
+    let saved;
+    const persist = value => {
+      if (++writes === 1) {
+        if (writeBeforeError) saved = JSON.parse(JSON.stringify(value));
+        throw Error('pre-send persist failed');
+      }
+      saved = JSON.parse(JSON.stringify(value));
+    };
+    await assert.rejects(tick(f.manifest, f.state, f.transport, persist, () => now), /pre-send persist failed/);
+    assert.equal(f.sent.length, 0);
+    assert.deepEqual(f.fs.readdirSync(f.receipts), []);
+    assert.deepEqual(f.state.reservations, {});
+    assert.deepEqual(saved.reservations, {});
+  }
+  assert.equal((await f.run()).status, 'submitted');
+  assert.deepEqual(f.sent, ['root']);
+});
+
+test('a stale pre-send state entry recovers after rollback persistence also failed', async t => {
+  const f = reviewFixture(t);
+  f.fs.writeFileSync(f.file, 'Review result');
+  let saved;
+  let writes = 0;
+  const persist = value => {
+    if (++writes === 1) saved = JSON.parse(JSON.stringify(value));
+    throw Error('storage unavailable');
+  };
+  await assert.rejects(tick(f.manifest, f.state, f.transport, persist, () => now), /storage unavailable/);
+  assert.equal(f.sent.length, 0);
+  assert.equal(saved.reservations['review-ready'].status, 'pre-send');
+  assert.deepEqual(f.fs.readdirSync(f.receipts), []);
+  f.state.reservations = saved.reservations;
+  const originalHead = f.event.head;
+  f.event.head = '01234567' + 'f'.repeat(32);
+  assert.equal((await f.run()).status, 'no-ready-action');
+  assert.equal(f.sent.length, 0);
+  f.event.head = originalHead;
+  f.manifest.maxDispatches = 1;
+  assert.equal((await f.run()).status, 'submitted');
+  assert.deepEqual(f.sent, ['root']);
+  assert.equal((await f.run()).status, 'budget-exhausted');
+});
+
+test('persistence failure after send cannot replay a durable review receipt', async t => {
+  const f = reviewFixture(t);
+  f.fs.writeFileSync(f.file, 'Review result');
+  let saved;
+  const persist = value => {
+    if (saved) throw Error('storage unavailable after send');
+    saved = JSON.parse(JSON.stringify(value));
+  };
+  await assert.rejects(tick(f.manifest, f.state, f.transport, persist, () => now), /storage unavailable after send/);
+  assert.deepEqual(f.sent, ['root']);
+  assert.equal(saved.reservations['review-ready'].status, 'pre-send');
+  assert.equal(f.fs.readdirSync(f.receipts).length, 1);
+  f.state.reservations = saved.reservations;
+  assert.equal((await f.run()).status, 'no-ready-action');
+  f.manifest.missionId = f.state.missionId = 'next-window';
+  f.state.reservations = {};
+  assert.equal((await f.run()).status, 'no-ready-action');
+  assert.deepEqual(f.sent, ['root']);
+});
+
+test('an unreadable pre-send receipt stays reserved without blocking an independent action', async t => {
+  const f = reviewFixture(t);
+  f.fs.writeFileSync(f.file, 'Review result');
+  let saved;
+  const persist = value => {
+    if (saved) throw Error('storage unavailable after send');
+    saved = JSON.parse(JSON.stringify(value));
+  };
+  await assert.rejects(tick(f.manifest, f.state, f.transport, persist, () => now), /storage unavailable after send/);
+  f.state.reservations = saved.reservations;
+  const prior = f.state.reservations['review-ready'];
+  f.transport.reviews.hasReservation = () => { throw Object.assign(Error('receipt stat failed'), {code:'EIO'}); };
+  f.manifest.actions.push({...f.manifest.actions[0], id:'independent', event:{kind:'ready'}});
+  f.transport.send = async () => ({accepted:true,messageId:'independent-message'});
+  const result = await f.run();
+  assert.equal(result.action, 'independent');
+  assert.deepEqual(result.evidenceErrors, [{action:'review-ready',code:'EIO'}]);
+  assert.deepEqual(f.state.reservations['review-ready'], prior);
+  assert.equal(f.fs.readdirSync(f.receipts).length, 1);
+  assert.equal((await f.run()).status, 'budget-exhausted');
+});
