@@ -2972,8 +2972,8 @@
   },
   "schema_version": 1,
   "summary": {
-    "authoritative_item_count": 200,
+    "authoritative_item_count": 201,
     "legacy_exception_count": 198,
-    "metadata_complete_count": 2
+    "metadata_complete_count": 3
   }
 }

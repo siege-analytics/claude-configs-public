@@ -244,29 +244,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_definition-of-done-rules.md",
           "file_count": 1,
-          "tree_sha256": "f92302cd90bf63d63f7526fd338a3d6e471450b44884303e9b96d33e964995e8"
+          "tree_sha256": "bed3b60d256ecf6ff2c34b554d9b4216c33c26241961cb107d6a53c01949a1e3"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_definition-of-done-rules.md",
           "file_count": 1,
-          "tree_sha256": "f92302cd90bf63d63f7526fd338a3d6e471450b44884303e9b96d33e964995e8"
+          "tree_sha256": "bed3b60d256ecf6ff2c34b554d9b4216c33c26241961cb107d6a53c01949a1e3"
         },
         "flat": {
           "destination": "dist/flat/skills/_definition-of-done-rules.md",
           "file_count": 1,
-          "tree_sha256": "f92302cd90bf63d63f7526fd338a3d6e471450b44884303e9b96d33e964995e8"
+          "tree_sha256": "bed3b60d256ecf6ff2c34b554d9b4216c33c26241961cb107d6a53c01949a1e3"
         },
         "nested": {
           "destination": "dist/nested/skills/_definition-of-done-rules.md",
           "file_count": 1,
-          "tree_sha256": "f92302cd90bf63d63f7526fd338a3d6e471450b44884303e9b96d33e964995e8"
+          "tree_sha256": "bed3b60d256ecf6ff2c34b554d9b4216c33c26241961cb107d6a53c01949a1e3"
         }
       },
       "canonical_source": "skills/_definition-of-done-rules.md",
       "kind": "rule",
       "slug": "definition-of-done",
       "source_file_count": 1,
-      "source_tree_sha256": "1c76ba5d95b201cb7b0a3c3c69a1a1788f845818566c2ec569974b21f80520e6"
+      "source_tree_sha256": "90a379c95b08c5ff45c1e2e723ea4bce59add042cdae231ee7564f41dc7ff34d"
     },
     {
       "artifacts": {
@@ -911,29 +911,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_ticket-lifecycle-rules.md",
           "file_count": 1,
-          "tree_sha256": "628a722fa5cf9779812b20a1087573cf2f4d148a13a34bcc4a14dd8397c55f29"
+          "tree_sha256": "13707106040146cabc98b22f11279763ed79cfb9a3fd74ef4e9c8b35df9544d1"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_ticket-lifecycle-rules.md",
           "file_count": 1,
-          "tree_sha256": "628a722fa5cf9779812b20a1087573cf2f4d148a13a34bcc4a14dd8397c55f29"
+          "tree_sha256": "13707106040146cabc98b22f11279763ed79cfb9a3fd74ef4e9c8b35df9544d1"
         },
         "flat": {
           "destination": "dist/flat/skills/_ticket-lifecycle-rules.md",
           "file_count": 1,
-          "tree_sha256": "628a722fa5cf9779812b20a1087573cf2f4d148a13a34bcc4a14dd8397c55f29"
+          "tree_sha256": "13707106040146cabc98b22f11279763ed79cfb9a3fd74ef4e9c8b35df9544d1"
         },
         "nested": {
           "destination": "dist/nested/skills/_ticket-lifecycle-rules.md",
           "file_count": 1,
-          "tree_sha256": "628a722fa5cf9779812b20a1087573cf2f4d148a13a34bcc4a14dd8397c55f29"
+          "tree_sha256": "13707106040146cabc98b22f11279763ed79cfb9a3fd74ef4e9c8b35df9544d1"
         }
       },
       "canonical_source": "skills/_ticket-lifecycle-rules.md",
       "kind": "rule",
       "slug": "ticket-lifecycle",
       "source_file_count": 1,
-      "source_tree_sha256": "4517636230ef9dddd673a7c38ccf539a64555fd7ec4788cf6a2ab224b91ae34b"
+      "source_tree_sha256": "4cf191da25d6fa763deae0b42d19fdc13f8b64c0eb12951e9b840e3fcee90488"
     },
     {
       "artifacts": {
@@ -1375,29 +1375,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/close-ticket",
           "file_count": 1,
-          "tree_sha256": "d50437cb277ce1df79de88f11d95ab92894b89d9b76b2858427de606e1d30b1b"
+          "tree_sha256": "d9ce1b679d92ae5ab3e5a5a65facc86c31b1aa1aa01c7a1cec8cdbcc71f86507"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/close-ticket",
           "file_count": 1,
-          "tree_sha256": "d50437cb277ce1df79de88f11d95ab92894b89d9b76b2858427de606e1d30b1b"
+          "tree_sha256": "d9ce1b679d92ae5ab3e5a5a65facc86c31b1aa1aa01c7a1cec8cdbcc71f86507"
         },
         "flat": {
           "destination": "dist/flat/skills/close-ticket",
           "file_count": 1,
-          "tree_sha256": "d50437cb277ce1df79de88f11d95ab92894b89d9b76b2858427de606e1d30b1b"
+          "tree_sha256": "d9ce1b679d92ae5ab3e5a5a65facc86c31b1aa1aa01c7a1cec8cdbcc71f86507"
         },
         "nested": {
           "destination": "dist/nested/skills/close-ticket",
           "file_count": 1,
-          "tree_sha256": "d50437cb277ce1df79de88f11d95ab92894b89d9b76b2858427de606e1d30b1b"
+          "tree_sha256": "d9ce1b679d92ae5ab3e5a5a65facc86c31b1aa1aa01c7a1cec8cdbcc71f86507"
         }
       },
       "canonical_source": "skills/close-ticket/SKILL.md",
       "kind": "skill",
       "slug": "close-ticket",
       "source_file_count": 1,
-      "source_tree_sha256": "de601382af229ce45e28a2020c337ec3eef1e22a6a28d7b7ff8758679e31fb63"
+      "source_tree_sha256": "b56413576b553c584847de8ae6f22087ba24569ea33a204b8215286040f8b686"
     },
     {
       "artifacts": {
@@ -2158,29 +2158,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/merge",
           "file_count": 1,
-          "tree_sha256": "4f291f00a8c6a3fe624fe04c83465501c8f5340f0336b82e21a17ab35aa5d057"
+          "tree_sha256": "398d48a3dad116d1be094ec5f2b9e0e401ee1a5ec93294794cbdc6256efbf9c1"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/merge",
           "file_count": 1,
-          "tree_sha256": "4f291f00a8c6a3fe624fe04c83465501c8f5340f0336b82e21a17ab35aa5d057"
+          "tree_sha256": "398d48a3dad116d1be094ec5f2b9e0e401ee1a5ec93294794cbdc6256efbf9c1"
         },
         "flat": {
           "destination": "dist/flat/skills/merge",
           "file_count": 1,
-          "tree_sha256": "4f291f00a8c6a3fe624fe04c83465501c8f5340f0336b82e21a17ab35aa5d057"
+          "tree_sha256": "398d48a3dad116d1be094ec5f2b9e0e401ee1a5ec93294794cbdc6256efbf9c1"
         },
         "nested": {
           "destination": "dist/nested/skills/merge",
           "file_count": 1,
-          "tree_sha256": "4f291f00a8c6a3fe624fe04c83465501c8f5340f0336b82e21a17ab35aa5d057"
+          "tree_sha256": "398d48a3dad116d1be094ec5f2b9e0e401ee1a5ec93294794cbdc6256efbf9c1"
         }
       },
       "canonical_source": "skills/merge/SKILL.md",
       "kind": "skill",
       "slug": "merge",
       "source_file_count": 1,
-      "source_tree_sha256": "04916e78dfd103d1402bc9e3aff1865657bce2527b5157227f5b69fc4547e345"
+      "source_tree_sha256": "fcd1b1b3af9b32ade85265ddda7acf3953f0270da7ab18fd14b851d998828485"
     },
     {
       "artifacts": {
@@ -2442,6 +2442,35 @@
       "slug": "pre-work-check",
       "source_file_count": 1,
       "source_tree_sha256": "dae727b48071ee50207a8225e8f91ab158d11d85e771bc9eabe78c36a52fdd55"
+    },
+    {
+      "artifacts": {
+        "claude-code": {
+          "destination": "dist/claude-code/skills/production-acceptance",
+          "file_count": 1,
+          "tree_sha256": "9e54f34a59b5ee8338ac60947a148f920d6c18ad716a7f93ee9a1fdd02a5a3df"
+        },
+        "craft-agent": {
+          "destination": "dist/craft-agent/skills/production-acceptance",
+          "file_count": 1,
+          "tree_sha256": "9e54f34a59b5ee8338ac60947a148f920d6c18ad716a7f93ee9a1fdd02a5a3df"
+        },
+        "flat": {
+          "destination": "dist/flat/skills/production-acceptance",
+          "file_count": 1,
+          "tree_sha256": "9e54f34a59b5ee8338ac60947a148f920d6c18ad716a7f93ee9a1fdd02a5a3df"
+        },
+        "nested": {
+          "destination": "dist/nested/skills/production-acceptance",
+          "file_count": 1,
+          "tree_sha256": "9e54f34a59b5ee8338ac60947a148f920d6c18ad716a7f93ee9a1fdd02a5a3df"
+        }
+      },
+      "canonical_source": "skills/production-acceptance/SKILL.md",
+      "kind": "skill",
+      "slug": "production-acceptance",
+      "source_file_count": 1,
+      "source_tree_sha256": "8c49bd72380138721bd13e3d3526b1a54c6ea0b92c886564caf24cf39ed8a64c"
     },
     {
       "artifacts": {
@@ -5810,11 +5839,11 @@
   ],
   "schema_version": 1,
   "summary": {
-    "artifact_snapshot_count": 812,
-    "canonical_source_count": 200,
+    "artifact_snapshot_count": 816,
+    "canonical_source_count": 201,
     "destination_collision_count": 0,
-    "generated_file_mapping_count": 2960,
-    "source_owned_file_count": 740,
+    "generated_file_mapping_count": 2964,
+    "source_owned_file_count": 741,
     "support_source_count": 3,
     "unowned_generated_file_count": 0
   },

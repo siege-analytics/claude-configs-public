@@ -10,7 +10,7 @@ CHILD_TIMEOUT=60
 def run_bounded(argv,timeout=CHILD_TIMEOUT):return subprocess.run(argv,text=True,capture_output=True,timeout=timeout)
 def inv():
  def i(s,k="skill"):return {"slug":s,"kind":k,"characters":100,"estimated_tokens":25}
- slugs=["branch","commit","create-pr","merge","code-review","skillbuilder","ticket-guard","create-ticket","update-ticket","close-ticket","ci-billing-failure-merge","coding","python","testing-frameworks","test-coverage-audit","sql","spatial","spark","databricks","unity-catalog","pipeline-jobs","analysis","scala-on-spark","postgis","geopandas","sedona","duckdb-spatial","django","django-rest-framework","react","typescript","vue","rust","stalled-session-recovery","autonomy","session-coordination","runtime-context","ask-questions","develop-guard","siege-utilities--hostile-review","siege-utilities--notebook-impact","siege-utilities--error-path-tests"]
+ slugs=["branch","commit","create-pr","merge","code-review","skillbuilder","ticket-guard","create-ticket","update-ticket","close-ticket","ci-billing-failure-merge","coding","python","testing-frameworks","test-coverage-audit","sql","spatial","spark","databricks","unity-catalog","pipeline-jobs","analysis","scala-on-spark","postgis","geopandas","sedona","duckdb-spatial","django","django-rest-framework","react","typescript","vue","rust","stalled-session-recovery","autonomy","session-coordination","runtime-context","ask-questions","develop-guard","production-acceptance","siege-utilities--hostile-review","siege-utilities--notebook-impact","siege-utilities--error-path-tests"]
  return {"items":[i(s,"project-skill" if s.startswith("siege-utilities--") else "rule" if s in {"autonomy","session-coordination"} else "skill") for s in slugs]+[i("siege-utilities--rules","project-rule"),i("shelves--security","shelf-item")]}
 def main():
  manifest=json.loads((ROOT/"catalog/resolver-manifest.json").read_text()); inventory=inv()
@@ -89,6 +89,47 @@ def main():
   assert handoff["state"]=="matched" and [x["slug"] for x in handoff["selected"]]==["runtime-context"],(prompt,handoff)
  generic=M.select(manifest,inventory,"write a friendly greeting","other/repo")
  assert generic["state"]=="unknown" and generic["selected"]==[] and generic["project"] is None
+ for prompt in (
+  "Deploy the dashboard to production and verify it works.",
+  "Please deploy it.",
+  "Deploy and verify the release.",
+  "Finish the deployment.",
+  "Close the production delivery ticket.",
+  "Verify the feature works in production.",
+  "Get the service running on the live site.",
+  "Make the dashboard work in production.",
+  "Deploy it to staging and then deploy it to production.",
+  "Deploy the service to staging, then to production.",
+  "Close this ticket after verifying it is working in production.",
+  "Run the production acceptance check.",
+  "Write the implementation; then promote the change to production.",
+  "[skill:production-acceptance]",
+ ):
+  result=M.select(manifest,inventory,prompt,"other/repo")
+  assert result["state"]=="matched" and "production-acceptance" in [x["slug"] for x in result["selected"]],(prompt,result)
+ for prompt in (
+  "Implement a fix; deployment is out of scope.",
+  "Deploy the feature as an implementation-only demonstration.",
+  "Write documentation about production deployment.",
+  "Review this production SQL query.",
+  "Do not deploy to production.",
+  "Design a deployment plan for production.",
+  "Check the deployment plan.",
+  "Deploy the application to staging.",
+  "Verify the local deployment.",
+  "Verify the staging deployment.",
+  "Verify the non-production deployment.",
+  "Verify deployment in QA.",
+  "Deploy the feature to the preview environment.",
+  "Check the rollout in our test environment.",
+  "Review and verify the production acceptance plan.",
+  "Verify the rollout in a local test environment.",
+  "Close ticket #123.",
+  "What does production deployment mean?",
+  "Review the production deployment options.",
+ ):
+  result=M.select(manifest,inventory,prompt,"other/repo")
+  assert "production-acceptance" not in [x["slug"] for x in result["selected"]],(prompt,result)
  # The operator question protocol (#1056) loads on question-session requests. The main route's verbs split the
  # prompt into ";" clauses, so a prohibition or a "not all at once" in one clause does not erase a request in
  # another. A second, whole-prompt route catches explicit one-at-a-time requests that the verb guard skips
