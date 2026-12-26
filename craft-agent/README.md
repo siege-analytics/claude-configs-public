@@ -252,6 +252,46 @@ Remove legacy workspace-wide fleet sweeps or timer-driven renewal automation
 through the host's supported automation controls; installing these skills
 alone does not change the live automation inventory.
 
+### Optional named-owner outcome continuation
+
+The Craft package includes `mission-continuation.cjs`, a finite native script
+for explicit operator-authorized work in an existing workspace. It does not
+install or enable an automation by default. An operator or assigned outcome
+owner can configure a script action using the supported Craft automation
+interface after verifying the host supplies `CRAFT_WORKSPACE_PATH`, scoped
+workspace identity, and native RPC authentication. Never put credentials in
+the manifest or scheduler arguments.
+
+Store the active manifest at `<workspace>/mission-continuation/active.json`,
+independent of any session directory. The manifest names the actual workspace,
+a mission ID, a start and expiry (at most two hours apart), an explicit enabled
+flag, a maximum of six dispatches, role-to-existing-root bindings, and at most
+six concrete work actions. Each role binds the exact session ID, model and
+connection. Every action has a unique ID, role, bounded outcome instruction and
+either an explicitly ready event or a `child-final` event with the exact child
+and parent IDs, prior message timestamp and prior final-message ID (null when
+none was observed). No new sessions are created. A child-final event requires a
+new final message from the identified child, the owner still idle, and no later
+owner activity suggesting a native return was already consumed.
+
+State is keyed by mission and action, not owner generation. During a verified
+owner cutover, update the workspace manifest atomically to the accepted
+successor and reconcile only pending child-event bindings against actual
+parentage. Keep the same mission ID and state so admitted actions cannot replay.
+A retired owner is ineligible. On expiry or budget exhaustion, reconcile the
+actual outcome and renew only an explicitly authorized finite window with a
+new mission ID. A singleflight-held result includes lock age; an abandoned
+lock requires verification that no script process is still active before
+operator recovery. The script records an admission receipt only on affirmative
+RPC acknowledgement, never claims that the model completed work, and does not
+replay ambiguous admission. The metadata-to-send race is not atomic; verify
+actual delivery and useful output through the host.
+
+Use the host's supported script action with a bounded timeout and a metadata
+check cadence appropriate to the named events. Disable the matcher when the
+window is closed. An event that is not ready does not invoke an LLM. Test
+`node --test craft-agent/mission-continuation.test.cjs` before deployment.
+
 ## The install / harmonise contract
 
 Repositories with the committed `merge-then-deploy` policy require a clean

@@ -1927,7 +1927,8 @@ def write_package_documentation(pkg_dir: Path, form: str) -> None:
     if form == 'craft-agent':
         paths.extend(['settings-enforcement.json', 'enforcement-manifest.json',
                       '.githooks/commit-msg', '.githooks/pre-push',
-                      'automations-snippet.json', 'standing-order-watchdog.json'])
+                      'automations-snippet.json', 'standing-order-watchdog.json',
+                      'mission-continuation.cjs'])
     for name in paths:
         if not (pkg_dir / name).is_file():
             raise BuildError(f'{form} documentation requires missing package file: {name}')
@@ -2082,7 +2083,7 @@ def build_consumer_packages() -> None:
         # Copy Craft Agent automation/reference artifacts.
         if target == "craft-agent":
             ca_artifact_dir = REPO_ROOT / "craft-agent"
-            for artifact_name in ("automations-snippet.json", "standing-order-watchdog.json"):
+            for artifact_name in ("automations-snippet.json", "standing-order-watchdog.json", "mission-continuation.cjs"):
                 artifact_src = ca_artifact_dir / artifact_name
                 if artifact_src.exists():
                     shutil.copy2(artifact_src, pkg_dir / artifact_name)
