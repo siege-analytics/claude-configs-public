@@ -455,12 +455,14 @@
         "transfer workers",
         "transfer child sessions",
         "respawn the hub",
-        "respawn the foreman",
         "respawn the fth",
         "respawn the steward",
         "consolidate workspace config sessions",
         "hub and steward sessions",
         "cross-session coordination"
+      ],
+      "match_patterns": [
+        "\\brespawn the foreman\\b(?![\\s-]+(?:process(?:es)?|service|daemon|server|gem)\\b)"
       ],
       "skills": [
         "session-coordination"

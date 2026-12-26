@@ -36,7 +36,14 @@ function validReview(event) {
   return !!match && /^[0-9a-f]{40}$/.test(event.head) && event.head.startsWith(match[1]);
 }
 
+// The same revision can appear in several finite windows or after parent renewal.
+function reviewKey(event) {
+  const identity = JSON.stringify([event.sessionId, event.head, event.artifact]);
+  return createHash('sha256').update(identity).digest('hex');
+}
+
 function reviewFiles(workspace, directory) {
+  const receiptPath = event => path.join(directory, 'review-' + reviewKey(event) + '.json');
   return {
     present(event) {
       const filename = path.join(workspace, 'sessions', event.sessionId, 'data', event.artifact);
@@ -45,22 +52,31 @@ function reviewFiles(workspace, directory) {
         const stat = fs.lstatSync(filename);
         return stat.isFile() && stat.nlink === 1 && stat.size > 0;
       } catch (error) {
-        if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+        if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)) return false;
+        throw error;
+      }
+    },
+    hasReservation(event) {
+      try {
+        fs.lstatSync(receiptPath(event));
+        return true;
+      } catch (error) {
+        if (error.code === 'ENOENT') return false;
         throw error;
       }
     },
     reserve(event, reservation) {
-      // The same revision can appear in several finite windows or after parent renewal.
-      const identity = JSON.stringify([event.sessionId, event.head, event.artifact]);
-      const digest = createHash('sha256').update(identity).digest('hex');
-      const file = path.join(directory, 'review-' + digest + '.json');
+      const file = receiptPath(event);
       try {
         fs.writeFileSync(file, JSON.stringify({...reservation, sessionId: event.sessionId, head: event.head, artifact: event.artifact}), {mode: 0o600, flag: 'wx'});
       } catch (error) {
         if (error.code === 'EEXIST') return null;
         throw error;
       }
-      return receipt => atomic(file, {...receipt, sessionId: event.sessionId, head: event.head, artifact: event.artifact});
+      return {
+        finish: receipt => atomic(file, {...receipt, sessionId: event.sessionId, head: event.head, artifact: event.artifact}),
+        release: () => fs.unlinkSync(file),
+      };
     },
   };
 }
@@ -70,9 +86,30 @@ async function tick(manifest, state, transport, persist, clock = Date.now) {
   validate(manifest);
   if (state.missionId !== manifest.missionId || !state.reservations || typeof state.reservations !== 'object' || Array.isArray(state.reservations)) throw Error('state mission mismatch or invalid reservations; use a new window');
   if (manifest.enabled !== true || now < Date.parse(manifest.startsAt) || now >= Date.parse(manifest.expiresAt)) return { status: 'inactive' };
-  if (Object.keys(state.reservations).length >= manifest.maxDispatches) return { status: 'budget-exhausted' };
+  const evidenceErrors = [];
+  const recordEvidenceError = (action, error) => evidenceErrors.push({action: action.id, code: /^[A-Z0-9_]+$/.test(error.code || '') ? error.code : 'EVIDENCE_CHECK_FAILED'});
+  const report = result => evidenceErrors.length ? {...result, evidenceErrors} : result;
+  // A failed pre-send persist may have written the mission state before throwing.
+  // Only a matching pre-send entry with its released review receipt
+  // absent is retryable. Once send starts, the receipt is never released.
+  let recovered = false;
   for (const action of manifest.actions) {
-    if (clock() - now > 12000) return { status: 'tick-budget-exhausted' };
+    const prior = state.reservations[action.id];
+    if (action.event.kind === 'review-file' && prior?.status === 'pre-send' && prior.reviewKey === reviewKey(action.event)) {
+      try {
+        if (!transport.reviews.hasReservation(action.event)) {
+          delete state.reservations[action.id];
+          recovered = true;
+        }
+      } catch (error) {
+        recordEvidenceError(action, error);
+      }
+    }
+  }
+  if (recovered) await persist(state);
+  if (Object.keys(state.reservations).length >= manifest.maxDispatches) return report({ status: 'budget-exhausted' });
+  for (const action of manifest.actions) {
+    if (clock() - now > 12000) return report({ status: 'tick-budget-exhausted' });
     if (Object.hasOwn(state.reservations, action.id)) continue;
     const binding = manifest.owners[action.role];
     const owner = await transport.metadata(binding.sessionId);
@@ -84,7 +121,13 @@ async function tick(manifest, state, transport, persist, clock = Date.now) {
       child = await transport.metadata(action.event.sessionId);
       if (!child || child.workspaceId !== manifest.workspaceId || child.id !== action.event.sessionId || child.parentSessionId !== action.event.parentId || child.isProcessing !== false) continue;
       if (review) {
-        if (child.isArchived || child.archived || child.isDeleted || child.lastMessageRole !== 'assistant' || !transport.reviews.present(event)) continue;
+        if (child.isArchived || child.archived || child.isDeleted || child.lastMessageRole !== 'assistant') continue;
+        try {
+          if (!transport.reviews.present(event)) continue;
+        } catch (error) {
+          recordEvidenceError(action, error);
+          continue;
+        }
       } else if (child.lastMessageRole !== 'assistant' || !isId(child.lastFinalMessageId) || child.lastFinalMessageId === event.previousFinalMessageId || !(Number(child.lastMessageAt) > event.afterMessageAt)) continue;
     }
     if (review) {
@@ -94,13 +137,29 @@ async function tick(manifest, state, transport, persist, clock = Date.now) {
     const latestOwner = await transport.metadata(binding.sessionId);
     if (!matchesOwner(latestOwner, binding, manifest.workspaceId)) continue;
     if (child && !review && Number(latestOwner.lastMessageAt || 0) >= Number(child.lastMessageAt)) continue;
-    if (clock() - now > 18000 || clock() >= Date.parse(manifest.expiresAt)) return { status: 'inactive' };
+    if (clock() - now > 18000 || clock() >= Date.parse(manifest.expiresAt)) return report({ status: 'inactive' });
     // Reserve before admission, so an ambiguous delivery cannot cause replay.
     const reservation = { owner: owner.id, at: new Date(clock()).toISOString(), status: 'reserved' };
-    const finishReview = review ? transport.reviews.reserve(event, reservation) : null;
-    if (review && !finishReview) continue;
+    const reviewReceipt = review ? transport.reviews.reserve(event, reservation) : null;
+    if (review && !reviewReceipt) continue;
+    if (review) {
+      reservation.status = 'pre-send';
+      reservation.reviewKey = reviewKey(event);
+    }
     state.reservations[action.id] = reservation;
-    await persist(state);
+    try {
+      await persist(state);
+    } catch (error) {
+      if (reviewReceipt) {
+        // No RPC send has been attempted. Release only this receipt and undo
+        // the local reservation, including a persist that wrote before throwing.
+        delete state.reservations[action.id];
+        reviewReceipt.release();
+        await persist(state);
+      }
+      throw error;
+    }
+    reservation.status = 'reserved';
     const reference = review ? ` Review sessions/${event.sessionId}/data/${event.artifact} at head ${event.head}. Check the verdict against the current PR head and record its disposition.` : '';
     try {
       const result = await transport.send(owner.id, `Automated continuation under existing operator authority; this is not new approval. Mission ${manifest.missionId}, explicit outcome event ${action.id}. ${action.outcome}${reference}\nContinue independently eligible board work; preserve existing scoped holds and report actual acceptance. This is a finite dispatch to the existing owner, not proof of completion.`);
@@ -109,11 +168,11 @@ async function tick(manifest, state, transport, persist, clock = Date.now) {
     } catch (_) {
       reservation.status = 'admission-unknown';
     }
-    if (finishReview) finishReview(reservation);
+    if (reviewReceipt) reviewReceipt.finish(reservation);
     await persist(state);
-    return { status: reservation.status, action: action.id, owner: owner.id };
+    return report({ status: reservation.status, action: action.id, owner: owner.id });
   }
-  return { status: 'no-ready-action' };
+  return report({ status: 'no-ready-action' });
 }
 
 // Authenticated native Craft RPC, as used by the existing workspace pump.
