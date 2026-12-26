@@ -12,6 +12,10 @@ All notable changes to this project are documented here. Versioning follows [Sem
 - Prove a newline-separated diagnostic probe (`cd`, `echo`, `gh auth status`, `git --version`) read-only line by line, so the Git guards and task-mutation-guard no longer refuse it; any line needing another or any unproven line keeps the whole command unproven.
 - Stop `gh auth status -t/--show-token` from being classified read-only: it prints the token. `gh auth status` is proven only with `-a`, `--no-refresh` and an exact hostname.
 
+### Fixed: literal curl download output path (#1866)
+
+- Model a literal `curl [benign options] -o FILE https://HOST/PATH` as a write to its output file only, authorized by the bound Task's scope. Values of `-A`, `--max-time`, `--retry` and the other modelled options are consumed, not read as paths. Uploads, config files, `-O`/`-J` remote-name writes, credentials, expansion, unknown or abbreviated options, non-https or non-literal URLs, several URLs, `--next`, `..`/symlink/hard-link outputs and an implicit curlrc keep the generic model, where the session cwd stays a write target.
+
 ### Changed: lean unattended work guidance
 
 - Replace the repeated unattended-work procedures with one cross-vendor execution loop. Require the next eligible action after status replies, bound model wakeups, and verify re-entry before promising continuation.
