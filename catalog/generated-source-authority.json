@@ -186,29 +186,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "f21926257dea22a235305ba760e5ac6713a79910440af9248d31e299036c7bf2"
+          "tree_sha256": "43bc73324b2a9c8edc0f49ee7232eb3b8171c63bb2801bc73762b1775ec279c9"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "f21926257dea22a235305ba760e5ac6713a79910440af9248d31e299036c7bf2"
+          "tree_sha256": "43bc73324b2a9c8edc0f49ee7232eb3b8171c63bb2801bc73762b1775ec279c9"
         },
         "flat": {
           "destination": "dist/flat/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "f21926257dea22a235305ba760e5ac6713a79910440af9248d31e299036c7bf2"
+          "tree_sha256": "43bc73324b2a9c8edc0f49ee7232eb3b8171c63bb2801bc73762b1775ec279c9"
         },
         "nested": {
           "destination": "dist/nested/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "f21926257dea22a235305ba760e5ac6713a79910440af9248d31e299036c7bf2"
+          "tree_sha256": "43bc73324b2a9c8edc0f49ee7232eb3b8171c63bb2801bc73762b1775ec279c9"
         }
       },
       "canonical_source": "skills/_autonomy-rules.md",
       "kind": "rule",
       "slug": "autonomy",
       "source_file_count": 1,
-      "source_tree_sha256": "31f1982f10dacf2c8469d4a09584ae59cb80651b94e184424897bf621fc893e8"
+      "source_tree_sha256": "7507aa5655f01d4768f4d4c0ba16544b77362812b42ff36af7ada0f982b8c983"
     },
     {
       "artifacts": {
