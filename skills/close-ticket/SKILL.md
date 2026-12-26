@@ -19,6 +19,7 @@ allowed-tools: Read Grep Glob Bash
    2. Check that acceptance criteria are satisfied
    3. Identify all commits related to this ticket
    4. Verify `[rule:ticket-lifecycle]` Done evidence: merge/target branch, deployment/release or N/A, and testing/UAT/production validation or N/A
+   5. For a production-bound delivery ticket, use [skill:production-acceptance] to verify the intended capability in the actual target and applicable persistence evidence. If acceptance is pending or held, keep the delivery ticket active and record its owner and next action; return completed child results to that owner. Continue the closure steps only after acceptance.
 4. Write a closing comment (see Closing comment below)
 5. Move status to Done/Closed or add `Status: Done` fallback comment with evidence
 6. Close the ticket

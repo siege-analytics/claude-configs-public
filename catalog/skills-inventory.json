@@ -3,13 +3,13 @@
     "discovery_parity": {
       "extra": [],
       "missing": [],
-      "source_count": 200,
+      "source_count": 201,
       "status": "matched"
     },
     "duplicate_rule_ids": {},
     "generated_output_plan": {
       "destination_collisions": [],
-      "source_count": 200,
+      "source_count": 201,
       "status": "derived-from-build.py"
     },
     "ignored_sources": [],
@@ -94,6 +94,7 @@
       "pr-comments",
       "pre-mortem",
       "pre-work-check",
+      "production-acceptance",
       "publish-flat-layout",
       "python",
       "python-exceptions",
@@ -492,6 +493,7 @@
       "pr-comments",
       "pre-mortem",
       "pre-work-check",
+      "production-acceptance",
       "publish-flat-layout",
       "python",
       "python-exceptions",
@@ -4127,6 +4129,7 @@
         "skills/ask-questions/SKILL.md",
         "skills/drive-while-away/SKILL.md",
         "skills/post-error-revision/SKILL.md",
+        "skills/production-acceptance/SKILL.md",
         "skills/stalled-session-recovery/host-controls.md",
         "skills/think/SKILL.md"
       ],
@@ -4321,10 +4324,10 @@
     },
     {
       "canonical_source": "skills/_definition-of-done-rules.md",
-      "characters": 2562,
-      "content_sha256": "62cfbacff0c52b9dc1cb3c068ec23c9615cc242b67cfbdfb865c89cb542b11d3",
+      "characters": 2946,
+      "content_sha256": "8e0a1b7a3b09c37d13ef3e2bd38c7ae12e83a74a9340e1008febc450b7e0da83",
       "description": "Verify the requested outcome, proportionate checks, useful review and honest delivery status. Avoid paperwork as a substitute for completion.",
-      "estimated_tokens": 641,
+      "estimated_tokens": 737,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_definition-of-done-rules.md",
@@ -4356,6 +4359,7 @@
         "skills/knowledge-base/SKILL.md",
         "skills/post-error-revision/SKILL.md",
         "skills/pre-work-check/SKILL.md",
+        "skills/production-acceptance/SKILL.md",
         "skills/python/SKILL.md",
         "skills/ticket-decomposition/SKILL.md",
         "skills/wrap-up/SKILL.md"
@@ -4363,7 +4367,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 20,
+      "lines": 21,
       "owner": [
         "unknown"
       ],
@@ -7001,10 +7005,10 @@
     },
     {
       "canonical_source": "skills/_ticket-lifecycle-rules.md",
-      "characters": 5203,
-      "content_sha256": "21462f6dedacfafaf030612ea7eef791685be12e3ce087e06d3697de1ec85f50",
+      "characters": 5452,
+      "content_sha256": "161b56e34e573639ce75f9231468a22f2c9515df33cb9134d48f8885ab712d55",
       "description": "Always-on ticket lifecycle status discipline. Ticket state must move at the point of action: work start, PR open, test/UAT handoff, blocker, unblock/resume, merge/verified close. Platform-agnostic; requires a comment when a platform lacks a mutable Status field.",
-      "estimated_tokens": 1301,
+      "estimated_tokens": 1363,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_ticket-lifecycle-rules.md",
@@ -7027,7 +7031,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 97,
+      "lines": 99,
       "owner": [
         "unknown"
       ],
@@ -9213,10 +9217,10 @@
     },
     {
       "canonical_source": "skills/close-ticket/SKILL.md",
-      "characters": 6623,
-      "content_sha256": "9fbdfeea1b9cbb9fc79c0afe783fe662fae20d1ba662788b8ca4c9877d44dc8d",
+      "characters": 6995,
+      "content_sha256": "a2c05a6131530d65baef922485f539e31bdfa59c1a5a995c00845ba600206418",
       "description": "Close a ticket with a summary comment documenting the solution, linked commits, and verification status.",
-      "estimated_tokens": 1656,
+      "estimated_tokens": 1749,
       "frontmatter_name": "close-ticket",
       "generated_outputs": [
         "dist/nested/skills/close-ticket",
@@ -9231,12 +9235,13 @@
         "plans/design-248-345-612-lifecycle-spawn-autonomy.md",
         "plans/investigate-248-345-612-lifecycle-spawn-autonomy.md",
         "skills/RESOLVER.md",
-        "skills/_ticket-lifecycle-rules.md"
+        "skills/_ticket-lifecycle-rules.md",
+        "skills/production-acceptance/SKILL.md"
       ],
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 157,
+      "lines": 158,
       "owner": [
         "unknown"
       ],
@@ -10824,10 +10829,10 @@
     },
     {
       "canonical_source": "skills/merge/SKILL.md",
-      "characters": 6793,
-      "content_sha256": "d76a48ebcb099f3c0e8e1bbfd90ad7ae1573798219c4c923e204ebba7d1c679b",
+      "characters": 7073,
+      "content_sha256": "2c8b4716caec0a7b2ef9a5c3880d0ecd8b74f8fe4a3f126b6ba3a3c1afc04ddd",
       "description": "Merge a reviewed branch or pull request using the target project's approved topology, method and readiness conditions. Use for integration, release or hotfix merges; project policy supplies the applicable route and authority.",
-      "estimated_tokens": 1699,
+      "estimated_tokens": 1769,
       "frontmatter_name": "merge",
       "generated_outputs": [
         "dist/nested/skills/merge",
@@ -10852,12 +10857,13 @@
         "skills/KERNEL.md",
         "skills/RESOLVER.md",
         "skills/ci-billing-failure-merge/SKILL.md",
+        "skills/production-acceptance/SKILL.md",
         "skills/stalled-session-recovery/host-controls.md"
       ],
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 80,
+      "lines": 82,
       "owner": [
         "unknown"
       ],
@@ -11387,6 +11393,53 @@
       "tier": "unclassified",
       "tier_basis": "no committed tier metadata",
       "verification": "unknown"
+    },
+    {
+      "canonical_source": "skills/production-acceptance/SKILL.md",
+      "characters": 3641,
+      "content_sha256": "4ffa9cc344b0f6b748e131920fbb3070d8a4b04f97ac7161d51b5348c229a9d5",
+      "description": "Carry an assigned production delivery through the project's release route and verify the intended capability in the actual target before closeout. Use for deployment, production rollout and delivery acceptance.",
+      "estimated_tokens": 911,
+      "frontmatter_name": "production-acceptance",
+      "generated_outputs": [
+        "dist/nested/skills/production-acceptance",
+        "dist/flat/skills/production-acceptance"
+      ],
+      "generated_outputs_verified": true,
+      "inbound_source_references": [
+        "bin/_test/resolve_load_set_test.py",
+        "catalog/generated-source-authority.json",
+        "skills/_definition-of-done-rules.md",
+        "skills/_ticket-lifecycle-rules.md",
+        "skills/close-ticket/SKILL.md",
+        "skills/merge/SKILL.md"
+      ],
+      "kind": "skill",
+      "last_reviewed": "2026-12-26",
+      "lifecycle": "active",
+      "lines": 34,
+      "owner": [
+        "unknown"
+      ],
+      "project": null,
+      "quality": {
+        "completeness": 0,
+        "cross_references": 100.0,
+        "grade": "F",
+        "provenance": 0,
+        "structure": 95.0,
+        "total": 48.75
+      },
+      "rule_definitions": [],
+      "slug": "production-acceptance",
+      "source_path": "skills/production-acceptance/SKILL.md",
+      "test_evidence": [
+        "bin/_test/consumer_runtime_test.py",
+        "bin/_test/resolve_load_set_test.py"
+      ],
+      "tier": "unclassified",
+      "tier_basis": "no committed tier metadata",
+      "verification": "bin/_test/resolve_load_set_test.py, bin/_test/consumer_runtime_test.py"
     },
     {
       "canonical_source": "skills/publish-flat-layout/SKILL.md",
@@ -13339,45 +13392,45 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2471564,
+    "characters": 2476490,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 617965,
-    "item_count": 200,
+    "estimated_tokens": 619197,
+    "item_count": 201,
     "kind_counts": {
       "project-rule": 1,
       "project-skill": 3,
       "reference-shelf": 69,
       "rule": 37,
       "shelf-router": 15,
-      "skill": 75
+      "skill": 76
     },
     "quality_grade_counts": {
       "C": 4,
       "D": 22,
-      "F": 133,
+      "F": 134,
       "unknown": 41
     },
-    "quality_low_grade_count": 155,
+    "quality_low_grade_count": 156,
     "tier_characters": {
       "on-demand": 43064,
       "project": 56042,
       "reference": 1296327,
-      "unclassified": 1076131
+      "unclassified": 1081057
     },
     "tier_counts": {
       "on-demand": 15,
       "project": 4,
       "reference": 69,
-      "unclassified": 112
+      "unclassified": 113
     },
     "tier_estimated_tokens": {
       "on-demand": 10771,
       "project": 14012,
       "reference": 324109,
-      "unclassified": 269073
+      "unclassified": 270305
     },
     "unknown_lifecycle_count": 198,
-    "unknown_owner_count": 196,
+    "unknown_owner_count": 197,
     "without_source_references_count": 0,
     "without_test_evidence_count": 100
   }

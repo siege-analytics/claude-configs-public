@@ -31,6 +31,19 @@ CASES = (
     ("foreign-host", "review this signature and error path", "git@other-host:siege-analytics/siege_utilities.git"),
     ("shelf", "[skill:shelves--clean-code]", "other/repo"),
     ("unknown", "write a friendly greeting", "other/repo"),
+    ("production-delivery", "Deploy the dashboard to production and verify it works.", EXACT_REPO),
+    ("production-closeout", "Close the production delivery ticket.", "other/repo"),
+    ("production-after-staging", "Deploy it to staging and then deploy it to production.", "other/repo"),
+    ("production-after-review", "Review the deployment script and deploy it to production.", "other/repo"),
+    ("deployment-after-review", "Review the deployment script and deploy it.", "other/repo"),
+    ("production-after-plan", "Check the deployment plan and then deploy it to production.", "other/repo"),
+    ("production-after-staging-check", "Verify the staging deployment and then deploy it into production.", "other/repo"),
+    ("staging-only", "Deploy the application to staging.", "other/repo"),
+    ("into-staging-only", "Deploy the application into staging.", "other/repo"),
+    ("local-deployment", "Verify the local deployment.", "other/repo"),
+    ("production-review", "Review this production SQL query.", "other/repo"),
+    ("deployment-command-review", "Review the command to deploy it to production.", "other/repo"),
+    ("deployment-command-check", "Check the command to deploy it to production.", "other/repo"),
 )
 
 
@@ -138,6 +151,13 @@ def main() -> None:
 
             project = results["project-all"]
             assert project["project"] == "siege-utilities", (form, project)
+            for case_id in ("production-delivery", "production-closeout", "production-after-staging", "production-after-review", "deployment-after-review", "production-after-plan", "production-after-staging-check"):
+                result = results[case_id]
+                assert "production-acceptance" in {item["slug"] for item in result["selected"]}, (form, case_id, result)
+            assert results["production-delivery"]["project"] == "siege-utilities", (form, results["production-delivery"])
+            for case_id in ("staging-only", "into-staging-only", "local-deployment", "production-review", "deployment-command-review", "deployment-command-check"):
+                result = results[case_id]
+                assert "production-acceptance" not in {item["slug"] for item in result["selected"]}, (form, case_id, result)
             assert PROJECT_SOURCES <= {item["source_path"] for item in project["selected"]}, (form, project)
             for source in PROJECT_SOURCES:
                 # Provenance is canonical and intentionally not the package location.
