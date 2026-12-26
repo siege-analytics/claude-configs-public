@@ -1755,6 +1755,154 @@ def github_graphql(args):
     return {'kind': 'resolve-review-thread', 'thread_id': thread}
 
 
+TASK_HELPER_NAME = 'new-task-gate.py'
+_SH_KEYWORDS = {'then', 'do', 'else', 'elif', 'if', 'while', 'until', '{', '!', 'time', 'coproc'}
+_SHELLS = {'sh', 'bash', 'zsh', 'dash', 'ksh'}
+_RUNNER_MODULES = {'runpy', 'cProfile', 'profile', 'trace', 'pdb', 'timeit'}
+_ENV_VALUE_OPTS = {'-u', '-C', '-S', '--unset', '--chdir'}
+_WRAPPER_VALUE_OPTS = {'nice': {'-n'}, 'sudo': {'-u', '-g', '-h', '-p', '-C', '-D', '-R', '-T', '-U'},
+                       'xargs': {'-I', '-n', '-P', '-L', '-d', '-E', '-s', '-a'}, 'timeout': {'-s', '-k'},
+                       'nohup': set(), 'exec': {'-a'}, 'builtin': set(), 'command': set()}
+_TOOL_RUNNERS = {'uv': 'run', 'pyenv': 'exec', 'poetry': 'run', 'pipenv': 'run', 'conda': 'run'}
+
+
+def _named(word: str) -> bool:
+    return os.path.basename(word) == TASK_HELPER_NAME
+
+
+def _drop_options(words: list, value_opts=()) -> list:
+    index = 0
+    while index < len(words):
+        word = words[index]
+        if word == '--':
+            index += 1
+            break
+        if word.startswith('-') and len(word) > 1:
+            index += 2 if word in value_opts else 1
+            continue
+        break
+    return words[index:]
+
+
+def _python_runs_helper(args: list) -> bool:
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if re.fullmatch(r'-[A-Za-z]*c', arg):
+            return TASK_HELPER_NAME in ''.join(args[index + 1:index + 2])
+        if arg == '-m':
+            module = (args[index + 1] if index + 1 < len(args) else '').split('.')[0]
+            return module in _RUNNER_MODULES and any(_named(word) for word in args[index + 2:])
+        if arg.startswith('-') and arg != '-':
+            index += 2 if arg in {'-W', '-X', '-Q'} else 1
+            continue
+        return _named(arg)
+    return False
+
+
+def _shell_runs_helper(args: list, depth: int) -> bool:
+    index, syntax_only = 0, False
+    while index < len(args):
+        arg = args[index]
+        if arg.startswith('-') and not arg.startswith('--') and 'c' in arg[1:]:
+            payload = _drop_options(args[index + 1:], {'-o', '+o', '-O', '+O', '--rcfile', '--init-file'})
+            return runs_new_task_helper(payload[0] if payload else '', depth + 1)
+        if arg in {'-o', '+o', '-O', '+O', '--rcfile', '--init-file'}:
+            index += 2
+            continue
+        if arg.startswith(('-', '+')) and arg not in {'-', '+'}:
+            syntax_only = syntax_only or 'n' in arg[1:]
+            index += 1
+            continue
+        return _named(arg) and not syntax_only
+    return False
+
+
+def _simple_runs_helper(words: list, depth: int) -> bool:
+    words = list(words)
+    while words and (words[0] in _SH_KEYWORDS or re.match(r'[A-Za-z_][A-Za-z0-9_]*=', words[0])):
+        keyword = words.pop(0)
+        if keyword == 'time':
+            while words and words[0].startswith('-') and len(words[0]) > 1:
+                words.pop(0)
+    if not words or depth > 4:
+        return bool(words) and any(_named(word) for word in words)
+    head, rest = os.path.basename(words[0]), words[1:]
+    if _named(head):
+        return True
+    if re.fullmatch(r'(?:python|pypy)[0-9.]*', head):
+        return _python_runs_helper(rest)
+    if head in _SHELLS:
+        return _shell_runs_helper(rest, depth)
+    if head == 'eval':
+        return runs_new_task_helper(' '.join(rest), depth + 1)
+    if head in {'source', '.'}:
+        return bool(rest) and _named(rest[0])
+    if head in _TOOL_RUNNERS:
+        return _TOOL_RUNNERS[head] in rest[:2] and _simple_runs_helper(_drop_options(rest[rest.index(_TOOL_RUNNERS[head]) + 1:], {'--with', '-p', '--python'}), depth + 1)
+    if head == 'find':
+        return any(word in {'-exec', '-execdir', '-ok', '-okdir'} and _simple_runs_helper(rest[index + 1:], depth + 1)
+                   for index, word in enumerate(rest))
+    if head == 'env':
+        remainder = rest
+        while remainder:
+            if remainder[0] in {'-S', '--split-string'} or remainder[0].startswith(('-S', '--split-string=')):
+                text = remainder[1] if remainder[0] in {'-S', '--split-string'} and len(remainder) > 1 else remainder[0].partition('=')[2] or remainder[0][2:]
+                return runs_new_task_helper(text, depth + 1) or _simple_runs_helper(remainder[2:], depth + 1)
+            if re.match(r'[A-Za-z_][A-Za-z0-9_]*=', remainder[0]):
+                remainder = remainder[1:]
+            elif remainder[0].startswith('-') and len(remainder[0]) > 1 and remainder[0] != '--':
+                remainder = remainder[2:] if remainder[0] in _ENV_VALUE_OPTS else remainder[1:]
+            else:
+                break
+        return _simple_runs_helper(remainder[1:] if remainder[:1] == ['--'] else remainder, depth + 1)
+    if head in _WRAPPER_VALUE_OPTS:
+        if head == 'command' and any(word in {'-v', '-V'} for word in rest[:1]):
+            return False
+        remainder = _drop_options(rest, _WRAPPER_VALUE_OPTS[head])
+        if head == 'timeout':
+            remainder = remainder[1:]
+        return _simple_runs_helper(remainder, depth + 1)
+    return False
+
+
+_HELPER_COMMAND_POSITION = re.compile(
+    r'(?:^|[;&|(){}\n]|\bthen\b|\bdo\b|\belse\b)\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*'
+    r'(?:(?:env|exec|command|nohup|nice|time)\s+(?:-\S+\s+)*)*'
+    r'(?:(?:python|pypy)[0-9.]*\s+(?:-\S+\s+)*)?[\'"]?\S*' + re.escape(TASK_HELPER_NAME))
+
+
+def runs_new_task_helper(command: str, depth: int = 0) -> bool:
+    """Whether any simple command in `command` executes the planned-Task helper.
+
+    Parsed to command words, so prose, a commit message, a wrapper's argument or
+    a read/stage of the file is not an execution, while an env prefix, `cd &&`,
+    a shell keyword, a wrapper, a nested `bash -lc`/`eval`, direct shebang
+    execution, `source` or `python3 -B` all are. Text the tokenizer cannot parse
+    (for example a heredoc inside a substitution) is refused only where the
+    helper sits at a command position. Indirection through a variable or command
+    substitution is not visible here: Task scope is not an operating-system sandbox.
+    """
+    if TASK_HELPER_NAME not in command:
+        return False
+    if depth > 4:
+        return True
+    command = command.replace('`', ' ; ')  # a backtick substitution is a command position too
+    try:
+        tokens = shell_tokens(command)
+    except (ValueError, UnknownShape):
+        return bool(_HELPER_COMMAND_POSITION.search(command))
+    simple, current = [], []
+    for word, operator, _ in tokens:
+        if operator:
+            simple.append(current)
+            current = []
+        else:
+            current.append(word)
+    simple.append(current)
+    return any(_simple_runs_helper(words, depth) for words in simple if words)
+
+
 def action(command: str, cwd: str) -> dict:
     """Classify before gate lookup, and conservatively collect mutation targets."""
     verdict = released_read_verdict(command)
@@ -1774,6 +1922,14 @@ def action(command: str, cwd: str) -> dict:
                         'binding': bootstrap['task_id']}
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             return {'read_only': False, 'paths': [], 'task_gate_bootstrap_error': str(error), 'error': str(error)}
+    elif runs_new_task_helper(command):
+        # The helper takes its session from the process environment, so any
+        # execution that is not the exact literal form (an env prefix, `cd &&`,
+        # a wrapper or another interpreter spelling) could redirect it (#1866).
+        # Only executions are refused; reading, listing or staging the file is not.
+        error = ('new-task-gate must be one literal command, `python3 <installed helper> --id ... --repo ... --claim ...`; '
+                 'prefixes, wrappers and compound forms are refused so the session binding cannot be redirected')
+        return {'read_only': False, 'paths': [], 'task_gate_bootstrap_error': error, 'error': error}
     result = _action(command, cwd)
     if verdict == 3:
         # A veto is never a read or an investigation, whatever the local reader

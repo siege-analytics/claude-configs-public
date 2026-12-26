@@ -442,7 +442,27 @@ def gh_ok(args):
             return False
     if args[:1] == ["api"]:
         return gh_api_rest_read(args[1:])
-    return args[:2] in (["auth", "status"],)
+    return args[:2] == ["auth", "status"] and gh_auth_status_ok(args[2:])
+
+
+def gh_auth_status_ok(args):
+    """Exact, abbreviation-free flags that cannot print a credential (#1866).
+
+    `-t/--show-token` writes the token to the transcript; `--json/--jq/--template`
+    shape unreviewed output. Only the active-account, hostname and no-refresh
+    selectors are proven; every other form is merely not proven read-only.
+    """
+    i = 0
+    while i < len(args):
+        if args[i] in {"-a", "--active", "--no-refresh"}:
+            i += 1
+        elif args[i] in {"-h", "--hostname"} and i + 1 < len(args) and re.fullmatch(r"[A-Za-z0-9.-]+", args[i + 1]):
+            i += 2
+        elif re.fullmatch(r"--hostname=[A-Za-z0-9.-]+", args[i]):
+            i += 1
+        else:
+            return False
+    return True
 
 
 def sed_substitution_ok(args):
@@ -917,8 +937,10 @@ def main(command):
         for text, exp in segment_expansions(command, strict_globs=True):
             if exp and lead_verbs(text) & {"awk", "/usr/bin/awk"}:
                 return 4
-    if "\n" in command.strip("\n") or "\r" in command:
-        return 1   # multi-line commands are not proven read-only (siege#1057 safelist policy)
+    if "\r" in command:
+        return 1
+    if "\n" in command.strip("\n"):
+        return multiline_probe(command)
     try:
         # A newline separates commands in bash; it must here too (#349 re-review:
         # `ls<newline>bash evil.sh` was proven read-only by its first line).
@@ -960,6 +982,37 @@ def main(command):
             words.append(t)
         i += 1
     return 0 if simple_ok(words) else compound_verdict(verdict(words), compound)
+
+
+MAX_PROBE_LINES = 32
+MAX_PROBE_BYTES = 8192
+
+
+def multiline_probe(command):
+    """0 only when EVERY line is itself a complete, proven read-only command.
+
+    A newline is a command separator, so a diagnostic probe of independent
+    reads (`cd DIR`, `echo ...`, `git --version`) has exactly the effect of its
+    lines (#1866). The legacy refusal stays for everything else: a line that
+    needs the next one (an open quote or a `\\` continuation; a heredoc or
+    substitution is refused before this point), any compound-statement keyword
+    (`for`/`do`/`done`...), a comment or an unknown verb is not proven, so the
+    whole command is not proven (`ls` then `bash evil.sh` is unchanged). Never
+    a veto: a line's 3/4 verdict is reported as merely unproven here.
+    """
+    if len(command) > MAX_PROBE_BYTES:
+        return 1
+    lines = [line for line in command.split("\n") if line.strip()]
+    if not 1 < len(lines) <= MAX_PROBE_LINES:
+        return 1
+    for line in lines:
+        try:
+            words = shlex.split(line)
+        except ValueError:
+            return 1
+        if (set(words) & (SHELL_WORDS | {"for"})) or main(line) != 0:
+            return 1
+    return 0
 
 
 def compound_verdict(rc, compound):

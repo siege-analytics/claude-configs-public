@@ -273,6 +273,34 @@ def registered_session_binding(workspace: str, env_dir: str, payload):
     return '', diagnostic
 
 
+def sdk_session_directory(workspace: str, sdk_id: str) -> str:
+    """The one session directory whose strict header or anchors name sdk_id, else ''.
+
+    For a native process that has the host's SDK id but no session directory.
+    The same exact-identity evidence as registered_session_binding, never a
+    guess: a malformed id, a foreign or ambiguous match and a symlinked or
+    misnamed directory all yield ''. It authorizes nothing by itself.
+    """
+    if not isinstance(sdk_id, str) or not UUID_RE.fullmatch(sdk_id):
+        return ''
+    if not os.path.isabs(workspace) or os.path.realpath(workspace) != workspace:
+        return ''
+    sessions = os.path.join(workspace, 'sessions')
+    try:
+        names = os.listdir(sessions)
+    except OSError:
+        return ''
+    if len(names) > MAX_REGISTERED_SESSIONS:
+        return ''
+    matches = []
+    for name in names:
+        directory = os.path.join(sessions, name)
+        header, _ = _classified_header(directory, sessions)
+        if header and (header.get('sdkSessionId') == sdk_id or sdk_id in _registered_anchor_ids(directory)):
+            matches.append(directory)
+    return matches[0] if len(matches) == 1 else ''
+
+
 def registered_session_dir(workspace: str, env_dir: str, payload) -> str:
     """The bound directory of registered_session_binding, or '' when unbound."""
     return registered_session_binding(workspace, env_dir, payload)[0]

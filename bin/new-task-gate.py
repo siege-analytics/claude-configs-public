@@ -11,14 +11,21 @@ import tempfile
 sys.dont_write_bytecode = True
 LIB = Path(__file__).resolve().parents[1] / 'hooks/lib'
 sys.path.insert(0, str(LIB))
-from task_gate_bootstrap import destination, parse_words
+from task_gate_bootstrap import bind_native_session, destination, parse_words
 
 
 def main():
     request = parse_words(['python3', str(Path(__file__).resolve()), *sys.argv[1:]])
+    # Before the resolver reads the environment: the native Bash process has the
+    # host SDK id but not the hook's verified directory/workspace (#1866).
+    bound = bind_native_session()
     spec = importlib.util.spec_from_file_location('task_gate_resolver', LIB / 'resolve-think-gate.py')
     resolver = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(resolver)
+    # The resolver may rewrite session variables as it loads; a bound session
+    # must come out of that exactly as it went in.
+    if bound and (os.environ.get('CRAFT_SESSION_DIR') != bound or resolver.session_id_from_env() != os.path.basename(bound)):
+        raise ValueError('host session binding changed while loading the resolver')
     workspace = os.environ.get('CRAFT_AGENT_WORKSPACE') or os.environ.get('CRAFT_WORKSPACE_DIR') or os.getcwd()
     file, sid = destination(resolver, workspace, request)
     data = {**request, 'sessionId': sid, 'status': 'planned'}

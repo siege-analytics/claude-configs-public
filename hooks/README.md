@@ -184,6 +184,15 @@ including `cmp`, quoted `grep`, `jq .field file.json`, `awk -F: '{print $1}' fil
 for r in electinfo/enterprise electinfo/airflow; do gh pr list --repo "$r" --json number,title; done
 ```
 
+A newline-separated diagnostic probe is read-only only line by line (#1866):
+every non-blank line (at most 32, 8 KiB in all) must itself be a complete,
+proven read, such as `cd /abs/repo`, `echo "== git"`, `gh auth status 2>&1 | head -20`
+and `git --version`. One line that needs another (an open quote, a `\`
+continuation, a `#` comment, a heredoc or substitution) or any compound keyword
+(`for`/`do`/`done`) leaves the whole command unproven, so `ls` then `bash evil.sh`
+is still refused. `gh auth status` is proven only with `-a`, `--no-refresh` and an
+exact `-h/--hostname HOST`; `-t/--show-token`, `--json` and `gh auth token` never are.
+
 A literal `cat > notes.md <<'EOF'` here-document keeps its file write under the
 Task guard. Command-shaped text in the input body does not trigger a publication
 check. Executable substitutions in expanding here-documents retain inspection.
@@ -211,6 +220,29 @@ mutations use the repository toplevel's owner, never a nested directory's gate;
 explicit output paths are also checked. Terminal `disposed`, `complete`, and
 `done-awaiting-pr` gates cannot authorize mutations or compete with active tasks,
 and a per-task canonical claim suppresses only that task’s stale legacy copy after cleanup.
+
+**Native Task bootstrap (#1866):** the installed `bin/new-task-gate.py` runs in the
+host's native Bash process, which has the SDK id (`CLAUDE_CODE_SESSION_ID`) but not
+the router's verified session directory or workspace. With that id present, the
+helper binds only the one `sessions/<id>/` whose strict header or anchors name it,
+inside the workspace it is installed in; the SDK id may fill in a missing directory
+but never override one. When an SDK id and any session or workspace variable are
+present in a workspace with real session headers, a foreign, unknown, malformed or
+ambiguous id, a symlinked or misnamed session, a conflicting directory, id or
+workspace variable, any router-sealed variable (`CCP_HOOK_INPUT_JSON` and similar),
+and a `--repo`/`--scope` inside any session tree other than this session's own
+`data/` are refused with nothing written. The hook refuses any execution of the
+helper that is not the exact literal form (env prefix, `cd &&`, shell keyword,
+wrapper, `bash -lc`, `eval`, `source`, `python3 -B`, `uv run`), because the helper
+reads its session from the process environment; reading, staging or naming the file
+in a commit message, a quoted argument or a wrapped argument is unaffected. Heredoc
+bodies are never trusted as data, so a body line that itself starts with the helper
+at a command position (`python3 <helper> ...` or `new-task-gate.py ...`) is refused;
+mention the helper mid-sentence instead. This is not an
+operating-system sandbox: indirection through a variable or command substitution,
+or arbitrary Python, is outside the modeled shapes. A scaffold that is not installed
+beside a workspace's `sessions/` and has no workspace variable gets no binding and
+keeps the original refusal.
 
 **Own-session lifecycle:** before task lookup, allow the host-resolved current
 session's `tasks/**/<name>-gate.json` files, `plans/**`, and `data/**`. Bounded

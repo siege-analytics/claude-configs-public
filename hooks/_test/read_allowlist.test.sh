@@ -209,7 +209,18 @@ for c in 'ss -tlnp' 'gh pr view 1 --json state' 'gh api repos/o/r -q .workflow';
 for c in 'kubectl get pods -n x' 'kubectl -n x get pods' 'kubectl --namespace=x logs p' 'kubectl -A get pods'; do
     if python3 "$ROOT/hooks/lib/read-only-command.py" "$c"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "  FAIL  classifier did not prove: $c"; fi
 done
-echo "== multi-line commands are never proven read-only =="
+echo "== multi-line commands are proven only line by line (#1866); a line needing another is never proven =="
+expect allow "$O" $'cd /tmp\ngit --version'
+expect allow "$O" $'echo "== auth"\ngh auth status 2>&1 | head -20\ngit --version'
+expect block "$O" $'cd /tmp\nbash evil.sh'
+expect block "$O" $'cd /tmp\ngit push origin main'
+expect block "$O" $'echo hi\ngh auth status --show-token'
+expect block "$O" $'echo hi\ngh auth token'
+for c in $'echo "open\nclose"' $'echo a\n# comment' $'echo a \\\nb' $'for f in a\ndo\ndone'; do
+    if python3 "$ROOT/hooks/lib/read-only-command.py" "$c"; then FAIL=$((FAIL + 1)); printf '  FAIL  classifier proved a line that needs another: %s\n' "$c"; else PASS=$((PASS + 1)); fi
+done
+for c in 'gh auth status -t' 'gh auth status --show-token' 'gh auth status --show' 'gh auth status -ht github.com' 'gh auth status --json hosts' 'gh auth token'; do expect block "$O" "$c"; done
+for c in 'gh auth status' 'gh auth status -a' 'gh auth status --hostname github.com' 'gh auth status -h github.com --no-refresh'; do expect allow "$O" "$c"; done
 expect block "$O" $'ls\nbash evil.sh'
 expect block "$O" $'ls\nredis-cli -h db FLUSHALL'
 expect block "$O" $'ls\nln -sf /secret /tmp/l'

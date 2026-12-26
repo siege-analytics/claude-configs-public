@@ -6,6 +6,12 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 - Reconcile existing exact-owned duplicate native skills in the standard shared user discovery root, and report preserved conflicts alongside the Codex installation receipt (#1804).
 
+### Fixed: native Task bootstrap and read-only diagnostic probes (#1866)
+
+- Let the installed `bin/new-task-gate.py` bind its own session in a host-native Bash process from the SDK session id, verified against exact session headers/anchors in its own workspace. Foreign, unknown, ambiguous or conflicting identities, symlinked sessions and repositories inside a session tree are refused, and non-literal executions of the helper are refused at the hook.
+- Prove a newline-separated diagnostic probe (`cd`, `echo`, `gh auth status`, `git --version`) read-only line by line, so the Git guards and task-mutation-guard no longer refuse it; any line needing another or any unproven line keeps the whole command unproven.
+- Stop `gh auth status -t/--show-token` from being classified read-only: it prints the token. `gh auth status` is proven only with `-a`, `--no-refresh` and an exact hostname.
+
 ### Changed: lean unattended work guidance
 
 - Replace the repeated unattended-work procedures with one cross-vendor execution loop. Require the next eligible action after status replies, bound model wakeups, and verify re-entry before promising continuation.
