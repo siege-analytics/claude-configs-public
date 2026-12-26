@@ -2,7 +2,7 @@
 // Workspace-owned, finite delivery of explicit outcome events to existing owners.
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const MAX_HORIZON_MS = 2 * 60 * 60 * 1000;
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$/;
 const isId = value => typeof value === 'string' && idPattern.test(value);
@@ -21,8 +21,48 @@ function validate(manifest) {
     if (!isId(action.id) || ids.has(action.id) || !Object.hasOwn(manifest.owners, action.role) || typeof action.outcome !== 'string' || !action.outcome.trim() || action.outcome.length > 1500) throw Error('invalid action');
     ids.add(action.id);
     const event = action.event;
-    if (!event || !['ready', 'child-final'].includes(event.kind) || (event.kind === 'child-final' && (!isId(event.sessionId) || !isId(event.parentId) || event.parentId !== manifest.owners[action.role].sessionId || !Number.isFinite(event.afterMessageAt) || (event.previousFinalMessageId !== null && !isId(event.previousFinalMessageId))))) throw Error('invalid outcome event');
+    if (!event || !['ready', 'child-final', 'review-file'].includes(event.kind)) throw Error('invalid outcome event');
+    if (event.kind === 'ready') continue;
+    if (!isId(event.sessionId) || event.parentId !== manifest.owners[action.role].sessionId) throw Error('invalid outcome event');
+    if (event.kind === 'child-final' && (!Number.isFinite(event.afterMessageAt) || (event.previousFinalMessageId !== null && !isId(event.previousFinalMessageId)))) throw Error('invalid outcome event');
+    if (event.kind === 'review-file' && !validReview(event)) throw Error('invalid review assignment');
   }
+}
+
+// The assigned reviewer writes a Markdown verdict named for the PR and commit.
+function validReview(event) {
+  if (typeof event.head !== 'string' || typeof event.artifact !== 'string') return false;
+  const match = /^review-[1-9][0-9]*-([0-9a-f]{8,40})\.md$/.exec(event.artifact);
+  return !!match && /^[0-9a-f]{40}$/.test(event.head) && event.head.startsWith(match[1]);
+}
+
+function reviewFiles(workspace, directory) {
+  return {
+    present(event) {
+      const filename = path.join(workspace, 'sessions', event.sessionId, 'data', event.artifact);
+      try {
+        if (fs.realpathSync(filename) !== filename) return false;
+        const stat = fs.lstatSync(filename);
+        return stat.isFile() && stat.nlink === 1 && stat.size > 0;
+      } catch (error) {
+        if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+        throw error;
+      }
+    },
+    reserve(event, reservation) {
+      // The same revision can appear in several finite windows or after parent renewal.
+      const identity = JSON.stringify([event.sessionId, event.head, event.artifact]);
+      const digest = createHash('sha256').update(identity).digest('hex');
+      const file = path.join(directory, 'review-' + digest + '.json');
+      try {
+        fs.writeFileSync(file, JSON.stringify({...reservation, sessionId: event.sessionId, head: event.head, artifact: event.artifact}), {mode: 0o600, flag: 'wx'});
+      } catch (error) {
+        if (error.code === 'EEXIST') return null;
+        throw error;
+      }
+      return receipt => atomic(file, {...receipt, sessionId: event.sessionId, head: event.head, artifact: event.artifact});
+    },
+  };
 }
 
 async function tick(manifest, state, transport, persist, clock = Date.now) {
@@ -38,29 +78,40 @@ async function tick(manifest, state, transport, persist, clock = Date.now) {
     const owner = await transport.metadata(binding.sessionId);
     if (!matchesOwner(owner, binding, manifest.workspaceId)) continue;
     let child = null;
-    if (action.event.kind === 'child-final') {
+    const event = action.event;
+    const review = event.kind === 'review-file';
+    if (review || event.kind === 'child-final') {
       child = await transport.metadata(action.event.sessionId);
-      if (!child || child.workspaceId !== manifest.workspaceId || child.id !== action.event.sessionId || child.parentSessionId !== action.event.parentId || child.isProcessing !== false || child.lastMessageRole !== 'assistant' || !isId(child.lastFinalMessageId) || child.lastFinalMessageId === action.event.previousFinalMessageId || !(Number(child.lastMessageAt) > action.event.afterMessageAt)) continue;
+      if (!child || child.workspaceId !== manifest.workspaceId || child.id !== action.event.sessionId || child.parentSessionId !== action.event.parentId || child.isProcessing !== false) continue;
+      if (review) {
+        if (child.isArchived || child.archived || child.isDeleted || child.lastMessageRole !== 'assistant' || !transport.reviews.present(event)) continue;
+      } else if (child.lastMessageRole !== 'assistant' || !isId(child.lastFinalMessageId) || child.lastFinalMessageId === event.previousFinalMessageId || !(Number(child.lastMessageAt) > event.afterMessageAt)) continue;
+    }
+    if (review) {
+      const currentChild = await transport.metadata(event.sessionId);
+      if (!currentChild || currentChild.id !== child.id || currentChild.workspaceId !== manifest.workspaceId || currentChild.parentSessionId !== event.parentId || currentChild.isProcessing !== false || currentChild.isArchived || currentChild.archived || currentChild.isDeleted || currentChild.lastMessageRole !== 'assistant') continue;
     }
     const latestOwner = await transport.metadata(binding.sessionId);
     if (!matchesOwner(latestOwner, binding, manifest.workspaceId)) continue;
-    if (child && Number(latestOwner.lastMessageAt || 0) >= Number(child.lastMessageAt)) continue;
+    if (child && !review && Number(latestOwner.lastMessageAt || 0) >= Number(child.lastMessageAt)) continue;
     if (clock() - now > 18000 || clock() >= Date.parse(manifest.expiresAt)) return { status: 'inactive' };
     // Reserve before admission, so an ambiguous delivery cannot cause replay.
     const reservation = { owner: owner.id, at: new Date(clock()).toISOString(), status: 'reserved' };
+    const finishReview = review ? transport.reviews.reserve(event, reservation) : null;
+    if (review && !finishReview) continue;
     state.reservations[action.id] = reservation;
     await persist(state);
+    const reference = review ? ` Review sessions/${event.sessionId}/data/${event.artifact} at head ${event.head}. Check the verdict against the current PR head and record its disposition.` : '';
     try {
-      const result = await transport.send(owner.id, `Automated continuation under existing operator authority; this is not new approval. Mission ${manifest.missionId}, explicit outcome event ${action.id}. ${action.outcome}\nContinue independently eligible board work; preserve existing scoped holds and report actual acceptance. This is a finite dispatch to the existing owner, not proof of completion.`);
+      const result = await transport.send(owner.id, `Automated continuation under existing operator authority; this is not new approval. Mission ${manifest.missionId}, explicit outcome event ${action.id}. ${action.outcome}${reference}\nContinue independently eligible board work; preserve existing scoped holds and report actual acceptance. This is a finite dispatch to the existing owner, not proof of completion.`);
       reservation.status = result?.accepted === true && isId(result.messageId) ? 'submitted' : result?.accepted === false ? 'refused' : 'admission-unknown';
       if (reservation.status === 'submitted') reservation.messageId = result.messageId;
-      await persist(state);
-      return { status: reservation.status, action: action.id, owner: owner.id };
     } catch (_) {
       reservation.status = 'admission-unknown';
-      await persist(state);
-      return { status: reservation.status, action: action.id, owner: owner.id };
     }
+    if (finishReview) finishReview(reservation);
+    await persist(state);
+    return { status: reservation.status, action: action.id, owner: owner.id };
   }
   return { status: 'no-ready-action' };
 }
@@ -100,9 +151,9 @@ async function main() {
   try { fs.mkdirSync(lock, {mode: 0o700}); } catch (error) { if (error.code === 'EEXIST') { const ageSeconds = Math.floor((Date.now() - fs.statSync(lock).mtimeMs) / 1000); console.log(JSON.stringify({status: 'singleflight-held', ageSeconds})); return; } throw error; }
   try {
     const state = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : {missionId: manifest.missionId, reservations: {}};
-    const result = await tick(manifest, state, {metadata: id => rpc('sessions:getMetadata', [id]), send: (id, message) => rpc('sessions:sendMessage', [id, message])}, value => atomic(stateFile, value));
+    const result = await tick(manifest, state, {reviews: reviewFiles(fs.realpathSync(workspace), directory), metadata: id => rpc('sessions:getMetadata', [id]), send: (id, message) => rpc('sessions:sendMessage', [id, message])}, value => atomic(stateFile, value));
     console.log(JSON.stringify(result));
   } finally { fs.rmdirSync(lock); }
 }
-module.exports = {validate, tick};
+module.exports = {validate, tick, reviewFiles};
 if (require.main === module) main().catch(error => { console.error(`mission-continuation: ${error.message}`); process.exitCode = 1; });

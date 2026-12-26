@@ -24,3 +24,78 @@ test('expiry during metadata check and owner becoming busy cannot dispatch',asyn
 
 test('cross-workspace metadata and stale final identity cannot dispatch',async()=>{for(const change of [t=>t.sessions.root.workspaceId='other',t=>t.sessions.worker.workspaceId='other',t=>t.sessions.worker.lastFinalMessageId='old-final']){const t=setup();change(t);assert.equal((await t.run()).status,'no-ready-action');}});
 test('admission without acknowledgement identity is unknown and not replayed',async()=>{const t=setup();t.transport.send=async()=>({accepted:true});assert.equal((await t.run()).status,'admission-unknown');assert.equal((await t.run()).status,'no-ready-action');});
+
+function reviewFixture(t) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const {tmpdir} = require('node:os');
+  const {reviewFiles} = require('./mission-continuation.cjs');
+  const workspace = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'mission-review-')));
+  t.after(() => fs.rmSync(workspace, {recursive:true, force:true}));
+  const data = path.join(workspace, 'sessions/worker/data');
+  const receipts = path.join(workspace, 'mission-continuation');
+  fs.mkdirSync(data, {recursive:true});
+  fs.mkdirSync(receipts);
+  const fixture = setup();
+  const event = {kind:'review-file', sessionId:'worker', parentId:'root',
+    head:'0123456789abcdef0123456789abcdef01234567', artifact:'review-123-01234567.md'};
+  fixture.manifest.actions[0].event = event;
+  fixture.sessions.root.lastMessageAt = 800;
+  fixture.transport.reviews = reviewFiles(workspace, receipts);
+  return {...fixture, fs, path, data, receipts, event, file:path.join(data, event.artifact)};
+}
+
+test('later unrelated parent activity cannot consume an exact review receipt', async t => {
+  const f = reviewFixture(t);
+  f.fs.writeFileSync(f.file, 'Changes required.');
+  let message;
+  f.transport.send = async (id, body) => { message = body; return {accepted:true,messageId:'admitted'}; };
+  assert.equal((await f.run()).status, 'submitted');
+  assert.ok(message.includes('sessions/worker/data/' + f.event.artifact));
+  assert.ok(message.includes(f.event.head));
+  const [receipt] = f.fs.readdirSync(f.receipts);
+  assert.equal(JSON.parse(f.fs.readFileSync(f.path.join(f.receipts, receipt))).messageId, 'admitted');
+  f.manifest.missionId = f.state.missionId = 'next-window';
+  f.state.reservations = {};
+  assert.equal((await f.run()).status, 'no-ready-action');
+});
+
+test('review waits for the requested physical file from the bound idle reader', async t => {
+  const f = reviewFixture(t);
+  const other = f.path.join(f.data, 'review-222-abcdef01.md');
+  f.fs.writeFileSync(other, 'A different assignment');
+  assert.equal((await f.run()).status, 'no-ready-action');
+  f.fs.symlinkSync(other, f.file);
+  assert.equal((await f.run()).status, 'no-ready-action');
+  f.fs.unlinkSync(f.file);
+  f.fs.writeFileSync(f.file, '');
+  assert.equal((await f.run()).status, 'no-ready-action');
+  f.fs.writeFileSync(f.file, 'Review result');
+  for (const change of [{parentSessionId:'retired'}, {workspaceId:'other'}, {isArchived:true}, {isProcessing:true}]) {
+    const old = f.sessions.worker;
+    f.sessions.worker = {...old,...change};
+    assert.equal((await f.run()).status,'no-ready-action');
+    f.sessions.worker = old;
+  }
+  assert.equal(f.fs.readdirSync(f.receipts).length, 0);
+});
+
+test('review validation rejects traversal, invalid PR number and mismatched head', async t => {
+  const f = reviewFixture(t);
+  for (const artifact of ['../review-123-01234567.md','review-0-01234567.md','review-123-76543210.md']) {
+    f.event.artifact = artifact;
+    assert.throws(() => validate(f.manifest), /invalid review/);
+  }
+});
+
+test('uncertain review admission remains reserved when the mission and owner change', async t => {
+  const f = reviewFixture(t);
+  f.fs.writeFileSync(f.file, 'Review result');
+  f.transport.send = async () => { throw Error('lost response'); };
+  assert.equal((await f.run()).status,'admission-unknown');
+  f.manifest.missionId = f.state.missionId = 'successor-mission';
+  f.manifest.owners.product.sessionId = f.event.parentId = f.sessions.worker.parentSessionId = 'new-root';
+  f.sessions['new-root'] = {...f.sessions.root,id:'new-root'};
+  f.state.reservations = {};
+  assert.equal((await f.run()).status,'no-ready-action');
+});

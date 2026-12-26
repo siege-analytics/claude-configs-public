@@ -268,9 +268,10 @@ a mission ID, a start and expiry (at most two hours apart), an explicit enabled
 flag, a maximum of six dispatches, role-to-existing-root bindings, and at most
 six concrete work actions. Each role binds the exact session ID, model and
 connection. Every action has a unique ID, role, bounded outcome instruction and
-either an explicitly ready event or a `child-final` event with the exact child
-and parent IDs, prior message timestamp and prior final-message ID (null when
-none was observed). No new sessions are created. A child-final event requires a
+one of three events. Use `ready` for an already actionable outcome,
+`review-file` for an assigned PR review as described below, or `child-final`
+with the exact child and parent IDs, prior message timestamp and prior
+final-message ID (null when none was observed). No new sessions are created. A child-final event requires a
 new final message from the identified child, the owner still idle, and no later
 owner activity suggesting a native return was already consumed.
 
@@ -286,6 +287,27 @@ operator recovery. The script records an admission receipt only on affirmative
 RPC acknowledgement, never claims that the model completed work, and does not
 replay ambiguous admission. The metadata-to-send race is not atomic; verify
 actual delivery and useful output through the host.
+
+For a PR review assignment, use a `review-file` event when the reader can write
+a result to its own session data directory. Bind the current parent and child,
+the full PR head, and the exact filename before assigning the read. For example:
+
+```json
+{"kind":"review-file","sessionId":"reader-id","parentId":"foreman-id","head":"0123456789abcdef0123456789abcdef01234567","artifact":"review-123-01234567.md"}
+```
+
+An idle reader's regular, nonempty file triggers one notification to the idle
+parent even if the parent has handled another task in the meantime. To recover an already completed review, enroll its existing file only after
+checking that its exact verdict is still outstanding. The same reader, PR head
+and filename identify one result even if the file is rewritten. For a required
+second independent review of the same head, bind the other assigned reader.
+A different file from a reused reader does not satisfy the assignment. The matcher checks
+the path without reading the review text. It reserves the reader, revision and
+file on disk before sending, across mission renewals and parent transfers.
+A reserved or uncertain result requires reconciliation against native message
+history before any manual redelivery. The owner checks the actual verdict and
+current PR head and records its disposition on the existing task. Registration
+or notification alone does not approve a PR.
 
 Use the host's supported script action with a bounded timeout and a metadata
 check cadence appropriate to the named events. Disable the matcher when the
