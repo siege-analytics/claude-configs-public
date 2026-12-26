@@ -183,6 +183,7 @@ jobs:
           python3 bin/_test/local_validation_test.py
           python3 bin/_test/frontmatter_validation_test.py
           python3 bin/_test/craft_preferences_test.py
+          node --test craft-agent/mission-continuation.test.cjs
           python3 bin/_test/craft_installer_wiring_test.py
           python3 bin/_test/codex_installer_test.py
           python3 bin/_test/self_review_disclosure_test.py
