@@ -6318,10 +6318,10 @@
     },
     {
       "canonical_source": "skills/_session-coordination-rules.md",
-      "characters": 24452,
-      "content_sha256": "28eb771a2ea4d395fe4b6ed94263137249bd777eb1c3a2c6efb08cc3ff31b6ff",
+      "characters": 24466,
+      "content_sha256": "70ab5e194bbcc10f1ef79a9a9d4baa015354c5ddbb69db70909e0e1d8d8d8672",
       "description": "Lean rules for coordinating multiple CraftAgents sessions. Keep one accountable owner by default; add sessions only when they materially improve delivery.",
-      "estimated_tokens": 6113,
+      "estimated_tokens": 6117,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_session-coordination-rules.md",
@@ -6358,7 +6358,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 217,
+      "lines": 218,
       "owner": [
         "unknown"
       ],
@@ -12204,10 +12204,10 @@
     },
     {
       "canonical_source": "skills/self-review/SKILL.md",
-      "characters": 6018,
-      "content_sha256": "4ce9f0ce34b4c572050bc3a98cd110b8cbce05b9064ddc2ade6436c7100d8b12",
+      "characters": 6284,
+      "content_sha256": "a179ecdb92d103d6483770c4770cefbc0534f7804428f6988a286c878d214741",
       "description": "Review the actual change against its goal before publication. Record proportionate validation and findings; obtain real independent review for high-risk changes without fictional rank stages or mandatory pre-mortem paperwork.",
-      "estimated_tokens": 1505,
+      "estimated_tokens": 1571,
       "frontmatter_name": "self-review",
       "generated_outputs": [
         "dist/nested/skills/self-review",
@@ -12282,7 +12282,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 66,
+      "lines": 67,
       "owner": [
         "unknown"
       ],
@@ -13392,9 +13392,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2477344,
+    "characters": 2477624,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 619410,
+    "estimated_tokens": 619480,
     "item_count": 201,
     "kind_counts": {
       "project-rule": 1,
@@ -13415,7 +13415,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1296327,
-      "unclassified": 1081911
+      "unclassified": 1082191
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13427,7 +13427,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324109,
-      "unclassified": 270518
+      "unclassified": 270588
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 197,

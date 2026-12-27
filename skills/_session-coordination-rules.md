@@ -8,14 +8,15 @@ Use this rule when two or more sessions need to coordinate. Keep one accountable
 
 ## Ad-hoc outcome hubs
 
-Create a task-specific hub when coordination materially improves a named
-outcome; create its spokes only for independent, bounded deliverables. The hub
-owns acceptance, sequencing, integration, and return routing for that outcome.
-Create spokes with the host's supported child-session mechanism (`spawn_session`
-in Craft when available), passing the hub's exact session ID as the return
-target. Spokes have one explicit result and return path. Hub and spoke are
-temporary work shapes, not permanent ranks or seats. Do not recreate
-dedicated PTH/FTH/WC/DT/TC/steward sessions simply to preserve a legacy schema.
+In Craft, use the existing hub that owns the outcome. Start a new top-level
+hub only for a distinct outcome that needs coordination. Have the owning hub
+create each needed worker as a child through the supported host mechanism
+(`spawn_session` in Craft when available). Give the worker a finish line
+and the hub's exact session ID for its return. For example, ask a reviewer
+to check a PR at a named commit and return its verdict to the Pipeline hub.
+The hub owns the decision, integration and follow-through. If the worker
+already started at workspace root, preserve its work and restore the parent
+link as described below.
 Keep one owner working directly when delegation would cost more than it
 contributes. Send task handoffs directly with the native `send_agent_message`
 (`sessionId`, `message`) where exposed; resolve the peer by its stable ID,

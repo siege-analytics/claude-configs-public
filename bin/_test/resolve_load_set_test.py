@@ -21,14 +21,28 @@ def main():
  assert a==M.select(manifest,inventory,"review this Python pull request", "github.com/siege-analytics/siege_utilities")
  coordination=M.select(manifest,inventory,"Consolidate duplicate Workspace Config sessions, respawn the steward and transfer its workers to the successor")
  assert coordination["state"]=="matched" and [x["slug"] for x in coordination["selected"]]==["session-coordination"]
- for prompt in ("Respawn the foreman and transfer its pending spokes to its successor.", "Respawn the FTH.", "Respawn the hub."):
+ for prompt in ("Respawn the foreman and transfer its pending spokes to its successor.", "Respawn the FTH.", "Respawn the hub.",
+                "Return the completed result to the foreman and continue its next eligible task.",
+                "Send finished work back to your manager.", "Bring the finished work to the boss.",
+                "Please send the finished work back to your direct manager.",
+                "Return the completed result to the Research hub."):
   coordination=M.select(manifest,inventory,prompt)
   assert coordination["state"]=="matched" and [x["slug"] for x in coordination["selected"]]==["session-coordination"],(prompt,coordination)
  for prompt in ("Read the foreman dashboard.", "Inspect FTH activity.", "Respawn the foremanship process.", "Respawn the FTHelper process."):
   unrelated=M.select(manifest,inventory,prompt)
   assert not any(x["slug"]=="session-coordination" for x in unrelated["selected"]),(prompt,unrelated)
+ for hub in ("Pipeline", "Docs"):
+  handoff=M.select(manifest,inventory,f"Review this PR at this commit and return your verdict to the {hub} hub.")
+  assert {x["slug"] for x in handoff["selected"]}=={"code-review","session-coordination"},handoff
+ mixed=M.select(manifest,inventory,"Do not send the result to the event hub; return your verdict to the foreman.")
+ assert [x["slug"] for x in mixed["selected"]]==["session-coordination"],mixed
  # Foreman also names a Ruby process manager. Screen only the ambiguous alias.
- for prompt in ("Respawn the Foreman process in the Ruby application.", "Respawn the foreman-service."):
+ for prompt in ("Respawn the Foreman process in the Ruby application.", "Respawn the foreman-service.",
+                "Return the completed result to the Foreman process.",
+                "Send the query result to the database manager.",
+                "Return the completed work to the package manager.", "Return the result to the USB hub.",
+                "Send the result to the event hub.", "Send the finished work to Docker Hub.",
+                "Return the completed result to the Docker Hub.", "Do not send the result to your manager."):
   result=M.select(manifest,inventory,prompt)
   assert "session-coordination" not in [x["slug"] for x in result["selected"]],(prompt,result)
  mixed=M.select(manifest,inventory,"Respawn the foreman process and transfer child sessions to their owner.")
