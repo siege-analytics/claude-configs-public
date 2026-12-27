@@ -41,7 +41,8 @@ def main():
                 "Return the completed result to the Foreman process.",
                 "Send the query result to the database manager.",
                 "Return the completed work to the package manager.", "Return the result to the USB hub.",
-                "Send the result to the event hub.", "Do not send the result to your manager."):
+                "Send the result to the event hub.", "Send the finished work to Docker Hub.",
+                "Return the completed result to the Docker Hub.", "Do not send the result to your manager."):
   result=M.select(manifest,inventory,prompt)
   assert "session-coordination" not in [x["slug"] for x in result["selected"]],(prompt,result)
  mixed=M.select(manifest,inventory,"Respawn the foreman process and transfer child sessions to their owner.")
