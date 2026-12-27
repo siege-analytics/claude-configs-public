@@ -109,6 +109,25 @@ class TransformationScope(unittest.TestCase):
                     self.assertEqual(result.returncode, 2, result.stderr)
                     self.assertIn(name, result.stderr)
 
+    def test_existing_or_public_setup_and_imports_remain_observable_to_consumers(self):
+        setup = ('import os\nimport sys\nROOT = os.path.dirname(os.path.abspath(__file__))\n'
+                 'if ROOT not in sys.path:\n    sys.path.insert(0, ROOT)\n')
+        writer = 'def save(rows, where):\n    rows.write.format("p").save(where)\n'
+        for old, new, exported in [
+                (setup, setup.replace('os.path.abspath(__file__)', 'os.path.dirname(os.path.abspath(__file__))'), 'ROOT'),
+                (setup.replace('ROOT', '_root'), setup.replace('ROOT', '_root').replace('abspath', 'realpath'), '_root'),
+                ('import os\n', '', 'os'), ('import sys\n', '', 'sys'), ('', setup, 'ROOT')]:
+            with self.subTest(exported=exported, prior=old):
+                fixture = self.fixture()
+                self.source(fixture, 'writer.py', old + writer)
+                self.source(fixture, 'consumer.py', f'from writer import {exported}, save\n')
+                fixture.commit()
+                self.source(fixture, 'writer.py', new + writer)
+                fixture.commit()
+                for result in self.callbacks(fixture):
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn('writer.py', result.stderr)
+
     def test_large_unrelated_binary_and_many_prose_paths(self):
         fixture = self.fixture()
         fixture.commit()
