@@ -320,6 +320,16 @@ state entry is retryable only for that same assignment after its receipt has
 been released. Preserve every receipt once a send starts, including reserved or
 uncertain ones, and reconcile native history before manual redelivery.
 
+A tick reports retained receipt keys in `retainedReceipts`, including on budget
+exhaustion. An existing receipt in a later window can represent an ordinary
+duplicate. For a stranded `pre-send` entry, pause its matcher, wait for the
+active tick to exit and compare the action, receipt, native admission history
+and manager's task record. Preserve acknowledged or ambiguous receipts and
+reconcile their disposition with the manager. Only if the transport evidence
+establishes that no send started, save a recovery copy and remove that exact
+`final-<key>.json` or `review-<key>.json` receipt. Resume the same mission and
+binding. The matcher then recovers the unsent state entry on its next tick.
+
 Before registering a `review-file` action, verify that the installed matcher
 supports it. For rollback, stop the matcher through the host's automation
 controls and wait for any active tick to finish. Reconcile pending review-file

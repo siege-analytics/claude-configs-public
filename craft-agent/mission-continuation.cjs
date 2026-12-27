@@ -72,11 +72,24 @@ function reviewFiles(workspace, directory) {
       const identity = event.kind === 'child-final'
         ? {sessionId: event.sessionId, parentId: event.parentId, finalMessageId: event.finalMessageId}
         : {sessionId: event.sessionId, head: event.head, artifact: event.artifact};
+      // Publish complete bytes without replacing a concurrent reservation.
+      const temporary = file + '.' + randomUUID() + '.tmp';
+      const fd = fs.openSync(temporary, 'wx', 0o600);
       try {
-        fs.writeFileSync(file, JSON.stringify({...reservation, ...identity}), {mode: 0o600, flag: 'wx'});
-      } catch (error) {
-        if (error.code === 'EEXIST') return null;
-        throw error;
+        try {
+          fs.writeFileSync(fd, JSON.stringify({...reservation, ...identity}));
+          fs.fsyncSync(fd);
+        } finally {
+          fs.closeSync(fd);
+        }
+        try {
+          fs.linkSync(temporary, file);
+        } catch (error) {
+          if (error.code === 'EEXIST') return null;
+          throw error;
+        }
+      } finally {
+        fs.unlinkSync(temporary);
       }
       return {
         finish: receipt => atomic(file, {...receipt, ...identity}),
@@ -93,7 +106,12 @@ async function tick(manifest, state, transport, persist, clock = Date.now) {
   if (manifest.enabled !== true || now < Date.parse(manifest.startsAt) || now >= Date.parse(manifest.expiresAt)) return { status: 'inactive' };
   const evidenceErrors = [];
   const recordEvidenceError = (action, error) => evidenceErrors.push({action: action.id, code: /^[A-Z0-9_]+$/.test(error.code || '') ? error.code : 'EVIDENCE_CHECK_FAILED'});
-  const report = result => evidenceErrors.length ? {...result, evidenceErrors} : result;
+  const retainedReceipts = [];
+  const report = result => ({
+    ...result,
+    ...(evidenceErrors.length && {evidenceErrors}),
+    ...(retainedReceipts.length && {retainedReceipts}),
+  });
   // A failed pre-send persist may have written the mission state before throwing.
   // Only a matching pre-send entry with its released review receipt
   // absent is retryable. Once send starts, the receipt is never released.
@@ -108,11 +126,13 @@ async function tick(manifest, state, transport, persist, clock = Date.now) {
         if (!transport.reviews.hasReservation(event)) {
           delete state.reservations[action.id];
           recovered = true;
+          continue;
         }
       } catch (error) {
         recordEvidenceError(action, error);
       }
     }
+    retainedReceipts.push({action: action.id, owner: prior.owner, key: prior.reviewKey, reason: 'pre-send-state'});
   }
   if (recovered) await persist(state);
   if (Object.keys(state.reservations).length >= manifest.maxDispatches) return report({ status: 'budget-exhausted' });
@@ -148,8 +168,19 @@ async function tick(manifest, state, transport, persist, clock = Date.now) {
     // Reserve before admission, so an ambiguous delivery cannot cause replay.
     const reservation = { owner: owner.id, at: new Date(clock()).toISOString(), status: 'reserved' };
     const receiptEvent = child && !review ? {...event, finalMessageId: child.lastFinalMessageId} : event;
-    const deliveryReceipt = child ? transport.reviews.reserve(receiptEvent, reservation) : null;
-    if (child && !deliveryReceipt) continue;
+    let deliveryReceipt;
+    if (child) {
+      try {
+        deliveryReceipt = transport.reviews.reserve(receiptEvent, reservation);
+      } catch (error) {
+        recordEvidenceError(action, error);
+        continue;
+      }
+      if (!deliveryReceipt) {
+        retainedReceipts.push({action: action.id, owner: owner.id, key: receiptKey(receiptEvent), reason: 'existing-receipt'});
+        continue;
+      }
+    }
     if (deliveryReceipt) {
       reservation.status = 'pre-send';
       reservation.reviewKey = receiptKey(receiptEvent);

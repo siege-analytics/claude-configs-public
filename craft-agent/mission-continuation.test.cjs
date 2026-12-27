@@ -216,7 +216,11 @@ test('persistence failure after send cannot replay a durable review receipt', as
   assert.equal(saved.reservations['review-ready'].status, 'pre-send');
   assert.equal(f.fs.readdirSync(f.receipts).length, 1);
   f.state.reservations = saved.reservations;
-  assert.equal((await f.run()).status, 'no-ready-action');
+  f.manifest.maxDispatches = 1;
+  const retained = await f.run();
+  assert.equal(retained.status, 'budget-exhausted');
+  assert.deepEqual(retained.retainedReceipts, [{action:'review-ready', owner:'root',
+    key:saved.reservations['review-ready'].reviewKey, reason:'pre-send-state'}]);
   f.manifest.missionId = f.state.missionId = 'next-window';
   f.state.reservations = {};
   assert.equal((await f.run()).status, 'no-ready-action');
@@ -253,4 +257,30 @@ test('a nested manager must match its bound parent on both reads', async () => {
   assert.equal((await f.run()).status, 'no-ready-action');
   f.manifest.owners.product.parentId = 'foreman';
   assert.equal((await f.run()).status, 'submitted');
+});
+
+test('partial storage write cannot claim an unsent result or prevent independent work', async t => {
+  for (const kind of ['child-final', 'review-file']) {
+    const f = reviewFixture(t);
+    if (kind === 'child-final') f.manifest.actions[0].event = setup().manifest.actions[0].event;
+    else f.fs.writeFileSync(f.file, 'Review verdict');
+    f.manifest.actions.push({...f.manifest.actions[0], id:'independent', event:{kind:'ready'}});
+    f.transport.send = async (id, message) => {
+      f.sent.push(message);
+      return {accepted:true, messageId:'ack'};
+    };
+    const write = f.fs.writeFileSync;
+    const fault = t.mock.method(f.fs, 'writeFileSync', (fd, bytes, options) => {
+      if (typeof fd !== 'number') return write(fd, bytes, options);
+      write(fd, bytes.slice(0, 9));
+      throw Object.assign(Error('storage full'), {code:'ENOSPC'});
+    });
+    const result = await f.run();
+    fault.mock.restore();
+    assert.deepEqual(result.evidenceErrors, [{action:'review-ready', code:'ENOSPC'}]);
+    assert.equal(result.action, 'independent');
+    assert.deepEqual(f.fs.readdirSync(f.receipts), []);
+    assert.equal((await f.run()).action, 'review-ready');
+    assert.equal(f.sent.length, 2);
+  }
 });
