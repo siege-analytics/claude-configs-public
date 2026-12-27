@@ -20,7 +20,8 @@ No tier universally requires a pre-mortem, Junior/Senior comments, separate inve
 
 ## Review procedure
 
-1. Compare the change with the original request or task. Inspect affected callers, interfaces and failure behavior. Verify consequential assumptions against current source or runtime. Check the preparation evidence: the relevant documentation or source actually consulted, the facts established, and how they inform the change. A link list or assertion of effort alone is insufficient.
+1. Compare the change with the original request or task. Inspect affected callers, interfaces and failure behavior. Verify consequential assumptions against current source or runtime. Check the preparation evidence: the relevant documentation or source actually consulted, the facts established, and how they inform the change.
+   After every revision, check coherence and simplicity across the affected instructions, implementation and tests. Resolve contradictions, consolidate duplicate guidance at its source, and remove steps that no longer serve the outcome. Record what you simplified or why the existing structure is needed in the same review.
 2. Run checks appropriate to the change. Record the command, actual result and limitations. Do not fabricate execution, backdate evidence, or infer deployed behavior from a build. Use [skill:detect-ai-fingerprints] under its task-scoped acceptance contract.
 3. Record substantive findings and resolve blockers. A finding-free review is valid when the inspected evidence supports it. Non-blocking debt may be tracked with a clear consequence and owner; do not turn every suggestion into a new prerequisite.
 4. For Tier C, have an independent reviewer inspect the actual change and evidence. Link the real review and handle its findings. Independence means another reviewer, not the author assuming several titles. Review may happen while preparing publication; it is not a prerequisite to editing the fix being reviewed.

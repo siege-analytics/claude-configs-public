@@ -462,7 +462,8 @@
         "cross-session coordination"
       ],
       "match_patterns": [
-        "\\brespawn the foreman\\b(?![\\s-]+(?:process(?:es)?|service|daemon|server|gem)\\b)"
+        "\\brespawn the foreman\\b(?![\\s-]+(?:process(?:es)?|service|daemon|server|gem)\\b)",
+        "(?:^|[.,;:!?]\\s*|\\b(?:and|then|please|(?:can|could|would) you)\\s+)(?:return|send|bring|hand back) (?:the |your |my |our |its )?(?:completed |finished |review )?(?:result|results|work|verdict|findings) (?:back )?to (?:the |your |my |its |their |our )?(?:foreman|(?:(?:direct|accountable) )?(?:manager|boss)|parent session|(?!(?:usb|event|network|device|message) hub\\b)(?:[a-z][\\w-]* )?hub)\\b(?![\\s-]+(?:process(?:es)?|service|daemon|server|gem|app(?:lication)?)\\b)"
       ],
       "skills": [
         "session-coordination"
