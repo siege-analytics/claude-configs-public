@@ -265,15 +265,18 @@ the manifest or scheduler arguments.
 Store the active manifest at `<workspace>/mission-continuation/active.json`,
 independent of any session directory. The manifest names the actual workspace,
 a mission ID, a start and expiry (at most two hours apart), an explicit enabled
-flag, a maximum of six dispatches, role-to-existing-root bindings, and at most
+flag, a maximum of six dispatches, role-to-existing-owner bindings, and at most
 six concrete work actions. Each role binds the exact session ID, model and
-connection. Every action has a unique ID, role, bounded outcome instruction and
+connection. Roots omit `parentId`. For a nested manager, bind its verified
+parent with `parentId` and put that manager's session ID in the child event. Every action has a unique ID, role, bounded outcome instruction and
 one of three events. Use `ready` for an already actionable outcome,
 `review-file` for an assigned PR review as described below, or `child-final`
 with the exact child and parent IDs, prior message timestamp and prior
 final-message ID (null when none was observed). No new sessions are created. A child-final event requires a
-new final message from the identified child, the owner still idle, and no later
-owner activity suggesting a native return was already consumed.
+new final message from the identified child and an idle bound owner. The runner
+reserves the child, owner and exact final-message ID across finite windows.
+The owner verifies that result and records the disposition in the task record.
+Reconcile uncertain or refused admission there before arranging a new return.
 
 State is keyed by mission and action, not owner generation. During a verified
 owner cutover, update the workspace manifest atomically to the accepted

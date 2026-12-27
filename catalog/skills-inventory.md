@@ -7,8 +7,8 @@ This report describes committed source evidence. Missing references or tests do 
 ## Summary
 
 - Source items: **201**
-- Characters: **2,476,490**
-- Estimated tokens: **619,197** (character/4 estimate)
+- Characters: **2,477,344**
+- Estimated tokens: **619,410** (character/4 estimate)
 - Unknown owners: **197**
 - Unknown lifecycle states: **198**
 - Without tracked source references: **0**
@@ -35,7 +35,7 @@ This report describes committed source evidence. Missing references or tests do 
 | on-demand | 15 | 43,064 | 10,771 |
 | project | 4 | 56,042 | 14,012 |
 | reference | 69 | 1,296,327 | 324,109 |
-| unclassified | 113 | 1,081,057 | 270,305 |
+| unclassified | 113 | 1,081,911 | 270,518 |
 
 ## Largest source items
 
@@ -60,11 +60,11 @@ This report describes committed source evidence. Missing references or tests do 
 | `shelves--obviously-awesome` | reference-shelf | 24,799 | 6,200 | `skills/shelves/strategy/obviously-awesome/SKILL.md` |
 | `shelves--negotiation` | reference-shelf | 24,710 | 6,178 | `skills/shelves/sales/negotiation/SKILL.md` |
 | `shelves--ios-hig-design` | reference-shelf | 24,657 | 6,165 | `skills/shelves/design/ios-hig-design/SKILL.md` |
+| `session-coordination` | rule | 24,452 | 6,113 | `skills/_session-coordination-rules.md` |
 | `shelves--37signals-way` | reference-shelf | 24,449 | 6,113 | `skills/shelves/team/37signals-way/SKILL.md` |
 | `commit` | skill | 24,372 | 6,093 | `skills/commit/SKILL.md` |
 | `shelves--data-intensive` | reference-shelf | 23,688 | 5,922 | `skills/shelves/systems-architecture/data-intensive/SKILL.md` |
 | `hostile-review` | skill | 23,661 | 5,916 | `skills/hostile-review/SKILL.md` |
-| `session-coordination` | rule | 23,598 | 5,900 | `skills/_session-coordination-rules.md` |
 | `shelves--cro-methodology` | reference-shelf | 22,720 | 5,680 | `skills/shelves/marketing/cro-methodology/SKILL.md` |
 
 ## Evidence gaps
