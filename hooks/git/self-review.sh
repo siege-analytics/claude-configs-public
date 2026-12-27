@@ -371,26 +371,37 @@ SEARCH_PATH = re.compile(
     r"if (?P=name) not in sys\.path:\n    sys\.path\.insert\(0, (?P=name)\)$", re.M)
 
 
-def implementation(source):
-    """Keep executable changes, ignoring comments and demonstrably isolated import setup."""
+def equivalent(before, after):
+    """Allow only an unchanged implementation or a newly added private path bootstrap."""
     try:
-        tree = ast.parse(source)
-        for i, (assignment, guard) in enumerate(zip(tree.body, tree.body[1:])):
+        original, updated = ast.parse(before), ast.parse(after)
+        prior = ast.dump(original)
+        if ast.dump(updated) == prior:
+            return True
+        for i, (assignment, guard) in enumerate(zip(updated.body, updated.body[1:])):
             if not isinstance(assignment, ast.Assign) or not isinstance(guard, ast.If):
                 continue
             setup = SEARCH_PATH.fullmatch(ast.unparse(assignment) + '\n' + ast.unparse(guard))
-            if setup:
-                other = tree.body[:i] + tree.body[i + 2:]
-                if not any(re.search(r'\b' + setup['name'] + r'\b', ast.unparse(n)) for n in other):
-                    tree.body = other
-                    break
-        for module in ('sys', 'os'):
-            other = [n for n in tree.body if not (isinstance(n, ast.Import) and ast.unparse(n) == 'import ' + module)]
-            if not any(re.search(r'\b' + module + r'\b', ast.unparse(n)) for n in other):
-                tree.body = other
-        return ast.dump(tree)
+            if not setup or not setup['name'].startswith('_') or setup['name'].startswith('__'):
+                continue
+            name = re.compile(r'\b' + setup['name'] + r'\b')
+            other = updated.body[:i] + updated.body[i + 2:]
+            if name.search(prior) or any(name.search(ast.dump(n)) for n in other):
+                continue
+            # Never erase an original binding: unchanged external modules can
+            # import it even if this module itself has no other use for it.
+            for module in ('sys', 'os'):
+                statement = 'import ' + module
+                if any(isinstance(n, ast.Import) and ast.unparse(n) == statement for n in original.body):
+                    continue
+                rest = [n for n in other if not (isinstance(n, ast.Import) and ast.unparse(n) == statement)]
+                if not any(re.search(r'\b' + module + r'\b', ast.dump(n)) for n in rest):
+                    other = rest
+            updated.body = other
+            return ast.dump(updated) == prior
+        return False
     except (ValueError, SyntaxError, RecursionError, AttributeError):
-        return None
+        return False
 
 
 def classify(repo, revision):
@@ -442,8 +453,7 @@ def classify(repo, revision):
                                             input=b'\n'.join(blobs) + b'\n').splitlines()
             if max(map(int, sizes)) <= 256 * 1024:
                 before, after = (git('cat-file', 'blob', oid) for oid in blobs)
-                previous = implementation(before)
-                if previous is not None and previous == implementation(after):
+                if equivalent(before, after):
                     continue
                 match = SIGNATURE.search(after) or SIGNATURE.search(before)
                 if match:
