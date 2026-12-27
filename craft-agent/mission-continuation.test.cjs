@@ -8,18 +8,52 @@ function setup() {
   const state={missionId:'ei-test',reservations:{}};
   const sessions={root:{id:'root',workspaceId:'workspace',isProcessing:false,model:'claude-sonnet-5-5',llmConnection:'claude-max'},worker:{id:'worker',workspaceId:'workspace',lastFinalMessageId:'new-final',parentSessionId:'root',isProcessing:false,lastMessageRole:'assistant',lastMessageAt:101}};
   const sent=[];const saved=[];
-  const transport={metadata:async id=>sessions[id],send:async(id,msg)=>{assert.equal(state.reservations['review-ready'].status,'reserved');sent.push(id);return {accepted:true,messageId:'message-1'};}};
+  const transport={reviews:{reserve:()=>({finish(){},release(){}})},metadata:async id=>sessions[id],send:async(id,msg)=>{assert.equal(state.reservations['review-ready'].status,'reserved');sent.push(id);return {accepted:true,messageId:'message-1'};}};
   return {manifest,state,sessions,sent,saved,transport,run:()=>tick(manifest,state,transport,x=>saved.push(JSON.parse(JSON.stringify(x))),()=>now)};
 }
-test('only explicit child completion wakes the idle existing root once',async()=>{const t=setup();assert.equal((await t.run()).status,'submitted');assert.equal((await t.run()).status,'no-ready-action');assert.deepEqual(t.sent,['root']);assert.equal(t.saved[0].reservations['review-ready'].status,'reserved');});
-test('busy owner, unfinished child, stale child, or wrong parent does not dispatch',async()=>{for(const change of [t=>t.sessions.root.isProcessing=true,t=>t.sessions.worker.isProcessing=true,t=>t.sessions.worker.lastMessageAt=100,t=>t.sessions.worker.parentSessionId='other']){const t=setup();change(t);assert.equal((await t.run()).status,'no-ready-action');assert.equal(t.sent.length,0);}});
+test('only explicit child completion wakes the idle existing root once',async()=>{const t=setup();assert.equal((await t.run()).status,'submitted');assert.equal((await t.run()).status,'no-ready-action');assert.deepEqual(t.sent,['root']);assert.equal(t.saved[0].reservations['review-ready'].status,'pre-send');});
+test('busy owner, unfinished child, stale child, or wrong parent does not dispatch',async()=>{for(const change of [t=>t.sessions.root.isProcessing=true,t=>t.sessions.worker.isProcessing=true,t=>t.sessions.worker.lastMessageAt=99,t=>t.sessions.worker.parentSessionId='other']){const t=setup();change(t);assert.equal((await t.run()).status,'no-ready-action');assert.equal(t.sent.length,0);}});
 test('binding transfer retains dedupe and does not send to old owner',async()=>{const t=setup();await t.run();t.manifest.owners.product.sessionId='new-root';t.sessions['new-root']={...t.sessions.root,id:'new-root'};t.manifest.actions[0].event.parentId='new-root';t.sessions.worker.parentSessionId='new-root';assert.equal((await t.run()).status,'no-ready-action');assert.deepEqual(t.sent,['root']);});
 test('uncertain admission reserved and never replayed',async()=>{const t=setup();t.transport.send=async()=>{throw Error('timeout');};assert.equal((await t.run()).status,'admission-unknown');assert.equal((await t.run()).status,'no-ready-action');});
 test('expiry and budget are enforced; model mismatch refuses dispatch',async()=>{const t=setup();t.manifest.expiresAt=new Date(now).toISOString();assert.equal((await t.run()).status,'inactive');const b=setup();b.state.reservations={a:{},b:{}};assert.equal((await b.run()).status,'budget-exhausted');const c=setup();c.sessions.root.model='other';assert.equal((await c.run()).status,'no-ready-action');});
 test('wrong mission or unbounded window fails closed',async()=>{const t=setup();t.state.missionId='other';await assert.rejects(t.run(),/state mission mismatch/);t.manifest.expiresAt=new Date(now+3*60*60*1000).toISOString();assert.throws(()=>validate(t.manifest),/invalid finite mission/);});
 
 test('rejects child event belonging to a different owner',async()=>{const t=setup();t.manifest.actions[0].event.parentId='other';await assert.rejects(t.run(),/invalid outcome event/);});
-test('native return already followed by owner activity suppresses redundant wake',async()=>{const t=setup();t.sessions.root.lastMessageAt=102;assert.equal((await t.run()).status,'no-ready-action');});
+test('unrelated owner activity cannot consume a final and renewals deliver each exact result once', async t => {
+  const f = reviewFixture(t);
+  f.manifest.actions[0].event = setup().manifest.actions[0].event;
+  f.sessions.worker.lastMessageAt = 100;
+  const messages = [];
+  f.transport.send = async (id, message) => {
+    messages.push(message);
+    return {accepted:true, messageId:'ack'};
+  };
+  assert.equal((await f.run()).status, 'submitted');
+  const [receipt] = f.fs.readdirSync(f.receipts);
+  const first = JSON.parse(f.fs.readFileSync(f.path.join(f.receipts, receipt)));
+  assert.equal(first.finalMessageId, 'new-final');
+  assert.equal(first.messageId, 'ack');
+  f.manifest.missionId = f.state.missionId = 'renewed';
+  f.state.reservations = {};
+  assert.equal((await f.run()).status, 'no-ready-action');
+  f.sessions.worker.lastFinalMessageId = 'next-final';
+  assert.equal((await f.run()).status, 'submitted');
+  assert.match(messages[0], /new-final/);
+  assert.match(messages[1], /next-final/);
+});
+test('the first observed final may share its baseline timestamp', async () => {
+  const f = setup();
+  f.manifest.actions[0].event.previousFinalMessageId = null;
+  f.sessions.worker.lastMessageAt = 100;
+  assert.equal((await f.run()).status, 'submitted');
+});
+test('a changing final waits for a stable read', async () => {
+  const f = setup();
+  let reads = 0;
+  f.transport.metadata = async id => id === 'worker' && ++reads === 2
+    ? {...f.sessions.worker, lastFinalMessageId:'another'} : f.sessions[id];
+  assert.equal((await f.run()).status, 'no-ready-action');
+});
 test('expiry during metadata check and owner becoming busy cannot dispatch',async()=>{const t=setup();let time=now;const transport={...t.transport,metadata:async(id)=>{if(id==='worker')time=now+60001;return t.sessions[id];}};assert.equal((await tick(t.manifest,t.state,transport,async()=>{},()=>time)).status,'inactive');const b=setup();let checks=0;b.transport.metadata=async id=>{if(id==='root'&&++checks>1)return {...b.sessions.root,isProcessing:true};return b.sessions[id];};assert.equal((await b.run()).status,'no-ready-action');});
 
 test('cross-workspace metadata and stale final identity cannot dispatch',async()=>{for(const change of [t=>t.sessions.root.workspaceId='other',t=>t.sessions.worker.workspaceId='other',t=>t.sessions.worker.lastFinalMessageId='old-final']){const t=setup();change(t);assert.equal((await t.run()).status,'no-ready-action');}});
@@ -182,7 +216,11 @@ test('persistence failure after send cannot replay a durable review receipt', as
   assert.equal(saved.reservations['review-ready'].status, 'pre-send');
   assert.equal(f.fs.readdirSync(f.receipts).length, 1);
   f.state.reservations = saved.reservations;
-  assert.equal((await f.run()).status, 'no-ready-action');
+  f.manifest.maxDispatches = 1;
+  const retained = await f.run();
+  assert.equal(retained.status, 'budget-exhausted');
+  assert.deepEqual(retained.retainedReceipts, [{action:'review-ready', owner:'root',
+    key:saved.reservations['review-ready'].reviewKey, reason:'pre-send-state'}]);
   f.manifest.missionId = f.state.missionId = 'next-window';
   f.state.reservations = {};
   assert.equal((await f.run()).status, 'no-ready-action');
@@ -209,4 +247,40 @@ test('an unreadable pre-send receipt stays reserved without blocking an independ
   assert.deepEqual(f.state.reservations['review-ready'], prior);
   assert.equal(f.fs.readdirSync(f.receipts).length, 1);
   assert.equal((await f.run()).status, 'budget-exhausted');
+});
+
+test('a nested manager must match its bound parent on both reads', async () => {
+  const f = setup();
+  f.sessions.root.parentSessionId = 'foreman';
+  assert.equal((await f.run()).status, 'no-ready-action');
+  f.manifest.owners.product.parentId = 'another-manager';
+  assert.equal((await f.run()).status, 'no-ready-action');
+  f.manifest.owners.product.parentId = 'foreman';
+  assert.equal((await f.run()).status, 'submitted');
+});
+
+test('partial storage write cannot claim an unsent result or prevent independent work', async t => {
+  for (const kind of ['child-final', 'review-file']) {
+    const f = reviewFixture(t);
+    if (kind === 'child-final') f.manifest.actions[0].event = setup().manifest.actions[0].event;
+    else f.fs.writeFileSync(f.file, 'Review verdict');
+    f.manifest.actions.push({...f.manifest.actions[0], id:'independent', event:{kind:'ready'}});
+    f.transport.send = async (id, message) => {
+      f.sent.push(message);
+      return {accepted:true, messageId:'ack'};
+    };
+    const write = f.fs.writeFileSync;
+    const fault = t.mock.method(f.fs, 'writeFileSync', (fd, bytes, options) => {
+      if (typeof fd !== 'number') return write(fd, bytes, options);
+      write(fd, bytes.slice(0, 9));
+      throw Object.assign(Error('storage full'), {code:'ENOSPC'});
+    });
+    const result = await f.run();
+    fault.mock.restore();
+    assert.deepEqual(result.evidenceErrors, [{action:'review-ready', code:'ENOSPC'}]);
+    assert.equal(result.action, 'independent');
+    assert.deepEqual(f.fs.readdirSync(f.receipts), []);
+    assert.equal((await f.run()).action, 'review-ready');
+    assert.equal(f.sent.length, 2);
+  }
 });
