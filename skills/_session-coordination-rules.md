@@ -59,6 +59,19 @@ sequencing, workspace maintenance, implementation, and review to the smallest
 set of capable current owners. A session may hold more than one responsibility
 when that removes handoffs without weakening required review independence.
 
+Each assigned session returns finished work to its named manager with the
+artifact, exact revision where applicable, and acceptance evidence. The manager
+owns the outcome through its agreed delivery boundary. On return, verify the
+work, record the decision, and advance it or return a concrete defect to its
+owner. Preserve required independent review. Escalate a factual or authority
+decision only after exhausting available remedies, with evidence of what failed
+and the precise decision needed. Continue independent work in the meantime.
+
+For asynchronous work, bind the result and receiver before waiting. Verify
+admission of that exact result and the manager's subsequent disposition. If a
+route expires or admission is uncertain, reconcile it against the durable work
+record. A newer manager message alone cannot establish that a return was read.
+
 A board update, status request, or peer message does not replace the standing
 mission. Process it, communicate any material reroute, and resume the next
 eligible acceptance step. One task's hold or failure does not pause independent
