@@ -156,6 +156,8 @@ if [[ -z "$EFFECTIVE_CWD" ]] || ! git -C "$EFFECTIVE_CWD" rev-parse --git-dir >/
     exit 0
 fi
 
+# Bind the trailers, tier, and transformation check to one immutable revision.
+CHECKED_COMMIT=$(git -C "$EFFECTIVE_CWD" rev-parse --verify "$CHECKED_COMMIT^{commit}") || exit 2
 COMMIT_MSG=$(git -C "$EFFECTIVE_CWD" log -1 --pretty=%B "$CHECKED_COMMIT" 2>/dev/null || true)
 if [[ -z "$COMMIT_MSG" ]]; then
     exit 0
@@ -348,37 +350,120 @@ fi
 # If the diff touches transformation-code patterns, require a
 # Pre-ship-dry-run: trailer pointing at behavioral verification evidence.
 # Level 3 of the investigation enforcement ladder (#255, #275).
-TRANSFORM_FILE_RE='\.(sql|sql\.j2)$'
-IS_TRANSFORM=false
+# Classify the same pinned revision whose evidence is being checked.
+if ! TRANSFORM_MATCH=$(python3 - "$EFFECTIVE_CWD" "$CHECKED_COMMIT" <<'PY'
+"""Identify a committed change requiring the publication hook's production probe."""
+import ast
+import os
+from pathlib import PurePosixPath
+import re
+import subprocess
+import sys
 
-TRANSFORM_CONTENT_RE='(CREATE[[:space:]]+TABLE|INSERT[[:space:]]+INTO|UNION[[:space:]]+ALL|\.write\.|\.saveAsTable|\.to_sql)'
-while IFS= read -r -d '' f; do
-    # Test fixture setup requires test evidence, not a production pipeline probe.
-    case "$f" in
-        tests/*|*/tests/*|__tests__/*|*/__tests__/*|_test/*|*/_test/*)
-            continue ;;
-        hooks/git/self-review.sh) continue ;;
-    esac
-    case "${f##*/}" in
-        test_*.py|*.test.*|*.spec.*) continue ;;
-    esac
-    if [[ "$f" =~ $TRANSFORM_FILE_RE ]]; then
-        IS_TRANSFORM=true
-        break
-    fi
-    FULL_PATH="$EFFECTIVE_CWD/$f"
-    if [ -f "$FULL_PATH" ] && grep -qE "$TRANSFORM_CONTENT_RE" "$FULL_PATH" 2>/dev/null; then
-        IS_TRANSFORM=true
-        break
-    fi
-done < <(git -C "$EFFECTIVE_CWD" diff-tree --no-commit-id --name-only -r -z "$CHECKED_COMMIT" 2>/dev/null)
 
-if [ "$IS_TRANSFORM" = "true" ]; then
+SIGNATURE = re.compile(rb'CREATE\s+TABLE|INSERT\s+INTO|UNION\s+ALL|\.write\.|\.saveAsTable|\.to_sql')
+
+
+# Match a stand-alone repo-root search-path setup in canonical Python syntax.
+# The temporary must have no other users; data paths and predicates stay in the comparison.
+SEARCH_PATH = re.compile(
+    r"^(?P<name>[A-Za-z_]\w*) = (?:os\.path\.(?:dirname|abspath|realpath)\()+__file__\)+\n"
+    r"if (?P=name) not in sys\.path:\n    sys\.path\.insert\(0, (?P=name)\)$", re.M)
+
+
+def implementation(source):
+    """Keep executable changes, ignoring comments and demonstrably isolated import setup."""
+    try:
+        tree = ast.parse(source)
+        for i, (assignment, guard) in enumerate(zip(tree.body, tree.body[1:])):
+            if not isinstance(assignment, ast.Assign) or not isinstance(guard, ast.If):
+                continue
+            setup = SEARCH_PATH.fullmatch(ast.unparse(assignment) + '\n' + ast.unparse(guard))
+            if setup:
+                other = tree.body[:i] + tree.body[i + 2:]
+                if not any(re.search(r'\b' + setup['name'] + r'\b', ast.unparse(n)) for n in other):
+                    tree.body = other
+                    break
+        for module in ('sys', 'os'):
+            other = [n for n in tree.body if not (isinstance(n, ast.Import) and ast.unparse(n) == 'import ' + module)]
+            if not any(re.search(r'\b' + module + r'\b', ast.unparse(n)) for n in other):
+                tree.body = other
+        return ast.dump(tree)
+    except (ValueError, SyntaxError, RecursionError, AttributeError):
+        return None
+
+
+def classify(repo, revision):
+    def git(*args):
+        return subprocess.check_output(['git', '-C', repo, *args])
+
+    # Read the actual parent even in a shallow clone. An unavailable parent
+    # must produce an inspection error, not an empty or whole-tree comparison.
+    headers = git('cat-file', '-p', revision).split(b'\n\n', 1)[0].splitlines()
+    parent = next((h[7:] for h in headers if h.startswith(b'parent ')), None)
+    base = parent or git('hash-object', '-t', 'tree', os.devnull).strip()
+    entries = git('diff-tree', '--no-commit-id', '--raw', '--no-abbrev', '--no-renames',
+                  '-r', '-z', base, revision).split(b'\0')
+    candidates = []
+    for record, filename in zip(entries[::2], entries[1::2]):
+        path = PurePosixPath(os.fsdecode(filename))
+        if (set(path.parts[:-1]) & {'tests', '__tests__', '_test'}
+                or path.match('test_*.py') or '.test.' in path.name or '.spec.' in path.name):
+            continue
+        if path.name.endswith(('.sql', '.sql.j2')):
+            return f'{str(path)!r} (SQL path)'
+        if path.suffix.lower() in {'.md', '.rst', '.adoc'} or str(path) == 'hooks/git/self-review.sh':
+            continue
+        old_mode, new_mode, old, new, _status = record.lstrip(b':').split()
+        blobs = tuple(oid if mode.startswith(b'100') else None for mode, oid in
+                      ((old_mode, old), (new_mode, new)))
+        candidates.append((path, blobs))
+
+    # Git ignores binary blobs. Batch exact object IDs, including deleted
+    # versions, so hundreds of changed paths do not start hundreds of readers.
+    objects = sorted({oid for _, blobs in candidates for oid in blobs if oid})
+    matched = set()
+    signature = r'CREATE[[:space:]]+TABLE|INSERT[[:space:]]+INTO|UNION[[:space:]]+ALL|\.write\.|\.saveAsTable|\.to_sql'
+    for i in range(0, len(objects), 256):
+        result = subprocess.run(['git', '-C', repo, 'grep', '--no-textconv', '-I', '-l', '-z',
+                                 '-E', '-e', signature, *objects[i:i + 256], '--'], stdout=subprocess.PIPE)
+        if result.returncode not in (0, 1):
+            result.check_returncode()
+        matched.update(result.stdout.rstrip(b'\0').split(b'\0'))
+
+    for path, blobs in candidates:
+        if not matched.intersection(blobs):
+            continue
+        reason = "committed SQL/DataFrame write signature"
+        if path.suffix == '.py' and all(blobs):
+            # Only inspect a small matching Python pair. Larger or unparseable
+            # matching source keeps the conservative probe requirement.
+            sizes = subprocess.check_output(['git', '-C', repo, 'cat-file', '--batch-check=%(objectsize)'],
+                                            input=b'\n'.join(blobs) + b'\n').splitlines()
+            if max(map(int, sizes)) <= 256 * 1024:
+                before, after = (git('cat-file', 'blob', oid) for oid in blobs)
+                previous = implementation(before)
+                if previous is not None and previous == implementation(after):
+                    continue
+                match = SIGNATURE.search(after) or SIGNATURE.search(before)
+                if match:
+                    reason = match[0][:80].decode()
+        return f'{str(path)!r} ({reason})'
+    return ''
+
+
+print(classify(sys.argv[1], sys.argv[2]))
+PY
+); then
+    echo "BLOCKED: unable to inspect transformation changes in $CHECKED_COMMIT; verify the commit and its parent are available" >&2
+    exit 2
+fi
+if [[ -n "$TRANSFORM_MATCH" ]]; then
     DRYRUN_LINE=$(echo "$COMMIT_MSG" | { grep -E '^Pre-ship-dry-run:[[:space:]]+\S' || true; } | head -1)
     PROBE_LINE=$(echo "$COMMIT_MSG" | { grep -E '^Probe-Matrix:[[:space:]]+\S' || true; } | head -1)
     if [ -z "$DRYRUN_LINE" ] && [ -z "$PROBE_LINE" ]; then
         cat >&2 <<HOOKEOF
-BLOCKED: Diff touches transformation code but commit is missing both
+BLOCKED: Diff touches transformation code at $TRANSFORM_MATCH but commit is missing both
 Pre-ship-dry-run: and Probe-Matrix: trailers.
 
 Transformation code (SQL, DataFrame pipelines, write operations) requires
