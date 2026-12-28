@@ -186,29 +186,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "43bc73324b2a9c8edc0f49ee7232eb3b8171c63bb2801bc73762b1775ec279c9"
+          "tree_sha256": "f309700642fb91ba114c177326cd60c9dc3ad5d06853e9e1566102b46cbca2b3"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "43bc73324b2a9c8edc0f49ee7232eb3b8171c63bb2801bc73762b1775ec279c9"
+          "tree_sha256": "f309700642fb91ba114c177326cd60c9dc3ad5d06853e9e1566102b46cbca2b3"
         },
         "flat": {
           "destination": "dist/flat/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "43bc73324b2a9c8edc0f49ee7232eb3b8171c63bb2801bc73762b1775ec279c9"
+          "tree_sha256": "f309700642fb91ba114c177326cd60c9dc3ad5d06853e9e1566102b46cbca2b3"
         },
         "nested": {
           "destination": "dist/nested/skills/_autonomy-rules.md",
           "file_count": 1,
-          "tree_sha256": "43bc73324b2a9c8edc0f49ee7232eb3b8171c63bb2801bc73762b1775ec279c9"
+          "tree_sha256": "f309700642fb91ba114c177326cd60c9dc3ad5d06853e9e1566102b46cbca2b3"
         }
       },
       "canonical_source": "skills/_autonomy-rules.md",
       "kind": "rule",
       "slug": "autonomy",
       "source_file_count": 1,
-      "source_tree_sha256": "7507aa5655f01d4768f4d4c0ba16544b77362812b42ff36af7ada0f982b8c983"
+      "source_tree_sha256": "ef16a5c67f0abfb01046dbfbc290e4d7974a99c6af0150b947814868f8d654f1"
     },
     {
       "artifacts": {
@@ -1868,29 +1868,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/drive-while-away",
           "file_count": 5,
-          "tree_sha256": "cc2ad4a4596e4459fc5578a60c5749754874950f533f27a342b9ba13cf6be7d5"
+          "tree_sha256": "d559fd136c6419b0fc02df3c1b94e6c960ef7a60c980242147ac8d2579160afc"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/drive-while-away",
           "file_count": 5,
-          "tree_sha256": "cc2ad4a4596e4459fc5578a60c5749754874950f533f27a342b9ba13cf6be7d5"
+          "tree_sha256": "d559fd136c6419b0fc02df3c1b94e6c960ef7a60c980242147ac8d2579160afc"
         },
         "flat": {
           "destination": "dist/flat/skills/drive-while-away",
           "file_count": 5,
-          "tree_sha256": "cc2ad4a4596e4459fc5578a60c5749754874950f533f27a342b9ba13cf6be7d5"
+          "tree_sha256": "d559fd136c6419b0fc02df3c1b94e6c960ef7a60c980242147ac8d2579160afc"
         },
         "nested": {
           "destination": "dist/nested/skills/drive-while-away",
           "file_count": 5,
-          "tree_sha256": "cc2ad4a4596e4459fc5578a60c5749754874950f533f27a342b9ba13cf6be7d5"
+          "tree_sha256": "d559fd136c6419b0fc02df3c1b94e6c960ef7a60c980242147ac8d2579160afc"
         }
       },
       "canonical_source": "skills/drive-while-away/SKILL.md",
       "kind": "skill",
       "slug": "drive-while-away",
       "source_file_count": 5,
-      "source_tree_sha256": "9a611e97f6d0c74d7ee83f494941597b23bd87922e9eedddefd63fc7ccf762fa"
+      "source_tree_sha256": "4a8761024b439606b3615df9f1cee3adcda48188ee80fff9f9ff76f7da39ad21"
     },
     {
       "artifacts": {
