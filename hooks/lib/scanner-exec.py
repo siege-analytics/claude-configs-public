@@ -15,7 +15,7 @@ import types
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # Verified before execution, rather than importing mutable sibling code.
-CAPABILITY_SHA256 = '8d59ecd8a78ebe5dfac78c8c29161066048e264dece8df405eeea44461c7dcde'
+CAPABILITY_SHA256 = '952748ab69032f6186445ad06adf372f48f866c904684815de3b064432f4488d'
 def capability():
     path = Path(__file__).with_name('scanner_capability.py')
     if os.path.realpath(path) != str(path):
