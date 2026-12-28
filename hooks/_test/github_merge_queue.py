@@ -368,6 +368,11 @@ else: sys.exit(99)
         bound = implicit+' --repo siege-analytics/siege_utilities'
         self.hook(bound, 2, cwd=self.f.ws)
         self.f.task('own-local', self.f.repo)
+        unsupported = self.hook(bound.replace('--merge', '--squash'), 2, cwd=self.f.ws)
+        self.assertIn('unsupported pinned merge command', unsupported.stderr)
+        self.assertNotIn('exact physical bound Task worktree', unsupported.stderr)
+        wrong_root = self.hook(bound.replace(str(self.f.repo), str(self.f.ws)), 2, cwd=self.f.ws)
+        self.assertIn('exact physical bound Task worktree', wrong_root.stderr)
         for mode in ('noqueue', 'main-noqueue', 'mainbase'):
             with self.subTest(mode=mode):
                 self.mode.write_text(mode)

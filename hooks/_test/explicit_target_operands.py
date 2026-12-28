@@ -513,6 +513,16 @@ class ExplicitTargets(unittest.TestCase):
         result = self.f.assertGate(2, f'tar -xzf {q(str(self.scope / "src.tar.gz"))} -C {q(str(self.outside))}', cwd=self.payload)
         self.assertIn('Task scope rejected:', result.stderr)
         self.assertIn('Unowned target: ' + str(self.outside), result.stderr)
+        self.assertIn('existing Task', result.stderr)
+        self.assertNotIn('For a new Task', result.stderr)
+
+    def test_bound_test_log_outside_scope_has_existing_task_guidance(self):
+        self.task(self.scope)
+        log = self.outside / 'producer-suite.log'
+        result = self.f.assertGate(2, f'python3 -m pytest -q > {q(str(log))}', cwd=self.scope)
+        self.assertIn('Unowned target: ' + str(log), result.stderr)
+        self.assertIn('stdout', result.stderr)
+
 
     # --- gh free-text option values (#1355) ---------------------------------
 
