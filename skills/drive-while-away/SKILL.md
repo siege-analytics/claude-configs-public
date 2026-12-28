@@ -21,6 +21,9 @@ conditions; follow [rule:strategic-agency] for acceptance criteria and delivery.
 - Keep a compact durable baton in the existing task: outcome, acceptance
   evidence, current state, next action and owner. Update it at meaningful
   milestones and share verified results at the cadence the operator requested.
+- When a guard interrupts eligible work, record the action, installed revision,
+  denial and recovery in the existing ticket, plan or handoff. For a reproducible
+  config defect, link the repair and verify the same action after deployment.
 - A failure affects only the action that failed. Retry or use a supported
   alternative only when it preserves the same scope and protections. Permission
   to propose a repair is not permission to merge it. For a protected promotion,
