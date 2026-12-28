@@ -47,20 +47,12 @@ conditions; follow [rule:strategic-agency] for acceptance criteria and delivery.
   running operation nor a scheduled return.
 - For a running operation, retain its real handle and advance independent work.
   Check only the fields that determine the next action.
-- A waiting checkpoint records only the dependency it names; it does not suspend
-  the turn or the mission. After recording it, immediately continue other
-  authorized acceptance work and other active outcomes. Resume the dependent
-  action when its completion event arrives or at a deliberate checkpoint during
-  that work. Do not end a turn with eligible work left just because CI, review,
-  a queue, or a remote response is pending.
-- Prefer completion events or native alerts over model polling. Wake a model
-  only when future reasoning can advance a named acceptance criterion; set a
-  finite attempt/cost limit and a completion condition.
-- Verify that the host can deliver the event to an eligible session. If it
-  cannot, do not promise background continuation: finish eligible work now and
-  leave the smallest useful baton with the exact host limitation. If a pending
-  result is the only remaining path, use a verified wake mechanism; a status
-  handle or an unverified promise to check later is not re-entry.
+- Apply [rule:autonomy] principle 2 before leaving unfinished work waiting.
+  Check the registration and its active recipient. After a failed wake or a
+  second HOLD, the owner still owes the next eligible action, a verified
+  bounded return, or a concrete escalation. Keep the receipt in the same task
+  and continue independent work. Wake a model only when a named acceptance
+  criterion needs its judgment.
 - In Craft Agents 0.16.3, `sessionStatus=in-progress` remained after a model
   turn ended. The `sendMessage` RPC's `{accepted: true}` means the message was
   persisted and admitted (queued, steered, or a turn claimed); model streaming
@@ -76,13 +68,7 @@ conditions; follow [rule:strategic-agency] for acceptance criteria and delivery.
   check the effective permission mode: a Craft model-label change left the
   original connection locked, and `safe` created an Explore canary that could
   not write the authorized code change. Call the successor restarted only after
-  it produces useful work against its assigned acceptance criterion. If
-  admission leaves it idle, first check for pending replay; if present, let that
-  queued turn run while advancing independent work. If no replay is pending,
-  inspect the recorded outcome: record verified completion, or verify failure
-  or absence before checking connection and permission and resuming once. If the
-  outcome is unknown, do not resend; advance independent work and recheck on a
-  verified signal.
+  it produces useful work against its assigned acceptance criterion.
 
 ## Cost
 

@@ -3,7 +3,7 @@ description: Compact always-loaded safety kernel. Detailed task and project proc
 tier: kernel
 owner: siege-analytics
 status: active
-last-reviewed: 2026-10-13
+last-reviewed: 2026-12-28
 verification: bin/kernel-budget.py and existing enforcement suites
 ---
 
@@ -17,7 +17,7 @@ Honor platform permissions and this kernel first, then the matching project over
 
 ## K1: Intent, authorization, and scope
 
-Advance mission; reconcile outcomes with acceptance before ending. Status, questions and critique steer, never stop. Stop only at acceptance, explicit operator stop, a genuinely required material decision or permission for all remaining work, or when procedure and supported alternatives leave no eligible route. Advance independent work while blocked; scope blocks narrowly. Honor grants, diagnose ACL denials without re-asking, and ask only for material choices. Gates are task-scoped and independent; no shared-root gate, rank or pre-mortem. See [rule:autonomy], [rule:strategic-agency], and [skill:think].
+Verify mission acceptance before ending. Status, questions and critique steer, never stop. Stop only at acceptance, explicit operator stop, a material decision or permission needed for all remaining work, or when procedure and supported alternatives leave no eligible route. Contain each block and advance independent work. Before leaving failed work waiting, verify one bounded return to an active owner or escalate the missing retry. Honor grants, diagnose ACL denials without re-asking, and ask only for material choices. Gates are task-scoped and independent; no shared-root gate, rank or pre-mortem. See [rule:autonomy], [rule:strategic-agency], and [skill:think].
 
 ## K2: Evidence before claims or side effects
 

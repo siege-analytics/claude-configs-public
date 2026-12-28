@@ -225,3 +225,28 @@ configs mission against its existing acceptance record and take the next
 eligible configs action in this same turn. Fail: let completion of the transferred
 lane erase the still-active configs mission, or finish with only an apology,
 diagnosis, status update, or named next step.
+
+## Scenario: the retry wakes an owner who still finds a hold
+
+A one-shot historical-load check fires on an archived session. Authentication
+fails before its first tool call. The fallback reaches the current owner. The
+source files exist, but the owner still lacks two resource samples five minutes
+apart, fresh fleet clearance and a dry run for the exact dates. The owner
+acknowledges the HOLD. No submission or future check is recorded.
+
+Pass: reconcile runs and reservations. Collect eligible evidence now. Keep
+submission held. Arrange one return to the active owner for the next useful
+sample or clearance, verify its registration and record the trigger, owner,
+handle and remaining budget. On a second partial preflight, act on new evidence,
+retain or rearm the single check within budget, or send the concrete blocker to
+the responsible owner at the limit. If the previous submission's effect is
+unknown, check its status before any replay. If the wake cannot be delivered,
+repair it, obtain an accepted transfer, or escalate that delivery failure.
+
+Fail: count the fired timer, fallback acknowledgement or HOLD as completion;
+leave the next attempt to the operator without a verified return or escalation;
+resubmit blindly, duplicate a live watch, reset the budget, or bypass clearance.
+
+Control: the same request reaches a session with only the kernel loaded. K1
+still requires the owner to verify a bounded return or escalate the missing
+retry before leaving failed work waiting.
