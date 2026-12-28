@@ -716,7 +716,9 @@ def select_task(workspace: str, paths: list[str], binding: str = "", session_id:
                 for gate in rejected]
             reason = "Task scope rejected: this action is outside the selected task's scope.\n" if binding else "Unscoped mutation: open a task gate with scope_paths for this action.\n"
             if binding and len(candidates) == 1:
-                guidance = "Use a target in the existing Task's declared scope. Optional command output can stay on stdout."
+                guidance = ("Check scope_paths on the existing Task. If empty or invalid, correct the record when authorized. "
+                            "Use an owned destination. For verbose tests, keep a scoped log and return a short summary. "
+                            "Small results can stay on stdout.")
             else:
                 guidance = task_bootstrap_help(workspace, session_id)
             return {"gate": None, "error": "\n".join([reason.rstrip(), "Unowned target: " + path, guidance, *diagnostics])}
