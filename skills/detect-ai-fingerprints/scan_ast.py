@@ -1693,7 +1693,7 @@ def _absolute_test_imports(data, path):
     return modules
 
 
-def _test_import_index(root):
+def _collect_test_imports(root):
     """Index top-level absolute imports in conventional tests without executing repository code.
 
     Optional discovery has a bounded budget. Larger suites can use the authored
@@ -1738,6 +1738,16 @@ def _test_import_index(root):
     if invalid:
         print(f'Test discovery skipped {invalid} invalid optional Python test(s).', file=sys.stderr)
     return index
+
+
+def _test_import_index(root):
+    # Cache the empty result too: a late read failure must not rescan a large
+    # test tree for every changed source in the same invocation.
+    try:
+        return _collect_test_imports(root)
+    except OSError as error:
+        print(f'Optional test discovery unavailable: {error}', file=sys.stderr)
+        return {}
 
 
 def _test_files_for_source(source_path, import_index=_test_import_index):
@@ -1805,11 +1815,7 @@ def _test_files_for_source(source_path, import_index=_test_import_index):
     other = root / 'src' if directory == root else root
     if other.joinpath(*parts).with_suffix('.py').exists():
         return []
-    try:
-        return sorted(import_index(root).get('.'.join(parts), []))
-    except OSError as error:
-        print(f'Optional test discovery unavailable: {error}', file=sys.stderr)
-        return []
+    return sorted(import_index(root).get('.'.join(parts), []))
 
 
 def _yield_class_names_from(node):

@@ -162,8 +162,17 @@ class ScannerSourceTest(unittest.TestCase):
             self.assertEqual(ast_scanner._test_files_for_source(src), [])
         with mock.patch.object(ast_scanner.os, 'scandir', side_effect=PermissionError('unreadable tests')):
             with self.assertRaises(OSError):
-                ast_scanner._test_import_index(self.root)
+                ast_scanner._collect_test_imports(self.root)
             self.assertEqual(ast_scanner._test_files_for_source(src), [])
+
+    def test_unreadable_optional_index_is_attempted_once_for_two_sources(self):
+        self.write('pkg/__init__.py', '')
+        source = 'try:\n    work()\nexcept ValueError:\n    raise\n'
+        files = [str(self.write('pkg/' + name, source)) for name in ('one.py', 'two.py')]
+        with mock.patch.object(ast_scanner, '_collect_test_imports',
+                               side_effect=PermissionError('unreadable tests')) as collect:
+            self.assertEqual(ast_scanner.main(files), 1)
+        collect.assert_called_once_with(self.root.resolve())
 
     def test_mapped_tests_are_snapshot_inputs_and_not_coverage_waivers(self):
         source = 'def recover():\n    try:\n        int("bad")\n    except ValueError:\n        raise\n'
