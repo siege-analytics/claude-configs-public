@@ -2,6 +2,7 @@
 """Real index/PR object truth and incomplete-result regressions for the scanner."""
 import importlib.util
 import ast
+import io
 import json
 import os
 from pathlib import Path
@@ -144,6 +145,12 @@ class ScannerSourceTest(unittest.TestCase):
         self.assertEqual(ast_scanner._test_files_for_source(src), [])
         actual = self.write('tests/unit/test_behavior.py', 'import pkg.client as subject\n')
         self.assertEqual(ast_scanner._test_files_for_source(src), [actual.resolve()])
+        for competitor in ('src/pkg/client/__init__.py', 'pkg/client/__init__.py',
+                           'pkg/__init__.py', 'pkg.py'):
+            with self.subTest(shadow=competitor):
+                shadow = self.write(competitor, '')
+                self.assertEqual(ast_scanner._test_files_for_source(src), [])
+                shadow.unlink()
         self.write('pkg/client.py', '')
         self.assertEqual(ast_scanner._test_files_for_source(src), [])
 
@@ -156,6 +163,10 @@ class ScannerSourceTest(unittest.TestCase):
             parse(b'from pkg.client import (', test)
         with self.assertRaises(ValueError):
             parse(b'\xff', test)
+        test.write_text('break\nimport pkg.client\n')
+        with self.assertRaises(SyntaxError):
+            parse(test.read_bytes(), test)
+        self.assertEqual(ast_scanner._test_files_for_source(src), [])
         with mock.patch.object(ast_scanner.ast, 'parse', side_effect=RecursionError('AST depth')):
             with self.assertRaises(RecursionError):
                 parse(test.read_bytes(), test)
@@ -171,8 +182,11 @@ class ScannerSourceTest(unittest.TestCase):
         files = [str(self.write('pkg/' + name, source)) for name in ('one.py', 'two.py')]
         with mock.patch.object(ast_scanner, '_collect_test_imports',
                                side_effect=PermissionError('unreadable tests')) as collect:
-            self.assertEqual(ast_scanner.main(files), 1)
+            with mock.patch('sys.stdout', new_callable=io.StringIO) as output:
+                self.assertEqual(ast_scanner.main(files), 1)
         collect.assert_called_once_with(self.root.resolve())
+        for path in files:
+            self.assertIn(f'{path}:3:writing-tests-5:', output.getvalue())
 
     def test_mapped_tests_are_snapshot_inputs_and_not_coverage_waivers(self):
         source = 'def recover():\n    try:\n        int("bad")\n    except ValueError:\n        raise\n'

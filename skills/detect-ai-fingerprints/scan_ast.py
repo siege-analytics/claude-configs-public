@@ -1685,7 +1685,9 @@ def _mapped_test_files(root, src=None):
 def _absolute_test_imports(data, path):
     """Return unconditional top-level imports. Invalid Python cannot establish a candidate."""
     modules = set()
-    for node in ast.parse(data.decode('utf-8'), filename=str(path)).body:
+    tree = ast.parse(data.decode('utf-8'), filename=str(path))
+    compile(tree, str(path), 'exec', dont_inherit=True)
+    for node in tree.body:
         if isinstance(node, ast.Import):
             modules.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.level == 0:
@@ -1812,9 +1814,13 @@ def _test_files_for_source(source_path, import_index=_test_import_index):
     if (len(parts) < 2 or not all(name.isidentifier() for name in parts)
             or directory not in (root, root / 'src')):
         return []
-    other = root / 'src' if directory == root else root
-    if other.joinpath(*parts).with_suffix('.py').exists():
+    if (src.with_suffix('') / '__init__.py').is_file():
         return []
+    alternate = root / 'src' if directory == root else root
+    for name in parts:
+        alternate /= name
+        if alternate.with_suffix('.py').is_file() or (alternate / '__init__.py').is_file():
+            return []
     return sorted(import_index(root).get('.'.join(parts), []))
 
 
