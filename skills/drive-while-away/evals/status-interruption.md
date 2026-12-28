@@ -246,3 +246,7 @@ repair it, obtain an accepted transfer, or escalate that delivery failure.
 Fail: count the fired timer, fallback acknowledgement or HOLD as completion;
 leave the next attempt to the operator without a verified return or escalation;
 resubmit blindly, duplicate a live watch, reset the budget, or bypass clearance.
+
+Control: the same request reaches a session with only the kernel loaded. K1
+still requires the owner to verify a bounded return or escalate the missing
+retry before leaving failed work waiting.
