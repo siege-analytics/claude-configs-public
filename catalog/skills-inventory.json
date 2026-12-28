@@ -10060,10 +10060,10 @@
     },
     {
       "canonical_source": "skills/develop-guard/SKILL.md",
-      "characters": 9749,
-      "content_sha256": "8234bb89c3420a94180fa15830beea69f4204fa7af71d61b1cbbc63cad2789f5",
+      "characters": 9946,
+      "content_sha256": "e190c344537fca0b0f43d07ca05415d5c50524986c709c1d9e6296d6273c22ac",
       "description": "Normal development starts at develop. Verify remote refs, bootstrap a missing develop safely, and preserve separately authorized release sources.",
-      "estimated_tokens": 2438,
+      "estimated_tokens": 2487,
       "frontmatter_name": "develop-guard",
       "generated_outputs": [
         "dist/nested/skills/develop-guard",
@@ -10092,7 +10092,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 165,
+      "lines": 168,
       "owner": [
         "unknown"
       ],
@@ -13393,9 +13393,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2477864,
+    "characters": 2478061,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 619540,
+    "estimated_tokens": 619589,
     "item_count": 201,
     "kind_counts": {
       "project-rule": 1,
@@ -13416,7 +13416,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1296327,
-      "unclassified": 1082431
+      "unclassified": 1082628
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13428,7 +13428,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324109,
-      "unclassified": 270648
+      "unclassified": 270697
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 197,
