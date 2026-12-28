@@ -1723,29 +1723,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/detect-ai-fingerprints",
           "file_count": 16,
-          "tree_sha256": "49b2896f53c43f453f5715551d8d69e6533c9d668d08038530a3769fa2303719"
+          "tree_sha256": "31f59126fa85439977dac91403017b9dfd0f83c652882c48c347bf9638469d29"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/detect-ai-fingerprints",
           "file_count": 16,
-          "tree_sha256": "49b2896f53c43f453f5715551d8d69e6533c9d668d08038530a3769fa2303719"
+          "tree_sha256": "31f59126fa85439977dac91403017b9dfd0f83c652882c48c347bf9638469d29"
         },
         "flat": {
           "destination": "dist/flat/skills/detect-ai-fingerprints",
           "file_count": 16,
-          "tree_sha256": "49b2896f53c43f453f5715551d8d69e6533c9d668d08038530a3769fa2303719"
+          "tree_sha256": "31f59126fa85439977dac91403017b9dfd0f83c652882c48c347bf9638469d29"
         },
         "nested": {
           "destination": "dist/nested/skills/detect-ai-fingerprints",
           "file_count": 16,
-          "tree_sha256": "49b2896f53c43f453f5715551d8d69e6533c9d668d08038530a3769fa2303719"
+          "tree_sha256": "31f59126fa85439977dac91403017b9dfd0f83c652882c48c347bf9638469d29"
         }
       },
       "canonical_source": "skills/detect-ai-fingerprints/SKILL.md",
       "kind": "skill",
       "slug": "detect-ai-fingerprints",
       "source_file_count": 16,
-      "source_tree_sha256": "763c2956cd6c0dbb61ca148db6d704514068aa89d0d4a50511d8ad9467af305e"
+      "source_tree_sha256": "198f99c6441d008459b35df585669c3e63680269dcfbdf95bbdd590ecc4e0d0a"
     },
     {
       "artifacts": {

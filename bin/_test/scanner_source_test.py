@@ -102,6 +102,69 @@ class ScannerSourceTest(unittest.TestCase):
         self.git('add', 'tests/test_client.py'); path.unlink()
         self.expect(self.scan(), 0, 'clean. scanned:')
 
+    def test_imported_candidates_use_the_selected_tree_and_each_named_handler(self):
+        src = 'consumers/parser/gate_replay.py'
+        for package in ('consumers', 'consumers/parser'):
+            self.write(package + '/__init__.py', '')
+        self.write(src, 'try:\n    read()\nexcept ValueError:\n    raise\nexcept TypeError:\n    raise\n')
+        self.git('add', 'consumers')
+        test = 'tests/unit/consumers/parser/test_replay_behavior.py'
+        self.write(test, 'from consumers.parser.gate_replay import replay as run\n'
+                         'raise RuntimeError("scanner must not execute imports")\n'
+                         'with pytest.raises(ValueError):\n    run()\n')
+        self.expect(self.scan(), 1, 'no test file found')
+        self.git('add', test)
+        self.write(test, 'not valid Python here')
+        result = self.scan()
+        self.expect(result, 1, 'except TypeError: no matching')
+        self.assertNotIn('except ValueError: no matching', result.stdout)
+        self.assertNotIn('no test file found', result.stdout)
+        self.assertIn('test_replay_behavior.py', result.stdout)
+
+        # A declared evidence location still controls candidate selection.
+        self.write('tests/test_selected.py', 'pass\n')
+        self.write('.claude/scanner-test-map.json', json.dumps({
+            'schema_version': 1, 'source_to_tests': {src: ['tests/test_selected.py']}}))
+        self.git('add', '.claude/scanner-test-map.json', 'tests/test_selected.py')
+        self.expect(self.scan(), 1, 'except ValueError: no matching')
+
+    def test_exact_imports_exclude_text_other_packages_and_external_paths(self):
+        self.write('src/pkg/__init__.py', '')
+        src = self.write('src/pkg/client.py', '')
+        self.write('tests/unit/test_other.py', '# import pkg.client\n'
+                   'text = "from pkg.client import work"\nimport other.client\n'
+                   'from .pkg.client import work\nif TYPE_CHECKING:\n    import pkg.client\n')
+        self.write('tests/test_invalid.py', 'from pkg.client import (')
+        self.write('tests/test_large.py', 'import pkg.client\n#' + 'x' * (256 * 1024))
+        self.write('tests/nested/.git', 'gitdir: elsewhere')
+        self.write('tests/nested/test_foreign.py', 'import pkg.client\n')
+        outside = self.base / 'external.py'
+        outside.write_text('import pkg.client\n')
+        (self.root / 'tests/test_link.py').symlink_to(outside)
+        self.assertEqual(ast_scanner._test_files_for_source(src), [])
+        actual = self.write('tests/unit/test_behavior.py', 'import pkg.client as subject\n')
+        self.assertEqual(ast_scanner._test_files_for_source(src), [actual.resolve()])
+        self.write('pkg/client.py', '')
+        self.assertEqual(ast_scanner._test_files_for_source(src), [])
+
+    def test_optional_import_parse_and_io_failures_do_not_supply_evidence(self):
+        self.write('pkg/__init__.py', '')
+        src = self.write('pkg/client.py', '')
+        test = self.write('tests/test_behavior.py', 'import pkg.client\n')
+        parse = ast_scanner._absolute_test_imports
+        with self.assertRaises(SyntaxError):
+            parse(b'from pkg.client import (', test)
+        with self.assertRaises(ValueError):
+            parse(b'\xff', test)
+        with mock.patch.object(ast_scanner.ast, 'parse', side_effect=RecursionError('AST depth')):
+            with self.assertRaises(RecursionError):
+                parse(test.read_bytes(), test)
+            self.assertEqual(ast_scanner._test_files_for_source(src), [])
+        with mock.patch.object(ast_scanner.os, 'scandir', side_effect=PermissionError('unreadable tests')):
+            with self.assertRaises(OSError):
+                ast_scanner._test_import_index(self.root)
+            self.assertEqual(ast_scanner._test_files_for_source(src), [])
+
     def test_mapped_tests_are_snapshot_inputs_and_not_coverage_waivers(self):
         source = 'def recover():\n    try:\n        int("bad")\n    except ValueError:\n        raise\n'
         self.write('bin/client.py', source)

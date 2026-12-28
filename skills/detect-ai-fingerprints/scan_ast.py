@@ -31,8 +31,10 @@ PendingDeprecationWarning message strings missing version+keyword.
 
 import ast
 import json
+import os
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 
@@ -1680,7 +1682,65 @@ def _mapped_test_files(root, src=None):
 
 
 
-def _test_files_for_source(source_path):
+def _absolute_test_imports(data, path):
+    """Return unconditional top-level imports. Invalid Python cannot establish a candidate."""
+    modules = set()
+    for node in ast.parse(data.decode('utf-8'), filename=str(path)).body:
+        if isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            modules.add(node.module)
+    return modules
+
+
+def _test_import_index(root):
+    """Index top-level absolute imports in conventional tests without executing repository code.
+
+    Optional discovery has a bounded budget. Larger suites can use the authored
+    map or existing filenames; an incomplete traversal never supplies evidence.
+    """
+    tests = root / 'tests'
+    if tests.is_symlink() or not tests.is_dir():
+        return {}
+    index = {}
+    pending = [tests]
+    invalid = 0
+    entries_left, bytes_left = 8192, 8 * 1024 * 1024
+    while pending:
+        directory = pending.pop()
+        if (directory / '.git').exists():
+            continue
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                entries_left -= 1
+                if entries_left < 0:
+                    return {}
+                if entry.is_dir(follow_symlinks=False):
+                    if not entry.name.startswith('.') and entry.name != '__pycache__':
+                        pending.append(Path(entry.path))
+                elif (entry.name.startswith('test_') and entry.name.endswith('.py')
+                      and entry.is_file(follow_symlinks=False)):
+                    path = Path(entry.path)
+                    with path.open('rb') as stream:
+                        data = stream.read(min(256 * 1024, bytes_left) + 1)
+                    bytes_left -= len(data)
+                    if bytes_left < 0:
+                        return {}
+                    if len(data) > 256 * 1024:
+                        continue
+                    try:
+                        modules = _absolute_test_imports(data, path)
+                    except (SyntaxError, ValueError, RecursionError):
+                        invalid += 1
+                        continue
+                    for module in modules:
+                        index.setdefault(module, []).append(path)
+    if invalid:
+        print(f'Test discovery skipped {invalid} invalid optional Python test(s).', file=sys.stderr)
+    return index
+
+
+def _test_files_for_source(source_path, import_index=_test_import_index):
     """Return candidate test files for a source file, per the affected-tests
     heuristic. Returns a list of pathlib.Path objects that exist on disk.
 
@@ -1729,7 +1789,27 @@ def _test_files_for_source(source_path):
             continue
         seen.add(rp)
         unique.append(p)
-    return [p for p in unique if p.is_file()]
+    existing = [p for p in unique if p.is_file()]
+    if existing or src.stem == '__init__':
+        return existing
+
+    # Infer only unambiguous regular packages in root and src layouts.
+    parts = [src.stem]
+    directory = src.parent
+    while directory != root and (directory / '__init__.py').is_file():
+        parts.insert(0, directory.name)
+        directory = directory.parent
+    if (len(parts) < 2 or not all(name.isidentifier() for name in parts)
+            or directory not in (root, root / 'src')):
+        return []
+    other = root / 'src' if directory == root else root
+    if other.joinpath(*parts).with_suffix('.py').exists():
+        return []
+    try:
+        return sorted(import_index(root).get('.'.join(parts), []))
+    except OSError as error:
+        print(f'Optional test discovery unavailable: {error}', file=sys.stderr)
+        return []
 
 
 def _yield_class_names_from(node):
@@ -1857,7 +1937,7 @@ def _is_carveout_handler(handler_lineno, source_lines):
     return False
 
 
-def check_writing_tests_5(tree, source_lines, source_path):
+def check_writing_tests_5(tree, source_lines, source_path, import_index=_test_import_index):
     """Cross-file check: every except handler needs a test that names its class."""
     # Skip if source path IS a test file (rule is for production code)
     if _is_test_path(source_path):
@@ -1877,7 +1957,7 @@ def check_writing_tests_5(tree, source_lines, source_path):
     if not handlers:
         return []
 
-    test_files = _test_files_for_source(source_path)
+    test_files = _test_files_for_source(source_path, import_index)
     if not test_files:
         # No test file exists for this source. Fire once per file rather
         # than once per except (avoid noise) — the fix is to add a test
@@ -1925,7 +2005,7 @@ def _is_test_path(path):
     return False
 
 
-def scan_file(path, allow_decorators, exclude_tests=False):
+def scan_file(path, allow_decorators, exclude_tests=False, import_index=_test_import_index):
     try:
         source = Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:  # noqa: writing-tests-5 bootstrap missing/binary source fixtures in bin/_test/scanner_source_test.py
@@ -1944,7 +2024,7 @@ def scan_file(path, allow_decorators, exclude_tests=False):
                + check_writing_code_4_django_orm(tree)
                + check_writing_releases_3(tree)
                + check_writing_code_8(tree)
-               + check_writing_tests_5(tree, source_lines, path))
+               + check_writing_tests_5(tree, source_lines, path, import_index))
     # writing-code:15 honors --exclude-tests for project-specific test fixtures.
     if not (exclude_tests and _is_test_path(path)):
         results = results + check_writing_code_15(tree, source_lines)
@@ -1990,11 +2070,12 @@ def main(argv):
         return 2
     total = 0
     incomplete = False
+    import_index = lru_cache(maxsize=1)(_test_import_index)
     for path in files:
         if not path.endswith(".py"):
             continue
         try:
-            findings = scan_file(path, allow_decorators, exclude_tests)
+            findings = scan_file(path, allow_decorators, exclude_tests, import_index)
         except ScanInputError as e:  # noqa: writing-tests-5 bootstrap incomplete-result CLI fixtures in bin/_test/scanner_source_test.py
             print(str(e), file=sys.stderr)
             incomplete = True
