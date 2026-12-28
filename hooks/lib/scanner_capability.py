@@ -12,7 +12,7 @@ import subprocess
 CLOSURE = {
     'skills/detect-ai-fingerprints/scan.sh':'a69df093ed7a84a0a0864250927857d8294df21cffc6e50c9d8a1de663616fb8',
     'skills/detect-ai-fingerprints/scan_snapshot.py':'7003c6ca9c30cd394b7dfe1121a9b6707dedc6dd512f9ea4a96bdb1a25a8740f',
-    'skills/detect-ai-fingerprints/scan_ast.py':'c9ff20b3c75302c85ab601a48047fba66e8d533d0ecdfe744024761f294a326c',
+    'skills/detect-ai-fingerprints/scan_ast.py':'ad9faede7b7217eb8c31a2fabb8ba5dd57d876f347136f586b1b96f91c8ec7f4',
 }
 
 class ScannerError(ValueError):

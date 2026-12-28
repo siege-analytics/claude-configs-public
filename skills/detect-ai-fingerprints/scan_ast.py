@@ -1814,11 +1814,13 @@ def _test_files_for_source(source_path, import_index=_test_import_index):
     if (len(parts) < 2 or not all(name.isidentifier() for name in parts)
             or directory not in (root, root / 'src')):
         return []
-    other = root / 'src' if directory == root else root
-    alternate = other.joinpath(*parts)
-    if (alternate.with_suffix('.py').exists() or (alternate / '__init__.py').is_file()
-            or (src.with_suffix('') / '__init__.py').is_file()):
+    if (src.with_suffix('') / '__init__.py').is_file():
         return []
+    alternate = root / 'src' if directory == root else root
+    for name in parts:
+        alternate /= name
+        if alternate.with_suffix('.py').is_file() or (alternate / '__init__.py').is_file():
+            return []
     return sorted(import_index(root).get('.'.join(parts), []))
 
 

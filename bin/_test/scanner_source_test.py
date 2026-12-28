@@ -145,9 +145,10 @@ class ScannerSourceTest(unittest.TestCase):
         self.assertEqual(ast_scanner._test_files_for_source(src), [])
         actual = self.write('tests/unit/test_behavior.py', 'import pkg.client as subject\n')
         self.assertEqual(ast_scanner._test_files_for_source(src), [actual.resolve()])
-        for init in ('src/pkg/client/__init__.py', 'pkg/client/__init__.py'):
-            with self.subTest(shadow=init):
-                shadow = self.write(init, '')
+        for competitor in ('src/pkg/client/__init__.py', 'pkg/client/__init__.py',
+                           'pkg/__init__.py', 'pkg.py'):
+            with self.subTest(shadow=competitor):
+                shadow = self.write(competitor, '')
                 self.assertEqual(ast_scanner._test_files_for_source(src), [])
                 shadow.unlink()
         self.write('pkg/client.py', '')
