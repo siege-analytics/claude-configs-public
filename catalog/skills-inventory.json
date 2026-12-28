@@ -10273,10 +10273,10 @@
     },
     {
       "canonical_source": "skills/drive-while-away/SKILL.md",
-      "characters": 6393,
-      "content_sha256": "99dcdaf054fee638a15f74ec00b61a2eacf53d93a3fc09f2ccf2feca43c16cea",
+      "characters": 6402,
+      "content_sha256": "33b7fb4c55a6243b4b1d19c559d1ac2885718a1293d78c2558a43445fb302e39",
       "description": "Continue authorized multi-step work during the operator's absence with bounded costs and a verified return path.",
-      "estimated_tokens": 1599,
+      "estimated_tokens": 1601,
       "frontmatter_name": "drive-while-away",
       "generated_outputs": [
         "dist/nested/skills/drive-while-away",
@@ -12953,6 +12953,7 @@
         "hooks/_test/coordinator_status_guard.test.sh",
         "hooks/_test/env_project_execution.py",
         "hooks/_test/execution_risk.py",
+        "hooks/_test/explicit_target_operands.py",
         "hooks/_test/gate_registry.test.sh",
         "hooks/_test/git_add_risk.py",
         "hooks/_test/git_bootstrap_targets.py",
@@ -13392,9 +13393,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2477855,
+    "characters": 2477864,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 619538,
+    "estimated_tokens": 619540,
     "item_count": 201,
     "kind_counts": {
       "project-rule": 1,
@@ -13415,7 +13416,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1296327,
-      "unclassified": 1082422
+      "unclassified": 1082431
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13427,7 +13428,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324109,
-      "unclassified": 270646
+      "unclassified": 270648
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 197,

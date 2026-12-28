@@ -516,6 +516,15 @@ class ExplicitTargets(unittest.TestCase):
         self.assertIn('existing Task', result.stderr)
         self.assertNotIn('For a new Task', result.stderr)
 
+    def test_bound_task_with_empty_scope_explains_which_record_to_repair(self):
+        gate = self.task(self.scope) / 'think-gate.json'
+        data = json.loads(gate.read_text())
+        data['scope_paths'] = []
+        fixture.write(gate, data)
+        result = self.f.assertGate(2, f'python3 -m pytest -q > {q(str(self.outside / "output.log"))}', cwd=self.scope)
+        self.assertIn('scope_paths on the existing Task', result.stderr)
+        self.assertNotIn('For a new Task', result.stderr)
+
     def test_bound_test_log_outside_scope_has_existing_task_guidance(self):
         self.task(self.scope)
         log = self.outside / 'producer-suite.log'
