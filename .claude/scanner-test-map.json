@@ -61,6 +61,9 @@
     "hooks/lib/scanner_capability.py": [
       "hooks/_test/scanner_execution.py",
       "bin/_test/registered_scanner_execution_test.py"
+    ],
+    "skills/detect-ai-fingerprints/scan_ast.py": [
+      "bin/_test/scanner_source_test.py"
     ]
   }
 }
