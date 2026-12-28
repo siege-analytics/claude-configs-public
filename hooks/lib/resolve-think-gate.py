@@ -715,7 +715,11 @@ def select_task(workspace: str, paths: list[str], binding: str = "", session_id:
                 f"target repository is unresolved for {path} (git rev-parse failed while a .git entry or Git directory exists at or above it)."
                 for gate in rejected]
             reason = "Task scope rejected: this action is outside the selected task's scope.\n" if binding else "Unscoped mutation: open a task gate with scope_paths for this action.\n"
-            return {"gate": None, "error": reason + "Unowned target: " + path + "\n" + task_bootstrap_help(workspace, session_id) + ("\n" + "\n".join(diagnostics) if diagnostics else "")}
+            if binding and len(candidates) == 1:
+                guidance = "Use a target in the existing Task's declared scope. Optional command output can stay on stdout."
+            else:
+                guidance = task_bootstrap_help(workspace, session_id)
+            return {"gate": None, "error": "\n".join([reason.rstrip(), "Unowned target: " + path, guidance, *diagnostics])}
         best = max(s for s, _ in scores)
         winners = [g for score, g in scores if score == best]
         if len(winners) != 1:
@@ -2254,8 +2258,12 @@ def select_pr_task_mutation(workspace: str, shape: dict, command: str = '', cwd:
                 spec.loader.exec_module(queue)
                 pinned = queue.parse(command)
                 prefix = pinned.get('task_cwd') if pinned else None
-                if not prefix or prefix != canonical(prefix) or prefix != canonical(root):
-                    return deny('literal pinned merge cd must select the exact physical bound Task worktree and explicit repository.')
+                if not prefix:
+                    return deny('unsupported pinned merge command after cd. Expected: cd <worktree> && '
+                                'CCP_TASK_ID=<task> gh pr merge <number> --repo <owner/repo> '
+                                '--merge --match-head-commit <full-head-sha>.')
+                if prefix != canonical(prefix) or prefix != canonical(root):
+                    return deny('literal pinned merge cd must select the exact physical bound Task worktree.')
                 if _toplevel(prefix, git_environment=git_environment) != prefix:
                     return deny('literal pinned merge cd is not the bound Git worktree root.')
                 effective_cwd = prefix

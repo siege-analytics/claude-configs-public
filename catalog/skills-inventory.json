@@ -10273,10 +10273,10 @@
     },
     {
       "canonical_source": "skills/drive-while-away/SKILL.md",
-      "characters": 6162,
-      "content_sha256": "6604f74d82faf17284ababaa9d0fd53e0600cb1bd45d5bae3c6e428cc5aef013",
+      "characters": 6393,
+      "content_sha256": "99dcdaf054fee638a15f74ec00b61a2eacf53d93a3fc09f2ccf2feca43c16cea",
       "description": "Continue authorized multi-step work during the operator's absence with bounded costs and a verified return path.",
-      "estimated_tokens": 1541,
+      "estimated_tokens": 1599,
       "frontmatter_name": "drive-while-away",
       "generated_outputs": [
         "dist/nested/skills/drive-while-away",
@@ -10302,7 +10302,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 101,
+      "lines": 104,
       "owner": [
         "unknown"
       ],
@@ -13392,9 +13392,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2477624,
+    "characters": 2477855,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 619480,
+    "estimated_tokens": 619538,
     "item_count": 201,
     "kind_counts": {
       "project-rule": 1,
@@ -13415,7 +13415,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1296327,
-      "unclassified": 1082191
+      "unclassified": 1082422
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13427,7 +13427,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324109,
-      "unclassified": 270588
+      "unclassified": 270646
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 197,
