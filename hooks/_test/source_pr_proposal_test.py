@@ -86,6 +86,33 @@ class Proposals(unittest.TestCase):
                                         capture_output=True, timeout=20)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
+        # The fetched target can be newer than the local main branch.
+        origin_main = 'refs/remotes/origin/main'
+        fixture.fixture_git('-C', self.repo, 'update-ref', 'refs/heads/main', source_commit, check=True)
+        fixture.fixture_git('-C', self.repo, '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false',
+                            '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                            'commit', '-q', '--allow-empty', '-m', 'New target tip', check=True)
+        fetched_tip = fixture.fixture_git('-C', self.repo, 'rev-parse', 'HEAD', check=True,
+                                          capture_output=True, text=True).stdout.strip()
+        fixture.fixture_git('-C', self.repo, 'update-ref', origin_main, fetched_tip, check=True)
+        tracked_grant = dict(grant, source_ref=origin_main, source_commit=fetched_tip)
+        gate_file.write_text(json.dumps({**data, 'branch_source_authorization': tracked_grant}))
+        result = self.hook(command, cwd=self.ws)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        fixture.fixture_git('-C', self.repo, 'update-ref', origin_main, source_commit, check=True)
+        result = self.hook(command, cwd=self.ws)
+        self.assertEqual(result.returncode, 2, result.stderr)
+
+        fixture.fixture_git('-C', self.repo, 'update-ref', '-d', origin_main, check=True)
+        self.assertEqual(self.hook(command, cwd=self.ws).returncode, 2)
+        tree = fixture.fixture_git('-C', self.repo, 'rev-parse', 'HEAD^{tree}', check=True,
+                                   capture_output=True, text=True).stdout.strip()
+        fixture.fixture_git('-C', self.repo, 'update-ref', origin_main, tree, check=True)
+        gate_file.write_text(json.dumps({**data, 'branch_source_authorization':
+                                         dict(tracked_grant, source_commit=tree)}))
+        self.assertEqual(self.hook(command, cwd=self.ws).returncode, 2)
+
         for changed in [
                 dict(grant, destination_branch='release-backport/other'),
                 dict(grant, source_commit='f' * 40),

@@ -120,7 +120,10 @@ An already-authorized backport may open a main-targeted review PR from
 form (`--repo`, `--base main`, `--head`, `--title`, `--body-file`). The current
 own implementing Task must carry the exact `branch_source_authorization` above;
 the resolver checks the selected repository, exact destination head, named
-source ref and full source commit. A branch name or PR label alone authorizes
+source ref and full source commit. For a main-based backport, a Task can name
+`refs/remotes/origin/main` after verifying the fetched tip against current remote
+main. Record that full commit even when the local main branch is older.
+A branch name or PR label alone authorizes
 nothing. This only opens a review venue: exact-head CI, non-author review, and
 the protected merge procedure still apply. `gh api` or GraphQL is not a fallback
 when this modeled command is refused.

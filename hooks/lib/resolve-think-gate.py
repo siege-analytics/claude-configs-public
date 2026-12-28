@@ -1317,10 +1317,9 @@ def _authorized_backport_proposal(data: dict, target: dict, root: str, git_envir
     source_ref = grant.get('source_ref')
     if not isinstance(source_ref, str) or not source_ref or source_ref.startswith('-'):
         return False
-    # A bare release name resolves only in tags; explicit refs must identify a
-    # tag or branch. Do not let revision operators, option-looking strings or
-    # ambiguous short branch names choose a different commit.
-    if source_ref.startswith(('refs/tags/', 'refs/heads/')):
+    # The approved main target may be the fetched origin tip in a linked worktree.
+    # Keep bare names tag-only and resolve the full selected ref against its pinned SHA.
+    if source_ref == 'refs/remotes/origin/main' or source_ref.startswith(('refs/tags/', 'refs/heads/')):
         resolved_ref = source_ref
     elif re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]*', source_ref):
         resolved_ref = 'refs/tags/' + source_ref
@@ -1331,8 +1330,13 @@ def _authorized_backport_proposal(data: dict, target: dict, root: str, git_envir
                                capture_output=True, timeout=3, env=git_environment)
         if valid.returncode:
             return False
-        resolved = subprocess.run(['git', '-C', root, 'rev-parse', '--verify', '--quiet',
-                                   '--end-of-options', resolved_ref + '^{commit}'],
+        named_object = subprocess.run(['git', '-C', root, 'show-ref', '--verify', '--hash', resolved_ref],
+                                      capture_output=True, text=True, timeout=3, env=git_environment)
+        object_id = named_object.stdout.strip()
+        if named_object.returncode or (resolved_ref == 'refs/remotes/origin/main' and object_id != commit):
+            return False
+        resolved = subprocess.run(['git', '-C', root, 'rev-parse', '--verify', '--quiet', '--end-of-options',
+                                   object_id + '^{commit}'],
                                   capture_output=True, text=True, timeout=3, env=git_environment)
     except (OSError, subprocess.SubprocessError):
         return False
