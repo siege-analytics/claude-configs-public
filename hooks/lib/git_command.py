@@ -30,12 +30,323 @@ class UnresolvedLiteralDispatch(UnknownShape):
     """A known executable wrapper is not a proof of absent Git code."""
 
 
+class MetadataUnreadable(UnknownShape):
+    """A fixed read-only Git query failed: unresolved, not a violation."""
+
+
+class PolicyViolation(UnknownShape):
+    """A positively identified violation, never relaxed for unbound sessions."""
+
+
+# Unbound-session fallback (#1913). Only shapes whose every Git invocation is
+# still visible to a plain shell lexer may be relaxed. Indirection keeps the
+# strict path: anything able to hide or redirect a Git operation.
+_INDIRECTION = {"eval", "exec", "source", ".", "pushd", "popd", "env", "xargs", "sudo", "command",
+                "builtin", "nohup", "time", "timeout", "watch", "flock", "nice", "parallel", "find"}
+_SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "ash", "fish"}
+_KEYWORDS = {"if", "then", "else", "elif", "fi", "do", "done", "while", "until", "for", "in", "!",
+             "{", "}", "(", ")", "case", "esac"}
+_OPERATORS = {";", "&&", "||", "|", "&", "(", ")", ";;", "|&"}
+_RISKY_ASSIGNMENT = re.compile(r"^(?:GIT_[A-Z0-9_]*|PATH|HOME|BASH_ENV|ENV|XDG_CONFIG_HOME|PAGER|EDITOR|VISUAL)=")
+_BRANCH_WRITERS = {"branch", "switch", "checkout", "worktree", "update-ref", "symbolic-ref", "reset",
+                   "merge", "rebase", "cherry-pick", "revert", "am", "pull", "commit", "stash"}
+_COMMIT_MESSAGE_OPTIONS = {"-F", "--file", "-C", "-c", "--reuse-message", "--reedit-message",
+                           "--fixup", "--squash", "-t", "--template"}
+
+
+_PLAIN_SUBSTITUTION = re.compile(r"\s*(?:cat|printf|echo|date|basename|dirname|pwd|head|tail|wc)(?:\s[^$`;&|<>()\\]*)?\s*")
+
+
+def _hidden_shell_code(command):
+    """Shell features a token lexer cannot see through.
+
+    Comments (an unquoted # at word start), heredocs, process substitution and
+    any command substitution other than a plain text reader such as
+    "$(cat msg.txt)". Mid-word # and quoted text are data, as in Bash.
+    """
+    quote, i, word_start = "", 0, True
+    while i < len(command):
+        c = command[i]
+        if quote == "'":
+            if c == "'":
+                quote = ""
+            i += 1
+            continue
+        if c == "\\":
+            if command[i + 1:i + 2] in {"\n", "\r"}:
+                return True  # Line continuation splices words the lexer splits.
+            i += 2
+            word_start = False
+            continue
+        if c == "`":
+            return True
+        if c == "$" and command[i + 1:i + 2] == "(":
+            depth, j = 1, i + 2
+            while j < len(command) and depth:
+                depth += {"(": 1, ")": -1}.get(command[j], 0)
+                j += 1
+            if depth or not _PLAIN_SUBSTITUTION.fullmatch(command[i + 2:j - 1]):
+                return True
+            i, word_start = j, False
+            continue
+        if quote == '"':
+            if c == '"':
+                quote = ""
+            i += 1
+            continue
+        if c in "\"'":
+            quote, word_start = c, False
+            i += 1
+            continue
+        if c == "#" and word_start:
+            return True
+        if c in "<>" and command[i + 1:i + 2] in {"(", "<"} and command[i:i + 2] != "<>":
+            return True
+        word_start = c.isspace() or c in ";&|()<>"
+        i += 1
+    return bool(quote)
+
+
+def _lexed(command):
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()<>\n")
+    lexer.whitespace = " \t\r"
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    return [";" if word == "\n" or set(word) == {"\n"} else word for word in lexer]
+
+
+def _redirect(word):
+    return bool(word) and set(word) <= set("<>&") and word not in {"&", "&&"}
+
+
+def _git_calls(tokens, cwd):
+    """Literal Git calls with their effective cwd, or None when any is hidden."""
+    calls, cur, start, redirect = [], cwd, True, False
+    i = 0
+    while i < len(tokens):
+        word = tokens[i]
+        if _redirect(word):
+            i += 2  # The redirection target is data; the command continues.
+            continue
+        if word in _OPERATORS or set(word) <= set("|;()") and word:
+            start = True
+            i += 1
+            continue
+        if not start:
+            i += 1
+            continue
+        if word in _KEYWORDS:
+            i += 1
+            continue
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", word):
+            if _RISKY_ASSIGNMENT.match(word):
+                return None
+            i += 1
+            continue
+        start = False
+        base = os.path.basename(word)
+        if "$" in word or "`" in word or base in _INDIRECTION or base in _SHELLS or base.startswith("git-"):
+            return None
+        if base == "cd":
+            target = tokens[i + 1] if i + 1 < len(tokens) else "~"
+            if target.startswith("-"):
+                return None
+            if cur is None or _expanding(target):
+                cur = None  # Unknown directory: only non-writing calls may relax.
+            else:
+                cur = os.path.normpath(os.path.join(cur, os.path.expanduser(target)))
+            i += 2
+            continue
+        if base != "git":
+            i += 1
+            continue
+        j, target = i + 1, cur
+        while j < len(tokens) and tokens[j].startswith("-"):
+            option = tokens[j]
+            if option == "-C" and j + 1 < len(tokens):
+                value = tokens[j + 1]
+                if _expanding(value) or target is None:
+                    target = None  # Unknown repository: only non-writing calls may relax.
+                else:
+                    target = os.path.normpath(os.path.join(target, os.path.expanduser(value)))
+                j += 2
+                continue
+            if option.startswith(("-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env")):
+                return None
+            j += 1
+        if j >= len(tokens) or "$" in tokens[j] or tokens[j] not in BUILTINS:
+            return None  # Hidden or alias subcommand.
+        args = []
+        k = j + 1
+        while k < len(tokens) and tokens[k] not in _OPERATORS:
+            if _redirect(tokens[k]):
+                k += 2  # Skip the target; later words are still this call's args.
+                continue
+            args.append(tokens[k])
+            k += 1
+        calls.append({"sub": tokens[j], "args": args, "cwd": target})
+        i = k
+    return calls
+
+
+def _protected_checkout(cwd):
+    if cwd is None:
+        return True  # An unknown target cannot show an unprotected branch.
+    if not os.path.isdir(cwd):
+        return True  # A target that cannot be inspected is not shown safe.
+    try:
+        return inspect_git(cwd, "symbolic-ref", "--quiet", "--short", "HEAD") in PROTECTED
+    except UnknownShape:
+        return True  # Unknown branch state cannot relax the policy.
+
+
+def _commit_messages(args):
+    """Literal -m values, or None when another message source is involved."""
+    values, i = [], 0
+    while i < len(args):
+        word = args[i]
+        if word in {"-m", "--message"} and i + 1 < len(args):
+            values.append(args[i + 1]); i += 2; continue
+        if word.startswith("--message="):
+            values.append(word.split("=", 1)[1])
+        elif word.startswith("-m") and len(word) > 2 and not word.startswith("--"):
+            values.append(word[2:])
+        elif word.split("=", 1)[0] in _COMMIT_MESSAGE_OPTIONS:
+            return None
+        elif re.match(r"-[A-Za-z]", word) and not word.startswith("--"):
+            # Short clusters: the first message-taking flag consumes the rest.
+            for index, flag in enumerate(word[1:], start=2):
+                if flag in "FCct":
+                    return None
+                if flag == "m":
+                    rest = word[index:]
+                    if rest:
+                        values.append(rest)
+                    elif i + 1 < len(args):
+                        values.append(args[i + 1]); i += 1
+                    break
+        i += 1
+    return values
+
+
+# Subcommands whose expanded operands are only paths or read selectors; a glob
+# such as `git add *.py` there cannot change refs, hooks or configuration.
+_PATH_OPERAND_SUBCOMMANDS = {"add", "status", "diff", "log", "show", "ls-files", "grep", "blame",
+                             "rev-parse", "describe", "shortlog", "ls-tree", "cat-file", "check-ignore"}
+
+
+def _expanding(word):
+    """A word Bash may still rewrite: parameters, braces, globs, escapes."""
+    return any(char in word for char in "$`{}*?[\\")
+
+
+_PROGRAM_OPTIONS = ("--open-files-in-pager", "--output", "--ext-diff", "--textconv",
+                    "--exec", "--upload-pack", "--receive-pack")
+_DESTRUCTIVE_OPTIONS = ("--no-verify", "--no-gpg-sign", "--mirror", "--delete", "--all",
+                        "--force", "--force-with-lease", "--force-if-includes")
+
+
+def _long_option(word, names):
+    """True when word names one of these long options, abbreviated or not."""
+    name = word.split("=", 1)[0].lower()
+    return name.startswith("--") and len(name) > 3 and any(full.startswith(name) for full in names)
+
+
+def _non_message_args(args):
+    """Arguments other than -m/--message values, which are data."""
+    out, i = [], 0
+    while i < len(args):
+        word = args[i]
+        if word in {"-m", "--message"}:
+            i += 2
+            continue
+        if not (word.startswith("--message=") or (word.startswith("-m") and not word.startswith("--"))):
+            out.append(word)
+        i += 1
+    return out
+
+
+def unbound_relaxable(command, cwd, policy):
+    """Whether an unparseable command may proceed for a session with no Task.
+
+    The answer is True only when a plain shell lexer sees every Git call and
+    none of them is a violation this policy would identify: a commit on a
+    protected checkout, branch creation or rewrite, a ticketless literal
+    message, or a destructive marker. Anything hidden stays strict.
+    """
+    if _hidden_shell_code(command) or "$'" in command or '$"' in command:
+        return False  # ANSI-C and locale quoting can spell any word.
+    try:
+        tokens = _lexed(command)
+    except ValueError:
+        return False
+    calls = _git_calls(tokens, cwd)
+    if calls is None:
+        return False
+    for call in calls:
+        sub, args = call["sub"], call["args"]
+        # Options and refspecs Bash would still rewrite (a variable such as
+        # F=--force, braces, globs) cannot be checked as text. Message values
+        # remain data, so `-m "$MSG"` is unresolved rather than hidden.
+        # Options that run a program or write a file are never read-only.
+        # Git accepts any unique prefix of a long option, so match prefixes.
+        if any(_long_option(word, _PROGRAM_OPTIONS) or re.fullmatch(r"-[A-Za-z]*O.*", word)
+               for word in args):
+            return False
+        if sub not in _PATH_OPERAND_SUBCOMMANDS and any(_expanding(word) for word in _non_message_args(args)):
+            return False
+        if policy == "branch":
+            if sub in _BRANCH_WRITERS - {"commit"} and sub not in {"stash"}:
+                return False  # Creation/topology is proved only by the typed path.
+            if sub == "commit" and _protected_checkout(call["cwd"]):
+                return False
+        elif policy == "destructive":
+            lowered = [word.lower() for word in args]
+            if any(_long_option(word, _DESTRUCTIVE_OPTIONS) or word.startswith("--force")
+                   or "hookspath" in word or "gpgsign" in word
+                   for word in lowered):
+                return False
+            if sub in {"commit", "push", "merge", "rebase"} and any(
+                    re.fullmatch(r"-[A-Za-z]*[nf][A-Za-z]*", word) for word in args):
+                return False
+            if sub == "push" and any(word.startswith("+") or ":+" in word or word.startswith(":")
+                                     for word in args):
+                return False
+        elif policy == "ticket" and sub == "commit":
+            messages = _commit_messages(args)
+            if messages is None:
+                return False  # File/reuse sources need the typed provenance proof.
+            literal = [value for value in messages if "$" not in value and "`" not in value]
+            if messages and len(literal) == len(messages):
+                if not ticket_reference("\n\n".join(literal)):
+                    return False
+    return True
+
+
+def task_unbound(command):
+    """No Task selected for this action (#1913): parse failures may allow."""
+    import contextlib
+    import importlib.util
+    import io
+    from pathlib import Path
+    workspace = os.environ.get("CRAFT_AGENT_WORKSPACE") or str(Path(__file__).resolve().parents[2])
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            spec = importlib.util.spec_from_file_location(
+                "git_task_presence", Path(__file__).with_name("resolve-think-gate.py"))
+            resolver = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(resolver)
+            return resolver.session_task_unbound(workspace, command)
+    except Exception:
+        return False  # Unknown Task presence keeps the strict path.
+
+
 def inspect_git(cwd, *args, config=()):
     """Only fixed read-only Git queries; candidate executable/aliases never run."""
     result = subprocess.run(["git", "-C", cwd, *config, *args], text=True,
                             capture_output=True, timeout=3, check=False)
     if result.returncode not in (0, 1):
-        raise UnknownShape("Git repository metadata could not be read")
+        raise MetadataUnreadable("Git repository metadata could not be read")
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
@@ -379,12 +690,12 @@ def authorized(cwd):
 def ticket_reference(message):
     """The existing platform-neutral traceability grammar, applied per message."""
     if re.search('(?i)(?:^|[\\s="\\x27(])(?:file://)?(?:/|~/)(?:[^\\r\\n]*/)?(?:\\.craft-agent/workspaces/[^/\\s]+/sessions/|\\.codex/sessions/|\\.claude/projects/|sessions/[0-9]{6}-[a-z0-9-]+/)', message):
-        raise UnknownShape('Private local session path in commit message; cite a repository-relative artifact or ticket URL')
+        raise PolicyViolation("Private local session path in commit message; cite a repository-relative artifact or ticket URL")
     for match in re.finditer(r"\[no-ticket:[ \t]+Reason:([^]]*?);[ \t]*Evidence:([^]]*?);[ \t]*Falsification:([^]]*)\]", message):
         if all(value.strip() for value in match.groups()):
             return True
     if re.search(r"\[no-ticket\]|\[no-ticket:[ \t]*\]", message):
-        raise UnknownShape("'[no-ticket]' override now requires evidence chain")
+        raise PolicyViolation("'[no-ticket]' override now requires evidence chain")
     if any(match.group(1).strip() for match in re.finditer(r"\[task:[ \t]+([^]]+)\]", message)):
         return True
     return bool(re.search(r"#[0-9]+|[A-Z]+-[0-9]+|https?://[^\s]+/(?:issues|browse|tickets|merge_requests|pull|stories|tasks)/[^\s]+", message))
@@ -505,7 +816,7 @@ def ticket_policy(command, cwd):
             message = source.resolve(command, cwd, forbid_edit=True)
             if message is not None:
                 if not ticket_reference(message):
-                    raise UnknownShape("effective commit message has no ticket reference or structured task override")
+                    raise PolicyViolation("effective commit message has no ticket reference or structured task override")
                 return
         companions = []
         items = invocations(command, cwd, strict=True, companions=companions, inspection_comments=True)
@@ -521,8 +832,10 @@ def ticket_policy(command, cwd):
             raise UnknownShape("separate configuration/file mutations from commit calls so message provenance is stable")
         for item in commits:
             message = source.resolve(shlex.join(["git", *item["args"]]), item["cwd"], forbid_edit=True)
-            if message is None or not ticket_reference(message):
-                raise UnknownShape("effective commit message has no ticket reference or structured task override")
+            if message is not None and not ticket_reference(message):
+                raise PolicyViolation("effective commit message has no ticket reference or structured task override")
+            if message is None:
+                raise UnknownShape("effective commit message could not be resolved")
     except source.MessageSourceError as error:
         raise UnknownShape(str(error)) from error
 
@@ -540,6 +853,7 @@ def main():
             print(str(exc))
             return 2
         return 0 if accepted else 2
+    parsing = True  # Failures before typed dispatch are unresolved shapes.
     try:
         if command.strip() and released_read_verdict(command) == 0:
             print("handled")
@@ -562,6 +876,7 @@ def main():
                    for index, item in enumerate(items)
                    if index < len(items) - 1 or item.get('pipeline')):
                 raise UnknownShape('separate Git configuration mutations from redirected operation inspection')
+        parsing = False
         for item in items:
             if options.policy == "branch":
                 if in_scope(item["cwd"]):
@@ -585,6 +900,21 @@ def main():
         print("handled" if items else "none")
         return 0
     except (UnknownShape, OSError, subprocess.SubprocessError) as exc:
+        # Mutation guards are task-specific (#1913). Without a selected Task, a
+        # shape this parser cannot resolve is not itself a violation. Findings
+        # it positively identified (no ticket reference, protected-branch
+        # topology, destructive markers) keep blocking; a selected Task keeps
+        # the conservative boundary below.
+        unresolved = ((options.policy == "ticket" or parsing or isinstance(exc, (MetadataUnreadable, OSError, subprocess.SubprocessError)))
+                      and not isinstance(exc, PolicyViolation))
+        cwd = os.path.realpath(options.cwd or os.getcwd())
+        try:
+            relaxable = unresolved and unbound_relaxable(command, cwd, options.policy)
+        except (UnknownShape, OSError, subprocess.SubprocessError):
+            relaxable = False  # A finding (PolicyViolation) or unknown state stays strict.
+        if relaxable and task_unbound(command):
+            print("handled")
+            return 0
         # Unrelated shell computation is outside this specialized policy, but
         # quote/backslash spelling must not hide a literal Git candidate.
         if options.policy == "ticket":

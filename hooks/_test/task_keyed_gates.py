@@ -148,10 +148,11 @@ class Gates(unittest.TestCase):
                                           env=env, text=True, capture_output=True, timeout=120))
         return results
 
-    def metadata_guard(self, name, command, cwd=None):
+    def metadata_guard(self, name, command, cwd=None, bound=False):
         payload = craft_payload(tool_name='Bash', cwd=str(cwd or self.ws), tool_input={'command': command})
+        env = dict(self.env, CCP_TASK_ID='example/target#123') if bound else self.env
         return subprocess.run(['bash', str(ROOT / 'hooks/bash' / name)], input=json.dumps(payload),
-                              env=self.env, text=True, capture_output=True, timeout=120)
+                              env=env, text=True, capture_output=True, timeout=120)
 
     def test_existing_remote_text_edits_need_no_task_gate(self):
         body = self.ws / 'sessions/one/data/body.md'
@@ -249,8 +250,11 @@ class Gates(unittest.TestCase):
             "gh api repos/example/target/issues/123 -X PATCH -f state=closed",
             "gh api repos/example/target/pulls/123 -X PATCH --input unreadable.json",
         ):
-            result = self.metadata_guard('coordinator-status-guard.sh', command)
+            # Transition evidence is task-specific (#1913): it is required
+            # with a selected Task, not from a session with none.
+            result = self.metadata_guard('coordinator-status-guard.sh', command, bound=True)
             self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(self.metadata_guard('coordinator-status-guard.sh', command).returncode, 0)
 
     def test_remote_metadata_unreadable_inputs_are_clear_failures(self):
         for path in (str(self.ws / 'missing.md'), '-', '/dev/null'):

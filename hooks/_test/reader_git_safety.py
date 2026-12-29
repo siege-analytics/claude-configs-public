@@ -236,6 +236,9 @@ class Safety(unittest.TestCase):
                         'git shell --allow-empty -m "Refs: #1107"',
                         'git --git-dir=.git ci --allow-empty -m subject',
                         'git-commit --allow-empty -m subject'):
+            # Alias, control and dashed forms hide the commit from a plain
+            # lexer, so they stay blocked with or without a Task (#1913).
+            self.assertEqual(self.hook('hooks/git/ticket-required.sh', command, bound=True).returncode, 2, command)
             self.assertEqual(self.hook('hooks/git/ticket-required.sh', command).returncode, 2, command)
 
     def test_ticket_redirect_fallback_keeps_prose_data_and_shell_payload_code(self):
@@ -268,8 +271,10 @@ class Safety(unittest.TestCase):
             "eval 'git commit --allow-empty -m subject' > " + target,
             "git 'commit' --allow-empty -m subject > " + target,
         ):
-            result = self.hook('hooks/git/ticket-required.sh', command)
-            self.assertEqual(result.returncode, 2, command + result.stderr)
+            # The redirected commit blocks with or without a Task (#1913).
+            for bound in (True, False):
+                result = self.hook('hooks/git/ticket-required.sh', command, bound=bound)
+                self.assertEqual(result.returncode, 2, command + result.stderr)
         self.assertFalse((self.repo / 'not-executed.txt').exists())
 
     def test_ticket_dispatch_checks_each_message_and_no_raw_amend_escape(self):
@@ -278,8 +283,12 @@ class Safety(unittest.TestCase):
                         "git commit --allow-empty --no-edit -m subject",
                         "git commit --allow-empty -e -m 'Refs: #1107'",
                         "git commit --allow-empty -m 'Refs: #1107'; git commit --allow-empty -m subject"):
-            result = self.hook('hooks/git/ticket-required.sh', command)
+            result = self.hook('hooks/git/ticket-required.sh', command, bound=True)
             self.assertEqual(result.returncode, 2, command + result.stderr)
+            # Only the editor-dependent message is unresolved rather than
+            # identified; without a Task it is not blocked (#1913).
+            result = self.hook('hooks/git/ticket-required.sh', command)
+            self.assertEqual(result.returncode, 0 if ' -e ' in command else 2, command + result.stderr)
         self.assertEqual(self.hook('hooks/git/ticket-required.sh',
                                   "git commit --allow-empty --amend --no-edit -m 'Refs: #1107'").returncode, 0)
         self.git('config', 'alias.ci', 'commit')
@@ -290,13 +299,17 @@ class Safety(unittest.TestCase):
         message = self.repo / 'message.txt'
         message.write_text('Refs: #1107')
         (self.repo / 'ticketless.txt').write_text('subject only')
-        result = self.hook('hooks/git/ticket-required.sh', 'cp ticketless.txt message.txt; git ci --allow-empty -F message.txt')
+        # Unstable message provenance blocks with or without a Task (#1913).
+        result = self.hook('hooks/git/ticket-required.sh', 'cp ticketless.txt message.txt; git ci --allow-empty -F message.txt', bound=True)
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn('separate configuration/file mutations', result.stderr)
+        result = self.hook('hooks/git/ticket-required.sh', 'cp ticketless.txt message.txt; git ci --allow-empty -F message.txt')
+        self.assertEqual(result.returncode, 2, result.stderr)
         for command in (
             "printf subject > message.txt; git ci --allow-empty -F message.txt",
             "git config alias.ci '!git commit --allow-empty -m subject #'; git ci -m 'Refs: #1107'",
         ):
+            self.assertEqual(self.hook('hooks/git/ticket-required.sh', command, bound=True).returncode, 2, command)
             self.assertEqual(self.hook('hooks/git/ticket-required.sh', command).returncode, 2, command)
         self.assertEqual(self.hook('hooks/git/ticket-required.sh',
                                   "git status && git ci --allow-empty -m 'Refs: #1107'").returncode, 0)
@@ -314,7 +327,9 @@ class Safety(unittest.TestCase):
         for failure in (policy.UnknownShape('scope unavailable'), OSError('scope unavailable')):
             for command in ("env FOO=1 bash -c '(git commit -m none)'", "watch 'git commit -m none'"):
                 output = io.StringIO()
+                # A selected Task keeps the strict unresolved-scope block (#1913).
                 with patch.object(sys, 'argv', ['git_command.py', '--cwd', str(self.repo), '--policy', 'ticket']), \
+                        patch.dict(os.environ, {'CCP_TASK_ID': 'siege-analytics/reader-fixture#1107'}), \
                         patch.object(sys, 'stdin', io.StringIO(command)), \
                         patch.object(policy, 'in_scope', side_effect=failure), contextlib.redirect_stdout(output):
                     code = policy.main()
@@ -418,11 +433,13 @@ class Safety(unittest.TestCase):
         return subprocess.check_output(["git", "-C", str(self.repo), *args], env=self.env,
                                        text=True, stderr=subprocess.PIPE, timeout=120).strip()
 
-    def hook(self, name, command, cwd=None):
+    def hook(self, name, command, cwd=None, bound=False):
         payload = fixture.craft_payload(tool_name="Bash", cwd=str(cwd or self.repo),
                                         tool_input={"command": command})
+        # Unresolvable shapes block only for a selected Task (#1913).
+        env = dict(self.env, CCP_TASK_ID='siege-analytics/reader-fixture#1107') if bound else self.env
         return subprocess.run(["bash", str(ROOT / name)], input=json.dumps(payload),
-                              env=self.env, text=True, capture_output=True, timeout=20)
+                              env=env, text=True, capture_output=True, timeout=20)
 
     def assert_denied_without_effect(self, hook, command, path, cwd=None):
         before = path.read_bytes() if path.exists() else None

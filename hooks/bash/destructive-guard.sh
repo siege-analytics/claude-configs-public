@@ -302,6 +302,9 @@ if [[ ! -f "$GIT_POLICY" ]]; then
     echo "BLOCKED: Git operation policy helper is unavailable." >&2
     exit 2
 fi
+# Session identity lets the policy tell whether a Task is selected (#1913).
+_HOOK_METADATA=$(printf '%s' "$INPUT" | python3 "$HOOK_DIR/../lib/hook_payload.py" 2>/dev/null || true)
+export CCP_HOOK_INPUT_JSON="$_HOOK_METADATA"
 GIT_RESULT=$(printf '%s' "$COMMAND" | python3 "$GIT_POLICY" --cwd "${CWD:-$PWD}" --policy destructive 2>&1)
 GIT_STATUS=$?
 if [[ "$GIT_STATUS" -ne 0 ]]; then

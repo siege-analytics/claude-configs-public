@@ -101,11 +101,26 @@ class Reporting(unittest.TestCase):
         shutil.rmtree(gate)
         self.assertEqual(f.hook(command, cwd=private).returncode, 2)
 
-    def decision(self, command, hook=None):
+    def decision(self, command, hook=None, env=None):
         result = subprocess.run(['bash', str(hook or HOOK)], input=json.dumps({
             'tool_name': 'Bash', 'cwd': str(ROOT), 'tool_input': {'command': command}}),
-            text=True, capture_output=True, timeout=15, env=os.environ.copy())
+            text=True, capture_output=True, timeout=15, env=env or self.unbound_env())
         return result.returncode, result.stderr
+
+    @staticmethod
+    def unbound_env():
+        # No explicit binding and no resolvable session Task: the ambient
+        # caller's own session must not decide these fixtures.
+        env = {k: v for k, v in os.environ.items() if k != 'CCP_TASK_ID'
+               and not k.startswith(('CRAFT_', 'CLAUDE_SESSION', 'CLAUDE_CODE_SESSION', 'CLAUDE_SIGNAL'))
+               and k != 'SESSION_ID'}
+        # A resolvable identity with no Task directory is what "unbound" means;
+        # unknown identity stays strict.
+        env['CLAUDE_SESSION_ID'] = 'fixture-unbound-1913'
+        return env
+
+    def bound_env(self):
+        return dict(self.unbound_env(), CCP_TASK_ID='siege-analytics/claude-configs-public#1245')
 
     def test_descriptive_metadata_does_not_require_status_wording(self):
         bodies = ['Done. A dependency remains blocked.', 'Status: blocked.',
@@ -142,8 +157,10 @@ class Reporting(unittest.TestCase):
                         "gh pr edit 1245 --title 'Fix parser'"]:
             with self.subTest(command=command):
                 self.assertEqual(self.decision(command)[0], 0)
-        # This was already rejected by the old editor-body inspection route.
-        self.assertEqual(self.decision('gh issue comment 1245 --web')[0], 2)
+        # A selected Task keeps the editor-body inspection route; with no Task
+        # there is no lane whose status the body could misreport (#1913).
+        self.assertEqual(self.decision('gh issue comment 1245 --web', env=self.bound_env())[0], 2)
+        self.assertEqual(self.decision('gh issue comment 1245 --web')[0], 0)
 
     def test_helper_failures_decline_the_metadata_lane(self):
         import sys
@@ -175,7 +192,8 @@ class Reporting(unittest.TestCase):
         aliases = ['05', "'#5'", '+005', "'#+5'"]
         for selector in aliases:
             with self.subTest(no_task=selector):
-                self.assertEqual(chain('gh issue comment ' + selector + ' --repo other/repo --body x')['task-mutation-guard.sh'], 2)
+                # No Task in this session: no scope to enforce (#1913).
+                self.assertEqual(chain('gh issue comment ' + selector + ' --repo other/repo --body x')['task-mutation-guard.sh'], 0)
         f.task('own-task', f.repo)
         for selector in aliases:
             with self.subTest(own_task=selector):
@@ -650,6 +668,24 @@ class Reporting(unittest.TestCase):
             "gh pr review 1245 --comment --approve --body 'done'",
         ]:
             with self.subTest(command=command):
+                self.assertEqual(self.decision(command, env=self.bound_env())[0], 2)
+
+    def test_unbound_state_transitions_skip_evidence_but_composition_keeps_checks(self):
+        # #1913: with no selected Task, one literal state command or comment
+        # has no lane to misreport. Composition and expansion still cannot
+        # borrow the comment lane.
+        for command in ["gh issue close 1245 --reason completed", 'gh issue reopen 1245',
+                        'gh pr ready 1245', "gh pr review 1245 --approve --body 'done'",
+                        "gh issue comment 1245 --repo o/r --body 'Done. Blocked.'",
+                        "gh issue comment 1245 --body 'done' --unknown"]:
+            with self.subTest(unbound=command):
+                self.assertEqual(self.decision(command)[0], 0)
+        for command in ["gh issue comment 1245 --body 'hello' && gh issue close 1245",
+                        "gh issue comment 1245 --body 'hello'; gh pr ready 1245",
+                        "gh issue comment 1245 --body 'hello' | gh pr merge 1245",
+                        'gh issue comment 1245 --body "$BODY"',
+                        "BASH_ENV=/tmp/unknown gh issue close 1245"]:
+            with self.subTest(unbound_composed=command):
                 self.assertEqual(self.decision(command)[0], 2)
 
 if __name__ == '__main__':
