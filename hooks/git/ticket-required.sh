@@ -33,6 +33,9 @@ CWD="${CWD:-$PWD}"
 # No lexical git-commit prefilter: literal aliases and wrappers need structured
 # dispatch. Released routine reads are proved before message inspection.
 [[ -f "$GIT_POLICY" ]] || { echo "BLOCKED: Git ticket dispatcher unavailable." >&2; exit 2; }
+# Session identity lets the dispatcher tell whether a Task is selected (#1913).
+CCP_HOOK_INPUT_JSON=$(printf '%s' "$INPUT" | python3 "$HOOK_DIR/../lib/hook_payload.py" 2>/dev/null || true)
+export CCP_HOOK_INPUT_JSON
 DETAIL=$(printf '%s' "$COMMAND" | python3 "$GIT_POLICY" --cwd "$CWD" --policy ticket 2>&1)
 STATUS=$?
 if [[ "$STATUS" -ne 0 || "$DETAIL" != "handled" ]]; then

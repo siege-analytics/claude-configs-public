@@ -12,6 +12,14 @@ print(json.dumps({"tool_input": {"command": sys.argv[1]}}))
 PY
 }
 
+# Evidence checks are task-specific (#1913). The scenarios below assert the
+# selected-Task behaviour; the unbound section at the end covers a session
+# with no Task. Ambient session identity must not choose either one.
+for _var in $(env | grep -oE '^(CRAFT_[A-Z_]*|CLAUDE_SESSION[A-Z_]*|CLAUDE_CODE_SESSION[A-Z_]*|CLAUDE_SIGNAL[A-Z_]*|SESSION_ID)=' | tr -d '='); do
+  unset "$_var"
+done
+export CCP_TASK_ID='siege-analytics/claude-configs-public#165'
+
 expect_pass \
   "#1245 descriptive metadata: completion without evidence passes" \
   "$HOOK" \
@@ -485,6 +493,56 @@ if [[ "$out" == *"Ref: #1164"* ]]; then
 else
   _HARNESS_PASS=$((_HARNESS_PASS + 1)); printf '  [PASS] plain status update gets no artifact hint\n'
 fi
+
+expect_block \
+  "#1913 bound compound comment still cannot borrow the comment lane" \
+  "$HOOK" \
+  "$(payload "gh issue comment 165 --body 'hello' && gh issue close 165")"
+
+# No selected Task (#1913): one literal gh command carries no lane status to
+# misreport. Shape checks still apply to composition and expansion.
+unset CCP_TASK_ID
+# A resolvable identity with no Task directory; unknown identity stays strict.
+export CLAUDE_SESSION_ID=fixture-unbound-1913
+expect_pass \
+  "#1913 unbound issue close needs no transition evidence" \
+  "$HOOK" \
+  "$(payload "gh issue close 165 --reason completed")"
+
+expect_pass \
+  "#1913 unbound issue reopen needs no transition evidence" \
+  "$HOOK" \
+  "$(payload "gh issue reopen 165")"
+
+expect_pass \
+  "#1913 unbound status comment is not gated on prose" \
+  "$HOOK" \
+  "$(payload "gh issue comment 1913 --repo siege-analytics/claude-configs-public --body 'Status: done. Blocked on nothing.'")"
+
+expect_pass \
+  "#1913 unbound PR ready passes" \
+  "$HOOK" \
+  "$(payload "gh pr ready 3661 --repo electinfo/enterprise")"
+
+expect_pass \
+  "#1913 unbound approval review is not gated on prose" \
+  "$HOOK" \
+  "$(payload "gh pr review 165 --approve --body 'done'")"
+
+expect_block \
+  "#1913 unbound compound comment still cannot borrow the comment lane" \
+  "$HOOK" \
+  "$(payload "gh issue comment 165 --body 'hello' && gh issue close 165")"
+
+expect_block \
+  "#1913 unbound env-prefixed post keeps the existing checks" \
+  "$HOOK" \
+  "$(payload "env GH_HOST=foreign.example gh issue comment 165 --body 'Status: done.'")"
+
+expect_block \
+  "#1913 unbound shell-expanded body keeps the existing checks" \
+  "$HOOK" \
+  "$(payload 'gh issue comment 165 --body "$BODY"')"
 
 # Keep the shell-suite entrypoint responsible for the actual JSON corpus.
 if python3 "$ROOT/hooks/_test/metadata_comment_reporting.py"; then

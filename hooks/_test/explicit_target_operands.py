@@ -491,7 +491,8 @@ class ExplicitTargets(unittest.TestCase):
         shape = fixture.r.action(command, str(clone))
         self.assertTrue(shape.get('task_mutations'))
         self.assertFalse(shape.get('paths'))
-        self.assertNotEqual(self.f.hook(command, cwd=clone).returncode, 0)
+        # With no Task in the session there is no Task scope to enforce (#1913).
+        self.assertEqual(self.f.hook(command, cwd=clone).returncode, 0)
         for command in ('gh pr close 5 -R c/d -R o/r', 'gh pr close 5 -Rc/d -Ro/r'):
             with self.subTest(conflicting_selector=command):
                 self.assert_action_blocked(command, clone)

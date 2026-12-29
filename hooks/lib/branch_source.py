@@ -126,11 +126,20 @@ def check(item, inspect, *, release_source=None):
         if item['args'][0] in {'checkout', 'worktree'} and inspect(cwd, 'rev-parse', '--verify', '--quiet', source + '^{commit}'):
             return  # Explicit remote ref/tag/SHA without -b creates detached review.
         # Git's DWIM can create a branch from a uniquely named remote branch.
-        # Treat that as creation; never certify it from the command name alone.
-        if '/' not in source:
-            source = 'origin/' + source
+        # A same-named local branch tracking an existing remote PR head checks
+        # out that existing work for review or merge; it starts no new line of
+        # development (#1913). Protected names keep the procedure below.
+        if (source not in MAIN_NAMES and source != 'develop'
+                and inspect(cwd, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/' + source + '^{commit}')):
+            return
+        source = 'origin/' + source
     if name in MAIN_NAMES or name == 'develop':
         raise UnknownShape('protected branch creation uses the verified bootstrap/release procedure')
+    # Explicitly naming the branch after the remote PR head it tracks, e.g.
+    # `-b feat/x <path> origin/feat/x`, is the same existing-work checkout.
+    if (re.fullmatch(r'origin/' + re.escape(name), source)
+            and inspect(cwd, 'rev-parse', '--verify', '--quiet', 'refs/remotes/' + source + '^{commit}')):
+        return
     resolved = inspect(cwd, 'rev-parse', '--verify', '--quiet', source + '^{commit}')
     if release_source and resolved == release_source:
         return  # Trusted caller's exact release grant is independent of develop.

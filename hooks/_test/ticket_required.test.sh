@@ -35,6 +35,14 @@ printf 'unreadable Refs: #994\n' > "$FIXTURE/unreadable.txt"
 chmod 000 "$FIXTURE/unreadable.txt"
 mkfifo "$FIXTURE/message-fifo"
 
+# Unresolvable message shapes block only for a selected Task (#1913). The
+# scenarios below assert that strict path; the unbound section at the end
+# covers a session with no Task. Ambient session identity must not decide.
+for _var in $(env | grep -oE '^(CRAFT_[A-Z_]*|CLAUDE_SESSION[A-Z_]*|CLAUDE_CODE_SESSION[A-Z_]*|CLAUDE_SIGNAL[A-Z_]*|SESSION_ID)=' | tr -d '='); do
+    unset "$_var"
+done
+export CCP_TASK_ID='siege-analytics/ticket-fixture#994'
+
 make_payload() {
     local command="$1"
     local cwd="${2:-$FIXTURE}"
@@ -784,6 +792,24 @@ then
 else
     _HARNESS_FAIL=$((_HARNESS_FAIL + 1))
 fi
+
+# --- No Task selected (#1913) ---
+unset CCP_TASK_ID
+# A resolvable identity with no Task directory; unknown identity stays strict.
+export CLAUDE_SESSION_ID=fixture-unbound-1913
+expect_pass "(unbound1) unresolvable editor message allows without a Task" "$HOOK" \
+    "$(make_payload 'git commit --amend')"
+expect_block "(unbound2) file message source keeps the typed provenance proof without a Task" "$HOOK" \
+    "$(make_payload 'git commit -F does-not-exist.txt')"
+expect_pass "(unbound3) relative cd before a ticketed commit allows without a Task" "$HOOK" \
+    "$(make_payload 'cd sub && git commit -m "fix #994"')"
+expect_block "(unbound4) a resolved ticketless message still blocks" "$HOOK" \
+    "$(make_payload 'git commit -m "no reference"')"
+expect_block_because "(unbound5) bare [no-ticket] still blocks" "$HOOK" \
+    "$(make_payload 'git commit -m "chore: formatting [no-ticket]"')" \
+    "'\[no-ticket\]' override now requires evidence chain"
+expect_block "(unbound6) redirected ticketless commit still blocks" "$HOOK" \
+    "$(make_payload 'git commit --allow-empty -m subject > out.txt')"
 
 if [[ "${_HARNESS_FAIL:-0}" -gt 0 ]]; then
     printf '\nFAIL: %d test(s) failed.\n' "$_HARNESS_FAIL" >&2
