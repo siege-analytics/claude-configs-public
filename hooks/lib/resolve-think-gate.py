@@ -1471,18 +1471,13 @@ def unbound_file_proposal(workspace: str, command: str, cwd: str) -> bool:
     if not os.path.isabs(cwd) or '\n' in command or '\r' in command:
         return False
     try:
-        words = shlex.split(command, comments=False, posix=False)
-        if words[:3] != ['gh', 'pr', 'create'] or words.count('--body') != 1:
+        # Require actual whitespace around the single quoted operand. All
+        # remaining source must consist of literal, unquoted shell words.
+        body = re.compile(r'(?<!\S)--body[ \t]+"\$\(cat ([A-Za-z0-9_][A-Za-z0-9_./-]*)\)"(?=[ \t]|$)')
+        literal, count = body.subn(lambda match: '--body-file ' + match[1], command)
+        if count != 1 or not re.fullmatch(r'[A-Za-z0-9_./:=, \t-]+', literal):
             return False
-        index = words.index('--body')
-        if index + 1 >= len(words):
-            return False
-        source = re.fullmatch(r'"\$\(cat ([A-Za-z0-9_][A-Za-z0-9_./-]*)\)"', words[index + 1])
-        if not source:
-            return False
-        words[index:index + 2] = ['--body-file', source[1]]
-        if any(not re.fullmatch(r'[A-Za-z0-9_./:=,-]+', word) for word in words):
-            return False
+        words = literal.split()
         proposal = github_pr_proposal(words, cwd)
         if not proposal or proposal['base'] != 'develop':
             return False
