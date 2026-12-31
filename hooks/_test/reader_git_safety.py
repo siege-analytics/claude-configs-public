@@ -656,5 +656,173 @@ class Safety(unittest.TestCase):
         self.assertEqual(after, before)
 
 
+class GitPolicyClassification(unittest.TestCase):
+    """Only inspect typed arguments. Candidate Git operations never run."""
+    def test_typed_option_and_destination_policy(self):
+        from git_command import destructive_reason
+        cases = [
+            (["clone", "-u", "fixture-program"], True),
+            (["clone", "--upload-pa=fixture-program"], True),
+            (["clone", "-b", "unusual-name", "fixture", "out"], False),
+            (["commit", "-an"], True),
+            (["commit", "--no-verif"], True),
+            (["commit", "-m", "--no-verify"], False),
+            (["commit", "-amnote"], False),
+            (["commit", "--", "--no-verify"], False),
+            (["config", "--local", "core.hooksPath", "fixture"], True),
+            (["config", "set", "core.hooksPath", "fixture"], True),
+            (["config", "--get", "core.hooksPath"], False),
+            (["config", "--global", "core.hooksPath"], False),
+            (["config", "user.name", "core.hooksPath"], False),
+            (["fetch", "fixture", "topic:refs/heads/main"], True),
+            (["fetch", "--refmap=refs/heads/*:refs/heads/*", "fixture"], True),
+            (["fetch", "fixture:main", "topic:refs/remotes/fixture/main"], False),
+            (["send-pack", "fixture", "+topic:refs/heads/develop"], True),
+            (["send-pack", "fixture", "topic:refs/heads/topic"], False),
+            (["push", "--force-with-l", "fixture", "topic:refs/heads/main"], True),
+            (["push", "--force-with-lease", "fixture", "topic:refs/heads/topic"], False),
+        ]
+        for args, restricted in cases:
+            with self.subTest(args=args):
+                self.assertEqual(bool(destructive_reason({"args": args, "config": []})), restricted)
+
+    def test_lexical_scope_and_wrapper_classification(self):
+        from git_command import _git_calls, _wrapped_git_write
+        for separator in (";", "||", "|", "&", ")"):
+            with self.subTest(separator=separator):
+                self.assertIsNone(_git_calls(["cd", "place", separator, "git", "status"], "/tmp"))
+        for builtin in ("export", "unset", "declare", "typeset", "alias"):
+            with self.subTest(builtin=builtin):
+                self.assertIsNone(_git_calls([builtin, "GIT_DIR", ";", "git", "status"], "/tmp"))
+        self.assertEqual(_git_calls(["cd", "place", "&&", "git", "status"], "/tmp")[0]["cwd"], "/tmp/place")
+        self.assertTrue(_wrapped_git_write(["fixture-wrapper", "git", "add", "file"], "/tmp"))
+        self.assertFalse(_wrapped_git_write(["fixture-wrapper", "git", "status"], "/tmp"))
+        self.assertFalse(_wrapped_git_write(["printf", "%s", "git", "add", "file"], "/tmp"))
+
+    def test_git_operand_needs_a_subcommand_or_alias(self):
+        from unittest.mock import patch
+        from git_command import _wrapped_git_write, invocations, ticket_policy
+        commands = (["fixture-package", "install", "git"], ["fixture-package", "install", "git", "tool"],
+                    ["mkdir", "-p", "/some/directory/git"], ["mkdir", "/some/directory/git", "another"])
+        with patch("git_command.inspect_git", return_value=""):
+            for words in commands:
+                with self.subTest(words=words):
+                    self.assertFalse(_wrapped_git_write(words, "/tmp"))
+                    self.assertEqual(invocations(shlex.join(words), "/tmp"), [])
+                    ticket_policy(shlex.join(words), "/tmp")
+        self.assertTrue(_wrapped_git_write(["wrapper", "git", "-C", "/tmp", "--no-pager", "add", "file"], "/tmp"))
+        with patch("git_command.inspect_git", return_value="add"):
+            self.assertTrue(_wrapped_git_write(["wrapper", "git", "stage-fixture", "file"], "/tmp"))
+
+    def test_fetch_and_pull_share_local_destination_protection(self):
+        from git_command import destructive_reason
+        protected = "topic:refs/heads/main"
+        ordinary = "topic:refs/remotes/fixture/main"
+        for sub, options in (("fetch", ["--depth", "1"]), ("pull", ["--strategy", "ort"]),
+                             ("pull", ["-X", protected]), ("pull", ["--jobs"]), ("pull", ["-r"])):
+            for ref, restricted in ((protected, True), (ordinary, False)):
+                with self.subTest(sub=sub, options=options, ref=ref):
+                    self.assertEqual(bool(destructive_reason({"args": [sub, *options, "remote", ref], "config": []})), restricted)
+
+    def test_config_option_values_do_not_become_keys_or_modes(self):
+        from git_command import _config_write_reason
+        for comment in (["--comment", "get"], ["--comment=get"]):
+            with self.subTest(comment=comment):
+                self.assertTrue(_config_write_reason(["set", *comment, "core.hooksPath", "fixture"]))
+                self.assertTrue(_config_write_reason([*comment, "commit.gpgSign", "off"]))
+                self.assertFalse(_config_write_reason(["set", *comment, "user.name", "fixture"]))
+        self.assertTrue(_config_write_reason(["set", "--future-setting", "fixture", "user.name", "value"]))
+        self.assertFalse(_config_write_reason(["get", "--show-scope", "--default", "fixture", "user.name"]))
+
+    def test_wrapped_alias_requires_a_known_directory_and_literal_name(self):
+        from unittest.mock import patch
+        from git_command import _wrapped_git_candidate, opaque_commit_scope
+        with patch("git_command.inspect_git", side_effect=AssertionError("unknown repository queried")):
+            self.assertTrue(opaque_commit_scope("wrapper git fixture-alias", "/tmp", navigation_unknown=True))
+            self.assertTrue(_wrapped_git_candidate(["git", "$operation"], "/tmp"))
+            self.assertTrue(_wrapped_git_candidate(["git", "-C", "$directory", "fixture-alias"], "/tmp"))
+        with patch("git_command.inspect_git", side_effect=["unresolved-target", ""]):
+            self.assertTrue(_wrapped_git_candidate(["git", "fixture.chain"], "/tmp"))
+
+    def test_missing_alias_outside_repository_is_an_ordinary_operand(self):
+        import tempfile
+        from unittest.mock import patch
+        from git_command import _wrapped_git_write, inspect_git, ticket_policy
+        with tempfile.TemporaryDirectory() as directory:
+            environment = {"PATH": os.environ["PATH"], "HOME": directory, "GIT_CONFIG_NOSYSTEM": "1",
+                           "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CEILING_DIRECTORIES": directory}
+            with patch.dict(os.environ, environment, clear=True):
+                name = "missing-fixture-tool"
+                self.assertEqual(inspect_git(directory, "config", "--get", "alias." + name), "")
+                words = ["fixture-package", "install", "git", name]
+                self.assertFalse(_wrapped_git_write(words, directory))
+                ticket_policy(shlex.join(words), directory)
+
+    def test_stdin_destination_agreement_before_and_after_read_gate(self):
+        from git_command import destructive_reason
+        from task_actions import released_read_verdict
+        for options, restricted in ((["--stdin"], True), (["--stdi"], True),
+                                    (["--server-option", "--stdin"], False), (["--", "--stdin"], False)):
+            with self.subTest(options=options):
+                args = ["fetch", *options]
+                verdict = released_read_verdict(shlex.join(["git", *args]))
+                self.assertEqual(verdict, 3 if restricted else 0)
+                self.assertEqual(bool(destructive_reason({"args": args, "config": []})), restricted)
+
+    def test_recursion_option_preserves_the_next_argument(self):
+        from git_command import destructive_reason
+        from task_actions import released_read_verdict
+        recursive = "--recurse-submodules"
+        protected = "topic:refs/heads/main"
+        for sub in ("fetch", "pull"):
+            for opts in ([recursive], [recursive + "=on-demand"], [recursive + "-default", "on-demand"]):
+                with self.subTest(sub=sub, opts=opts):
+                    self.assertTrue(destructive_reason({"args": [sub, *opts, "remote", protected], "config": []}))
+                    self.assertFalse(destructive_reason({"args": [sub, *opts, "remote", "topic"], "config": []}))
+        for opts, restricted in (([recursive, "--stdin"], True), ([recursive + "-default", "--stdin"], False)):
+            args = ["fetch", *opts]
+            with self.subTest(opts=opts):
+                self.assertEqual(released_read_verdict(shlex.join(["git", *args])), 3 if restricted else 0)
+                self.assertEqual(bool(destructive_reason({"args": args, "config": []})), restricted)
+
+    def test_protected_configuration_section_writes(self):
+        from git_command import _config_write_reason
+        from task_actions import released_read_verdict
+        for verb in ("remove-section", "--remove-section", "rename-section", "--rename-sect"):
+            for section in ("Core", "commit", "fixture", "core.fixture"):
+                options = [verb, section] + (["new-fixture"] if "rename" in verb else [])
+                with self.subTest(options=options):
+                    self.assertNotEqual(released_read_verdict(shlex.join(["git", "config", *options])), 0)
+                    self.assertEqual(bool(_config_write_reason(options)), section.lower() in {"core", "commit"})
+        self.assertTrue(_config_write_reason(["--rename-section", "get", "core"]))
+        self.assertTrue(_config_write_reason(["unset", "commit.gpgSign"]))
+        self.assertFalse(_config_write_reason(["get", "commit.gpgSign"]))
+
+    def test_print_inspects_child_read_in_its_own_argv(self):
+        from git_command import invocations
+        result = invocations('echo "$(git status --short)"', "/tmp", inspect_prints=True)
+        self.assertEqual([item["args"] for item in result], [["status", "--short"]])
+        self.assertEqual(invocations("echo '$(git status --short)'", "/tmp", inspect_prints=True), [])
+
+
+    def test_branch_guard_consumes_the_classified_child(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+        import git_command
+        # Keep the printer and its real subprocess data harmless. Supply the
+        # classified Git action and repository metadata through test doubles.
+        def supplied_child(command):
+            return ["git commit"] if command.startswith("echo") else []
+
+        for branch, expected in (("main", 2), ("topic", 0)):
+            with self.subTest(branch=branch), patch.object(git_command, "_print_substitutions", supplied_child), \
+                    patch.object(git_command, "in_scope", return_value=True), \
+                    patch.object(git_command, "inspect_git", return_value=branch), \
+                    patch.object(sys, "argv", ["guard", "--policy", "branch", "--cwd", "/tmp"]), \
+                    patch.object(sys, "stdin", StringIO('echo "$(pwd)"')), redirect_stdout(StringIO()):
+                self.assertEqual(git_command.main(), expected)
+
+
 if __name__ == "__main__":
     unittest.main()

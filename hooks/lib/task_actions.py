@@ -2431,8 +2431,11 @@ def github_pr_task_mutation(args):
             head = args[i + 1]
         elif word.startswith('--match-head-commit='):
             head = word.split('=', 1)[1]
-    return {'resource': 'pr', 'operation': operation, 'issue': int(number),
-            'repository': repository.casefold(), 'head': head}
+    mutation = {'resource': 'pr', 'operation': operation, 'issue': int(number),
+                'repository': repository.casefold(), 'head': head}
+    if operation == 'close':
+        mutation['delete_branch'] = bool(seen & {'-d', '--delete-branch'})
+    return mutation
 
 
 def github_project_action(args):

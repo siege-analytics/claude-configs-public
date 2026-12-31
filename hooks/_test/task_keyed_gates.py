@@ -87,6 +87,49 @@ class Gates(unittest.TestCase):
                 selected_env['CCP_TASK_ID'] = match.group(1)
         return subprocess.run(['bash', str(ROOT / 'hooks/bash/task-mutation-guard.sh')], input=json.dumps(craft_payload(tool_name=tool, cwd=str(cwd or self.repo), tool_input=ti)), env=selected_env, text=True, capture_output=True, timeout=120)
 
+    def test_unbound_needs_an_inspectable_current_session_inventory(self):
+        session = self.ws / 'sessions/one'
+        self.assertTrue(r.session_task_unbound(str(self.ws)))
+        with patch.dict(os.environ, {'CRAFT_SESSION_DIR': str(session.parent / 'missing')}):
+            self.assertFalse(r.session_task_unbound(str(self.ws)))
+        with patch.dict(os.environ, {'CRAFT_SESSION_DIR': '', 'CLAUDE_SESSION_ID': 'fresh-native'}):
+            self.assertTrue(r.session_task_unbound(str(self.ws)))
+        gate = self.task('fixture-task', self.repo, status='completed', artifacts=False) / 'think-gate.json'
+        self.assertTrue(r.session_task_unbound(str(self.ws)))
+        gate.write_text('{')
+        self.assertFalse(r.session_task_unbound(str(self.ws)))
+        gate.unlink()
+        self.assertFalse(r.session_task_unbound(str(self.ws)))
+
+    def test_unbound_requires_a_verified_legacy_retirement(self):
+        session = self.ws / 'sessions/one'
+        write(session / 'think-gate.json',
+              {'task_id': 'legacy-task', 'sessionId': 'one', 'status': 'implementing'})
+        claim = Path(r._canonical_claim(str(session), 'one', 'legacy-task'))
+        write(claim, {'task_id': 'legacy-task', 'sessionId': 'one'})
+        self.assertTrue(r.session_task_unbound(str(self.ws)))
+        claim.write_text('{}')
+        self.assertFalse(r.session_task_unbound(str(self.ws)))
+
+    def test_mismatched_anchor_keeps_session_identity_unresolved(self):
+        from session_anchor import verified_session_dir
+        session = self.ws / 'sessions/one'
+        write(session / 'meta/claude-turn-anchors.json',
+              {'anchors': {'turn': {'sdkSessionId': SDK_UUID}}})
+        other = 'abcd1234-0000-4000-8000-000000000000'
+        resolved = verified_session_dir(str(session), {'session_id': other})
+        with patch.dict(os.environ, {'CRAFT_SESSION_DIR': resolved}):
+            self.assertEqual(r.session_id_from_env(), '')
+            self.assertFalse(r.session_task_unbound(str(self.ws)))
+
+    def test_close_parser_returns_the_typed_option(self):
+        from task_actions import github_pr_task_mutation
+        base = ['gh', 'pr', 'close', '7']
+        self.assertFalse(github_pr_task_mutation(base)['delete_branch'])
+        for flag in ('-d', '--delete-branch', '-dcComplete'):
+            self.assertTrue(github_pr_task_mutation([*base, flag])['delete_branch'])
+        self.assertFalse(github_pr_task_mutation([*base, '-cDocumented'])['delete_branch'])
+
     def test_unbound_ordinary_shell_expansion_and_env_do_not_require_task(self):
         self.task('other-task', self.repo, status='on-hold')
         env = {key:value for key,value in self.env.items() if key != 'CCP_TASK_ID'}

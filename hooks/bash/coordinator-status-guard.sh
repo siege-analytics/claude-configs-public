@@ -95,7 +95,11 @@ def _task_unbound():
 
 # Standalone descriptive CLI posts are metadata, not workflow transitions.
 # UMG owns task/target authority; this lane grants no permission to execute gh.
-from github_metadata_comment import metadata_comment
+from github_metadata_comment import metadata_comment, redirects_metadata
+
+if redirects_metadata(command):
+    print("BLOCKED: GitHub metadata writes require a proven destination.", file=sys.stderr)
+    sys.exit(2)
 
 metadata = metadata_comment(command, sys.argv[3])
 # Preserve the existing whole-command typed metadata proof, including its

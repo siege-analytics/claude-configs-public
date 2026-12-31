@@ -85,6 +85,13 @@ class TaskSpecificGuards(unittest.TestCase):
         self.assertDecision(0, 'git/pr-base-guard.sh',
                             'gh pr create --base develop --head feat/x --title t --body "$(cat body.md)"')
 
+    def test_quoted_proposal_requires_local_regular_text(self):
+        command = 'gh pr create --base develop --head feat/x --title proposal --body "$(cat body.md)"'
+        self.assertDecision(0, 'git/pr-base-guard.sh', command)
+        self.assertDecision(2, 'git/pr-base-guard.sh', command + 'suffix')
+        (self.f.repo / 'body.md').write_bytes(bytes([0, 1, 2]))
+        self.assertDecision(2, 'git/pr-base-guard.sh', command)
+
     def test_unbound_unparseable_git_allows_but_findings_block(self):
         parent = self.f.repo.parent
         for hook in ['git/branch-guard.sh', 'git/ticket-required.sh', 'bash/destructive-guard.sh']:

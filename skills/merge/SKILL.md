@@ -63,6 +63,13 @@ are satisfied. If the server-side condition is missing or cannot be verified,
 hold only the main promotion, route the policy repair to an authorized repo
 administrator, and continue independent work.
 
+For the Siege scaffold, promote through the normal `develop` to `main` PR.
+Verify the strict up-to-date topology, build and secret checks and server-enforced
+resolution of review conversations. For high-risk changes, verify independent
+review of the exact candidate. An authorized reviewing App can satisfy the
+review requirement when GitHub records its approval on that revision. Additional
+input from a particular collaborator is optional unless the operator reserves it.
+
 ## Perform the approved merge
 
 Use the project's normal pull request, merge queue or approved Git procedure and configured merge method. Bind the operation to the reviewed head where the host supports it. Do not substitute local protected-branch pushes or invent an exception; use a documented override route only when the operator has authority.
