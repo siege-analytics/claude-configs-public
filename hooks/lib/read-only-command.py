@@ -232,6 +232,29 @@ def git_file_effects(words):
     return {'kind': 'archive', 'read_only': output is None, 'output': output}
 
 
+def fetch_uses_stdin(args):
+    """Recognise refspec input without treating option values as refspec sources."""
+    values = ("--depth", "--deepen", "--shallow-since", "--shallow-exclude", "--upload-pack",
+              "--jobs", "--server-option", "--filter", "--negotiation-tip", "--refmap",
+              "--submodule-prefix", "--recurse-submodules-default")
+    words = iter(args)
+    for word in words:
+        if word == "--":
+            break
+        if long_opt(word, "--stdin"):
+            return True
+        if word.startswith("--"):
+            if "=" not in word and long_opt(word, *values):
+                next(words, None)
+        elif word.startswith("-"):
+            for index, flag in enumerate(word[1:], 1):
+                if flag in "jo":
+                    if index == len(word) - 1:
+                        next(words, None)
+                    break
+    return False
+
+
 def git_ok(args):
     # The version flag is global, repository-independent, and has no worktree
     # effects. Classify the exact form before repository-target resolution so
@@ -289,7 +312,7 @@ def git_ok(args):
     if sub == "hash-object":   # computes object names; only -w writes into the object store
         return not hash_object_writes(rest)
     if sub == "fetch":   # remote-tracking refs only: no refspec that names a local ref
-        return all(":" not in a and not a.startswith("+") for a in rest)
+        return not fetch_uses_stdin(rest) and all(":" not in a and not a.startswith("+") for a in rest)
     if sub == "branch":
         return all(a in {"-a", "-r", "-v", "-vv", "--list", "--show-current", "--contains", "--merged",
                          "--no-merged", "--all", "--remotes"} or not a.startswith("-") and rest and rest[0] in
@@ -1025,6 +1048,7 @@ def unsafe(words):
                                             "--remove-section", "--edit") or a == "-e" for a in rest):
             return True
         return (sub == "grep" and any(short_has(a, "O", "efABCm") for a in args)
+                or sub == "fetch" and fetch_uses_stdin(rest)
                 or sub in {"ls-remote", "fetch"} and any(short_has(a, "u", "jo") for a in args)
                 or sub == "hash-object" and hash_object_writes(args))
     if w == "gh" and any(long_opt(a, "--web") or short_has(a, "w", "HpqtRJLSB") for a in args[1:]):

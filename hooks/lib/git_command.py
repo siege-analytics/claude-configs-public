@@ -133,12 +133,17 @@ def _wrapped_git_candidate(words, cwd):
     """A word named git needs a subcommand before it is executable evidence."""
     args = words[1:]
     globals_with_values = ("--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source")
-    sub = next((value for option, value in _policy_options(args, "Cc", globals_with_values) if not option), None)
-    if not sub:
+    for option, value in _policy_options(args, "Cc", globals_with_values):
+        if _expanding(option) or _expanding(value):
+            return True  # An expanded verb or global selector cannot establish scope.
+        if not option:
+            sub = value
+            break
+    else:
         return False
     if sub in BUILTINS:
         return True
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", sub):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", sub):
         return False
     if cwd is None:
         return True  # Alias metadata cannot be checked in an unresolved cwd.
@@ -500,11 +505,13 @@ def prefix(words, cwd):
             config.extend(["-c", value])
     if not args:
         return None
-    for _ in range(8):
+    for alias_depth in range(8):
         if args[0] in BUILTINS:
             return {"cwd": cwd, "args": args, "config": config, "child_environment_unset": removals}
         alias = inspect_git(cwd, "config", "--get", "alias." + args[0], config=config)
         if not alias:
+            if alias_depth:
+                raise UnknownShape("Git alias target is unresolved")
             raise UnknownGitSubcommand("unknown or executable Git alias: " + args[0])
         if alias.startswith("!"):
             raise UnknownShape("unknown or executable Git alias: " + args[0])
@@ -756,9 +763,19 @@ def _config_write_reason(args):
     if any(flag not in {"-f", "-t", "-z", "-e", "-l"} and not _long_option(flag, known)
            and not (flag.startswith("--no-") and _long_option("--" + flag[5:], known)) for flag in flags):
         return "Git configuration options do not establish a known write target"
+    section_options = ("--remove-section", "--rename-section")
+    if any(_long_option(flag, section_options) for flag in flags):
+        sections = operands
+    elif operands[:1] in (["remove-section"], ["rename-section"]):
+        sections = operands[1:]
+    else:
+        sections = []
+    if any(section.lower() in {"core", "commit"} for section in sections):
+        return "changing a Git configuration section containing hook or signing policy"
     if any(_long_option(flag, read_modes) or flag == "-l" for flag in flags) or operands[:1] in (["get"], ["list"]):
         return ""
-    explicit_write = any(_long_option(flag, ("--add", "--unset", "--unset-all", "--replace-all")) for flag in flags)
+    unsetting = operands[:1] == ["unset"] or any(_long_option(flag, ("--unset", "--unset-all")) for flag in flags)
+    explicit_write = unsetting or any(_long_option(flag, ("--add", "--replace-all")) for flag in flags)
     if operands[:1] in (["set"], ["unset"]):
         operands = operands[1:]
         explicit_write = True
@@ -766,7 +783,7 @@ def _config_write_reason(args):
         return ""  # The legacy one-key form reads its value.
     if operands[0].lower() == "core.hookspath":
         return "changing the configured Git hook directory"
-    if operands[0].lower() == "commit.gpgsign" and len(operands) > 1 and operands[1].lower() in {"false", "off", "no", "0", ""}:
+    if operands[0].lower() == "commit.gpgsign" and (unsetting or len(operands) > 1 and operands[1].lower() in {"false", "off", "no", "0", ""}):
         return "disabling Git commit signing"
     return ""
 
@@ -814,7 +831,7 @@ def destructive_reason(item):
     if sub in {"fetch", "pull"}:
         value_options = ("--refmap", "--depth", "--deepen", "--shallow-since", "--shallow-exclude",
                          "--upload-pack", "--jobs", "--server-option", "--filter", "--negotiation-tip",
-                         "--submodule-prefix")
+                         "--submodule-prefix", "--recurse-submodules-default")
         if sub == "pull":
             # Rebase mode, signing key and job count are optional attached
             # values on pull. A following repository is still an operand.
@@ -824,6 +841,8 @@ def destructive_reason(item):
             fields = _policy_options(rest, "jo", value_options)
         seen_remote = False
         for option, value in fields:
+            if sub == "fetch" and _long_option(option, ("--stdin",)):
+                return "fetch destinations on standard input cannot be inspected"
             if not option and not seen_remote:
                 seen_remote = True
                 continue
@@ -933,8 +952,9 @@ def opaque_commit_scope(value, cwd, scoped=None, depth=0, *, navigation_unknown=
                 continue
         except (UnknownShape, OSError, subprocess.SubprocessError):
             navigation_unknown = True
+        alias_cwd = None if navigation_unknown else cwd
         for index, argument in enumerate(words):
-            if index and os.path.basename(argument) == "git" and not _wrapped_git_candidate(words[index:], cwd):
+            if index and os.path.basename(argument) == "git" and not _wrapped_git_candidate(words[index:], alias_cwd):
                 continue
             if navigation_unknown and (os.path.basename(argument) == "git" or os.path.basename(argument).startswith("git-")):
                 return True

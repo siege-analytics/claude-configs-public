@@ -734,6 +734,54 @@ class GitPolicyClassification(unittest.TestCase):
         self.assertTrue(_config_write_reason(["set", "--future-setting", "fixture", "user.name", "value"]))
         self.assertFalse(_config_write_reason(["get", "--show-scope", "--default", "fixture", "user.name"]))
 
+    def test_wrapped_alias_requires_a_known_directory_and_literal_name(self):
+        from unittest.mock import patch
+        from git_command import _wrapped_git_candidate, opaque_commit_scope
+        with patch("git_command.inspect_git", side_effect=AssertionError("unknown repository queried")):
+            self.assertTrue(opaque_commit_scope("wrapper git fixture-alias", "/tmp", navigation_unknown=True))
+            self.assertTrue(_wrapped_git_candidate(["git", "$operation"], "/tmp"))
+            self.assertTrue(_wrapped_git_candidate(["git", "-C", "$directory", "fixture-alias"], "/tmp"))
+        with patch("git_command.inspect_git", side_effect=["unresolved-target", ""]):
+            self.assertTrue(_wrapped_git_candidate(["git", "fixture.chain"], "/tmp"))
+
+    def test_missing_alias_outside_repository_is_an_ordinary_operand(self):
+        import tempfile
+        from unittest.mock import patch
+        from git_command import _wrapped_git_write, inspect_git, ticket_policy
+        with tempfile.TemporaryDirectory() as directory:
+            environment = {"PATH": os.environ["PATH"], "HOME": directory, "GIT_CONFIG_NOSYSTEM": "1",
+                           "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CEILING_DIRECTORIES": directory}
+            with patch.dict(os.environ, environment, clear=True):
+                name = "missing-fixture-tool"
+                self.assertEqual(inspect_git(directory, "config", "--get", "alias." + name), "")
+                words = ["fixture-package", "install", "git", name]
+                self.assertFalse(_wrapped_git_write(words, directory))
+                ticket_policy(shlex.join(words), directory)
+
+    def test_stdin_destination_agreement_before_and_after_read_gate(self):
+        from git_command import destructive_reason
+        from task_actions import released_read_verdict
+        for options, restricted in ((["--stdin"], True), (["--stdi"], True),
+                                    (["--server-option", "--stdin"], False), (["--", "--stdin"], False)):
+            with self.subTest(options=options):
+                args = ["fetch", *options]
+                verdict = released_read_verdict(shlex.join(["git", *args]))
+                self.assertEqual(verdict, 3 if restricted else 0)
+                self.assertEqual(bool(destructive_reason({"args": args, "config": []})), restricted)
+
+    def test_protected_configuration_section_writes(self):
+        from git_command import _config_write_reason
+        from task_actions import released_read_verdict
+        for verb in ("remove-section", "--remove-section", "rename-section", "--rename-sect"):
+            for section in ("Core", "commit", "fixture", "core.fixture"):
+                options = [verb, section] + (["new-fixture"] if "rename" in verb else [])
+                with self.subTest(options=options):
+                    self.assertNotEqual(released_read_verdict(shlex.join(["git", "config", *options])), 0)
+                    self.assertEqual(bool(_config_write_reason(options)), section.lower() in {"core", "commit"})
+        self.assertTrue(_config_write_reason(["--rename-section", "get", "core"]))
+        self.assertTrue(_config_write_reason(["unset", "commit.gpgSign"]))
+        self.assertFalse(_config_write_reason(["get", "commit.gpgSign"]))
+
     def test_print_inspects_child_read_in_its_own_argv(self):
         from git_command import invocations
         result = invocations('echo "$(git status --short)"', "/tmp", inspect_prints=True)

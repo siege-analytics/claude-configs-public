@@ -126,8 +126,9 @@ class Gates(unittest.TestCase):
         from task_actions import github_pr_task_mutation
         base = ['gh', 'pr', 'close', '7']
         self.assertFalse(github_pr_task_mutation(base)['delete_branch'])
-        for flag in ('-d', '--delete-branch'):
+        for flag in ('-d', '--delete-branch', '-dcComplete'):
             self.assertTrue(github_pr_task_mutation([*base, flag])['delete_branch'])
+        self.assertFalse(github_pr_task_mutation([*base, '-cDocumented'])['delete_branch'])
 
     def test_unbound_ordinary_shell_expansion_and_env_do_not_require_task(self):
         self.task('other-task', self.repo, status='on-hold')
