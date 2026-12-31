@@ -73,6 +73,27 @@ expect_pass "(l) curl POST reaches task-specific authorization" "$HOOK" "$(make_
 expect_pass "(k2) gh issue create with evidence-chain override" "$HOOK" "$(make_payload 'gh issue create --title test [destructive-ok: Reason: posting artifact; Evidence: pipeline requires it; Falsification: if manual posting works, this is unnecessary]')"
 expect_pass "(l2) curl -X POST with evidence-chain override" "$HOOK" "$(make_payload 'curl -X POST https://example.com/api [destructive-ok: Reason: webhook test; Evidence: endpoint is staging; Falsification: if prod URL, should not call]')"
 
+# --- text written to a note is not execution ---
+
+note_payload() {
+    python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$1" "$TMP_REPO"
+}
+NL=$'\n'
+NOTE="cat > note.md <<'EOF'${NL}Later run kubectl apply -f job.yaml.${NL}EOF"
+expect_pass "(r1) note mentioning kubectl apply" "$HOOK" "$(note_payload "$NOTE")"
+expect_pass "(r2) note then issue comment from it" "$HOOK" "$(note_payload "$NOTE${NL}gh issue comment 5 --body-file note.md")"
+expect_pass "(r3) cd then note" "$HOOK" "$(note_payload "cd /tmp${NL}$NOTE")"
+expect_block "(r4) note then real kubectl apply" "$HOOK" "$(note_payload "$NOTE${NL}kubectl apply -f job.yaml")"
+expect_block "(r5) note then bash runs it" "$HOOK" "$(note_payload "$NOTE${NL}bash note.md")"
+expect_block "(r6) note then make runs it" "$HOOK" "$(note_payload "$NOTE${NL}make -f note.md")"
+expect_block "(r7) note piped to a shell" "$HOOK" "$(note_payload "$NOTE${NL}cat note.md | sh")"
+expect_block "(r8) shell heredoc" "$HOOK" "$(note_payload "bash <<'EOF'${NL}kubectl delete job x${NL}EOF")"
+expect_block "(r9) script file is not a note" "$HOOK" "$(note_payload "cat > run.sh <<'EOF'${NL}kubectl delete job x${NL}EOF")"
+expect_block "(r10) expanding heredoc runs substitution" "$HOOK" "$(note_payload "cat > note.md <<EOF${NL}\$(kubectl delete job x)${NL}EOF")"
+expect_block "(r11) same-line companion" "$HOOK" "$(note_payload "cat > note.md <<'EOF'; kubectl delete job x${NL}text${NL}EOF")"
+expect_block "(r12) unterminated heredoc" "$HOOK" "$(note_payload "cat > note.md <<'EOF'${NL}kubectl delete job x")"
+expect_block "(r13) substitution after the note" "$HOOK" "$(note_payload "$NOTE${NL}echo \$(sh note.md)")"
+
 # --- escape hatches ---
 
 # Trailer escape: add an Authorized: trailer to the latest commit.
