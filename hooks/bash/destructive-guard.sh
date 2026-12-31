@@ -314,7 +314,8 @@ fi
 
 # A note being written is text, not an operation. Drop only the body of a
 # leading literal `cat > note.md <<'EOF'`, and only when every later command is
-# on a short list that cannot run a file. Any other shape, and any failure here,
+# on a short list that cannot run a file or copy it elsewhere: no redirection.
+# Any other shape, and any failure here,
 # scans the raw command. A function, because bash 3.2 misparses a heredoc
 # holding quotes inside a command substitution.
 note_scan_text() {
@@ -336,9 +337,9 @@ while rest:
         break
     kept.append(header)
     rest = after
-if re.search(r'[`$\\<(){}]', rest):
+if re.search(r'[`$\\<>(){}]', rest):
     sys.exit(1)
-safe = re.compile(r'(?:gh (?:issue|pr) (?:comment|create|edit|view)|git (?:add|status|diff|log)|ls|wc|cat|head|tail|grep|echo)(?: .*)?')
+safe = re.compile(r'(?:gh (?:issue|pr) (?:comment|create|edit|view)|ls|wc|cat|head|tail|grep|echo)(?: .*)?')
 for part in re.split(r'[;&|\n]+', rest):
     if part.strip() and not safe.fullmatch(part.strip()):
         sys.exit(1)

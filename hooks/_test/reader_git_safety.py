@@ -712,10 +712,19 @@ class GitPolicyClassification(unittest.TestCase):
                     ticket_policy(shlex.join(words), "/tmp")
         for words in (["mkdir", "-p", "git", "add"], ["touch", "git", "config"], ["/bin/mkdir", "git", "commit"]):
             with self.subTest(words=words):
-                self.assertFalse(_wrapped_git_write(words, "/tmp"))
+                self.assertFalse(_wrapped_git_write(words, "/tmp", words))
+                self.assertTrue(_wrapped_git_write(words, "/tmp"))
+        for command in ('function mkdir { "$@"; }\nmkdir git push -f origin main',
+                        'hash -p /usr/bin/env mkdir; mkdir git push -f origin main',
+                        "bash -c 'mkdir git push -f origin main'"):
+            with self.subTest(command=command):
+                result = subprocess.run([sys.executable, "-B", str(ROOT / "hooks/lib/git_command.py"),
+                                         "--cwd", str(ROOT), "--policy", "destructive"],
+                                        input=command, text=True, capture_output=True, timeout=60)
+                self.assertNotEqual(result.returncode, 0)
         for words in (["./mkdir", "git", "add", "file"], ["/tmp/touch", "git", "commit"], ["wrapper", "git", "add"]):
             with self.subTest(words=words):
-                self.assertTrue(_wrapped_git_write(words, "/tmp"))
+                self.assertTrue(_wrapped_git_write(words, "/tmp", words))
         self.assertTrue(_wrapped_git_write(["wrapper", "git", "-C", "/tmp", "--no-pager", "add", "file"], "/tmp"))
         with patch("git_command.inspect_git", return_value="add"):
             self.assertTrue(_wrapped_git_write(["wrapper", "git", "stage-fixture", "file"], "/tmp"))

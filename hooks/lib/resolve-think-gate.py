@@ -531,6 +531,9 @@ def _task_records(sd: str, names: "list[str]") -> "list[tuple[str, bool]] | None
             return None
         with os.scandir(tasks) as entries:
             for entry in entries:
+                # Finder writes this file; a Task record is always a directory.
+                if entry.name == '.DS_Store' and entry.is_file(follow_symlinks=False):
+                    continue
                 if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
                     return None
                 if entry.name == '.canonical':

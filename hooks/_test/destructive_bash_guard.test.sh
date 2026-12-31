@@ -94,6 +94,10 @@ expect_block "(r11) same-line companion" "$HOOK" "$(note_payload "cat > note.md 
 expect_block "(r12) unterminated heredoc" "$HOOK" "$(note_payload "cat > note.md <<'EOF'${NL}kubectl delete job x")"
 expect_block "(r13) substitution after the note" "$HOOK" "$(note_payload "$NOTE${NL}echo \$(sh note.md)")"
 
+expect_block "(r14) note copied onto an executable" "$HOOK" "$(note_payload "$NOTE${NL}cat note.md > /usr/local/bin/gh${NL}gh pr view 5")"
+expect_block "(r15) note copied to a script" "$HOOK" "$(note_payload "$NOTE${NL}cat note.md > run.sh")"
+expect_block "(r16) note appended to a git hook" "$HOOK" "$(note_payload "$NOTE${NL}head note.md >> .git/hooks/post-index-change")"
+
 # --- escape hatches ---
 
 # Trailer escape: add an Authorized: trailer to the latest commit.

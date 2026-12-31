@@ -162,11 +162,18 @@ def _wrapped_git_candidate(words, cwd):
 # spellings: a relative or custom executable of the same name stays opaque.
 _PATH_COMMANDS = frozenset(directory + name for directory in ("", "/bin/", "/usr/bin/")
                            for name in ("mkdir", "rmdir", "touch", "rm", "cp", "mv", "chmod"))
+# Any of these can make one of those names run something else.
+_REDEFINERS = frozenset({"function", "hash", "alias", "enable", "eval", "source", ".", "trap"})
 
 
-def _wrapped_git_write(words, cwd):
-    """An opaque executable with Git argv cannot certify a mutation's target."""
-    if words and words[0] in _PATH_COMMANDS:
+def _wrapped_git_write(words, cwd, command_words=None):
+    """An opaque executable with Git argv cannot certify a mutation's target.
+
+    ``command_words`` is every word of the whole command. Without it, or when
+    the command could redefine a name, path commands get no exemption.
+    """
+    if (words and words[0] in _PATH_COMMANDS and command_words is not None
+            and _REDEFINERS.isdisjoint(command_words)):
         return False
     for index, word in enumerate(words[1:], 1):
         suffix = words[index:]
@@ -241,7 +248,7 @@ def _git_calls(tokens, cwd):
             end = i + 1
             while end < len(tokens) and tokens[end] not in _OPERATORS:
                 end += 1
-            if _wrapped_git_write(tokens[i:end], cur):
+            if _wrapped_git_write(tokens[i:end], cur, tokens):
                 return None
             i += 1
             continue
@@ -693,7 +700,9 @@ def invocations(command, cwd, depth=0, *, strict=False, companions=None, redirec
                        any(os.path.basename(word) == "git" for word in dispatch[1:])):
             raise UnknownShape("unsupported Git control or dashed builtin; use literal git commit")
         item = prefix(words, cwd)
-        if not item and dispatch and _wrapped_git_write(dispatch, cwd):
+        # Nested shell code can inherit a function from the outer command.
+        whole = [word for word, _, _ in parsed] if depth == 0 else None
+        if not item and dispatch and _wrapped_git_write(dispatch, cwd, whole):
             raise UnknownShape("executable wrapper has unresolved Git mutation arguments")
         if item:
             if pipeline:
