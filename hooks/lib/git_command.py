@@ -162,18 +162,16 @@ def _wrapped_git_candidate(words, cwd):
 # spellings: a relative or custom executable of the same name stays opaque.
 _PATH_COMMANDS = frozenset(directory + name for directory in ("", "/bin/", "/usr/bin/")
                            for name in ("mkdir", "rmdir", "touch", "rm", "cp", "mv", "chmod"))
-# Any of these can make one of those names run something else.
-_REDEFINERS = frozenset({"function", "hash", "alias", "enable", "eval", "source", ".", "trap"})
 
 
 def _wrapped_git_write(words, cwd, command_words=None):
     """An opaque executable with Git argv cannot certify a mutation's target.
 
-    ``command_words`` is every word of the whole command. Without it, or when
-    the command could redefine a name, path commands get no exemption.
+    ``command_words`` is every word of the whole command. A path command is
+    exempt only when it is that whole command: anything run before it could
+    change what its name means.
     """
-    if (words and words[0] in _PATH_COMMANDS and command_words is not None
-            and _REDEFINERS.isdisjoint(command_words)):
+    if words and words[0] in _PATH_COMMANDS and words == command_words:
         return False
     for index, word in enumerate(words[1:], 1):
         suffix = words[index:]
@@ -700,7 +698,7 @@ def invocations(command, cwd, depth=0, *, strict=False, companions=None, redirec
                        any(os.path.basename(word) == "git" for word in dispatch[1:])):
             raise UnknownShape("unsupported Git control or dashed builtin; use literal git commit")
         item = prefix(words, cwd)
-        # Nested shell code can inherit a function from the outer command.
+        # Nested shell code can inherit definitions from the outer command.
         whole = [word for word, _, _ in parsed] if depth == 0 else None
         if not item and dispatch and _wrapped_git_write(dispatch, cwd, whole):
             raise UnknownShape("executable wrapper has unresolved Git mutation arguments")

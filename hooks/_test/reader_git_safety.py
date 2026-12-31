@@ -716,6 +716,10 @@ class GitPolicyClassification(unittest.TestCase):
                 self.assertTrue(_wrapped_git_write(words, "/tmp"))
         for command in ('function mkdir { "$@"; }\nmkdir git push -f origin main',
                         'hash -p /usr/bin/env mkdir; mkdir git push -f origin main',
+                        'read PATH < p; mkdir git push -f origin main',
+                        'printf -v PATH /tmp/evil; mkdir git push -f origin main',
+                        'cp wrapper /usr/local/bin/mkdir && mkdir git push -f origin main',
+                        'PATH=/tmp/evil mkdir git push -f origin main',
                         "bash -c 'mkdir git push -f origin main'"):
             with self.subTest(command=command):
                 result = subprocess.run([sys.executable, "-B", str(ROOT / "hooks/lib/git_command.py"),
