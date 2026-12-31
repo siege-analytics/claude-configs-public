@@ -769,6 +769,22 @@ class GitPolicyClassification(unittest.TestCase):
                 self.assertEqual(verdict, 3 if restricted else 0)
                 self.assertEqual(bool(destructive_reason({"args": args, "config": []})), restricted)
 
+    def test_recursion_option_preserves_the_next_argument(self):
+        from git_command import destructive_reason
+        from task_actions import released_read_verdict
+        recursive = "--recurse-submodules"
+        protected = "topic:refs/heads/main"
+        for sub in ("fetch", "pull"):
+            for opts in ([recursive], [recursive + "=on-demand"], [recursive + "-default", "on-demand"]):
+                with self.subTest(sub=sub, opts=opts):
+                    self.assertTrue(destructive_reason({"args": [sub, *opts, "remote", protected], "config": []}))
+                    self.assertFalse(destructive_reason({"args": [sub, *opts, "remote", "topic"], "config": []}))
+        for opts, restricted in (([recursive, "--stdin"], True), ([recursive + "-default", "--stdin"], False)):
+            args = ["fetch", *opts]
+            with self.subTest(opts=opts):
+                self.assertEqual(released_read_verdict(shlex.join(["git", *args])), 3 if restricted else 0)
+                self.assertEqual(bool(destructive_reason({"args": args, "config": []})), restricted)
+
     def test_protected_configuration_section_writes(self):
         from git_command import _config_write_reason
         from task_actions import released_read_verdict

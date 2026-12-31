@@ -19,7 +19,10 @@ sys.dont_write_bytecode = True
 
 from task_actions import UnknownShape, shell_tokens, released_read_verdict, action as classify_action
 from branch_source import check as check_branch_source, task_release_source
-from task_actions import child_helper_removal
+from task_actions import child_helper_removal, _released_read_classifier
+
+# The standalone reader and typed guards share Git option/value boundaries.
+_policy_options = _released_read_classifier().git_option_fields
 
 PROTECTED = {"main", "master", "develop", "dev", "development", "staging", "next", "integration"}
 BUILTINS = set("add am annotate apply archive bisect blame branch bundle cat-file check-attr check-ignore check-mailmap check-ref-format checkout checkout-index cherry cherry-pick clean clone column commit config count-objects credential describe diff diff-files diff-index diff-tree difftool fast-export fast-import fetch filter-branch fmt-merge-msg for-each-ref format-patch fsck gc get-tar-commit-id grep hash-object help index-pack init instaweb interpret-trailers log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge merge-base merge-file merge-index merge-one-file merge-tree mergetool mktag mktree multi-pack-index mv name-rev notes pack-objects pack-redundant pack-refs patch-id prune prune-packed pull push range-diff read-tree rebase reflog remote repack replace request-pull rerere reset restore rev-list rev-parse revert rm send-email send-pack shortlog show show-branch show-index show-ref sparse-checkout stage stash status stripspace submodule subtree switch symbolic-ref tag unpack-file unpack-objects update-index update-ref update-server-info var verify-commit verify-pack verify-tag version whatchanged worktree write-tree".split())
@@ -715,39 +718,6 @@ def in_scope(cwd):
     return bool(match and match[1] in owners.split(":"))
 
 
-def _policy_options(args, short_values="", long_values=(), short_optional=""):
-    """Yield options separately from operands, preserving value boundaries."""
-    i = 0
-    while i < len(args):
-        word = args[i]
-        i += 1
-        if word == "--":
-            for operand in args[i:]:
-                yield "", operand
-            break
-        if word.startswith("--"):
-            option, equal, value = word.partition("=")
-            if not equal and _long_option(option, long_values) and i < len(args):
-                value = args[i]
-                i += 1
-            yield option, value
-        elif word.startswith("-") and len(word) > 1:
-            for index, letter in enumerate(word[1:], 2):
-                if letter in short_optional:
-                    yield "-" + letter, word[index:]
-                    break
-                if letter in short_values:
-                    value = word[index:]
-                    if not value and i < len(args):
-                        value = args[i]
-                        i += 1
-                    yield "-" + letter, value
-                    break
-                yield "-" + letter, ""
-        else:
-            yield "", word
-
-
 def _config_write_reason(args):
     value_options = ("--file", "--type", "--blob", "--default", "--value", "--comment", "--url")
     fields = list(_policy_options(args, "ft", value_options))
@@ -829,16 +799,7 @@ def destructive_reason(item):
         if sub == "clone" and (option == "-u" or _long_option(option, ("--upload-pack",))):
             return "clone transport program override"
     if sub in {"fetch", "pull"}:
-        value_options = ("--refmap", "--depth", "--deepen", "--shallow-since", "--shallow-exclude",
-                         "--upload-pack", "--jobs", "--server-option", "--filter", "--negotiation-tip",
-                         "--submodule-prefix", "--recurse-submodules-default")
-        if sub == "pull":
-            # Rebase mode, signing key and job count are optional attached
-            # values on pull. A following repository is still an operand.
-            fields = _policy_options(rest, "osX", tuple(opt for opt in value_options if opt != "--jobs")
-                                     + ("--strategy", "--strategy-option", "--cleanup"), short_optional="rSj")
-        else:
-            fields = _policy_options(rest, "jo", value_options)
+        fields = _released_read_classifier().git_fetch_fields(rest, pull=sub == "pull")
         seen_remote = False
         for option, value in fields:
             if sub == "fetch" and _long_option(option, ("--stdin",)):

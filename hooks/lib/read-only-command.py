@@ -232,27 +232,58 @@ def git_file_effects(words):
     return {'kind': 'archive', 'read_only': output is None, 'output': output}
 
 
-def fetch_uses_stdin(args):
-    """Recognise refspec input without treating option values as refspec sources."""
-    values = ("--depth", "--deepen", "--shallow-since", "--shallow-exclude", "--upload-pack",
-              "--jobs", "--server-option", "--filter", "--negotiation-tip", "--refmap",
-              "--submodule-prefix", "--recurse-submodules-default")
-    words = iter(args)
-    for word in words:
+def git_option_fields(args, short_values="", long_values=(), short_optional="", long_optional=()):
+    """Yield options separately from operands, preserving value boundaries."""
+    i = 0
+    while i < len(args):
+        word = args[i]
+        i += 1
         if word == "--":
+            for operand in args[i:]:
+                yield "", operand
             break
-        if long_opt(word, "--stdin"):
-            return True
         if word.startswith("--"):
-            if "=" not in word and long_opt(word, *values):
-                next(words, None)
-        elif word.startswith("-"):
-            for index, flag in enumerate(word[1:], 1):
-                if flag in "jo":
-                    if index == len(word) - 1:
-                        next(words, None)
+            option, equal, value = word.partition("=")
+            # An exact optional-attached option wins over its longer,
+            # required-value sibling. Ambiguity cannot establish that the
+            # next argument is data and may be skipped.
+            name = option.lower()
+            separate_value = (name in long_values or
+                              long_opt(name, *long_values) and not long_opt(name, *long_optional))
+            if not equal and separate_value and i < len(args):
+                value = args[i]
+                i += 1
+            yield option, value
+        elif word.startswith("-") and len(word) > 1:
+            for index, letter in enumerate(word[1:], 2):
+                if letter in short_optional:
+                    yield "-" + letter, word[index:]
                     break
-    return False
+                if letter in short_values:
+                    value = word[index:]
+                    if not value and i < len(args):
+                        value = args[i]
+                        i += 1
+                    yield "-" + letter, value
+                    break
+                yield "-" + letter, ""
+        else:
+            yield "", word
+
+
+def git_fetch_fields(args, *, pull=False):
+    values = ("--depth", "--deepen", "--shallow-since", "--shallow-exclude", "--upload-pack",
+              "--server-option", "--filter", "--negotiation-tip", "--refmap",
+              "--submodule-prefix", "--recurse-submodules-default")
+    optional = ("--recurse-submodules",)
+    if pull:
+        return git_option_fields(args, "osX", values + ("--strategy", "--strategy-option", "--cleanup"),
+                                 short_optional="rSj", long_optional=optional + ("--jobs",))
+    return git_option_fields(args, "jo", values + ("--jobs",), long_optional=optional)
+
+
+def fetch_uses_stdin(args):
+    return any(long_opt(option, "--stdin") for option, _ in git_fetch_fields(args))
 
 
 def git_ok(args):
