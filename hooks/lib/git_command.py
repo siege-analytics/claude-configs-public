@@ -30,6 +30,10 @@ class UnresolvedLiteralDispatch(UnknownShape):
     """A known executable wrapper is not a proof of absent Git code."""
 
 
+class UnknownGitSubcommand(UnknownShape):
+    """No Git builtin or configured alias has this name."""
+
+
 class MetadataUnreadable(UnknownShape):
     """A fixed read-only Git query failed: unresolved, not a violation."""
 
@@ -125,10 +129,33 @@ def _redirect(word):
     return bool(word) and set(word) <= set("<>&") and word not in {"&", "&&"}
 
 
-def _wrapped_git_write(words):
+def _wrapped_git_candidate(words, cwd):
+    """A word named git needs a subcommand before it is executable evidence."""
+    args = words[1:]
+    globals_with_values = ("--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source")
+    sub = next((value for option, value in _policy_options(args, "Cc", globals_with_values) if not option), None)
+    if not sub:
+        return False
+    if sub in BUILTINS:
+        return True
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", sub):
+        return False
+    if cwd is None:
+        return True  # Alias metadata cannot be checked in an unresolved cwd.
+    try:
+        return prefix(words, cwd) is not None
+    except UnknownGitSubcommand:
+        return False
+    except UnknownShape:
+        return True  # A configured executable alias or unresolved target stays strict.
+
+
+def _wrapped_git_write(words, cwd):
     """An opaque executable with Git argv cannot certify a mutation's target."""
     for index, word in enumerate(words[1:], 1):
-        if os.path.basename(word) == "git" and released_read_verdict(shlex.join(words[index:])) != 0:
+        suffix = words[index:]
+        if (os.path.basename(word) == "git" and released_read_verdict(shlex.join(suffix)) != 0
+                and _wrapped_git_candidate(suffix, cwd)):
             # Known readers can legitimately take literal Git arguments as data.
             return released_read_verdict(shlex.join(words)) != 0
     return False
@@ -198,7 +225,7 @@ def _git_calls(tokens, cwd):
             end = i + 1
             while end < len(tokens) and tokens[end] not in _OPERATORS:
                 end += 1
-            if _wrapped_git_write(tokens[i:end]):
+            if _wrapped_git_write(tokens[i:end], cur):
                 return None
             i += 1
             continue
@@ -477,7 +504,9 @@ def prefix(words, cwd):
         if args[0] in BUILTINS:
             return {"cwd": cwd, "args": args, "config": config, "child_environment_unset": removals}
         alias = inspect_git(cwd, "config", "--get", "alias." + args[0], config=config)
-        if not alias or alias.startswith("!"):
+        if not alias:
+            raise UnknownGitSubcommand("unknown or executable Git alias: " + args[0])
+        if alias.startswith("!"):
             raise UnknownShape("unknown or executable Git alias: " + args[0])
         parsed = shell_tokens(alias)
         if any(operator or glob for _, operator, glob in parsed):
@@ -646,7 +675,7 @@ def invocations(command, cwd, depth=0, *, strict=False, companions=None, redirec
                        any(os.path.basename(word) == "git" for word in dispatch[1:])):
             raise UnknownShape("unsupported Git control or dashed builtin; use literal git commit")
         item = prefix(words, cwd)
-        if not item and dispatch and _wrapped_git_write(dispatch):
+        if not item and dispatch and _wrapped_git_write(dispatch, cwd):
             raise UnknownShape("executable wrapper has unresolved Git mutation arguments")
         if item:
             if pipeline:
@@ -713,13 +742,21 @@ def _policy_options(args, short_values="", long_values=(), short_optional=""):
 
 
 def _config_write_reason(args):
-    fields = list(_policy_options(args, "ft", ("--file", "--type", "--blob", "--default", "--value")))
+    value_options = ("--file", "--type", "--blob", "--default", "--value", "--comment", "--url")
+    fields = list(_policy_options(args, "ft", value_options))
     operands = [value for option, value in fields if not option]
     flags = [option for option, _ in fields if option]
     read_modes = ("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "--get-color", "--get-colorbool")
-    if any(_long_option(flag, read_modes) or flag == "-l" for flag in flags):
-        return ""
-    if operands[:1] in (["get"], ["list"]):
+    write_options = ("--add", "--unset", "--unset-all", "--replace-all", "--rename-section",
+                     "--remove-section", "--edit", "--append", "--all", "--fixed-value")
+    modifiers = ("--local", "--global", "--system", "--worktree", "--includes", "--bool", "--int",
+                 "--bool-or-int", "--bool-or-str", "--path", "--expiry-date", "--null", "--name-only",
+                 "--show-origin", "--show-scope", "--show-names", "--regexp")
+    known = read_modes + write_options + modifiers + value_options
+    if any(flag not in {"-f", "-t", "-z", "-e", "-l"} and not _long_option(flag, known)
+           and not (flag.startswith("--no-") and _long_option("--" + flag[5:], known)) for flag in flags):
+        return "Git configuration options do not establish a known write target"
+    if any(_long_option(flag, read_modes) or flag == "-l" for flag in flags) or operands[:1] in (["get"], ["list"]):
         return ""
     explicit_write = any(_long_option(flag, ("--add", "--unset", "--unset-all", "--replace-all")) for flag in flags)
     if operands[:1] in (["set"], ["unset"]):
@@ -774,10 +811,17 @@ def destructive_reason(item):
                 return reason
         if sub == "clone" and (option == "-u" or _long_option(option, ("--upload-pack",))):
             return "clone transport program override"
-    if sub == "fetch":
-        fields = _policy_options(rest, "jo", ("--refmap", "--depth", "--deepen", "--shallow-since",
-                                               "--shallow-exclude", "--upload-pack", "--jobs", "--server-option",
-                                               "--filter", "--negotiation-tip", "--submodule-prefix"))
+    if sub in {"fetch", "pull"}:
+        value_options = ("--refmap", "--depth", "--deepen", "--shallow-since", "--shallow-exclude",
+                         "--upload-pack", "--jobs", "--server-option", "--filter", "--negotiation-tip",
+                         "--submodule-prefix")
+        if sub == "pull":
+            # Rebase mode, signing key and job count are optional attached
+            # values on pull. A following repository is still an operand.
+            fields = _policy_options(rest, "osX", tuple(opt for opt in value_options if opt != "--jobs")
+                                     + ("--strategy", "--strategy-option", "--cleanup"), short_optional="rSj")
+        else:
+            fields = _policy_options(rest, "jo", value_options)
         seen_remote = False
         for option, value in fields:
             if not option and not seen_remote:
@@ -890,6 +934,8 @@ def opaque_commit_scope(value, cwd, scoped=None, depth=0, *, navigation_unknown=
         except (UnknownShape, OSError, subprocess.SubprocessError):
             navigation_unknown = True
         for index, argument in enumerate(words):
+            if index and os.path.basename(argument) == "git" and not _wrapped_git_candidate(words[index:], cwd):
+                continue
             if navigation_unknown and (os.path.basename(argument) == "git" or os.path.basename(argument).startswith("git-")):
                 return True
             if os.path.basename(argument).startswith("git-"):

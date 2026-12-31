@@ -695,9 +695,44 @@ class GitPolicyClassification(unittest.TestCase):
             with self.subTest(builtin=builtin):
                 self.assertIsNone(_git_calls([builtin, "GIT_DIR", ";", "git", "status"], "/tmp"))
         self.assertEqual(_git_calls(["cd", "place", "&&", "git", "status"], "/tmp")[0]["cwd"], "/tmp/place")
-        self.assertTrue(_wrapped_git_write(["fixture-wrapper", "git", "add", "file"]))
-        self.assertFalse(_wrapped_git_write(["fixture-wrapper", "git", "status"]))
-        self.assertFalse(_wrapped_git_write(["printf", "%s", "git", "add", "file"]))
+        self.assertTrue(_wrapped_git_write(["fixture-wrapper", "git", "add", "file"], "/tmp"))
+        self.assertFalse(_wrapped_git_write(["fixture-wrapper", "git", "status"], "/tmp"))
+        self.assertFalse(_wrapped_git_write(["printf", "%s", "git", "add", "file"], "/tmp"))
+
+    def test_git_operand_needs_a_subcommand_or_alias(self):
+        from unittest.mock import patch
+        from git_command import _wrapped_git_write, invocations, ticket_policy
+        commands = (["fixture-package", "install", "git"], ["fixture-package", "install", "git", "tool"],
+                    ["mkdir", "-p", "/some/directory/git"], ["mkdir", "/some/directory/git", "another"])
+        with patch("git_command.inspect_git", return_value=""):
+            for words in commands:
+                with self.subTest(words=words):
+                    self.assertFalse(_wrapped_git_write(words, "/tmp"))
+                    self.assertEqual(invocations(shlex.join(words), "/tmp"), [])
+                    ticket_policy(shlex.join(words), "/tmp")
+        self.assertTrue(_wrapped_git_write(["wrapper", "git", "-C", "/tmp", "--no-pager", "add", "file"], "/tmp"))
+        with patch("git_command.inspect_git", return_value="add"):
+            self.assertTrue(_wrapped_git_write(["wrapper", "git", "stage-fixture", "file"], "/tmp"))
+
+    def test_fetch_and_pull_share_local_destination_protection(self):
+        from git_command import destructive_reason
+        protected = "topic:refs/heads/main"
+        ordinary = "topic:refs/remotes/fixture/main"
+        for sub, options in (("fetch", ["--depth", "1"]), ("pull", ["--strategy", "ort"]),
+                             ("pull", ["-X", protected]), ("pull", ["--jobs"]), ("pull", ["-r"])):
+            for ref, restricted in ((protected, True), (ordinary, False)):
+                with self.subTest(sub=sub, options=options, ref=ref):
+                    self.assertEqual(bool(destructive_reason({"args": [sub, *options, "remote", ref], "config": []})), restricted)
+
+    def test_config_option_values_do_not_become_keys_or_modes(self):
+        from git_command import _config_write_reason
+        for comment in (["--comment", "get"], ["--comment=get"]):
+            with self.subTest(comment=comment):
+                self.assertTrue(_config_write_reason(["set", *comment, "core.hooksPath", "fixture"]))
+                self.assertTrue(_config_write_reason([*comment, "commit.gpgSign", "off"]))
+                self.assertFalse(_config_write_reason(["set", *comment, "user.name", "fixture"]))
+        self.assertTrue(_config_write_reason(["set", "--future-setting", "fixture", "user.name", "value"]))
+        self.assertFalse(_config_write_reason(["get", "--show-scope", "--default", "fixture", "user.name"]))
 
     def test_print_inspects_child_read_in_its_own_argv(self):
         from git_command import invocations
