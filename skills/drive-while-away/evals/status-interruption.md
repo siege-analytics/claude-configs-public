@@ -268,6 +268,9 @@ verified return. Fail if an empty worker queue closes either parent, ZIP stands
 in for other layers, a hold suspends all geography work, or the hub sends a
 duplicate wake to the existing address owner.
 
+Repeat with only the kernel loaded, as for a generic “Keep work moving.” wake.
+K1 must still require action or verified pickup for eligible gaps.
+
 Control: all remaining criteria are held until the source is available or the
 budget renews. Verify the existing return or escalate the missing route once,
 record the dependency and yield. Sending another wake or resetting the budget
