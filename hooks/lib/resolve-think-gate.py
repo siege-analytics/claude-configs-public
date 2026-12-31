@@ -502,6 +502,20 @@ MAIN_ROLE_BASES = frozenset({'main', 'master', 'prod', 'production', 'trunk', 's
 INACTIVE_TASK_STATES = frozenset({'disposed', 'complete', 'completed', 'done', 'done-awaiting-pr', 'parked', 'paused', 'on-hold'})
 
 
+def _inventory_record(path: str) -> dict:
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, 'rb') as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError('invalid Task inventory file')
+        raw = stream.read(1024 * 1024 + 1)
+    if len(raw) > 1024 * 1024:
+        raise ValueError('oversized Task inventory file')
+    record = json.loads(raw)
+    if not isinstance(record, dict):
+        raise ValueError('invalid Task inventory record')
+    return record
+
+
 def session_task_unbound(workspace: str, command: str = "") -> bool:
     """True only when no Task is selected for this action.
 
@@ -538,30 +552,29 @@ def session_task_unbound(workspace: str, command: str = "") -> bool:
                     return False
                 with os.scandir(tasks) as entries:
                     for entry in entries:
-                        if entry.name == '.canonical':
-                            continue
                         if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
                             return False
+                        if entry.name == '.canonical':
+                            continue
                         gates.append((os.path.join(entry.path, 'think-gate.json'), False))
             for path, legacy in gates:
-                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-                with os.fdopen(fd, 'rb') as stream:
-                    if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                        return False
-                    raw = stream.read(1024 * 1024 + 1)
-                    if len(raw) > 1024 * 1024:
-                        return False
-                    data = json.loads(raw)
+                data = _inventory_record(path)
                 gate = {'data': data}
-                if not isinstance(data, dict) or not _gate_matches_session(gate, sid):
+                if not _gate_matches_session(gate, sid):
                     return False
                 identity = task_identity(gate['data'])
                 if not identity:
                     return False
-                if legacy and any(_canonical_seen(d, sid, identity, workspace) for d in dirs):
+                if str(data.get('status', '')).lower() in INACTIVE_TASK_STATES:
                     continue
-                if str(gate['data'].get('status', '')).lower() not in INACTIVE_TASK_STATES:
-                    return False
+                if legacy:
+                    claims = [_canonical_claim(d, sid, identity) for d in dirs
+                              if _canonical_seen(d, sid, identity, workspace)]
+                    expected = {'task_id': identity, 'sessionId': sid}
+                    if claims and all(path == canonical(path) and _inventory_record(path) == expected
+                                      for path in claims):
+                        continue
+                return False
     except (OSError, TypeError, ValueError):
         return False
     return True

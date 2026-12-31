@@ -101,6 +101,16 @@ class Gates(unittest.TestCase):
         gate.unlink()
         self.assertFalse(r.session_task_unbound(str(self.ws)))
 
+    def test_unbound_requires_a_verified_legacy_retirement(self):
+        session = self.ws / 'sessions/one'
+        write(session / 'think-gate.json',
+              {'task_id': 'legacy-task', 'sessionId': 'one', 'status': 'implementing'})
+        claim = Path(r._canonical_claim(str(session), 'one', 'legacy-task'))
+        write(claim, {'task_id': 'legacy-task', 'sessionId': 'one'})
+        self.assertTrue(r.session_task_unbound(str(self.ws)))
+        claim.write_text('{}')
+        self.assertFalse(r.session_task_unbound(str(self.ws)))
+
     def test_mismatched_anchor_keeps_session_identity_unresolved(self):
         from session_anchor import verified_session_dir
         session = self.ws / 'sessions/one'
