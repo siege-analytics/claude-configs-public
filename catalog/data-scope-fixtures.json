@@ -44,25 +44,25 @@
       },
       "measurements": {
         "source": {
-          "characters": 5757,
-          "estimated_tokens": 1440,
+          "characters": 2393,
+          "estimated_tokens": 599,
           "items": 1
         },
         "claude-code": {
-          "characters": 5757,
-          "estimated_tokens": 1440,
+          "characters": 2393,
+          "estimated_tokens": 599,
           "items": 1
         },
         "craft-agent": {
-          "characters": 5757,
-          "estimated_tokens": 1440,
+          "characters": 2393,
+          "estimated_tokens": 599,
           "items": 1
         }
       },
       "selected_bytes": {
-        "source": 5817,
-        "claude-code": 5817,
-        "craft-agent": 5817
+        "source": 2405,
+        "claude-code": 2405,
+        "craft-agent": 2405
       }
     },
     {
@@ -107,25 +107,25 @@
       },
       "measurements": {
         "source": {
-          "characters": 5757,
-          "estimated_tokens": 1440,
+          "characters": 2393,
+          "estimated_tokens": 599,
           "items": 1
         },
         "claude-code": {
-          "characters": 5757,
-          "estimated_tokens": 1440,
+          "characters": 2393,
+          "estimated_tokens": 599,
           "items": 1
         },
         "craft-agent": {
-          "characters": 5757,
-          "estimated_tokens": 1440,
+          "characters": 2393,
+          "estimated_tokens": 599,
           "items": 1
         }
       },
       "selected_bytes": {
-        "source": 5817,
-        "claude-code": 5817,
-        "craft-agent": 5817
+        "source": 2405,
+        "claude-code": 2405,
+        "craft-agent": 2405
       }
     },
     {
@@ -3711,25 +3711,25 @@
       },
       "measurements": {
         "source": {
-          "characters": 17177,
-          "estimated_tokens": 4296,
+          "characters": 13813,
+          "estimated_tokens": 3455,
           "items": 3
         },
         "claude-code": {
-          "characters": 17609,
-          "estimated_tokens": 4404,
+          "characters": 14245,
+          "estimated_tokens": 3563,
           "items": 3
         },
         "craft-agent": {
-          "characters": 17609,
-          "estimated_tokens": 4404,
+          "characters": 14245,
+          "estimated_tokens": 3563,
           "items": 3
         }
       },
       "selected_bytes": {
-        "source": 17237,
-        "claude-code": 17669,
-        "craft-agent": 17669
+        "source": 13825,
+        "claude-code": 14257,
+        "craft-agent": 14257
       }
     },
     {

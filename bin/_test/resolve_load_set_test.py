@@ -19,6 +19,14 @@ def main():
  assert a["state"]=="matched" and slugs[0]=="siege-utilities--rules"
  assert "siege-utilities--hostile-review" in slugs and "coding" in slugs
  assert a==M.select(manifest,inventory,"review this Python pull request", "github.com/siege-analytics/siege_utilities")
+ for prompt in ("Fix the FEC canonical reconstruction job for #3753 using a held-out filing.",
+                "Run the canonical reconstruction job on a held-out filing."):
+  job=M.select(manifest,inventory,prompt,"electinfo/airflow")
+  assert [item["slug"] for item in job["selected"]]==["pipeline-jobs"],(prompt,job)
+ for prompt in ("Did the canonical reconstruction job run last night?", "Show the last run of the canonical reconstruction job.",
+                "When did the canonical reconstruction job run?", "What is the status of the job?"):
+  job=M.select(manifest,inventory,prompt,"electinfo/airflow")
+  assert "pipeline-jobs" not in [item["slug"] for item in job["selected"]],(prompt,job)
  coordination=M.select(manifest,inventory,"Consolidate duplicate Workspace Config sessions, respawn the steward and transfer its workers to the successor")
  assert coordination["state"]=="matched" and [x["slug"] for x in coordination["selected"]]==["session-coordination"]
  for prompt in ("Respawn the foreman and transfer its pending spokes to its successor.", "Respawn the FTH.", "Respawn the hub.",

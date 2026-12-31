@@ -787,30 +787,30 @@
       },
       "current": {
         "authored": {
-          "characters": 5757,
-          "estimated_tokens": 1440,
-          "bytes": 5817
+          "characters": 2393,
+          "estimated_tokens": 599,
+          "bytes": 2405
         },
         "packaged": {
           "nested": {
-            "characters": 12615,
-            "estimated_tokens": 3154,
-            "bytes": 12677
+            "characters": 9251,
+            "estimated_tokens": 2313,
+            "bytes": 9265
           },
           "flat": {
-            "characters": 12615,
-            "estimated_tokens": 3154,
-            "bytes": 12677
+            "characters": 9251,
+            "estimated_tokens": 2313,
+            "bytes": 9265
           },
           "claude-code": {
-            "characters": 12615,
-            "estimated_tokens": 3154,
-            "bytes": 12677
+            "characters": 9251,
+            "estimated_tokens": 2313,
+            "bytes": 9265
           },
           "craft-agent": {
-            "characters": 12615,
-            "estimated_tokens": 3154,
-            "bytes": 12677
+            "characters": 9251,
+            "estimated_tokens": 2313,
+            "bytes": 9265
           }
         }
       }

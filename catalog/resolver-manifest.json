@@ -640,6 +640,9 @@
         "batch data processing job",
         "schedule pipeline"
       ],
+      "match_patterns": [
+        "^(?:(?:can|could|would) you )?(?:please )?(?:fix|implement|run|review|write|optimize|refactor|create|design|build) (?:the |this |a |our )?(?:fec )?canonical reconstruction job\\b"
+      ],
       "skills": [
         "pipeline-jobs"
       ],
