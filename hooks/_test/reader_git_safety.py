@@ -656,5 +656,74 @@ class Safety(unittest.TestCase):
         self.assertEqual(after, before)
 
 
+class GitPolicyClassification(unittest.TestCase):
+    """Only inspect typed arguments. Candidate Git operations never run."""
+    def test_typed_option_and_destination_policy(self):
+        from git_command import destructive_reason
+        cases = [
+            (["clone", "-u", "fixture-program"], True),
+            (["clone", "--upload-pa=fixture-program"], True),
+            (["clone", "-b", "unusual-name", "fixture", "out"], False),
+            (["commit", "-an"], True),
+            (["commit", "--no-verif"], True),
+            (["commit", "-m", "--no-verify"], False),
+            (["commit", "-amnote"], False),
+            (["commit", "--", "--no-verify"], False),
+            (["config", "--local", "core.hooksPath", "fixture"], True),
+            (["config", "set", "core.hooksPath", "fixture"], True),
+            (["config", "--get", "core.hooksPath"], False),
+            (["config", "--global", "core.hooksPath"], False),
+            (["config", "user.name", "core.hooksPath"], False),
+            (["fetch", "fixture", "topic:refs/heads/main"], True),
+            (["fetch", "--refmap=refs/heads/*:refs/heads/*", "fixture"], True),
+            (["fetch", "fixture:main", "topic:refs/remotes/fixture/main"], False),
+            (["send-pack", "fixture", "+topic:refs/heads/develop"], True),
+            (["send-pack", "fixture", "topic:refs/heads/topic"], False),
+            (["push", "--force-with-l", "fixture", "topic:refs/heads/main"], True),
+            (["push", "--force-with-lease", "fixture", "topic:refs/heads/topic"], False),
+        ]
+        for args, restricted in cases:
+            with self.subTest(args=args):
+                self.assertEqual(bool(destructive_reason({"args": args, "config": []})), restricted)
+
+    def test_lexical_scope_and_wrapper_classification(self):
+        from git_command import _git_calls, _wrapped_git_write
+        for separator in (";", "||", "|", "&", ")"):
+            with self.subTest(separator=separator):
+                self.assertIsNone(_git_calls(["cd", "place", separator, "git", "status"], "/tmp"))
+        for builtin in ("export", "unset", "declare", "typeset", "alias"):
+            with self.subTest(builtin=builtin):
+                self.assertIsNone(_git_calls([builtin, "GIT_DIR", ";", "git", "status"], "/tmp"))
+        self.assertEqual(_git_calls(["cd", "place", "&&", "git", "status"], "/tmp")[0]["cwd"], "/tmp/place")
+        self.assertTrue(_wrapped_git_write(["fixture-wrapper", "git", "add", "file"]))
+        self.assertFalse(_wrapped_git_write(["fixture-wrapper", "git", "status"]))
+        self.assertFalse(_wrapped_git_write(["printf", "%s", "git", "add", "file"]))
+
+    def test_print_inspects_child_read_in_its_own_argv(self):
+        from git_command import invocations
+        result = invocations('echo "$(git status --short)"', "/tmp", inspect_prints=True)
+        self.assertEqual([item["args"] for item in result], [["status", "--short"]])
+        self.assertEqual(invocations("echo '$(git status --short)'", "/tmp", inspect_prints=True), [])
+
+
+    def test_branch_guard_consumes_the_classified_child(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+        import git_command
+        # Keep the printer and its real subprocess data harmless. Supply the
+        # classified Git action and repository metadata through test doubles.
+        def supplied_child(command):
+            return ["git commit"] if command.startswith("echo") else []
+
+        for branch, expected in (("main", 2), ("topic", 0)):
+            with self.subTest(branch=branch), patch.object(git_command, "_print_substitutions", supplied_child), \
+                    patch.object(git_command, "in_scope", return_value=True), \
+                    patch.object(git_command, "inspect_git", return_value=branch), \
+                    patch.object(sys, "argv", ["guard", "--policy", "branch", "--cwd", "/tmp"]), \
+                    patch.object(sys, "stdin", StringIO('echo "$(pwd)"')), redirect_stdout(StringIO()):
+                self.assertEqual(git_command.main(), expected)
+
+
 if __name__ == "__main__":
     unittest.main()

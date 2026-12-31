@@ -10,7 +10,44 @@ from pathlib import Path
 import re
 import task_actions
 
+def redirects_metadata(command):
+    """An inline GitHub destination override cannot authorize a metadata write."""
+    if 'GH_HOST' not in command and 'GH_REPO' not in command:
+        return False
+    from git_command import literal_prefix
+    try:
+        tokens = task_actions.shell_tokens(command)
+    except ValueError:
+        return False  # An unsupported shape retains its normal guards.
+    segment = []
+    for word, operator, _ in [*tokens, (';', True, ())]:
+        if not operator:
+            segment.append(word)
+            continue
+        if segment:
+            try:
+                arguments, environment = literal_prefix(segment, allow_env_options=True)
+            except ValueError:
+                arguments, environment = [], []
+            if (set(environment) & {'GH_HOST', 'GH_REPO'} and arguments
+                    and os.path.basename(arguments[0]) == 'gh'):
+                position = 1
+                if position < len(arguments):
+                    position += task_actions._gh_repo_selector_width(arguments, position)
+                if position < len(arguments) and arguments[position] in {'issue', 'pr'}:
+                    position += 1
+                    if position < len(arguments):
+                        position += task_actions._gh_repo_selector_width(arguments, position)
+                    writes = {'comment', 'create', 'edit', 'review', 'ready', 'close', 'reopen', 'merge'}
+                    if position < len(arguments) and arguments[position] in writes:
+                        return True
+        segment = []
+    return False
+
+
 def metadata_comment(command, cwd, *, details=None):
+    if redirects_metadata(command):
+        return False
     try:
         lexed = task_actions.shell_tokens(command)
     except ValueError:

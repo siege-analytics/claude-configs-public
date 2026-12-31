@@ -47,7 +47,7 @@ _SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "ash", "fish"}
 _KEYWORDS = {"if", "then", "else", "elif", "fi", "do", "done", "while", "until", "for", "in", "!",
              "{", "}", "(", ")", "case", "esac"}
 _OPERATORS = {";", "&&", "||", "|", "&", "(", ")", ";;", "|&"}
-_RISKY_ASSIGNMENT = re.compile(r"^(?:GIT_[A-Z0-9_]*|PATH|HOME|BASH_ENV|ENV|XDG_CONFIG_HOME|PAGER|EDITOR|VISUAL)=")
+_RISKY_ASSIGNMENT = re.compile(r"^(?:GIT_[A-Z0-9_]*|(?:LD|DYLD)_[A-Z0-9_]*|PATH|CDPATH|HOME|BASH_ENV|BASHOPTS|SHELLOPTS|ENV|ZDOTDIR|XDG_CONFIG_HOME|PAGER|EDITOR|VISUAL)=")
 _BRANCH_WRITERS = {"branch", "switch", "checkout", "worktree", "update-ref", "symbolic-ref", "reset",
                    "merge", "rebase", "cherry-pick", "revert", "am", "pull", "commit", "stash"}
 _COMMIT_MESSAGE_OPTIONS = {"-F", "--file", "-C", "-c", "--reuse-message", "--reedit-message",
@@ -108,6 +108,12 @@ def _hidden_shell_code(command):
 
 
 def _lexed(command):
+    # shlex returns punctuation as plain strings even when the shell quoted
+    # it. Such data cannot be interpreted as a connector or redirection.
+    tokens = shell_tokens(command, inspection_expansions=True)
+    if any(not operator and word and set(word) <= set(";&|()<>\n")
+           for word, operator, _ in tokens):
+        raise UnknownShape("quoted punctuation is an operand")
     lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()<>\n")
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
@@ -119,9 +125,21 @@ def _redirect(word):
     return bool(word) and set(word) <= set("<>&") and word not in {"&", "&&"}
 
 
+def _wrapped_git_write(words):
+    """An opaque executable with Git argv cannot certify a mutation's target."""
+    for index, word in enumerate(words[1:], 1):
+        if os.path.basename(word) == "git" and released_read_verdict(shlex.join(words[index:])) != 0:
+            # Known readers can legitimately take literal Git arguments as data.
+            return released_read_verdict(shlex.join(words)) != 0
+    return False
+
+
 def _git_calls(tokens, cwd):
     """Literal Git calls with their effective cwd, or None when any is hidden."""
-    calls, cur, start, redirect = [], cwd, True, False
+    if any(word and set(word) <= set(";&|()<>") and word not in _OPERATORS
+           and not _redirect(word) for word in tokens):
+        return None  # A merged punctuation token is not a proved word boundary.
+    calls, cur, start = [], cwd, True
     i = 0
     while i < len(tokens):
         word = tokens[i]
@@ -147,9 +165,28 @@ def _git_calls(tokens, cwd):
         base = os.path.basename(word)
         if "$" in word or "`" in word or base in _INDIRECTION or base in _SHELLS or base.startswith("git-"):
             return None
+        if base in {"export", "readonly", "unset"}:
+            end = i + 1
+            while end < len(tokens) and tokens[end] not in _OPERATORS:
+                end += 1
+            names = [arg.partition("=")[0] for arg in tokens[i + 1:end]]
+            if not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name)
+                       and not _RISKY_ASSIGNMENT.match(name + "=") for name in names):
+                return None
+            i = end
+            continue
+        if base in {"declare", "typeset", "set", "local", "alias", "unalias"}:
+            return None
         if base == "cd":
+            # Only a straight && chain makes a successful cd a prerequisite
+            # for the later Git call in the same shell.
+            if any(t in _OPERATORS - {"&&"} or t in _KEYWORDS
+                   or (t != "&&" and t and set(t) <= set(";&|()")) for t in tokens):
+                return None
             target = tokens[i + 1] if i + 1 < len(tokens) else "~"
-            if target.startswith("-"):
+            if (target.startswith(("-", "~")) or ".." in target.split("/")
+                    or tokens[i + 2:i + 3] not in ([], ["&&"])
+                    or os.environ.get("CDPATH") and not target.startswith(("/", "./"))):
                 return None
             if cur is None or _expanding(target):
                 cur = None  # Unknown directory: only non-writing calls may relax.
@@ -158,20 +195,25 @@ def _git_calls(tokens, cwd):
             i += 2
             continue
         if base != "git":
+            end = i + 1
+            while end < len(tokens) and tokens[end] not in _OPERATORS:
+                end += 1
+            if _wrapped_git_write(tokens[i:end]):
+                return None
             i += 1
             continue
         j, target = i + 1, cur
         while j < len(tokens) and tokens[j].startswith("-"):
             option = tokens[j]
-            if option == "-C" and j + 1 < len(tokens):
-                value = tokens[j + 1]
+            if option.startswith("-C") and (len(option) > 2 or j + 1 < len(tokens)):
+                value = option[2:] or tokens[j + 1]
                 if _expanding(value) or target is None:
                     target = None  # Unknown repository: only non-writing calls may relax.
                 else:
-                    target = os.path.normpath(os.path.join(target, os.path.expanduser(value)))
-                j += 2
+                    target = os.path.realpath(os.path.join(target, value))
+                j += 2 if option == "-C" else 1
                 continue
-            if option.startswith(("-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env")):
+            if option not in {"--no-pager", "--paginate", "--no-optional-locks"}:
                 return None
             j += 1
         if j >= len(tokens) or "$" in tokens[j] or tokens[j] not in BUILTINS:
@@ -249,7 +291,7 @@ _DESTRUCTIVE_OPTIONS = ("--no-verify", "--no-gpg-sign", "--mirror", "--delete", 
 def _long_option(word, names):
     """True when word names one of these long options, abbreviated or not."""
     name = word.split("=", 1)[0].lower()
-    return name.startswith("--") and len(name) > 3 and any(full.startswith(name) for full in names)
+    return name.startswith("--") and len(name) >= 3 and any(full.startswith(name) for full in names)
 
 
 def _non_message_args(args):
@@ -278,7 +320,7 @@ def unbound_relaxable(command, cwd, policy):
         return False  # ANSI-C and locale quoting can spell any word.
     try:
         tokens = _lexed(command)
-    except ValueError:
+    except (UnknownShape, ValueError):
         return False
     calls = _git_calls(tokens, cwd)
     if calls is None:
@@ -301,6 +343,8 @@ def unbound_relaxable(command, cwd, policy):
             if sub == "commit" and _protected_checkout(call["cwd"]):
                 return False
         elif policy == "destructive":
+            if destructive_reason({"args": [sub, *args], "config": []}):
+                return False
             lowered = [word.lower() for word in args]
             if any(_long_option(word, _DESTRUCTIVE_OPTIONS) or word.startswith("--force")
                    or "hookspath" in word or "gpgsign" in word
@@ -444,7 +488,7 @@ def prefix(words, cwd):
     raise UnknownShape("recursive Git alias cannot be normalized")
 
 
-PARENT_TARGET_MUTATORS = {"cd", "pushd", "popd", "eval", "source", ".", "export", "unset", "declare", "typeset", "readonly", "set", "local", "if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "!"}
+PARENT_TARGET_MUTATORS = {"alias", "unalias", "cd", "pushd", "popd", "eval", "source", ".", "export", "unset", "declare", "typeset", "readonly", "set", "local", "if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "!"}
 
 
 def directory_target(words):
@@ -504,10 +548,35 @@ def directory_target(words):
     return target
 
 
-def invocations(command, cwd, depth=0, *, strict=False, companions=None, redirect_probe=False, inspection_comments=False):
+def _print_substitutions(command):
+    """Return unevaluated child programs only for a standalone literal printer."""
+    if not re.match(r"^\s*(?:echo|printf)\s", command) or not ("$(" in command or "`" in command):
+        return []
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("git_substitutions", Path(__file__).with_name("classify-catalog-command.py"))
+    syntax = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(syntax)
+    masked, substitutions, processes, malformed = syntax._mask_substitutions(command)
+    if malformed or processes or not substitutions:
+        return []
+    tokens = shell_tokens(masked)
+    if any(operator or glob for _, operator, glob in tokens) or released_read_verdict(masked) != 0:
+        return []
+    return substitutions
+
+
+def invocations(command, cwd, depth=0, *, strict=False, companions=None, redirect_probe=False, inspection_comments=False, inspect_prints=False):
     """Literal commands only. Preserve quote boundaries through shell_tokens."""
     if depth > 4:
         raise UnknownShape("nested Git wrapper exceeds inspection limit")
+    printed = _print_substitutions(command) if inspect_prints else []
+    if printed:
+        found = []
+        for program in printed:
+            found.extend(invocations(program, cwd, depth + 1, strict=strict, companions=companions,
+                                     redirect_probe=redirect_probe, inspection_comments=inspection_comments, inspect_prints=inspect_prints))
+        return found
     parsed = shell_tokens(command, inspection_comments=inspection_comments)
     groups, words = [], []
     piped = False
@@ -565,11 +634,11 @@ def invocations(command, cwd, depth=0, *, strict=False, companions=None, redirec
                 raise UnknownShape("shell Git wrapper is missing code")
             if strict and dispatch[2].startswith("-"):
                 raise UnresolvedLiteralDispatch("shell command/options boundary is unresolved")
-            nested = invocations(dispatch[2], cwd, depth + 1, strict=strict, companions=companions, redirect_probe=redirect_probe, inspection_comments=inspection_comments)
+            nested = invocations(dispatch[2], cwd, depth + 1, strict=strict, companions=companions, redirect_probe=redirect_probe, inspection_comments=inspection_comments, inspect_prints=inspect_prints)
             found.extend({**item, "pipeline": True} if pipeline else item for item in nested)
             continue
         if dispatch and (dispatch[0] == "eval" or strict and os.path.basename(dispatch[0]) == "eval"):
-            nested = invocations(" ".join(dispatch[1:]), cwd, depth + 1, strict=strict, companions=companions, redirect_probe=redirect_probe, inspection_comments=inspection_comments)
+            nested = invocations(" ".join(dispatch[1:]), cwd, depth + 1, strict=strict, companions=companions, redirect_probe=redirect_probe, inspection_comments=inspection_comments, inspect_prints=inspect_prints)
             found.extend({**item, "pipeline": True} if pipeline else item for item in nested)
             continue
         if strict and dispatch and (os.path.basename(dispatch[0]).startswith("git-") or
@@ -577,6 +646,8 @@ def invocations(command, cwd, depth=0, *, strict=False, companions=None, redirec
                        any(os.path.basename(word) == "git" for word in dispatch[1:])):
             raise UnknownShape("unsupported Git control or dashed builtin; use literal git commit")
         item = prefix(words, cwd)
+        if not item and dispatch and _wrapped_git_write(dispatch):
+            raise UnknownShape("executable wrapper has unresolved Git mutation arguments")
         if item:
             if pipeline:
                 item["pipeline"] = True
@@ -608,63 +679,148 @@ def in_scope(cwd):
     return bool(match and match[1] in owners.split(":"))
 
 
+def _policy_options(args, short_values="", long_values=(), short_optional=""):
+    """Yield options separately from operands, preserving value boundaries."""
+    i = 0
+    while i < len(args):
+        word = args[i]
+        i += 1
+        if word == "--":
+            for operand in args[i:]:
+                yield "", operand
+            break
+        if word.startswith("--"):
+            option, equal, value = word.partition("=")
+            if not equal and _long_option(option, long_values) and i < len(args):
+                value = args[i]
+                i += 1
+            yield option, value
+        elif word.startswith("-") and len(word) > 1:
+            for index, letter in enumerate(word[1:], 2):
+                if letter in short_optional:
+                    yield "-" + letter, word[index:]
+                    break
+                if letter in short_values:
+                    value = word[index:]
+                    if not value and i < len(args):
+                        value = args[i]
+                        i += 1
+                    yield "-" + letter, value
+                    break
+                yield "-" + letter, ""
+        else:
+            yield "", word
+
+
+def _config_write_reason(args):
+    fields = list(_policy_options(args, "ft", ("--file", "--type", "--blob", "--default", "--value")))
+    operands = [value for option, value in fields if not option]
+    flags = [option for option, _ in fields if option]
+    read_modes = ("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "--get-color", "--get-colorbool")
+    if any(_long_option(flag, read_modes) or flag == "-l" for flag in flags):
+        return ""
+    if operands[:1] in (["get"], ["list"]):
+        return ""
+    explicit_write = any(_long_option(flag, ("--add", "--unset", "--unset-all", "--replace-all")) for flag in flags)
+    if operands[:1] in (["set"], ["unset"]):
+        operands = operands[1:]
+        explicit_write = True
+    if not operands or (len(operands) == 1 and not explicit_write):
+        return ""  # The legacy one-key form reads its value.
+    if operands[0].lower() == "core.hookspath":
+        return "changing the configured Git hook directory"
+    if operands[0].lower() == "commit.gpgsign" and len(operands) > 1 and operands[1].lower() in {"false", "off", "no", "0", ""}:
+        return "disabling Git commit signing"
+    return ""
+
+
+def _protected_destination(destination):
+    import fnmatch
+    return any(fnmatch.fnmatchcase(ref, destination) for branch in PROTECTED
+               for ref in (branch, "heads/" + branch, "refs/heads/" + branch))
+
+
 def destructive_reason(item):
     args, config = item["args"], item["config"]
     sub, rest = args[0], args[1:]
     if any(value.partition("=")[0].lower() == "core.hookspath" for value in config[1::2]):
         return "hook registration bypass via -c core.hooksPath"
-    if any(value.lower() == "commit.gpgsign=false" for value in config[1::2]):
-        return "sign bypass via -c commit.gpgsign=false"
-    if any(a == "--no-gpg-sign" for a in rest):
-        return "sign bypass via --no-gpg-sign"
-    if sub in {"commit", "push", "merge", "rebase"} and "--no-verify" in rest:
-        return "hook bypass via --no-verify"
-    if sub != "push":
+    if any(value.partition("=")[0].lower() == "commit.gpgsign" and "=" in value
+           and value.partition("=")[2].lower() in {"false", "no", "off", "0", ""} for value in config[1::2]):
+        return "sign bypass via Git configuration"
+    if sub == "config":
+        return _config_write_reason(rest)
+    if sub == "commit":
+        fields = _policy_options(rest, "mFCct", ("--message", "--file", "--reuse-message", "--reedit-message",
+                                                  "--author", "--date", "--template", "--cleanup", "--trailer",
+                                                  "--fixup", "--squash", "--pathspec-from-file"), short_optional="Su")
+    elif sub == "clone":
+        fields = _policy_options(rest, "ubcojT", ("--upload-pack", "--branch", "--config", "--origin", "--depth",
+                                                 "--filter", "--reference", "--reference-if-able", "--template",
+                                                 "--separate-git-dir", "--shallow-since", "--shallow-exclude", "--jobs"))
+    else:
+        fields = _policy_options(rest, "o" if sub in {"push", "send-pack"} else "",
+                                 ("--push-option", "--repo", "--exec", "--receive-pack", "--upload-pack"))
+    for option, value in fields:
+        if _long_option(option, ("--no-gpg-sign",)):
+            return "sign bypass via --no-gpg-sign"
+        if sub in {"commit", "push", "merge", "rebase"} and _long_option(option, ("--no-verify",)):
+            return "hook bypass via --no-verify"
+        if sub == "commit" and option == "-n":
+            return "hook bypass via --no-verify"
+        if sub == "clone" and (option == "-c" or _long_option(option, ("--config",))):
+            key, separator, setting = value.partition("=")
+            if separator and (reason := _config_write_reason([key, setting])):
+                return reason
+        if sub == "clone" and (option == "-u" or _long_option(option, ("--upload-pack",))):
+            return "clone transport program override"
+    if sub == "fetch":
+        fields = _policy_options(rest, "jo", ("--refmap", "--depth", "--deepen", "--shallow-since",
+                                               "--shallow-exclude", "--upload-pack", "--jobs", "--server-option",
+                                               "--filter", "--negotiation-tip", "--submodule-prefix"))
+        seen_remote = False
+        for option, value in fields:
+            if not option and not seen_remote:
+                seen_remote = True
+                continue
+            if (not option or _long_option(option, ("--refmap",))) and ":" in value:
+                if _protected_destination(value.rsplit(":", 1)[-1]):
+                    return "fetch refspec writes a protected local branch"
         return ""
-    force, mirror, all_refs = False, False, False
-    operands, remote, uncertain = [], None, False
-    i = 0
-    value_flags = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
+    if sub not in {"push", "send-pack"}:
+        return ""
+    force = mirror = all_refs = deleting = uncertain = False
+    operands, remote = [], None
+    value_flags = {"--push-option", "--repo", "--receive-pack", "--exec", "--remote"}
     bool_flags = {"--dry-run", "--porcelain", "--verbose", "--quiet", "--progress", "--tags",
                   "--prune", "--atomic", "--follow-tags", "--no-follow-tags", "--set-upstream",
-                  "--delete", "--no-thin", "--thin", "--ipv4", "--ipv6", "--signed", "--no-signed",
-                  "--verify", "--force-if-includes", "--no-force-if-includes"}
-    while i < len(rest):
-        arg = rest[i]
-        flag, equals, attached = arg.partition("=")
-        if arg == "--":
-            operands.extend(rest[i + 1:])
-            break
-        if flag in value_flags:
-            if not equals:
-                i += 1
-                if i >= len(rest):
-                    return "push option is missing its value"
-                attached = rest[i]
-            if flag == "--repo":
-                remote = attached
-        elif arg.startswith("-o") and not arg.startswith("--"):
-            pass  # attached push-option value is not a short flag cluster
-        elif flag == "--force" or flag == "--force-with-lease":
+                  "--no-thin", "--thin", "--ipv4", "--ipv6", "--signed", "--no-signed", "--verify",
+                  "--force-if-includes", "--no-force-if-includes", "--recurse-submodules"}
+    for option, value in _policy_options(rest, "o", value_flags):
+        if not option:
+            operands.append(value)
+        elif _long_option(option, ("--repo",)):
+            remote = value
+        elif option == "-f" or _long_option(option, ("--force", "--force-with-lease")):
             force = True
-        elif arg == "--mirror":
+        elif _long_option(option, ("--mirror",)):
             mirror = True
-        elif arg in {"--all", "--branches"}:
+        elif _long_option(option, ("--all", "--branches")):
             all_refs = True
-        elif flag in bool_flags or flag in {"--recurse-submodules", "--signed"} and equals:
-            pass
-        elif arg.startswith("-") and not arg.startswith("--"):
-            force = force or "f" in arg[1:]
-            uncertain = uncertain or bool(set(arg[1:]) - set("fuvqnd46"))
-        elif arg.startswith("-"):
+        elif option == "-d" or _long_option(option, ("--delete",)):
+            deleting = True
+        elif sub == "send-pack" and _long_option(option, ("--stdin",)):
+            return "send-pack destinations on standard input cannot be inspected"
+        elif option not in {"-u", "-v", "-q", "-n", "-4", "-6", "-o"} and not _long_option(option, bool_flags | value_flags):
             uncertain = True
-        else:
-            operands.append(arg)
-        i += 1
     if mirror:
         return "mirror push can replace protected refs"
     refs = operands if remote is not None else operands[1:]
     force = force or any(ref.startswith("+") for ref in refs)
+    for ref in refs:
+        source, separator, destination = ref.partition(":")
+        if (deleting or separator and not source) and _protected_destination(destination if separator else ref):
+            return "deletion of a protected branch"
     if not force:
         return ""
     if all_refs or uncertain or not refs:
@@ -673,7 +829,7 @@ def destructive_reason(item):
         destination = ref.rsplit(":", 1)[-1].lstrip("+")
         if any(char in destination for char in "*?["):
             return "force-push destination is not explicit"
-        if destination.removeprefix("refs/heads/") in PROTECTED:
+        if _protected_destination(destination):
             return "force-push to protected branch"
     return ""
 
@@ -863,12 +1019,12 @@ def main():
             print("handled")
             return 0
         try:
-            items = invocations(command, os.path.realpath(options.cwd or os.getcwd()))
+            items = invocations(command, os.path.realpath(options.cwd or os.getcwd()), inspect_prints=True)
         except UnknownShape:
             # Literal redirections do not hide the Git operation, but unsupported
             # executable wrappers remain unresolved. Task policy owns file effects.
             items = invocations(command, os.path.realpath(options.cwd or os.getcwd()),
-                                strict=True, redirect_probe=True)
+                                strict=True, redirect_probe=True, inspect_prints=True)
             # Pipeline members run concurrently; a final config writer can
             # change an earlier member before Git resolves its dispatch.
             if any(item['args'][0] == 'config'
@@ -970,7 +1126,7 @@ def main():
             print("BLOCKED: Cannot safely determine ticketed Git commit: " + str(exc))
             return 2
         try:
-            probed = invocations(command, os.path.realpath(options.cwd or os.getcwd()), strict=True, redirect_probe=True)
+            probed = invocations(command, os.path.realpath(options.cwd or os.getcwd()), strict=True, redirect_probe=True, inspect_prints=True)
         except (UnknownShape, OSError, subprocess.SubprocessError):
             pass  # A Git operation or unresolved shape keeps the existing policy fallback.
         else:
@@ -978,7 +1134,7 @@ def main():
                 print("none")
                 return 0
         bare = re.sub(r"[\\\"']", "", command)
-        if not re.search(r"(?:^|[/\s])git(?:\s|$)", bare):
+        if not re.search(r"(?:^|[^\w.-])git(?:\s|$)", bare):
             print("none")
             return 0
         print("BLOCKED: Git operation cannot be resolved safely: " + str(exc))

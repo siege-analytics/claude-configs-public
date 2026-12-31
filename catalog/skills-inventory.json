@@ -10835,10 +10835,10 @@
     },
     {
       "canonical_source": "skills/merge/SKILL.md",
-      "characters": 7073,
-      "content_sha256": "2c8b4716caec0a7b2ef9a5c3880d0ecd8b74f8fe4a3f126b6ba3a3c1afc04ddd",
+      "characters": 7548,
+      "content_sha256": "5d77e121b7acd6f215d2f522fff0b1553a26080837c8c7777044dfb99e1dabb8",
       "description": "Merge a reviewed branch or pull request using the target project's approved topology, method and readiness conditions. Use for integration, release or hotfix merges; project policy supplies the applicable route and authority.",
-      "estimated_tokens": 1769,
+      "estimated_tokens": 1887,
       "frontmatter_name": "merge",
       "generated_outputs": [
         "dist/nested/skills/merge",
@@ -10869,7 +10869,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 82,
+      "lines": 89,
       "owner": [
         "unknown"
       ],
@@ -13403,9 +13403,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2475294,
+    "characters": 2475769,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 618897,
+    "estimated_tokens": 619015,
     "item_count": 201,
     "kind_counts": {
       "project-rule": 1,
@@ -13426,7 +13426,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1296327,
-      "unclassified": 1079861
+      "unclassified": 1080336
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13438,7 +13438,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324109,
-      "unclassified": 270005
+      "unclassified": 270123
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 197,
