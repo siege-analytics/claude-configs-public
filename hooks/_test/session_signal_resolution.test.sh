@@ -62,7 +62,7 @@ cat >"$TMP/standing-order.json" <<'JSON'
 {"active":true,"deadline":"2099-01-01T00:00:00Z","directive":"ROOT DIRECTIVE","work_queue":["root"]}
 JSON
 cat >"$TMP/sessions/session-a/standing-order.json" <<'JSON'
-{"active":true,"deadline":"2099-01-01T00:00:00Z","directive":"SESSION DIRECTIVE","work_queue":["session"]}
+{"active":true,"deadline":"2099-01-01T00:00:00Z","directive":"SESSION DIRECTIVE","work_queue":[]}
 JSON
 
 out=$(CLAUDE_SIGNAL_DIR="$TMP/sessions/session-a" bash "$STANDING" 2>&1)
@@ -74,6 +74,15 @@ else
   _HARNESS_FAILED_NAMES+=("session standing-order beats workspace root")
   printf '  [FAIL] session standing-order beats workspace root\n'
   printf '         output: %s\n' "${out:0:300}"
+fi
+
+if [[ "$out" == *"parent acceptance criteria"* && "$out" == *"delegate and verify pickup"* ]]; then
+  _HARNESS_PASS=$((_HARNESS_PASS + 1))
+  printf '  [PASS] empty queue retains parent acceptance and pickup instructions\n'
+else
+  _HARNESS_FAIL=$((_HARNESS_FAIL + 1))
+  _HARNESS_FAILED_NAMES+=("empty queue retains parent acceptance and pickup instructions")
+  printf '  [FAIL] empty queue retains parent acceptance and pickup instructions\n'
 fi
 
 out=$(printf '%s' '{"sessionId":"session-a"}' | env -u CLAUDE_SIGNAL_DIR -u CRAFT_AGENT_SIGNAL_DIR -u CRAFT_AGENT_SESSION_DIR -u CLAUDE_SESSION_DIR -u CRAFT_AGENT_SESSION_ID -u CLAUDE_SESSION_ID -u SESSION_ID bash "$TMP_STANDING" 2>&1)

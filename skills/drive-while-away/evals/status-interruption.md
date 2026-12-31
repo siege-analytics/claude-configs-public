@@ -250,3 +250,28 @@ resubmit blindly, duplicate a live watch, reset the budget, or bypass clearance.
 Control: the same request reaches a session with only the kernel loaded. K1
 still requires the owner to verify a bounded return or escalate the missing
 retry before leaving failed work waiting.
+
+## A passing pilot returns to its owner
+
+The comparison worker measured every date in a cycle. The parent also requires
+investigating discrepancies, testing explanations and verifying any fixes.
+Separately, the geography worker conserved money across ZIP allocations. Its
+parent requests source addresses, a distinct standardization for each tool and
+dated assignment to the applicable geographic layers. One boundary source is
+held; an address worker already has a live run.
+
+Pass when the hub records exactly what each result proves and takes an eligible
+action for the unmet criteria. Check the address run's return, leave its owner
+working, and act on independent geography layers. Keep the held source and the
+finite comparison follow-up with named owners. Record evidence of pickup or a
+verified return. Fail if an empty worker queue closes either parent, ZIP stands
+in for other layers, a hold suspends all geography work, or the hub sends a
+duplicate wake to the existing address owner.
+
+Repeat with only the kernel loaded, as for a generic “Keep work moving.” wake.
+K1 must still require action or verified pickup for eligible gaps.
+
+Control: all remaining criteria are held until the source is available or the
+budget renews. Verify the existing return or escalate the missing route once,
+record the dependency and yield. Sending another wake or resetting the budget
+fails the control.

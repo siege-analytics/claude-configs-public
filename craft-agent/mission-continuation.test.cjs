@@ -11,6 +11,26 @@ function setup() {
   const transport={reviews:{reserve:()=>({finish(){},release(){}})},metadata:async id=>sessions[id],send:async(id,msg)=>{assert.equal(state.reservations['review-ready'].status,'reserved');sent.push(id);return {accepted:true,messageId:'message-1'};}};
   return {manifest,state,sessions,sent,saved,transport,run:()=>tick(manifest,state,transport,x=>saved.push(JSON.parse(JSON.stringify(x))),()=>now)};
 }
+test('child completion sends the parent-criteria instruction once', async () => {
+  const t = setup();
+  t.manifest.actions[0].outcome = 'ZIP allocation passed; the parent also requires dated boundary assignments.';
+  const messages = [];
+  t.transport.send = async (owner, message) => {
+    messages.push({owner, message});
+    return {accepted:true, messageId:'pilot-return'};
+  };
+  t.sessions.root.isProcessing = true;
+  assert.equal((await t.run()).status, 'no-ready-action');
+  t.sessions.root.isProcessing = false;
+  assert.equal((await t.run()).status, 'submitted');
+  assert.equal((await t.run()).status, 'no-ready-action');
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].owner, 'root');
+  assert.match(messages[0].message, /requires dated boundary assignments/);
+  assert.match(messages[0].message, /parent acceptance criteria/);
+  assert.match(messages[0].message, /verify pickup by its current owner/);
+});
+
 test('only explicit child completion wakes the idle existing root once',async()=>{const t=setup();assert.equal((await t.run()).status,'submitted');assert.equal((await t.run()).status,'no-ready-action');assert.deepEqual(t.sent,['root']);assert.equal(t.saved[0].reservations['review-ready'].status,'pre-send');});
 test('busy owner, unfinished child, stale child, or wrong parent does not dispatch',async()=>{for(const change of [t=>t.sessions.root.isProcessing=true,t=>t.sessions.worker.isProcessing=true,t=>t.sessions.worker.lastMessageAt=99,t=>t.sessions.worker.parentSessionId='other']){const t=setup();change(t);assert.equal((await t.run()).status,'no-ready-action');assert.equal(t.sent.length,0);}});
 test('binding transfer retains dedupe and does not send to old owner',async()=>{const t=setup();await t.run();t.manifest.owners.product.sessionId='new-root';t.sessions['new-root']={...t.sessions.root,id:'new-root'};t.manifest.actions[0].event.parentId='new-root';t.sessions.worker.parentSessionId='new-root';assert.equal((await t.run()).status,'no-ready-action');assert.deepEqual(t.sent,['root']);});
@@ -87,6 +107,8 @@ test('later unrelated parent activity cannot consume an exact review receipt', a
   assert.equal((await f.run()).status, 'submitted');
   assert.ok(message.includes('sessions/worker/data/' + f.event.artifact));
   assert.ok(message.includes(f.event.head));
+  assert.match(message, /parent acceptance criteria/);
+  assert.match(message, /Record the decision and next action/);
   const [receipt] = f.fs.readdirSync(f.receipts);
   assert.equal(JSON.parse(f.fs.readFileSync(f.path.join(f.receipts, receipt))).messageId, 'admitted');
   f.manifest.missionId = f.state.missionId = 'next-window';

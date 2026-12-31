@@ -42,8 +42,8 @@ conditions; follow [rule:strategic-agency] for acceptance criteria and delivery.
 ## Waiting and re-entry
 
 - When a worker returns its assigned result, leave that worker idle. Its owner
-  compares the result with the parent acceptance criteria and takes the next
-  eligible step. An `in-progress` board status or a token count is neither a
+  applies [rule:strategic-agency] to the remaining parent criteria, even if
+  the worker queue is empty. An `in-progress` board status or a token count is neither a
   running operation nor a scheduled return.
 - For a running operation, retain its real handle and advance independent work.
   Check only the fields that determine the next action.

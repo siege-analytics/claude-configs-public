@@ -6674,10 +6674,10 @@
     },
     {
       "canonical_source": "skills/_strategic-agency-rules.md",
-      "characters": 2826,
-      "content_sha256": "d8afb494a0af47d70c31e160a44126f5518879c3f11fc11a80af6626e5b79f19",
+      "characters": 3056,
+      "content_sha256": "7f48bfb7d2126e225478e4e2eed0e085b2e35f99cbb51278bebf4477651610ab",
       "description": "Keep work tied to acceptance evidence and carry outcome ownership through delivery.",
-      "estimated_tokens": 707,
+      "estimated_tokens": 764,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_strategic-agency-rules.md",
@@ -6701,7 +6701,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 51,
+      "lines": 54,
       "owner": [
         "unknown"
       ],
@@ -10279,10 +10279,10 @@
     },
     {
       "canonical_source": "skills/drive-while-away/SKILL.md",
-      "characters": 5372,
-      "content_sha256": "baa2acc49b424756bdf20c656fa8df5c1b92ee094f6848df9dd65c6b07005df6",
+      "characters": 5383,
+      "content_sha256": "bfdce83adf0bedb52864162a54598cdaf6d5fe26a0fc15cb2f9049b4ba018574",
       "description": "Continue authorized multi-step work during the operator's absence with bounded costs and a verified return path.",
-      "estimated_tokens": 1343,
+      "estimated_tokens": 1346,
       "frontmatter_name": "drive-while-away",
       "generated_outputs": [
         "dist/nested/skills/drive-while-away",
@@ -13403,9 +13403,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2475053,
+    "characters": 2475294,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 618837,
+    "estimated_tokens": 618897,
     "item_count": 201,
     "kind_counts": {
       "project-rule": 1,
@@ -13426,7 +13426,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1296327,
-      "unclassified": 1079620
+      "unclassified": 1079861
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13438,7 +13438,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324109,
-      "unclassified": 269945
+      "unclassified": 270005
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 197,

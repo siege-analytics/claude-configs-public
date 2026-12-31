@@ -201,9 +201,9 @@ async function tick(manifest, state, transport, persist, clock = Date.now) {
     }
     reservation.status = 'reserved';
     const reference = review ? ` Review sessions/${event.sessionId}/data/${event.artifact} at head ${event.head}. Check the verdict against the current PR head and record its disposition.`
-      : child ? ` Read final ${child.lastFinalMessageId} from session ${child.id}. Verify the result and record your decision and next action.` : '';
+      : child ? ` Read final ${child.lastFinalMessageId} from session ${child.id}.` : '';
     try {
-      const result = await transport.send(owner.id, `Automated continuation under existing operator authority; this is not new approval. Mission ${manifest.missionId}, explicit outcome event ${action.id}. ${action.outcome}${reference}\nContinue independently eligible board work; preserve existing scoped holds and report actual acceptance. This is a finite dispatch to the existing owner, not proof of completion.`);
+      const result = await transport.send(owner.id, `Automated continuation under existing operator authority; this is not new approval. Mission ${manifest.missionId}, explicit outcome event ${action.id}. ${action.outcome}${reference}\nVerify which parent acceptance criteria the evidence satisfies. Start eligible unmet work within existing holds and budgets or verify pickup by its current owner. Reuse active assignments and verified returns. Record the decision and next action in the existing task. This is a finite dispatch to the existing owner, not proof of completion.`);
       reservation.status = result?.accepted === true && isId(result.messageId) ? 'submitted' : result?.accepted === false ? 'refused' : 'admission-unknown';
       if (reservation.status === 'submitted') reservation.messageId = result.messageId;
     } catch (_) {
