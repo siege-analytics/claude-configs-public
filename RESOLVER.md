@@ -218,7 +218,7 @@ Failure handling is scoped to the action that failed. Do not pause the standing 
 | End a session / hand off work | `skills/session/wrap-up/SKILL.md` |
 | Spawn sub-sessions / delegate work to parallel agents | [rule:session-coordination], Dispatch protocol, plus [rule:tandem-agent] for role boundaries. Universal check #12 is the compatibility entry. |
 | Ask the operator questions or collect decisions | [skill:ask-questions] -- a survey: show the full list with the first question, then one question per turn. Ordinary answer-based dispatch waits until the last answer; explicit stops or action revocations apply immediately. Independent authorized work continues. Hubs also apply session-coordination:5. |
-| Receive a standing "work until X" instruction from user | Universal check #13 (standing-order continuity). Maintain running agents plus a runtime-available re-entry mechanism when one exists. Never go idle with pending work; never claim operator-visible cadence from async tools unless this deployment proves visibility. |
+| Receive a standing "work until X" instruction from user | Universal check #13 (standing-order continuity). Advance eligible parent criteria, verify any needed return to its owner, and claim operator-visible cadence only on a proven route. |
 | Recover from a magnum / enterprise-runner outage | `electinfo_claude_skills/skills/monitor-magnum/SKILL.md` |
 | A session seems stuck, silent, or stuck on a repeating error (rate limit, timeout, generic failure) that isn't clearing | [skill:stalled-session-recovery] -- inspect actual state and supported host controls before a bounded repair or successor; an observation timeout does not prove termination |
 | SSH to a shared server / launch a batch job / triage server health | `skills/infrastructure/ops/SKILL.md` |
@@ -305,7 +305,7 @@ These fire for every non-trivial action, regardless of whether a pattern above m
 
     Do NOT use prompts like "check on progress" or "continue if needed" — these create an off-ramp the agent will take.
 
-    **Mechanical test:** if you are about to end a response during a standing order without either (a) a runtime-available re-entry mechanism in this response, (b) continued foreground work/tool activity, or (c) all work items exhausted, you are violating this check. If the response contains future-tense action text but no same-turn action, treat it as a failed goal-mode check. If no scheduler exists, name that as a blocker and produce durable evidence rather than pretending a hidden loop will notify the operator. The `standing-order-guard.sh` hook will remind you on the next turn, but you should not need the reminder.
+    **Before yielding:** check the remaining parent criteria against the dispositions in (a)–(e). Record the current result, verified return or scoped escalation in the existing task. The hook provides this reminder on the next turn.
 
     **Incident justification:** Epic #776 dogfood session (2026-05-28/29). Agent went idle 7 hours overnight (no ScheduleWakeup after last agent completed) and produced "No response requested" twice when loop prompts stacked up. Root cause: rules alone don't prevent the agent from rationalizing inaction. The signal file + hook injection makes the standing order mechanically persistent — it cannot be "forgotten" or rationalized away because it is re-injected on every turn.
 
