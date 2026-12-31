@@ -1465,6 +1465,33 @@ def safe_proposal_body(body: str) -> bool:
         return False
 
 
+def unbound_file_proposal(workspace: str, command: str, cwd: str) -> bool:
+    """Prove one gh develop proposal with a quoted literal cat body, without executing it."""
+    from task_actions import github_pr_proposal
+    if not os.path.isabs(cwd) or '\n' in command or '\r' in command:
+        return False
+    try:
+        words = shlex.split(command, comments=False, posix=False)
+        if words[:3] != ['gh', 'pr', 'create'] or words.count('--body') != 1:
+            return False
+        index = words.index('--body')
+        if index + 1 >= len(words):
+            return False
+        source = re.fullmatch(r'"\$\(cat ([A-Za-z0-9_][A-Za-z0-9_./-]*)\)"', words[index + 1])
+        if not source:
+            return False
+        words[index:index + 2] = ['--body-file', source[1]]
+        if any(not re.fullmatch(r'[A-Za-z0-9_./:=,-]+', word) for word in words):
+            return False
+        proposal = github_pr_proposal(words, cwd)
+        if not proposal or proposal['base'] != 'develop':
+            return False
+        selection = select_metadata_post_task(workspace, {'paths': [], 'metadata_posts': [proposal]})
+        return bool(selection.get('task_gate_absent'))
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def select_metadata_post_task(workspace: str, shape: dict) -> dict:
     """Bind descriptive remote posts to existing own-Task repository authority.
 
@@ -2585,6 +2612,7 @@ def main():
     parser.add_argument("--session-id", default="")
     parser.add_argument("--session-value", action="store_true", help="Print resolved runtime session identity without gate lookup")
     parser.add_argument("--session-known", action="store_true", help="Return 1 if a current session id is resolvable, else 0")
+    parser.add_argument("--unbound-file-proposal", metavar="CWD", help="Check a standalone develop proposal with a literal quoted file body")
     parser.add_argument("--task-unbound", action="store_true", help="Read a command on stdin; print 1 when no Task is selected for it, else 0 (#1913)")
     parser.add_argument("--session-gate", action="store_true", help="Resolve <gate-name>.json from the current session's own signal dir only, no repo binding (#926)")
     parser.add_argument("--session-scoped", action="store_true", help="With --resolve-many: resolve from the session dir only; no --repo-root required (#926)")
@@ -2609,6 +2637,9 @@ def main():
     if args.write_dir:
         think = find_gate_for_repo(args.workspace, args.repo_root, session_id=args.session_id) if args.repo_root else find_session_gate(args.workspace, session_id=args.session_id)
         print(write_directory(think, args.workspace, args.session_id) if think else "")
+        return
+    if args.unbound_file_proposal is not None:
+        print("1" if unbound_file_proposal(args.workspace, sys.stdin.read(), args.unbound_file_proposal) else "0")
         return
     if args.task_unbound:
         try:

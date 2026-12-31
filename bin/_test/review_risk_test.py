@@ -266,6 +266,8 @@ hooks/git/no-sensitive-files.sh|hooks/lib/extract-json.py
 hooks/git/no-sensitive-files.sh|hooks/lib/command-text.sh
 hooks/git/no-sensitive-files.sh|hooks/lib/scope-check.sh
 hooks/git/post-error-revision-required.sh|hooks/lib/extract-json.py
+hooks/git/pr-base-guard.sh|hooks/lib/hook_payload.py
+hooks/git/pr-base-guard.sh|hooks/lib/resolve-think-gate.py
 hooks/git/pr-base-guard.sh|hooks/lib/extract-json.py
 hooks/git/pr-base-guard.sh|hooks/lib/task_actions.py
 hooks/git/self-review.sh|hooks/lib/extract-json.py
@@ -326,7 +328,7 @@ hooks/write/branch-guard.sh|hooks/lib/hook-path.sh
 hooks/write/write-guard.sh|hooks/lib/hook-path.sh
 """.strip().splitlines()
 }
-REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "30c92bd2213b8e64ed56d3810acd6e6d9ccaea03661ca0af577ab03042772eee"
+REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "495a92dca5a8e1282e4885129cb03e5b1aa898129faec9c629be7436218d83bf"
 REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "5aa1b553e208e9b8647ee7b3f047796d8b9bb777d84db1f8d46760b507b42d54"
 REQUIRED_HELPER_USE_COUNTS = {
  (source,target):int(count) for source,target,count in (

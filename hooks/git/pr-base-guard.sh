@@ -322,6 +322,17 @@ if [[ "$ROUTE_STATUS" == "help" ]]; then
     exit 0
 fi
 if [[ "$ROUTE_STATUS" == "ambiguous" || "$ROUTE_STATUS" == "invalid" ]]; then
+    # Only an entire typed develop proposal can use the quoted file-body lane.
+    if [[ "$ROUTE_STATUS" == "invalid" && "$COMMAND" == *'$(cat '* ]]; then
+        CCP_HOOK_INPUT_JSON=$(printf '%s' "$INPUT" | python3 "$HOOK_DIR/../lib/hook_payload.py" 2>/dev/null || true)
+        export CCP_HOOK_INPUT_JSON
+        FILE_PROPOSAL=$(printf '%s' "$COMMAND" | python3 "$HOOK_DIR/../lib/resolve-think-gate.py" \
+            --workspace "${CRAFT_AGENT_WORKSPACE:-$(dirname "$(dirname "$HOOK_DIR")")}" --unbound-file-proposal "$CWD" 2>/dev/null || echo 0)
+        if [[ "$FILE_PROPOSAL" == "1" ]]; then
+            [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "not-main-role"
+            exit 0
+        fi
+    fi
     # An unresolved command cannot establish the base of every PR it creates.
     echo "BLOCKED: PR base/head selectors must each appear once with an unambiguous value; route parsing could not bind the effective CLI arguments." >&2
     exit 2
