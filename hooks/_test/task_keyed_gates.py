@@ -92,10 +92,18 @@ class Gates(unittest.TestCase):
         self.assertTrue(r.session_task_unbound(str(self.ws)))
         with patch.dict(os.environ, {'CRAFT_SESSION_DIR': str(session.parent / 'missing')}):
             self.assertFalse(r.session_task_unbound(str(self.ws)))
+        # Padding is stripped when the directory is resolved, so it must not hide the miss.
+        with patch.dict(os.environ, {'CRAFT_SESSION_DIR': f"  {session.parent / 'missing'} "}):
+            self.assertFalse(r.session_task_unbound(str(self.ws)))
         with patch.dict(os.environ, {'CRAFT_SESSION_DIR': '', 'CLAUDE_SESSION_ID': 'fresh-native'}):
             self.assertTrue(r.session_task_unbound(str(self.ws)))
         gate = self.task('fixture-task', self.repo, status='completed', artifacts=False) / 'think-gate.json'
         self.assertTrue(r.session_task_unbound(str(self.ws)))
+        (gate.parent.parent / '.DS_Store').write_bytes(b'')
+        self.assertTrue(r.session_task_unbound(str(self.ws)))
+        (gate.parent.parent / 'stray').write_bytes(b'')
+        self.assertFalse(r.session_task_unbound(str(self.ws)))
+        (gate.parent.parent / 'stray').unlink()
         gate.write_text('{')
         self.assertFalse(r.session_task_unbound(str(self.ws)))
         gate.unlink()
