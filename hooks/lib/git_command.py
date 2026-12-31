@@ -158,8 +158,16 @@ def _wrapped_git_candidate(words, cwd):
         return True  # A configured executable alias or unresolved target stays strict.
 
 
+# These run no operand, so a path named git is only a path. Exact system
+# spellings: a relative or custom executable of the same name stays opaque.
+_PATH_COMMANDS = frozenset(directory + name for directory in ("", "/bin/", "/usr/bin/")
+                           for name in ("mkdir", "rmdir", "touch", "rm", "cp", "mv", "chmod"))
+
+
 def _wrapped_git_write(words, cwd):
     """An opaque executable with Git argv cannot certify a mutation's target."""
+    if words and words[0] in _PATH_COMMANDS:
+        return False
     for index, word in enumerate(words[1:], 1):
         suffix = words[index:]
         if (os.path.basename(word) == "git" and released_read_verdict(shlex.join(suffix)) != 0

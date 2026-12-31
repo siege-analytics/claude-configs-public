@@ -516,6 +516,61 @@ def _inventory_record(path: str) -> dict:
     return record
 
 
+def _task_records(sd: str, names: "list[str]") -> "list[tuple[str, bool]] | None":
+    """(path, is_legacy) for each Task record in one session directory.
+
+    None when the directory holds an entry that cannot be inspected safely.
+    """
+    if os.path.islink(sd):
+        return None
+    gates = [(os.path.join(sd, name), True) for name in names
+             if name.startswith('think-gate') and name.endswith('.json')]
+    if 'tasks' in names:
+        tasks = os.path.join(sd, 'tasks')
+        if os.path.islink(tasks):
+            return None
+        with os.scandir(tasks) as entries:
+            for entry in entries:
+                if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
+                    return None
+                if entry.name == '.canonical':
+                    continue
+                gates.append((os.path.join(entry.path, 'think-gate.json'), False))
+    return gates
+
+
+def _other_tasks_inspectable(workspace: str, target: str) -> bool:
+    """True when every Task record except ``target`` can be read and identified.
+
+    The target itself may be malformed: repairing it is the point of the write.
+    """
+    sid = session_id_from_env()
+    if not sid:
+        return False
+    try:
+        for sd in session_dirs(workspace, sid):
+            if canonical(sd) == canonical(workspace):
+                continue
+            try:
+                names = os.listdir(sd)
+            except FileNotFoundError:
+                if os.path.lexists(sd):
+                    return False
+                continue
+            records = _task_records(sd, names)
+            if records is None:
+                return False
+            for path, _legacy in records:
+                if canonical(path) == canonical(target):
+                    continue
+                data = _inventory_record(path)
+                if not _gate_matches_session({'data': data}, sid) or not task_identity(data):
+                    return False
+    except (OSError, TypeError, ValueError):
+        return False
+    return True
+
+
 def session_task_unbound(workspace: str, command: str = "") -> bool:
     """True only when no Task is selected for this action.
 
@@ -532,7 +587,7 @@ def session_task_unbound(workspace: str, command: str = "") -> bool:
         return False  # Unknown identity cannot show that no Task exists.
     # A fresh native session may have no signal directory yet. Once a directory
     # or Task record exists, inspection must succeed before this exception applies.
-    explicit_craft_dirs = {os.environ.get(name) for name in ('CRAFT_SESSION_DIR', 'CRAFT_AGENT_SESSION_DIR')}
+    explicit_craft_dirs = {os.environ.get(name, '').strip() for name in ('CRAFT_SESSION_DIR', 'CRAFT_AGENT_SESSION_DIR')}
     dirs = [sd for sd in session_dirs(workspace, sid) if canonical(sd) != canonical(workspace)]
     try:
         for sd in dirs:
@@ -542,21 +597,9 @@ def session_task_unbound(workspace: str, command: str = "") -> bool:
                 if sd in explicit_craft_dirs or os.path.lexists(sd):
                     return False
                 continue
-            if os.path.islink(sd):
+            gates = _task_records(sd, names)
+            if gates is None:
                 return False
-            gates = [(os.path.join(sd, name), True) for name in names
-                     if name.startswith('think-gate') and name.endswith('.json')]
-            if 'tasks' in names:
-                tasks = os.path.join(sd, 'tasks')
-                if os.path.islink(tasks):
-                    return False
-                with os.scandir(tasks) as entries:
-                    for entry in entries:
-                        if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
-                            return False
-                        if entry.name == '.canonical':
-                            continue
-                        gates.append((os.path.join(entry.path, 'think-gate.json'), False))
             for path, legacy in gates:
                 data = _inventory_record(path)
                 gate = {'data': data}
@@ -1304,6 +1347,9 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
         # reopening a parked one). Receipts such as test-gate.json stay bound.
         if (binding or os.path.basename(path) != 'think-gate.json' or not os.path.isfile(path)
                 or not own_session_path(workspace, path)):
+            return False
+        # A record that cannot be read may be another active Task.
+        if not _other_tasks_inspectable(workspace, path):
             return False
         active = _session_thinks(workspace)
         return not active or len(active) == 1 and canonical(active[0]['path']) == canonical(path)

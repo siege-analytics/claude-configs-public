@@ -710,6 +710,12 @@ class GitPolicyClassification(unittest.TestCase):
                     self.assertFalse(_wrapped_git_write(words, "/tmp"))
                     self.assertEqual(invocations(shlex.join(words), "/tmp"), [])
                     ticket_policy(shlex.join(words), "/tmp")
+        for words in (["mkdir", "-p", "git", "add"], ["touch", "git", "config"], ["/bin/mkdir", "git", "commit"]):
+            with self.subTest(words=words):
+                self.assertFalse(_wrapped_git_write(words, "/tmp"))
+        for words in (["./mkdir", "git", "add", "file"], ["/tmp/touch", "git", "commit"], ["wrapper", "git", "add"]):
+            with self.subTest(words=words):
+                self.assertTrue(_wrapped_git_write(words, "/tmp"))
         self.assertTrue(_wrapped_git_write(["wrapper", "git", "-C", "/tmp", "--no-pager", "add", "file"], "/tmp"))
         with patch("git_command.inspect_git", return_value="add"):
             self.assertTrue(_wrapped_git_write(["wrapper", "git", "stage-fixture", "file"], "/tmp"))

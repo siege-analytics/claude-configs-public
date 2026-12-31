@@ -10,6 +10,7 @@ Candidate commands never execute; only hook decisions are observed.
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import unittest
@@ -263,6 +264,23 @@ class TaskSpecificGuards(unittest.TestCase):
         other = self.f.ws / 'sessions/one/tasks/other/think-gate.json'
         self.assertDecision(2, 'bash/task-mutation-guard.sh', '', tool='Write', path=other,
                             env=dict(self.f.env, CCP_TASK_ID='own/task#7'))
+
+    def test_own_task_file_needs_every_other_task_readable(self):
+        own = self.f.task('own/task#7', self.f.repo) / 'think-gate.json'
+        second = self.f.task('own/task#8', self.f.repo) / 'think-gate.json'
+        del self.f.env['CCP_TASK_ID']
+        write = lambda **extra: self.assertDecision(
+            extra.pop('code'), 'bash/task-mutation-guard.sh', '', tool='Write', path=own,
+            env=dict(self.f.env, **extra))
+        for unreadable in ('{', '[]', '{}'):
+            with self.subTest(unreadable=unreadable):
+                second.write_text(unreadable)
+                write(code=2)
+                write(code=0, CCP_TASK_ID='own/task#7')
+        # A malformed target can still be repaired when it is the only Task.
+        shutil.rmtree(second.parent)
+        own.write_text('{')
+        write(code=0)
 
     # --- A Task is selected ------------------------------------------------------
 
