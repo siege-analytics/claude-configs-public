@@ -19,6 +19,50 @@ def main():
  assert a["state"]=="matched" and slugs[0]=="siege-utilities--rules"
  assert "siege-utilities--hostile-review" in slugs and "coding" in slugs
  assert a==M.select(manifest,inventory,"review this Python pull request", "github.com/siege-analytics/siege_utilities")
+ for prompt in ("Fix the FEC canonical reconstruction job for #3753 using a held-out filing.",
+                "Run the canonical reconstruction job on a held-out filing.",
+                "For #3753, fix the canonical reconstruction job.", "We need to fix the canonical reconstruction job",
+                "The canonical reconstruction job is broken. Fix the canonical reconstruction job.",
+                "Fix the failing FEC canonical reconstruction job", "Review and fix the canonical-reconstruction pipeline",
+                "Can you please review our canonical reconstruction job?", "debug canonical_reconstruction jobs",
+                "Fix the canonical reconstruction job so it never double counts",
+                "Fix the canonical reconstruction airflow job",
+                "Show the last run. Fix the canonical reconstruction job.",
+                "Never double count: fix the canonical reconstruction job",
+                "Schedule the canonical reconstruction job", "Analyze the canonical reconstruction job",
+                "Do not touch the schema. Fix the canonical reconstruction job.",
+                "#3753: fix the canonical reconstruction job", "- Fix the canonical reconstruction job",
+                "Let\u2019s fix the canonical reconstruction job",
+                *(f"{verb} the canonical reconstruction job" for verb in
+                  ("Repair", "Rerun", "Rewrite", "Update", "Patch", "Test"))):
+  job=M.select(manifest,inventory,prompt,"electinfo/airflow")
+  assert [item["slug"] for item in job["selected"]]==["pipeline-jobs"],(prompt,job)
+ known,_=M.inventory_maps(inventory)
+ M.validate_manifest({"routes":[{"id":"pattern-only","priority":1,"skills":["python"],"match_patterns":["x"]}]},known)
+ try: M.validate_manifest({"routes":[{"id":"no-signal","priority":1,"skills":["python"],"verbs":["fix"]}]},known)
+ except ValueError as exc: assert "route has no signals: no-signal" in str(exc),exc
+ else: raise AssertionError("a route with no signals was accepted")
+ job=M.select(manifest,inventory,"Fix the canonical reconstruction job, but do not deploy it","electinfo/airflow")
+ assert {item["slug"] for item in job["selected"]}=={"develop-guard","pipeline-jobs"},job
+ for prompt in ("Did the canonical reconstruction job run last night?", "Show the last run of the canonical reconstruction job.",
+                "When did the canonical reconstruction job run?", "What is the status of the job?",
+                "Write the canonical reconstruction job status report", "Review the canonical reconstruction job run history",
+                "Fix the canonical reconstruction job README typo", "Fix the printer job",
+                "The team said they fix the canonical reconstruction job on Mondays",
+                "Do not fix the canonical reconstruction job", "Update the canonical reconstruction job docs",
+                "Please do not, under any circumstances, run the canonical reconstruction job",
+                "Did you, or anyone else, fix the canonical reconstruction job?",
+                "Summarize the ticket: fix the canonical reconstruction job",
+                "Write the canonical reconstruction airflow job status report",
+                "Please do not fix the canonical reconstruction airflow job",
+                "We can't, for now, run the canonical reconstruction job",
+                "You shouldn\u2019t, for now, run the canonical reconstruction job",
+                "Cannot, for now, run the canonical reconstruction job",
+                "Create canonical reconstruction job tickets", "Create canonical reconstruction job issues",
+                "Update the canonical reconstruction job dashboards",
+                "Update the airflow dag", "Test the etl job"):
+  job=M.select(manifest,inventory,prompt,"electinfo/airflow")
+  assert "pipeline-jobs" not in [item["slug"] for item in job["selected"]],(prompt,job)
  coordination=M.select(manifest,inventory,"Consolidate duplicate Workspace Config sessions, respawn the steward and transfer its workers to the successor")
  assert coordination["state"]=="matched" and [x["slug"] for x in coordination["selected"]]==["session-coordination"]
  for prompt in ("Respawn the foreman and transfer its pending spokes to its successor.", "Respawn the FTH.", "Respawn the hub.",

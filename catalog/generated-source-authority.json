@@ -244,29 +244,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/_definition-of-done-rules.md",
           "file_count": 1,
-          "tree_sha256": "bed3b60d256ecf6ff2c34b554d9b4216c33c26241961cb107d6a53c01949a1e3"
+          "tree_sha256": "0bcf9c6aba429c58427cad449e53a56d55ffaecd8e0cc3a51faee3209ed631d8"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/_definition-of-done-rules.md",
           "file_count": 1,
-          "tree_sha256": "bed3b60d256ecf6ff2c34b554d9b4216c33c26241961cb107d6a53c01949a1e3"
+          "tree_sha256": "0bcf9c6aba429c58427cad449e53a56d55ffaecd8e0cc3a51faee3209ed631d8"
         },
         "flat": {
           "destination": "dist/flat/skills/_definition-of-done-rules.md",
           "file_count": 1,
-          "tree_sha256": "bed3b60d256ecf6ff2c34b554d9b4216c33c26241961cb107d6a53c01949a1e3"
+          "tree_sha256": "0bcf9c6aba429c58427cad449e53a56d55ffaecd8e0cc3a51faee3209ed631d8"
         },
         "nested": {
           "destination": "dist/nested/skills/_definition-of-done-rules.md",
           "file_count": 1,
-          "tree_sha256": "bed3b60d256ecf6ff2c34b554d9b4216c33c26241961cb107d6a53c01949a1e3"
+          "tree_sha256": "0bcf9c6aba429c58427cad449e53a56d55ffaecd8e0cc3a51faee3209ed631d8"
         }
       },
       "canonical_source": "skills/_definition-of-done-rules.md",
       "kind": "rule",
       "slug": "definition-of-done",
       "source_file_count": 1,
-      "source_tree_sha256": "90a379c95b08c5ff45c1e2e723ea4bce59add042cdae231ee7564f41dc7ff34d"
+      "source_tree_sha256": "922133d9433686f9c5d583a4af6e919a97742d920fddf988131ccff2cce9e060"
     },
     {
       "artifacts": {
@@ -2245,29 +2245,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/pipeline-jobs",
           "file_count": 2,
-          "tree_sha256": "a51295ac660e4a052e3547dd14d83d74fc147c3f8867fed954957470adbe80e7"
+          "tree_sha256": "57318ed0c3e0479618c42f352ea7609be0d4512f18a83be4c325d97acfd4dd29"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/pipeline-jobs",
           "file_count": 2,
-          "tree_sha256": "a51295ac660e4a052e3547dd14d83d74fc147c3f8867fed954957470adbe80e7"
+          "tree_sha256": "57318ed0c3e0479618c42f352ea7609be0d4512f18a83be4c325d97acfd4dd29"
         },
         "flat": {
           "destination": "dist/flat/skills/pipeline-jobs",
           "file_count": 2,
-          "tree_sha256": "a51295ac660e4a052e3547dd14d83d74fc147c3f8867fed954957470adbe80e7"
+          "tree_sha256": "57318ed0c3e0479618c42f352ea7609be0d4512f18a83be4c325d97acfd4dd29"
         },
         "nested": {
           "destination": "dist/nested/skills/pipeline-jobs",
           "file_count": 2,
-          "tree_sha256": "a51295ac660e4a052e3547dd14d83d74fc147c3f8867fed954957470adbe80e7"
+          "tree_sha256": "57318ed0c3e0479618c42f352ea7609be0d4512f18a83be4c325d97acfd4dd29"
         }
       },
       "canonical_source": "skills/pipeline-jobs/SKILL.md",
       "kind": "skill",
       "slug": "pipeline-jobs",
       "source_file_count": 2,
-      "source_tree_sha256": "a51295ac660e4a052e3547dd14d83d74fc147c3f8867fed954957470adbe80e7"
+      "source_tree_sha256": "57318ed0c3e0479618c42f352ea7609be0d4512f18a83be4c325d97acfd4dd29"
     },
     {
       "artifacts": {
@@ -2447,30 +2447,30 @@
       "artifacts": {
         "claude-code": {
           "destination": "dist/claude-code/skills/production-acceptance",
-          "file_count": 1,
-          "tree_sha256": "9e54f34a59b5ee8338ac60947a148f920d6c18ad716a7f93ee9a1fdd02a5a3df"
+          "file_count": 2,
+          "tree_sha256": "a0771d188d1c938b833e9c5a5b9fb31041bc85361d9871d8cc1cc84b70092e53"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/production-acceptance",
-          "file_count": 1,
-          "tree_sha256": "9e54f34a59b5ee8338ac60947a148f920d6c18ad716a7f93ee9a1fdd02a5a3df"
+          "file_count": 2,
+          "tree_sha256": "a0771d188d1c938b833e9c5a5b9fb31041bc85361d9871d8cc1cc84b70092e53"
         },
         "flat": {
           "destination": "dist/flat/skills/production-acceptance",
-          "file_count": 1,
-          "tree_sha256": "9e54f34a59b5ee8338ac60947a148f920d6c18ad716a7f93ee9a1fdd02a5a3df"
+          "file_count": 2,
+          "tree_sha256": "a0771d188d1c938b833e9c5a5b9fb31041bc85361d9871d8cc1cc84b70092e53"
         },
         "nested": {
           "destination": "dist/nested/skills/production-acceptance",
-          "file_count": 1,
-          "tree_sha256": "9e54f34a59b5ee8338ac60947a148f920d6c18ad716a7f93ee9a1fdd02a5a3df"
+          "file_count": 2,
+          "tree_sha256": "a0771d188d1c938b833e9c5a5b9fb31041bc85361d9871d8cc1cc84b70092e53"
         }
       },
       "canonical_source": "skills/production-acceptance/SKILL.md",
       "kind": "skill",
       "slug": "production-acceptance",
-      "source_file_count": 1,
-      "source_tree_sha256": "8c49bd72380138721bd13e3d3526b1a54c6ea0b92c886564caf24cf39ed8a64c"
+      "source_file_count": 2,
+      "source_tree_sha256": "60a969cd0a4e258c4e955a79292c5d98a6220fc6c98fdfc03d75ed654506d455"
     },
     {
       "artifacts": {
@@ -5842,8 +5842,8 @@
     "artifact_snapshot_count": 816,
     "canonical_source_count": 201,
     "destination_collision_count": 0,
-    "generated_file_mapping_count": 2964,
-    "source_owned_file_count": 741,
+    "generated_file_mapping_count": 2968,
+    "source_owned_file_count": 742,
     "support_source_count": 3,
     "unowned_generated_file_count": 0
   },

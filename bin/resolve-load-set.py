@@ -117,7 +117,7 @@ def validate_manifest(manifest:dict[str,Any],known:dict[str,Any])->None:
             if known[slug]["kind"].startswith("shelf") or slug.startswith(SHELF_PREFIX):raise ValueError(f"shelf cannot auto-select: {slug}")
     for route in all_routes:
         ids.append(route["id"])
-        if not route.get("terms") and not route.get("suffixes"):raise ValueError(f"route has no signals: {route['id']}")
+        if not any(route.get(key) for key in ("terms","suffixes","match_patterns")):raise ValueError(f"route has no signals: {route['id']}")
         for key in ("verbs","context_terms","all_terms","exclude_terms","exclude_patterns","match_patterns"):
             if key in route and (not isinstance(route[key],list) or not route[key] or not all(isinstance(v,str) and v for v in route[key])):
                 raise ValueError(f"invalid {key} gate: {route['id']}")
