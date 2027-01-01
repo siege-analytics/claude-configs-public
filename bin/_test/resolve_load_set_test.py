@@ -20,11 +20,30 @@ def main():
  assert "siege-utilities--hostile-review" in slugs and "coding" in slugs
  assert a==M.select(manifest,inventory,"review this Python pull request", "github.com/siege-analytics/siege_utilities")
  for prompt in ("Fix the FEC canonical reconstruction job for #3753 using a held-out filing.",
-                "Run the canonical reconstruction job on a held-out filing."):
+                "Run the canonical reconstruction job on a held-out filing.",
+                "For #3753, fix the canonical reconstruction job.", "We need to fix the canonical reconstruction job",
+                "The canonical reconstruction job is broken. Fix the canonical reconstruction job.",
+                "Fix the failing FEC canonical reconstruction job", "Review and fix the canonical-reconstruction pipeline",
+                "Can you please review our canonical reconstruction job?", "debug canonical_reconstruction jobs",
+                "Fix the canonical reconstruction job so it never double counts",
+                "#3753: fix the canonical reconstruction job", "- Fix the canonical reconstruction job",
+                "Let\u2019s fix the canonical reconstruction job",
+                *(f"{verb} the canonical reconstruction job" for verb in
+                  ("Repair", "Rerun", "Rewrite", "Update", "Patch", "Test"))):
   job=M.select(manifest,inventory,prompt,"electinfo/airflow")
   assert [item["slug"] for item in job["selected"]]==["pipeline-jobs"],(prompt,job)
+ job=M.select(manifest,inventory,"Fix the canonical reconstruction job, but do not deploy it","electinfo/airflow")
+ assert {item["slug"] for item in job["selected"]}=={"develop-guard","pipeline-jobs"},job
  for prompt in ("Did the canonical reconstruction job run last night?", "Show the last run of the canonical reconstruction job.",
-                "When did the canonical reconstruction job run?", "What is the status of the job?"):
+                "When did the canonical reconstruction job run?", "What is the status of the job?",
+                "Write the canonical reconstruction job status report", "Review the canonical reconstruction job run history",
+                "Fix the canonical reconstruction job README typo", "Fix the printer job",
+                "The team said they fix the canonical reconstruction job on Mondays",
+                "Do not fix the canonical reconstruction job", "Update the canonical reconstruction job docs",
+                "Please do not, under any circumstances, run the canonical reconstruction job",
+                "Did you, or anyone else, fix the canonical reconstruction job?",
+                "Summarize the ticket: fix the canonical reconstruction job",
+                "Update the airflow dag", "Test the etl job"):
   job=M.select(manifest,inventory,prompt,"electinfo/airflow")
   assert "pipeline-jobs" not in [item["slug"] for item in job["selected"]],(prompt,job)
  coordination=M.select(manifest,inventory,"Consolidate duplicate Workspace Config sessions, respawn the steward and transfer its workers to the successor")

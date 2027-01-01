@@ -91,9 +91,9 @@ Rundeck YAML template and nohup wrapper pattern.
           sleep 10
         done
 
-        # Check exit code
-        wait $PID
-        EXIT_CODE=$?
+        # Capture the exit code. A bare `wait` would end the script here under `set -e`.
+        EXIT_CODE=0
+        wait $PID || EXIT_CODE=$?
 
         echo ""
         echo "=============================================="
@@ -117,12 +117,14 @@ The Rundeck K8s executor websocket drops after ~7 minutes. Without nohup, a long
 1. **`nohup bash -c "$CMD" > "$LOGFILE" 2>&1 &`** -- starts the job in the background, immune to hangup signals, logging to a file
 2. **`echo $PID > "$PIDFILE"`** -- saves the PID for monitoring
 3. **`while kill -0 $PID`** -- polls until the process finishes, tailing the log for Rundeck output
-4. **`wait $PID; EXIT_CODE=$?`** -- captures the exit code after the process finishes
+4. **`EXIT_CODE=0; wait $PID || EXIT_CODE=$?`** -- captures the exit code, including a failure, without ending the script early under `set -e`
 5. **`exit $EXIT_CODE`** -- propagates the exit code to Rundeck
 
 If Rundeck disconnects during step 3, the process continues via nohup. The log file persists on the pod.
 
 ## Fetch Script Template
+
+With `--check-only` the script exits 0 for new data, 1 for none and 2 for any failure, so a source outage is never read as "no updates".
 
 ```python
 #!/usr/bin/env python3
@@ -136,31 +138,31 @@ Schedule:   [frequency]
 import argparse
 import logging
 import sys
-from datetime import datetime
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
 
-def check_for_updates(source: str, state_file: Path) -> bool:
-    """Check if source has new data since last fetch.
+def check_for_updates(source: str, state_file: Path) -> tuple[bool, str]:
+    """Return whether the source changed, and its current version marker.
 
-    Compares Last-Modified header (or equivalent) against
-    the timestamp stored in state_file.
+    Compares the Last-Modified header (or equivalent) with the value saved
+    after the last successful run. A source without the header always counts
+    as changed.
     """
     import requests
 
-    resp = requests.head(source, timeout=30)
+    resp = requests.head(source, timeout=30, allow_redirects=True)
+    resp.raise_for_status()
     remote_modified = resp.headers.get("Last-Modified", "")
 
-    if state_file.exists():
-        local_modified = state_file.read_text().strip()
-        if remote_modified == local_modified:
+    if remote_modified and state_file.exists():
+        if remote_modified == state_file.read_text().strip():
             logger.info("No new data (Last-Modified: %s)", remote_modified)
-            return False
+            return False, remote_modified
 
     logger.info("New data available (Last-Modified: %s)", remote_modified)
-    return True
+    return True, remote_modified
 
 
 def fetch(source: str, output_dir: Path) -> Path:
@@ -175,9 +177,12 @@ def fetch(source: str, output_dir: Path) -> Path:
     resp = requests.get(source, stream=True, timeout=300)
     resp.raise_for_status()
 
-    with open(output_path, "wb") as f:
+    # Rename only when complete, so a dropped connection leaves no partial file under the final name.
+    partial = output_path.with_name(output_path.name + ".part")
+    with open(partial, "wb") as f:
         for chunk in resp.iter_content(chunk_size=8192):
             f.write(chunk)
+    partial.replace(output_path)
 
     logger.info("Downloaded %d bytes", output_path.stat().st_size)
     return output_path
@@ -194,12 +199,12 @@ def load(file_path: Path, command: str) -> None:
     )
 
 
-def update_state(state_file: Path, timestamp: str) -> None:
-    """Record the last-fetched timestamp."""
-    state_file.write_text(timestamp)
+def update_state(state_file: Path, version: str) -> None:
+    """Record the source version that was fetched and loaded."""
+    state_file.write_text(version)
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True)
     parser.add_argument("--output-dir", type=Path, default=Path("/data/spatial"))
@@ -215,28 +220,34 @@ def main():
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
 
-    has_updates = check_for_updates(args.source, args.state_file)
+    try:
+        has_updates, version = check_for_updates(args.source, args.state_file)
 
-    if args.check_only:
-        sys.exit(0 if has_updates else 1)
+        if args.check_only:
+            return 0 if has_updates else 1
 
-    if not has_updates:
-        logger.info("No updates -- nothing to do")
-        sys.exit(0)
+        if not has_updates:
+            logger.info("No updates -- nothing to do")
+            return 0
 
-    if args.dry_run:
-        logger.info("DRY RUN: would fetch %s", args.source)
-        sys.exit(0)
+        if args.dry_run:
+            logger.info("DRY RUN: would fetch %s", args.source)
+            return 0
 
-    file_path = fetch(args.source, args.output_dir)
+        file_path = fetch(args.source, args.output_dir)
 
-    if args.load_command:
-        load(file_path, args.load_command)
+        if args.load_command:
+            load(file_path, args.load_command)
 
-    update_state(args.state_file, datetime.utcnow().isoformat())
-    logger.info("Done")
+        # Save the version only after the load, so a failed run is retried.
+        update_state(args.state_file, version)
+        logger.info("Done")
+        return 0
+    except Exception:
+        logger.exception("Job failed")
+        return 2
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
 ```
