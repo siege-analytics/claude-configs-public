@@ -28,6 +28,12 @@ class TaskSpecificGuards(unittest.TestCase):
         self.f.setUp()
         self.addCleanup(self.f.tearDown)
         repo = self.f.repo
+        # The fixture directory is inside this checkout. Without its own Git
+        # directory, commands run from it would read the checkout's branch, and
+        # decisions would differ between a pull request and a push to main.
+        for args in (['init', '-q'], ['symbolic-ref', 'HEAD', 'refs/heads/feat/parent']):
+            subprocess.run(['git', '-C', str(repo.parent), *args], env=self.f.env, check=True,
+                           capture_output=True, timeout=60)
         git = lambda *a: subprocess.run(['git', '-C', str(repo), *a], env=self.f.env, check=True,
                                         capture_output=True, timeout=60)
         git('remote', 'add', 'origin', 'https://github.com/example/target.git')
