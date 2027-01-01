@@ -57,7 +57,7 @@ Rundeck YAML template and nohup wrapper pattern.
 
         DRY_RUN="@option.dry-run@"
         LOGFILE="/tmp/my-job-$(date +%Y%m%d-%H%M%S)-$$.log"
-        PIDFILE="/tmp/my-job.pid"
+        LOCKFILE="/tmp/my-job.lock"
 
         echo "=============================================="
         echo "My Job Name"
@@ -76,16 +76,13 @@ Rundeck YAML template and nohup wrapper pattern.
         echo "=============================================="
 
         # After a dropped connection the job keeps running, so do not start a second one.
-        if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-          echo "An earlier run is still active (PID $(cat "$PIDFILE"))"
-          exit 3
-        fi
-        : > "$PIDFILE"  # Stop here if the PID cannot be recorded.
+        # The job inherits this lock and holds it until it ends.
+        exec 9> "$LOCKFILE"
+        flock -n 9 || { echo "Could not lock $LOCKFILE: is an earlier run still active?"; exit 3; }
 
         # nohup pattern: survives websocket drops
         nohup bash -c "$CMD" > "$LOGFILE" 2>&1 &
         PID=$!
-        echo $PID > "$PIDFILE"
         echo "Started PID $PID, logging to $LOGFILE"
 
         # Tail log until process finishes
@@ -99,7 +96,6 @@ Rundeck YAML template and nohup wrapper pattern.
         # Capture the exit code. A bare `wait` would end the script here under `set -e`.
         EXIT_CODE=0
         wait $PID || EXIT_CODE=$?
-        rm -f "$PIDFILE"
 
         echo ""
         echo "=============================================="
@@ -122,14 +118,16 @@ Rundeck YAML template and nohup wrapper pattern.
 The Rundeck K8s executor websocket drops after ~7 minutes. Without nohup, a long-running job dies when the connection drops. The pattern:
 
 1. **`nohup bash -c "$CMD" > "$LOGFILE" 2>&1 &`** -- starts the job in the background, immune to hangup signals, logging to a file
-2. **`echo $PID > "$PIDFILE"`** -- saves the PID. The next run reads it and exits 3 while the earlier job is still active
+2. **`flock -n 9`** -- takes a lock that the job inherits. A new run exits 3 while an earlier one is still active
 3. **`while kill -0 $PID`** -- polls until the process finishes, tailing the log for Rundeck output
 4. **`EXIT_CODE=0; wait $PID || EXIT_CODE=$?`** -- captures the exit code, including a failure, without ending the script early under `set -e`
 5. **`exit $EXIT_CODE`** -- propagates the exit code to Rundeck
 
 If Rundeck disconnects during step 3, the process continues via nohup. The log file persists on the pod.
 
-Stopping the wrapper does not stop the job; kill the PID in the PID file and any child processes, such as a running load command. The check for an earlier run does not cover two runs that start at the same instant. If a killed wrapper left the file behind and its PID now belongs to another process, delete the file.
+Stopping the wrapper does not stop the job; kill the PID shown in the job output and any child processes, such as a running load command. If the wrapper is killed, Rundeck does not receive the job's exit code; read the log.
+
+The runner needs `flock`; without it, the job does not start. The lock works within one pod or machine. Do not delete the lock file while a job runs.
 
 ## Fetch Script Template
 
