@@ -26,12 +26,20 @@ def main():
                 "Fix the failing FEC canonical reconstruction job", "Review and fix the canonical-reconstruction pipeline",
                 "Can you please review our canonical reconstruction job?", "debug canonical_reconstruction jobs",
                 "Fix the canonical reconstruction job so it never double counts",
+                "Fix the canonical reconstruction airflow job",
+                "Show the last run. Fix the canonical reconstruction job.",
+                "Do not touch the schema. Fix the canonical reconstruction job.",
                 "#3753: fix the canonical reconstruction job", "- Fix the canonical reconstruction job",
                 "Let\u2019s fix the canonical reconstruction job",
                 *(f"{verb} the canonical reconstruction job" for verb in
                   ("Repair", "Rerun", "Rewrite", "Update", "Patch", "Test"))):
   job=M.select(manifest,inventory,prompt,"electinfo/airflow")
   assert [item["slug"] for item in job["selected"]]==["pipeline-jobs"],(prompt,job)
+ known,_=M.inventory_maps(inventory)
+ M.validate_manifest({"routes":[{"id":"pattern-only","priority":1,"skills":["python"],"match_patterns":["x"]}]},known)
+ try: M.validate_manifest({"routes":[{"id":"no-signal","priority":1,"skills":["python"],"verbs":["fix"]}]},known)
+ except ValueError as exc: assert "route has no signals: no-signal" in str(exc),exc
+ else: raise AssertionError("a route with no signals was accepted")
  job=M.select(manifest,inventory,"Fix the canonical reconstruction job, but do not deploy it","electinfo/airflow")
  assert {item["slug"] for item in job["selected"]}=={"develop-guard","pipeline-jobs"},job
  for prompt in ("Did the canonical reconstruction job run last night?", "Show the last run of the canonical reconstruction job.",
@@ -43,6 +51,8 @@ def main():
                 "Please do not, under any circumstances, run the canonical reconstruction job",
                 "Did you, or anyone else, fix the canonical reconstruction job?",
                 "Summarize the ticket: fix the canonical reconstruction job",
+                "Write the canonical reconstruction airflow job status report",
+                "Please do not fix the canonical reconstruction airflow job",
                 "Update the airflow dag", "Test the etl job"):
   job=M.select(manifest,inventory,prompt,"electinfo/airflow")
   assert "pipeline-jobs" not in [item["slug"] for item in job["selected"]],(prompt,job)
