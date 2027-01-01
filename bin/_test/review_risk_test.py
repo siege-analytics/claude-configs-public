@@ -238,8 +238,6 @@ hooks/resolver/standing-order-guard.sh|hooks/lib/hook_payload.py
 hooks/resolver/think-gate-guard.sh|hooks/lib/hook_payload.py
 hooks/agent-comms/no-slug-form-outbound.sh|hooks/lib/extract-json.py
 hooks/agent-comms/hub-concurrency-gate.sh|hooks/lib/resolve-think-gate.py
-hooks/git/pr-base-guard.sh|hooks/lib/hook_payload.py
-hooks/git/pr-base-guard.sh|hooks/lib/resolve-think-gate.py
 hooks/git/ticket-required.sh|hooks/lib/hook_payload.py
 hooks/bash/coordinator-status-guard.sh|hooks/lib/extract-json.py
 hooks/bash/coordinator-status-guard.sh|hooks/lib/task_actions.py
@@ -268,6 +266,8 @@ hooks/git/no-sensitive-files.sh|hooks/lib/extract-json.py
 hooks/git/no-sensitive-files.sh|hooks/lib/command-text.sh
 hooks/git/no-sensitive-files.sh|hooks/lib/scope-check.sh
 hooks/git/post-error-revision-required.sh|hooks/lib/extract-json.py
+hooks/git/pr-base-guard.sh|hooks/lib/hook_payload.py
+hooks/git/pr-base-guard.sh|hooks/lib/resolve-think-gate.py
 hooks/git/pr-base-guard.sh|hooks/lib/extract-json.py
 hooks/git/pr-base-guard.sh|hooks/lib/task_actions.py
 hooks/git/self-review.sh|hooks/lib/extract-json.py
@@ -328,7 +328,7 @@ hooks/write/branch-guard.sh|hooks/lib/hook-path.sh
 hooks/write/write-guard.sh|hooks/lib/hook-path.sh
 """.strip().splitlines()
 }
-REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "c5a098b44b44b5ae452039721b4013f9d3c79ab543788f9980d6eae16ace7171"
+REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "44d806650c797c1c62352905a300553e94341d927debcbb96ca21d8ab375f511"
 REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "5aa1b553e208e9b8647ee7b3f047796d8b9bb777d84db1f8d46760b507b42d54"
 REQUIRED_HELPER_USE_COUNTS = {
  (source,target):int(count) for source,target,count in (
@@ -603,7 +603,7 @@ def ci_site_problems(overrides:dict[str,str]|None=None)->list[tuple]:
  return problems
 
 # Paired helper calls serve the action/typed-reply consumers and turn metadata/binding.
-REQUIRED_HELPER_INVOCATION_SITE_COUNTS = {("hooks/bash/coordinator-status-guard.sh","hooks/lib/git_command.py"):3, ("hooks/bash/coordinator-status-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/resolver/pipeline-state-guard.sh","hooks/lib/hook_payload.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/github-merge-queue.py"):3, ("hooks/bash/destructive-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/hook_payload.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/log-block.sh"):3, ("hooks/git/self-review.sh","hooks/lib/github-merge-queue.py"):3}
+REQUIRED_HELPER_INVOCATION_SITE_COUNTS = {("hooks/bash/coordinator-status-guard.sh","hooks/lib/git_command.py"):3, ("hooks/bash/coordinator-status-guard.sh","hooks/lib/task_actions.py"):2, ("hooks/resolver/pipeline-state-guard.sh","hooks/lib/hook_payload.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/github-merge-queue.py"):3, ("hooks/bash/destructive-guard.sh","hooks/lib/task_actions.py"):3, ("hooks/bash/destructive-guard.sh","hooks/lib/hook_payload.py"):2, ("hooks/bash/destructive-guard.sh","hooks/lib/log-block.sh"):3, ("hooks/git/self-review.sh","hooks/lib/github-merge-queue.py"):3}
 
 def verify_dependency_graph()->None:
  source_settings,manifest,generated_settings=entrypoint_surfaces()

@@ -312,6 +312,60 @@ if [[ "$GIT_STATUS" -ne 0 ]]; then
     exit 2
 fi
 
+# A note being written is text, not an operation. Drop only the body of a
+# leading literal `cat > note.md <<'EOF'`, and only when every later command is
+# on a short list that cannot run a file or copy it elsewhere: no redirection.
+# The name alone proves nothing, so an existing destination must be a plain,
+# non-executable file with one name. Only a `cd` to an absolute or home path
+# without `..` is followed: CDPATH, OLDPWD and options can move any other form.
+# Any other shape, and any failure here,
+# scans the raw command. A function, because bash 3.2 misparses a heredoc
+# holding quotes inside a command substitution.
+note_scan_text() {
+    python3 -B - "$COMMAND" "$HOOK_DIR/../lib" "${CWD:-$PWD}" 2>/dev/null <<'PY_NOTES'
+import os, re, shlex, stat, sys
+sys.path.insert(0, sys.argv[2])
+from task_actions import literal_cat_heredoc
+rest, kept, cwd = sys.argv[1], [], sys.argv[3]
+def plain_destination(path):
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return True
+    return stat.S_ISREG(info.st_mode) and not info.st_mode & 0o111 and info.st_nlink == 1
+note = re.compile(r"(?:CCP_TASK_ID=\S+ )?(?:/usr)?(?:/bin/)?cat (?:>|>>|>\|) '?[\w./ -]+\.(?:md|txt)'?")
+while rest:
+    line, _, after = rest.partition('\n')
+    if not line.strip() or re.fullmatch(r'cd (?:~|~?/[\w./-]*)', line.strip(' \t')):
+        if line.strip():
+            target = line.strip(' \t')[3:]
+            if target.startswith('~') and not os.environ.get('HOME', '').startswith('/'):
+                sys.exit(1)
+            cwd = os.path.expanduser(target)
+            if '..' in cwd.split('/') or not os.path.isdir(cwd) or not os.access(cwd, os.X_OK):
+                sys.exit(1)
+        kept.append(line)
+        rest = after
+        continue
+    stripped = literal_cat_heredoc(rest)
+    header, _, after = stripped.partition('\n')
+    if stripped == rest or not note.fullmatch(header):
+        break
+    if not plain_destination(os.path.join(cwd, shlex.split(header)[-1])):
+        sys.exit(1)
+    kept.append(header)
+    rest = after
+if re.search(r'[`$\\<>(){}]', rest):
+    sys.exit(1)
+safe = re.compile(r'(?:gh (?:issue|pr) (?:comment|create|edit|view)|ls|wc|cat|head|tail|grep|echo)(?: .*)?')
+for part in re.split(r'[;&|\n]+', rest):
+    if part.strip() and not safe.fullmatch(part.strip()):
+        sys.exit(1)
+print('\n'.join([*kept, rest]))
+PY_NOTES
+}
+SCAN_COMMAND=$(note_scan_text) || SCAN_COMMAND="$COMMAND"
+
 # Walk the narrow action-specific deny-list.
 MATCHED_BLOCKS=()
 for entry in "${DENY_PATTERNS[@]}"; do
@@ -322,7 +376,7 @@ for entry in "${DENY_PATTERNS[@]}"; do
     # the last |. Use awk to be safe.
     pattern=$(printf '%s' "$entry" | awk -F'|' '{for(i=2;i<NF;i++){printf "%s%s",$i,(i<NF-1?"|":"")}}')
 
-    if echo "$COMMAND" | grep -qE -- "$pattern"; then
+    if echo "$SCAN_COMMAND" | grep -qE -- "$pattern"; then
         if [[ "$HAS_AUTHORIZED_TRAILER" -eq 1 ]]; then
             continue
         fi

@@ -322,38 +322,18 @@ if [[ "$ROUTE_STATUS" == "help" ]]; then
     exit 0
 fi
 if [[ "$ROUTE_STATUS" == "ambiguous" || "$ROUTE_STATUS" == "invalid" ]]; then
-    # Task-specific guards (#1913): with no selected Task, a route this parser
-    # cannot bind is not a proven main-role violation. A literal main-role
-    # base selector still blocks, and a server-side pr-base-guard workflow
-    # (where installed) enforces the effective base. A selected Task stays strict.
-    # Quotes and backslashes are removed first so spliced spellings such as
-    # "ma""in" still read as main. Relaxing requires one explicit literal
-    # non-main base: an omitted or expanded base may resolve to main.
-    ROUTE_TEXT="${COMMAND//[\"\'\\]/}"
-    BASE_SELECTOR_RE='(^|[[:space:]])(--base|-B|--target-branch)(=|[[:space:]]+)([^[:space:];&|]+)'
-    MAIN_SELECTOR_RE='(^|[[:space:]])(--base|-B|--target-branch|-b)(=|[[:space:]]*)(refs/heads/)?(main|master|prod|production|trunk|stable|release)([[:space:];&|]|$)'
-    LITERAL_BASE=""
-    [[ "$ROUTE_TEXT" =~ $BASE_SELECTOR_RE ]] && LITERAL_BASE="${BASH_REMATCH[4]}"
-    # gh takes the last selector, so any second spelling (including one glued
-    # behind a mid-word #) leaves the effective base unknown.
-    BASE_COUNT=$(printf '%s' "$ROUTE_TEXT" | grep -oE '(^|[^A-Za-z0-9-])(--base|-B|--target-branch)(=|[[:space:]]|$)' | wc -l | tr -d ' ')
-    [[ "$BASE_COUNT" == "1" ]] || LITERAL_BASE=""
-    # Any GH_REPO manipulation keeps the block: the target repository and its
-    # default base are exactly what the parser could not bind.
-    if [[ -n "$LITERAL_BASE" && "$LITERAL_BASE" != *'$'* && "$LITERAL_BASE" != *'`'* \
-          && ! "$ROUTE_TEXT" =~ $MAIN_SELECTOR_RE && "$COMMAND" != *GH_REPO* ]]; then
+    # Only an entire typed develop proposal can use the quoted file-body lane.
+    if [[ "$ROUTE_STATUS" == "invalid" && "$COMMAND" == *'$(cat '* ]]; then
         CCP_HOOK_INPUT_JSON=$(printf '%s' "$INPUT" | python3 "$HOOK_DIR/../lib/hook_payload.py" 2>/dev/null || true)
         export CCP_HOOK_INPUT_JSON
-        UNBOUND=$(printf '%s' "$COMMAND" | python3 "$HOOK_DIR/../lib/resolve-think-gate.py" \
-            --workspace "${CRAFT_AGENT_WORKSPACE:-$(dirname "$(dirname "$HOOK_DIR")")}" --task-unbound 2>/dev/null || echo 0)
-        if [[ "$UNBOUND" == "1" ]]; then
-            # Classification grants the review-venue exception only for a
-            # proven main route, so an unbound unresolved route is not one.
+        FILE_PROPOSAL=$(printf '%s' "$COMMAND" | python3 "$HOOK_DIR/../lib/resolve-think-gate.py" \
+            --workspace "${CRAFT_AGENT_WORKSPACE:-$(dirname "$(dirname "$HOOK_DIR")")}" --unbound-file-proposal "$CWD" 2>/dev/null || echo 0)
+        if [[ "$FILE_PROPOSAL" == "1" ]]; then
             [[ "${PR_BASE_GUARD_CLASSIFY:-}" == "1" ]] && echo "not-main-role"
-            echo "pr-base-guard: PR route not parsed and no Task is selected; continuing (a server-side base guard, where installed, still applies)." >&2
             exit 0
         fi
     fi
+    # An unresolved command cannot establish the base of every PR it creates.
     echo "BLOCKED: PR base/head selectors must each appear once with an unambiguous value; route parsing could not bind the effective CLI arguments." >&2
     exit 2
 fi

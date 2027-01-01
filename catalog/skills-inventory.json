@@ -4324,10 +4324,10 @@
     },
     {
       "canonical_source": "skills/_definition-of-done-rules.md",
-      "characters": 2946,
-      "content_sha256": "8e0a1b7a3b09c37d13ef3e2bd38c7ae12e83a74a9340e1008febc450b7e0da83",
+      "characters": 3441,
+      "content_sha256": "ad19a71c05722551dfcf3b99559aca5749a39c83583f6e073b97c10080a7b143",
       "description": "Verify the requested outcome, proportionate checks, useful review and honest delivery status. Avoid paperwork as a substitute for completion.",
-      "estimated_tokens": 737,
+      "estimated_tokens": 861,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_definition-of-done-rules.md",
@@ -4367,7 +4367,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 21,
+      "lines": 22,
       "owner": [
         "unknown"
       ],
@@ -5687,6 +5687,7 @@
         "hooks/_test/curl_output_path.py",
         "hooks/_test/curl_output_path.test.sh",
         "hooks/_test/curl_version_reader.test.sh",
+        "hooks/_test/destructive_bash_guard.test.sh",
         "hooks/_test/diff_files_reader.py",
         "hooks/_test/diff_files_reader.test.sh",
         "hooks/_test/env_project_execution.py",
@@ -10835,10 +10836,10 @@
     },
     {
       "canonical_source": "skills/merge/SKILL.md",
-      "characters": 7073,
-      "content_sha256": "2c8b4716caec0a7b2ef9a5c3880d0ecd8b74f8fe4a3f126b6ba3a3c1afc04ddd",
+      "characters": 7548,
+      "content_sha256": "5d77e121b7acd6f215d2f522fff0b1553a26080837c8c7777044dfb99e1dabb8",
       "description": "Merge a reviewed branch or pull request using the target project's approved topology, method and readiness conditions. Use for integration, release or hotfix merges; project policy supplies the applicable route and authority.",
-      "estimated_tokens": 1769,
+      "estimated_tokens": 1887,
       "frontmatter_name": "merge",
       "generated_outputs": [
         "dist/nested/skills/merge",
@@ -10869,7 +10870,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 82,
+      "lines": 89,
       "owner": [
         "unknown"
       ],
@@ -11403,10 +11404,10 @@
     },
     {
       "canonical_source": "skills/production-acceptance/SKILL.md",
-      "characters": 3641,
-      "content_sha256": "4ffa9cc344b0f6b748e131920fbb3070d8a4b04f97ac7161d51b5348c229a9d5",
+      "characters": 3669,
+      "content_sha256": "aa21f8ed065beacfbe0db925cd2b6700418053abac626b4eea7a09395ae1f57f",
       "description": "Carry an assigned production delivery through the project's release route and verify the intended capability in the actual target before closeout. Use for deployment, production rollout and delivery acceptance.",
-      "estimated_tokens": 911,
+      "estimated_tokens": 918,
       "frontmatter_name": "production-acceptance",
       "generated_outputs": [
         "dist/nested/skills/production-acceptance",
@@ -11621,6 +11622,7 @@
         "hooks/_test/curl_output_path.py",
         "hooks/_test/curl_output_path.test.sh",
         "hooks/_test/curl_version_reader.test.sh",
+        "hooks/_test/destructive_bash_guard.test.sh",
         "hooks/_test/diff_files_reader.py",
         "hooks/_test/diff_files_reader.test.sh",
         "hooks/_test/env_project_execution.py",
@@ -13403,9 +13405,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2471930,
+    "characters": 2472928,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 618056,
+    "estimated_tokens": 618305,
     "item_count": 201,
     "kind_counts": {
       "project-rule": 1,
@@ -13426,7 +13428,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1296327,
-      "unclassified": 1076497
+      "unclassified": 1077495
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13438,7 +13440,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324109,
-      "unclassified": 269164
+      "unclassified": 269413
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 197,

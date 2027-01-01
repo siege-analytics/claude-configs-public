@@ -22,6 +22,15 @@ class Proposals(unittest.TestCase):
         self.body.write_bytes((fixture.ROOT / 'hooks/_test/fixtures/source-pr-proposal-body.md').read_bytes())
         self.command = 'gh pr create --repo electinfo/fec-api --base develop --head feat/3133-source --draft --title repair --body-file ' + shlex.quote(str(self.body))
 
+    def test_unbound_proposals_require_a_safe_body(self):
+        shutil.rmtree(self.gate)
+        self.env.pop('CCP_TASK_ID')
+        result = self.hook(self.command, cwd=self.repo)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.body.write_bytes(bytes([0, 1, 2]))
+        result = self.hook(self.command, cwd=self.repo)
+        self.assertEqual(result.returncode, 2, result.stderr)
+
     def test_owned_source_proposal_is_not_local_operand_write(self):
         for command in [self.command, self.command.replace(' --draft', ''), 'cd ' + shlex.quote(str(self.repo)) + ' && ' + self.command]:
             result = self.hook(command, cwd=self.ws)
