@@ -157,6 +157,15 @@ def parse(command):
         else:
             normalized.append(word)
     args = normalized
+    # Craft and some shells place gh's global hostname option before the API
+    # endpoint: `gh api --hostname github.com graphql ...`. Normalize only the
+    # literal public GitHub host; unsupported hosts remain outside this narrow
+    # queue carve-out and are handled by the ordinary mutation gate.
+    if len(args) >= 3 and args[:2] == ['gh', 'api']:
+        if args[2:4] == ['--hostname', 'github.com']:
+            args = ['gh', 'api', *args[4:]]
+        elif args[2] == '--hostname=github.com':
+            args = ['gh', 'api', *args[3:]]
     # gh accepts a repository selector before the command group as well as
     # after it. Normalize only literal -R/--repo selectors so the same pinned
     # merge proof covers both CLI spellings without admitting wrappers.
