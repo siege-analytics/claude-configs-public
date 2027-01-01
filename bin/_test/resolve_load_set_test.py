@@ -28,6 +28,8 @@ def main():
                 "Fix the canonical reconstruction job so it never double counts",
                 "Fix the canonical reconstruction airflow job",
                 "Show the last run. Fix the canonical reconstruction job.",
+                "Never double count: fix the canonical reconstruction job",
+                "Schedule the canonical reconstruction job", "Analyze the canonical reconstruction job",
                 "Do not touch the schema. Fix the canonical reconstruction job.",
                 "#3753: fix the canonical reconstruction job", "- Fix the canonical reconstruction job",
                 "Let\u2019s fix the canonical reconstruction job",
@@ -53,6 +55,11 @@ def main():
                 "Summarize the ticket: fix the canonical reconstruction job",
                 "Write the canonical reconstruction airflow job status report",
                 "Please do not fix the canonical reconstruction airflow job",
+                "We can't, for now, run the canonical reconstruction job",
+                "You shouldn\u2019t, for now, run the canonical reconstruction job",
+                "Cannot, for now, run the canonical reconstruction job",
+                "Create canonical reconstruction job tickets", "Create canonical reconstruction job issues",
+                "Update the canonical reconstruction job dashboards",
                 "Update the airflow dag", "Test the etl job"):
   job=M.select(manifest,inventory,prompt,"electinfo/airflow")
   assert "pipeline-jobs" not in [item["slug"] for item in job["selected"]],(prompt,job)
