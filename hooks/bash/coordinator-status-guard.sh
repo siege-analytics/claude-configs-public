@@ -7,8 +7,10 @@
 # describe work; their vocabulary does not authorize a workflow transition.
 # This hook leaves Task/target authorization to UMG and artifact validation to
 # its existing consumers. Unsupported/compound posts cannot borrow this lane.
-# Actual close/reopen/ready, approval and API state changes retain their proof.
-# Ref: claude-configs-public#609, #1164, #1245
+# Actual close/reopen/ready, approval and API state changes retain their proof
+# when a Task is selected. A session with no Task has no lane to misreport, so
+# a single literal gh command from it skips the evidence checks (#1913).
+# Ref: claude-configs-public#609, #1164, #1245, #1913
 
 set -uo pipefail
 source "$(f="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/hook-path.sh"; [[ -f "$f" ]] && printf '%s' "$f" || printf /dev/null)"
@@ -72,9 +74,32 @@ import task_actions
 command = task_actions.literal_cat_heredoc(command)
 from task_actions import action as classify_action
 import os
+
+# Evidence requirements are task-specific (#1913). With no selected Task the
+# session has no lane whose status could be misreported, so comment prose and
+# close/reopen/ready/review transitions are not gated here. UMG, review and
+# destructive guards still authorize the operation itself.
+def _task_unbound():
+    import contextlib
+    import importlib.util
+    import io
+    workspace = os.environ.get('CRAFT_AGENT_WORKSPACE') or str(Path(sys.argv[2]).resolve().parents[1])
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            spec = importlib.util.spec_from_file_location('status_task_presence', Path(sys.argv[2]) / 'resolve-think-gate.py')
+            resolver = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(resolver)
+            return resolver.session_task_unbound(workspace, sys.argv[1])
+    except Exception:
+        return False  # Unknown Task presence keeps the evidence checks.
+
 # Standalone descriptive CLI posts are metadata, not workflow transitions.
 # UMG owns task/target authority; this lane grants no permission to execute gh.
-from github_metadata_comment import metadata_comment
+from github_metadata_comment import metadata_comment, redirects_metadata
+
+if redirects_metadata(command):
+    print("BLOCKED: GitHub metadata writes require a proven destination.", file=sys.stderr)
+    sys.exit(2)
 
 metadata = metadata_comment(command, sys.argv[3])
 # Preserve the existing whole-command typed metadata proof, including its
@@ -86,6 +111,32 @@ if metadata is not None:
         sys.exit(0)
     print('BLOCKED: metadata-comment lane requires one literal supported body-only command; state operations and shell composition retain their own checks.', file=sys.stderr)
     sys.exit(2)
+
+# Shape checks above still apply; the prose and transition evidence below is
+# task-specific (#1913). Only one literal gh command qualifies: environment
+# prefixes other than the fixed safe set, shell composition and expansion keep
+# the existing checks.
+def _standalone_literal_gh(text):
+    from git_command import SAFE_ENV, literal_prefix
+    try:
+        assignments = set()
+        tokens = task_actions.shell_tokens(text, assignment_words=assignments)
+        if not tokens or any(operator or globs for _, operator, globs in tokens):
+            return False
+        for index, (word, _, _) in enumerate(tokens):
+            if not re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', word):
+                break
+            if index not in assignments:
+                return False
+        words, environment = literal_prefix([word for word, _, _ in tokens], strict=True)
+    except ValueError:
+        return False
+    return (bool(words) and words[0].rsplit('/', 1)[-1] == 'gh'
+            and all(name in SAFE_ENV for name in environment))
+
+
+if _standalone_literal_gh(command) and _task_unbound():
+    sys.exit(0)
 
 # A PR-creation description is not an existing lane's status transition.
 # This is only a status-text exemption: do not add PR creation to the shared

@@ -218,7 +218,7 @@ Failure handling is scoped to the action that failed. Do not pause the standing 
 | End a session / hand off work | `skills/session/wrap-up/SKILL.md` |
 | Spawn sub-sessions / delegate work to parallel agents | [rule:session-coordination], Dispatch protocol, plus [rule:tandem-agent] for role boundaries. Universal check #12 is the compatibility entry. |
 | Ask the operator questions or collect decisions | [skill:ask-questions] -- a survey: show the full list with the first question, then one question per turn. Ordinary answer-based dispatch waits until the last answer; explicit stops or action revocations apply immediately. Independent authorized work continues. Hubs also apply session-coordination:5. |
-| Receive a standing "work until X" instruction from user | Universal check #13 (standing-order continuity). Maintain running agents plus a runtime-available re-entry mechanism when one exists. Never go idle with pending work; never claim operator-visible cadence from async tools unless this deployment proves visibility. |
+| Receive a standing "work until X" instruction from user | Universal check #13 (standing-order continuity). Advance eligible parent criteria, verify any needed return to its owner, and claim operator-visible cadence only on a proven route. |
 | Recover from a magnum / enterprise-runner outage | `electinfo_claude_skills/skills/monitor-magnum/SKILL.md` |
 | A session seems stuck, silent, or stuck on a repeating error (rate limit, timeout, generic failure) that isn't clearing | [skill:stalled-session-recovery] -- inspect actual state and supported host controls before a bounded repair or successor; an observation timeout does not prove termination |
 | SSH to a shared server / launch a batch job / triage server health | `skills/infrastructure/ops/SKILL.md` |
@@ -272,20 +272,20 @@ These fire for every non-trivial action, regardless of whether a pattern above m
         "work_queue": ["#816", "#768"]
       }
       ```
-    - **Update:** Keep `work_queue` current as items complete.
-    - **Deactivation:** When the deadline passes, all work exhausts, or the user cancels, delete the file or set `"active": false`.
+    - **Update:** Keep `work_queue` current by reconciling each result against the original parent criteria; pick up eligible gaps and reuse active assignments.
+    - **Deactivation:** When the deadline passes, the parent outcome is accepted, or the user cancels, delete the file or set `"active": false`.
 
     ### Rules of the shift
 
-    a. **Idle state is a violation.** At no point during a standing order may the agent be idle — defined as: no running agents, no scheduled wakeup, no active tool call, AND pending work remains. All three absent simultaneously with work remaining is equivalent to ignoring a direct instruction.
+    a. **Idle state is a violation.** When authorized work is eligible within the available budget, start it or verify pickup by its owner. If only dependencies or budget holds remain, record their return condition and verify an existing return or escalate once.
 
-    b. **"No response requested" is never valid during a standing order.** The standing order IS the request. Only the user, the deadline, or the exhaustion of all work items terminates it. Stacked loop prompts, absence of user messages, and "the user said no response requested to an earlier message" are not termination signals.
+    b. **"No response requested" is never valid during a standing order.** The standing order IS the request. Only the user, the deadline, or verified acceptance of the parent outcome terminates it. Stacked loop prompts, absence of user messages, and "the user said no response requested to an earlier message" are not termination signals.
 
-    c. **Re-entry is mandatory, not optional, when the runtime supports it.** When the agent's turn ends with background agents still running, it MUST schedule a wakeup or other available re-entry mechanism. If no such mechanism exists, it must continue foreground work or leave durable external evidence of the blocked re-entry condition. Failure to arrange re-entry when a mechanism exists is the mechanical root cause of the overnight-idle incident. A scheduled re-entry is not proof of operator-visible chat cadence unless this deployment proves that surfacing.
+    c. **Re-entry is mandatory, not optional, when the runtime supports it.** When the agent's turn ends with background agents still running, it must verify the existing return or arrange one supported re-entry if needed. If no such mechanism exists, it must continue foreground work or leave durable external evidence of the blocked re-entry condition. Failure to arrange re-entry when a mechanism exists is the mechanical root cause of the overnight-idle incident. A scheduled re-entry is not proof of operator-visible chat cadence unless this deployment proves that surfacing.
 
     d. **Outcome-based delegation.** Keep the next eligible action owned and moving. Delegate only when the work is bounded, advances an assigned acceptance criterion, and can proceed independently without duplicating an owner or existing worker. Check current ownership and available capacity first. Do not spawn merely because resources allow or because a turn is ending; complete a useful in-scope step when that is the faster path.
 
-    e. **Progress-summary stops are violations.** A chat summary of completed work is not completion, not blockage, and not a handoff when pending work remains. If the operator's directive is to finish a queue (for example, "there should never be open issues" or "keep moving"), the next action after a status snapshot is to select and start the next open item in the same turn. Do not end on a status report unless all work items are exhausted, blocked with evidence, or the deadline/user terminates the order.
+    e. **Progress-summary stops are violations.** A chat summary of completed work is not completion, not blockage, and not a handoff when pending work remains. If the operator's directive is to finish a queue (for example, "there should never be open issues" or "keep moving"), the next action after a status snapshot is to select and start the next open item in the same turn. Do not end on a status report until the parent outcome is accepted, the remaining criteria have verified owners and returns or documented holds and escalations, or the deadline/user terminates the order.
 
     f. **Goal mode forbids intention feints.** Under a standing order, future-tense transition text is not work. A line like "continuing to #111 now," "I'll check the reviewer," or "watching release now" is valid only when the same response contains the tool call, durable re-entry mechanism, or falsifiable blocker that makes it true. If the next action is known, do the action before chatting about it. If the next action cannot be done, name the blocker and leave durable evidence. Do not end a turn on an announcement of intended work.
 
@@ -298,13 +298,14 @@ These fire for every non-trivial action, regardless of whether a pattern above m
     queue and acceptance criteria. Follow through on completed dependencies and
     start the next eligible in-scope item. Delegate only when independent work
     can advance in parallel without duplicating ownership. Update the signal
-    file work queue. Do not stop until the deadline or all assigned work is
-    exhausted.
+    file work queue. Respect holds, budgets, deadlines and operator stop. If only
+    held or already-owned work remains, verify its return or escalate a missing
+    route once and yield. Close on verified acceptance of the parent outcome.
     ```
 
     Do NOT use prompts like "check on progress" or "continue if needed" — these create an off-ramp the agent will take.
 
-    **Mechanical test:** if you are about to end a response during a standing order without either (a) a runtime-available re-entry mechanism in this response, (b) continued foreground work/tool activity, or (c) all work items exhausted, you are violating this check. If the response contains future-tense action text but no same-turn action, treat it as a failed goal-mode check. If no scheduler exists, name that as a blocker and produce durable evidence rather than pretending a hidden loop will notify the operator. The `standing-order-guard.sh` hook will remind you on the next turn, but you should not need the reminder.
+    **Before yielding:** check the remaining parent criteria against the dispositions in (a)–(e). Record the current result, verified return or scoped escalation in the existing task. The hook provides this reminder on the next turn.
 
     **Incident justification:** Epic #776 dogfood session (2026-05-28/29). Agent went idle 7 hours overnight (no ScheduleWakeup after last agent completed) and produced "No response requested" twice when loop prompts stacked up. Root cause: rules alone don't prevent the agent from rationalizing inaction. The signal file + hook injection makes the standing order mechanically persistent — it cannot be "forgotten" or rationalized away because it is re-injected on every turn.
 

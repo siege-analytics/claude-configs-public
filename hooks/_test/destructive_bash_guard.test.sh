@@ -73,6 +73,56 @@ expect_pass "(l) curl POST reaches task-specific authorization" "$HOOK" "$(make_
 expect_pass "(k2) gh issue create with evidence-chain override" "$HOOK" "$(make_payload 'gh issue create --title test [destructive-ok: Reason: posting artifact; Evidence: pipeline requires it; Falsification: if manual posting works, this is unnecessary]')"
 expect_pass "(l2) curl -X POST with evidence-chain override" "$HOOK" "$(make_payload 'curl -X POST https://example.com/api [destructive-ok: Reason: webhook test; Evidence: endpoint is staging; Falsification: if prod URL, should not call]')"
 
+# --- text written to a note is not execution ---
+
+note_payload() {
+    python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$1" "$TMP_REPO"
+}
+NL=$'\n'
+NOTE="cat > note.md <<'EOF'${NL}Later run kubectl apply -f job.yaml.${NL}EOF"
+expect_pass "(r1) note mentioning kubectl apply" "$HOOK" "$(note_payload "$NOTE")"
+expect_pass "(r2) note then issue comment from it" "$HOOK" "$(note_payload "$NOTE${NL}gh issue comment 5 --body-file note.md")"
+expect_pass "(r3) cd then note" "$HOOK" "$(note_payload "cd /tmp${NL}$NOTE")"
+expect_block "(r4) note then real kubectl apply" "$HOOK" "$(note_payload "$NOTE${NL}kubectl apply -f job.yaml")"
+expect_block "(r5) note then bash runs it" "$HOOK" "$(note_payload "$NOTE${NL}bash note.md")"
+expect_block "(r6) note then make runs it" "$HOOK" "$(note_payload "$NOTE${NL}make -f note.md")"
+expect_block "(r7) note piped to a shell" "$HOOK" "$(note_payload "$NOTE${NL}cat note.md | sh")"
+expect_block "(r8) shell heredoc" "$HOOK" "$(note_payload "bash <<'EOF'${NL}kubectl delete job x${NL}EOF")"
+expect_block "(r9) script file is not a note" "$HOOK" "$(note_payload "cat > run.sh <<'EOF'${NL}kubectl delete job x${NL}EOF")"
+expect_block "(r10) expanding heredoc runs substitution" "$HOOK" "$(note_payload "cat > note.md <<EOF${NL}\$(kubectl delete job x)${NL}EOF")"
+expect_block "(r11) same-line companion" "$HOOK" "$(note_payload "cat > note.md <<'EOF'; kubectl delete job x${NL}text${NL}EOF")"
+expect_block "(r12) unterminated heredoc" "$HOOK" "$(note_payload "cat > note.md <<'EOF'${NL}kubectl delete job x")"
+expect_block "(r13) substitution after the note" "$HOOK" "$(note_payload "$NOTE${NL}echo \$(sh note.md)")"
+
+mkdir -p "$TMP_REPO/bin"
+printf 'x\n' > "$TMP_REPO/bin/note.md" && chmod +x "$TMP_REPO/bin/note.md"
+printf 'x\n' > "$TMP_REPO/plain.md" && ln -s "$TMP_REPO/plain.md" "$TMP_REPO/link.md"
+printf 'x\n' > "$TMP_REPO/first.md" && ln "$TMP_REPO/first.md" "$TMP_REPO/second.md"
+note_to() { note_payload "${2:-}cat > $1 <<'EOF'${NL}kubectl apply -f job.yaml${NL}EOF${NL}gh pr view 5"; }
+expect_block "(r17) note onto an executable .md" "$HOOK" "$(note_to bin/note.md)"
+expect_block "(r18) cd then executable .md" "$HOOK" "$(note_to note.md "cd $TMP_REPO/bin${NL}")"
+expect_block "(r19) note through a symlink" "$HOOK" "$(note_to link.md)"
+expect_block "(r20) note onto a hard-linked file" "$HOOK" "$(note_to second.md)"
+expect_block "(r21) failed cd hides the destination" "$HOOK" "$(note_to bin/note.md "cd $TMP_REPO/missing${NL}")"
+mkdir -p "$TMP_REPO/run/sub" && printf 'x\n' > "$TMP_REPO/run/note.md" && chmod +x "$TMP_REPO/run/note.md"
+RUN_CD="cd $TMP_REPO/run${NL}cd"
+expect_block "(r23) parent of a missing directory" "$HOOK" "$(note_to note.md "$RUN_CD $TMP_REPO/run/missing/../sub${NL}")"
+expect_block "(r24) carriage return kept in the name" "$HOOK" "$(note_to note.md "$RUN_CD $TMP_REPO/run/sub"$'\r'"${NL}")"
+expect_block "(r25) relative cd can follow CDPATH" "$HOOK" "$(note_to note.md "$RUN_CD sub${NL}")"
+expect_block "(r26) cd to the previous directory" "$HOOK" "$(note_to note.md "$RUN_CD -${NL}")"
+mkdir -p "$TMP_REPO/far/away" && ln -s "$TMP_REPO/far/away" "$TMP_REPO/run/lnk"
+expect_block "(r28) parent of a linked directory" "$HOOK" "$(note_to note.md "$RUN_CD $TMP_REPO/run/lnk/..${NL}")"
+SAVED_HOME=$HOME
+export HOME=''
+expect_block "(r29) home path with an empty HOME" "$HOOK" "$(note_to note.md "$RUN_CD ~${NL}")"
+export HOME=$SAVED_HOME
+expect_pass "(r30) home path with a normal HOME" "$HOOK" "$(note_to new-note-r30.md "cd ~${NL}")"
+expect_pass "(r27) absolute cd to a directory without the note" "$HOOK" "$(note_to note.md "$RUN_CD $TMP_REPO/run/sub${NL}")"
+expect_pass "(r22) note onto an existing plain file" "$HOOK" "$(note_to plain.md)"
+expect_block "(r14) note copied onto an executable" "$HOOK" "$(note_payload "$NOTE${NL}cat note.md > /usr/local/bin/gh${NL}gh pr view 5")"
+expect_block "(r15) note copied to a script" "$HOOK" "$(note_payload "$NOTE${NL}cat note.md > run.sh")"
+expect_block "(r16) note appended to a git hook" "$HOOK" "$(note_payload "$NOTE${NL}head note.md >> .git/hooks/post-index-change")"
+
 # --- escape hatches ---
 
 # Trailer escape: add an Authorized: trailer to the latest commit.

@@ -87,6 +87,57 @@ class Gates(unittest.TestCase):
                 selected_env['CCP_TASK_ID'] = match.group(1)
         return subprocess.run(['bash', str(ROOT / 'hooks/bash/task-mutation-guard.sh')], input=json.dumps(craft_payload(tool_name=tool, cwd=str(cwd or self.repo), tool_input=ti)), env=selected_env, text=True, capture_output=True, timeout=120)
 
+    def test_unbound_needs_an_inspectable_current_session_inventory(self):
+        session = self.ws / 'sessions/one'
+        self.assertTrue(r.session_task_unbound(str(self.ws)))
+        with patch.dict(os.environ, {'CRAFT_SESSION_DIR': str(session.parent / 'missing')}):
+            self.assertFalse(r.session_task_unbound(str(self.ws)))
+        # Padding is stripped when the directory is resolved, so it must not hide the miss.
+        with patch.dict(os.environ, {'CRAFT_SESSION_DIR': f"  {session.parent / 'missing'} "}):
+            self.assertFalse(r.session_task_unbound(str(self.ws)))
+        with patch.dict(os.environ, {'CRAFT_SESSION_DIR': '', 'CLAUDE_SESSION_ID': 'fresh-native'}):
+            self.assertTrue(r.session_task_unbound(str(self.ws)))
+        gate = self.task('fixture-task', self.repo, status='completed', artifacts=False) / 'think-gate.json'
+        self.assertTrue(r.session_task_unbound(str(self.ws)))
+        (gate.parent.parent / '.DS_Store').write_bytes(b'')
+        self.assertTrue(r.session_task_unbound(str(self.ws)))
+        (gate.parent.parent / 'stray').write_bytes(b'')
+        self.assertFalse(r.session_task_unbound(str(self.ws)))
+        (gate.parent.parent / 'stray').unlink()
+        gate.write_text('{')
+        self.assertFalse(r.session_task_unbound(str(self.ws)))
+        gate.unlink()
+        self.assertFalse(r.session_task_unbound(str(self.ws)))
+
+    def test_unbound_requires_a_verified_legacy_retirement(self):
+        session = self.ws / 'sessions/one'
+        write(session / 'think-gate.json',
+              {'task_id': 'legacy-task', 'sessionId': 'one', 'status': 'implementing'})
+        claim = Path(r._canonical_claim(str(session), 'one', 'legacy-task'))
+        write(claim, {'task_id': 'legacy-task', 'sessionId': 'one'})
+        self.assertTrue(r.session_task_unbound(str(self.ws)))
+        claim.write_text('{}')
+        self.assertFalse(r.session_task_unbound(str(self.ws)))
+
+    def test_mismatched_anchor_keeps_session_identity_unresolved(self):
+        from session_anchor import verified_session_dir
+        session = self.ws / 'sessions/one'
+        write(session / 'meta/claude-turn-anchors.json',
+              {'anchors': {'turn': {'sdkSessionId': SDK_UUID}}})
+        other = 'abcd1234-0000-4000-8000-000000000000'
+        resolved = verified_session_dir(str(session), {'session_id': other})
+        with patch.dict(os.environ, {'CRAFT_SESSION_DIR': resolved}):
+            self.assertEqual(r.session_id_from_env(), '')
+            self.assertFalse(r.session_task_unbound(str(self.ws)))
+
+    def test_close_parser_returns_the_typed_option(self):
+        from task_actions import github_pr_task_mutation
+        base = ['gh', 'pr', 'close', '7']
+        self.assertFalse(github_pr_task_mutation(base)['delete_branch'])
+        for flag in ('-d', '--delete-branch', '-dcComplete'):
+            self.assertTrue(github_pr_task_mutation([*base, flag])['delete_branch'])
+        self.assertFalse(github_pr_task_mutation([*base, '-cDocumented'])['delete_branch'])
+
     def test_unbound_ordinary_shell_expansion_and_env_do_not_require_task(self):
         self.task('other-task', self.repo, status='on-hold')
         env = {key:value for key,value in self.env.items() if key != 'CCP_TASK_ID'}
@@ -148,10 +199,11 @@ class Gates(unittest.TestCase):
                                           env=env, text=True, capture_output=True, timeout=120))
         return results
 
-    def metadata_guard(self, name, command, cwd=None):
+    def metadata_guard(self, name, command, cwd=None, bound=False):
         payload = craft_payload(tool_name='Bash', cwd=str(cwd or self.ws), tool_input={'command': command})
+        env = dict(self.env, CCP_TASK_ID='example/target#123') if bound else self.env
         return subprocess.run(['bash', str(ROOT / 'hooks/bash' / name)], input=json.dumps(payload),
-                              env=self.env, text=True, capture_output=True, timeout=120)
+                              env=env, text=True, capture_output=True, timeout=120)
 
     def test_existing_remote_text_edits_need_no_task_gate(self):
         body = self.ws / 'sessions/one/data/body.md'
@@ -249,8 +301,11 @@ class Gates(unittest.TestCase):
             "gh api repos/example/target/issues/123 -X PATCH -f state=closed",
             "gh api repos/example/target/pulls/123 -X PATCH --input unreadable.json",
         ):
-            result = self.metadata_guard('coordinator-status-guard.sh', command)
+            # Transition evidence is task-specific (#1913): it is required
+            # with a selected Task, not from a session with none.
+            result = self.metadata_guard('coordinator-status-guard.sh', command, bound=True)
             self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(self.metadata_guard('coordinator-status-guard.sh', command).returncode, 0)
 
     def test_remote_metadata_unreadable_inputs_are_clear_failures(self):
         for path in (str(self.ws / 'missing.md'), '-', '/dev/null'):

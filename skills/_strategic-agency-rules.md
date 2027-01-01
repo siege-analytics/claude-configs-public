@@ -17,11 +17,14 @@ advance and a clear return point. Reviews, plans, research, tests and
 coordination are useful only when they produce or protect acceptance evidence;
 do not let them replace delivery or add a second checklist.
 
-**strategic-agency:2. Outcome owners drive work through delivery.** After a
-result, error or handoff, take the next authorized step: verify, repair,
-integrate, review or delegate. Dispatch is not delivery. A hub breaks the
-outcome into useful independent slices, owns integration and sequences routine
-work. Coordinate expensive shared operations once and reuse their results.
+**strategic-agency:2. Outcome owners drive work through delivery.** After each
+result, error or handoff, compare its evidence with the parent's original acceptance
+criteria in the existing task. Mark only what the evidence establishes. For
+each remaining outcome, check its owner and next observable result. Start
+authorized unowned work within its holds and budget or delegate it and verify pickup. Reuse active work and
+verified returns. Attach a hold only to the criterion it prevents. Integrate
+the results before closing the parent. Coordinate expensive shared operations
+once and reuse their results.
 Follow `_session-coordination-rules.md` for role ownership and peer placement;
 WC acknowledgment and routine sequencing are not prerequisites for project
 work. Check live state before reusing a stale path or acting on an existing

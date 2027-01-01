@@ -2113,7 +2113,7 @@ def github_pr_proposal(args, cwd: str):
             if not equal:
                 index += 1
         index += 1
-    if not required.issubset(present):
+    if not (required - {'--repo'}).issubset(present):
         return None
     fields, draft, labels = {}, False, []
     aliases = {'-R': '--repo', '-B': '--base', '-H': '--head', '-t': '--title', '-F': '--body-file', '-l': '--label'}
@@ -2146,8 +2146,11 @@ def github_pr_proposal(args, cwd: str):
         else:
             raise UnknownShape('unsupported PR proposal option; use literal source-review fields')
         index += 1
-    if set(fields) != {'--repo', '--base', '--head', '--title', '--body-file'}:
-        raise UnknownShape('source PR proposal requires repository, base, head, title and body file')
+    # An omitted --repo is gh's implicit checkout repository. The resolver
+    # proves it from the actual command cwd (single origin, no gh-resolved
+    # default) and refuses it under GH_REPO, exactly as for metadata posts.
+    if set(fields) - {'--repo'} != {'--base', '--head', '--title', '--body-file'}:
+        raise UnknownShape('source PR proposal requires base, head, title and body file')
     base, head = fields['--base'], fields['--head']
     # Normal work stays develop-first. The canonical production promotion is
     # the reviewed develop tip proposed directly to main. A promote/* branch
@@ -2170,7 +2173,7 @@ def github_pr_proposal(args, cwd: str):
                       and not head.endswith('/')
                       and subprocess.run(['git', 'check-ref-format', '--branch', head],
                                           capture_output=True, check=False).returncode == 0)
-    if (not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', fields['--repo'])
+    if (('--repo' in fields and not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', fields['--repo']))
             or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_./-]*', head)
             or not (valid_develop or valid_promotion or valid_named_promotion or valid_backport)
             or '..' in head or '@{' in head):
@@ -2179,7 +2182,7 @@ def github_pr_proposal(args, cwd: str):
     body = os.path.join(cwd, fields['--body-file'])
     if fields['--body-file'] == '-' or body.startswith(('/dev/', '/proc/')):
         raise UnknownShape('source PR proposal requires a literal regular body file')
-    return {'resource': 'pr', 'operation': 'create', 'repository': fields['--repo'].casefold(),
+    return {'resource': 'pr', 'operation': 'create', 'repository': fields.get('--repo', '').casefold(),
             'selector': None, 'head': head, 'base': base,
             'body_source': 'file', 'body_path': body, 'cwd': cwd}
 
@@ -2428,8 +2431,11 @@ def github_pr_task_mutation(args):
             head = args[i + 1]
         elif word.startswith('--match-head-commit='):
             head = word.split('=', 1)[1]
-    return {'resource': 'pr', 'operation': operation, 'issue': int(number),
-            'repository': repository.casefold(), 'head': head}
+    mutation = {'resource': 'pr', 'operation': operation, 'issue': int(number),
+                'repository': repository.casefold(), 'head': head}
+    if operation == 'close':
+        mutation['delete_branch'] = bool(seen & {'-d', '--delete-branch'})
+    return mutation
 
 
 def github_project_action(args):

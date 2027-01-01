@@ -495,6 +495,137 @@ def task_binding() -> str:
     return os.environ.get("CCP_TASK_ID", "").strip()
 
 
+# Explicit main-role PR bases keep the release-route proof even without a Task.
+MAIN_ROLE_BASES = frozenset({'main', 'master', 'prod', 'production', 'trunk', 'stable', 'release'})
+
+
+INACTIVE_TASK_STATES = frozenset({'disposed', 'complete', 'completed', 'done', 'done-awaiting-pr', 'parked', 'paused', 'on-hold'})
+
+
+def _inventory_record(path: str) -> dict:
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, 'rb') as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError('invalid Task inventory file')
+        raw = stream.read(1024 * 1024 + 1)
+    if len(raw) > 1024 * 1024:
+        raise ValueError('oversized Task inventory file')
+    record = json.loads(raw)
+    if not isinstance(record, dict):
+        raise ValueError('invalid Task inventory record')
+    return record
+
+
+def _task_records(sd: str, names: "list[str]") -> "list[tuple[str, bool]] | None":
+    """(path, is_legacy) for each Task record in one session directory.
+
+    None when the directory holds an entry that cannot be inspected safely.
+    """
+    if os.path.islink(sd):
+        return None
+    gates = [(os.path.join(sd, name), True) for name in names
+             if name.startswith('think-gate') and name.endswith('.json')]
+    if 'tasks' in names:
+        tasks = os.path.join(sd, 'tasks')
+        if os.path.islink(tasks):
+            return None
+        with os.scandir(tasks) as entries:
+            for entry in entries:
+                # Finder writes this file; a Task record is always a directory.
+                if entry.name == '.DS_Store' and entry.is_file(follow_symlinks=False):
+                    continue
+                if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
+                    return None
+                if entry.name == '.canonical':
+                    continue
+                gates.append((os.path.join(entry.path, 'think-gate.json'), False))
+    return gates
+
+
+def _other_tasks_inspectable(workspace: str, target: str) -> bool:
+    """True when every Task record except ``target`` can be read and identified.
+
+    The target itself may be malformed: repairing it is the point of the write.
+    """
+    sid = session_id_from_env()
+    if not sid:
+        return False
+    try:
+        for sd in session_dirs(workspace, sid):
+            if canonical(sd) == canonical(workspace):
+                continue
+            try:
+                names = os.listdir(sd)
+            except FileNotFoundError:
+                if os.path.lexists(sd):
+                    return False
+                continue
+            records = _task_records(sd, names)
+            if records is None:
+                return False
+            for path, _legacy in records:
+                if canonical(path) == canonical(target):
+                    continue
+                data = _inventory_record(path)
+                if not _gate_matches_session({'data': data}, sid) or not task_identity(data):
+                    return False
+    except (OSError, TypeError, ValueError):
+        return False
+    return True
+
+
+def session_task_unbound(workspace: str, command: str = "") -> bool:
+    """True only when no Task is selected for this action.
+
+    No CCP_TASK_ID in the environment or the command text, and no active Task
+    in this session's own task directories. Mutation guards are task-specific
+    (#1913): an unbound session has no Task scope to enforce, so a shell shape
+    a guard merely cannot parse is not by itself grounds to block. Guards still
+    block violations they positively identify.
+    """
+    if task_binding() or 'CCP_TASK_ID' in (command or ""):
+        return False
+    sid = session_id_from_env()
+    if not sid:
+        return False  # Unknown identity cannot show that no Task exists.
+    # A fresh native session may have no signal directory yet. Once a directory
+    # or Task record exists, inspection must succeed before this exception applies.
+    explicit_craft_dirs = {os.environ.get(name, '').strip() for name in ('CRAFT_SESSION_DIR', 'CRAFT_AGENT_SESSION_DIR')}
+    dirs = [sd for sd in session_dirs(workspace, sid) if canonical(sd) != canonical(workspace)]
+    try:
+        for sd in dirs:
+            try:
+                names = os.listdir(sd)
+            except FileNotFoundError:
+                if sd in explicit_craft_dirs or os.path.lexists(sd):
+                    return False
+                continue
+            gates = _task_records(sd, names)
+            if gates is None:
+                return False
+            for path, legacy in gates:
+                data = _inventory_record(path)
+                gate = {'data': data}
+                if not _gate_matches_session(gate, sid):
+                    return False
+                identity = task_identity(gate['data'])
+                if not identity:
+                    return False
+                if str(data.get('status', '')).lower() in INACTIVE_TASK_STATES:
+                    continue
+                if legacy:
+                    claims = [_canonical_claim(d, sid, identity) for d in dirs
+                              if _canonical_seen(d, sid, identity, workspace)]
+                    expected = {'task_id': identity, 'sessionId': sid}
+                    if claims and all(path == canonical(path) and _inventory_record(path) == expected
+                                      for path in claims):
+                        continue
+                return False
+    except (OSError, TypeError, ValueError):
+        return False
+    return True
+
+
 def _gate_matches_ticket(loaded: dict, current_ticket: str, *, require_explicit: bool = False) -> bool:
     identity = task_identity(loaded.get("data", {}))
     return identity == current_ticket if current_ticket else not require_explicit
@@ -627,9 +758,7 @@ def _session_thinks(workspace: str, session_id: str = "") -> list[dict]:
                 seen.add(canonical(path))
     # Per-task canonical claims survive individual gate cleanup. Other legacy
     # tasks remain independent; no session-wide namespace switch is used.
-    return [g for g in result if str(g['data'].get('status', '')).lower() not in
-            {'disposed', 'complete', 'completed', 'done', 'done-awaiting-pr',
-             'parked', 'paused', 'on-hold'}]
+    return [g for g in result if str(g['data'].get('status', '')).lower() not in INACTIVE_TASK_STATES]
 
 
 def _gate_matches_session(loaded: dict, session_id: str) -> bool:
@@ -1104,6 +1233,10 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
                 subprocess.SubprocessError) as exc:
             label = 'Queue enqueue denied: ' if re.match(r'^\s*gh\s+api\s', command) else 'Pinned merge denied: '
             return {'read_only': False, 'paths': [], 'gate': None, 'error': label + str(exc)}
+    if command and ('GH_HOST' in command or 'GH_REPO' in command):
+        from github_metadata_comment import redirects_metadata
+        if redirects_metadata(command):
+            return {'gate': None, 'error': 'Inline GitHub routing overrides are unsupported for remote metadata writes.'}
     shape = action(command, cwd) if command else {"read_only": False, "paths": [canonical(ti.get("file_path") or ti.get("notebook_path") or ti.get("path") or cwd, cwd)]}
     if shape.get('task_gate_bootstrap_error'):
         return {**shape, 'gate': None, 'error': 'Planned Task bootstrap: ' + shape['task_gate_bootstrap_error']}
@@ -1207,7 +1340,25 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
     if shape.get("binding") and task_binding() and shape["binding"] != task_binding():
         return {**shape, "gate": None, "error": "Conflicting explicit task bindings."}
     control_targets = [path for path in shape['paths'] if task_control_path(workspace, path)]
-    if any(not task_control_matches(workspace, path, binding, session_id_from_env()) for path in control_targets):
+    # A session owns its own Task files (#1913): with no explicit binding it may
+    # update any existing Task file under its own sessions/<id>/tasks/. New
+    # Tasks keep the bootstrap route, a binding still restricts writes to the
+    # named Task, and other sessions' files stay closed.
+    def own_existing_task_file(path):
+        # Only a Task's own think-gate.json, and only when it is this
+        # session's sole active Task (or the session has none active, as when
+        # reopening a parked one). Receipts such as test-gate.json stay bound.
+        if (binding or os.path.basename(path) != 'think-gate.json' or not os.path.isfile(path)
+                or not own_session_path(workspace, path)):
+            return False
+        # A record that cannot be read may be another active Task.
+        if not _other_tasks_inspectable(workspace, path):
+            return False
+        active = _session_thinks(workspace)
+        return not active or len(active) == 1 and canonical(active[0]['path']) == canonical(path)
+    if any(not (task_control_matches(workspace, path, binding, session_id_from_env())
+                or own_existing_task_file(path))
+           for path in control_targets):
         return {**shape, 'gate': None,
                 'error': 'Task control files require the matching explicit Task identity and valid session.\n' + task_bootstrap_help(workspace)}
     managed_shape = shape.get('self_managed_shape', not command)
@@ -1240,7 +1391,8 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
                 or shape.get('test_receipt_output')) and not binding:
             return {**shape, 'gate': None,
                     'error': 'This external mutation requires an explicit task binding and its task-specific authorization.'}
-        if not binding and any(task_control_path(workspace, path) for path in shape['paths']):
+        if not binding and any(task_control_path(workspace, path) and not own_existing_task_file(path)
+                               for path in shape['paths']):
             return {**shape, 'gate': None,
                     'error': 'Task control files require a valid current session and explicit Task identity.'}
         if not binding and any(session_tree_path(workspace, path)
@@ -1343,6 +1495,47 @@ def _authorized_backport_proposal(data: dict, target: dict, root: str, git_envir
     return resolved.returncode == 0 and resolved.stdout.strip() == commit
 
 
+def safe_proposal_body(body: str) -> bool:
+    """Validate a bounded local text file before a proposal can publish it."""
+    sensitive = r'(?:\.env(?:$|\.)|credentials\.json|service-account.*\.json|\.(?:pem|key|p12|pfx)$|id_rsa|id_ed25519|token\.json|\.secrets?$|^\.(?:git|ssh|aws|gnupg)$)'
+    if (not os.path.isabs(body) or os.path.abspath(body) != canonical(body)
+            or any(re.search(sensitive, part, re.I) for part in body.split(os.sep))):
+        return False
+    try:
+        fd = os.open(body, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        with os.fdopen(fd, 'rb') as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 1024 * 1024:
+                return False
+            content = stream.read(1024 * 1024 + 1)
+        content.decode('utf-8')
+        return len(content) <= 1024 * 1024 and b'\0' not in content
+    except (OSError, ValueError, UnicodeError):
+        return False
+
+
+def unbound_file_proposal(workspace: str, command: str, cwd: str) -> bool:
+    """Prove one gh develop proposal with a quoted literal cat body, without executing it."""
+    from task_actions import github_pr_proposal
+    if not os.path.isabs(cwd) or '\n' in command or '\r' in command:
+        return False
+    try:
+        # Require actual whitespace around the single quoted operand. All
+        # remaining source must consist of literal, unquoted shell words.
+        body = re.compile(r'(?<!\S)--body[ \t]+"\$\(cat ([A-Za-z0-9_][A-Za-z0-9_./-]*)\)"(?=[ \t]|$)')
+        literal, count = body.subn(lambda match: '--body-file ' + match[1], command)
+        if count != 1 or not re.fullmatch(r'[A-Za-z0-9_./:=, \t-]+', literal):
+            return False
+        words = literal.split()
+        proposal = github_pr_proposal(words, cwd)
+        if not proposal or proposal['base'] != 'develop':
+            return False
+        selection = select_metadata_post_task(workspace, {'paths': [], 'metadata_posts': [proposal]})
+        return bool(selection.get('task_gate_absent'))
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def select_metadata_post_task(workspace: str, shape: dict) -> dict:
     """Bind descriptive remote posts to existing own-Task repository authority.
 
@@ -1418,6 +1611,30 @@ def select_metadata_post_task(workspace: str, shape: dict) -> dict:
         except (OSError, subprocess.SubprocessError, ValueError):
             return ''
 
+    if (not binding and not shape.get('paths')
+            and not any(target.get('resource') == 'pr' and target.get('operation') == 'create'
+                        and target.get('base') in MAIN_ROLE_BASES for target in shape['metadata_posts'])
+            and session_task_unbound(workspace)):
+        for target in shape['metadata_posts']:
+            if target.get('operation') != 'create' or target.get('resource') != 'pr':
+                continue
+            body = target.get('body_path', '')
+            # An unbound proposal may use its proven checkout or its own session
+            # data folder. Never substitute the process cwd for a verified root.
+            command_dir = target.get('cwd', '')
+            root = _toplevel(command_dir, git_environment=_metadata_git_environment()) if command_dir else ''
+            private = own_session_data_root(workspace)
+            destination = target['repository'] or implicit_repository(command_dir)
+            checkout_body = root and destination and repository(root) == destination and _within(body, root)
+            session_body = private and _within(body, private) and own_session_path(workspace, body, directory=True)
+            if not destination or not (checkout_body or session_body) or not safe_proposal_body(body):
+                return deny('a proposal requires a safe text body in its checkout or own session data')
+        # Mutation guards are task-specific (#1913). With no selected Task in
+        # this session there is no scope to enforce, so a remote-only post
+        # takes the same outcome as unbound local work. A main-role proposal
+        # keeps its release-route proof.
+        return {'gate': None, 'error': '', 'task_gate_absent': True}
+
     owners = []
     for gate in _session_thinks(workspace):
         data = gate['data']; identity = task_identity(data)
@@ -1467,22 +1684,7 @@ def select_metadata_post_task(workspace: str, shape: dict) -> dict:
                 if len(source_roots) != 1 or not (any(_within(body, root) for root in source_roots)
                         or private and _within(body, private) and own_session_path(workspace, body, directory=True)):
                     matched = False; break
-                sensitive = r'(?:\.env(?:$|\.)|credentials\.json|service-account.*\.json|\.(?:pem|key|p12|pfx)$|id_rsa|id_ed25519|token\.json|\.secrets?$|^\.(?:git|ssh|aws|gnupg)$)'
-                if any(re.search(sensitive, part, re.I) for part in body.split(os.sep)):
-                    matched = False; break
-                try:
-                    if os.path.abspath(body) != canonical(body):
-                        matched = False; break
-                    fd = os.open(body, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-                    with os.fdopen(fd, 'rb') as stream:
-                        info = os.fstat(stream.fileno())
-                        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 1024 * 1024:
-                            matched = False; break
-                        content = stream.read(1024 * 1024 + 1)
-                    if len(content) > 1024 * 1024 or b'\0' in content:
-                        matched = False; break
-                    content.decode('utf-8')
-                except (OSError, ValueError, UnicodeError):
+                if not safe_proposal_body(body):
                     matched = False; break
                 continue
             own_ticket = bool(ticket and target['resource'] == 'issue' and target['operation'] == 'comment'
@@ -1558,6 +1760,13 @@ def select_review_task(workspace: str, shape: dict, cwd: str, command: str = '')
         return deny('one bounded review operation per invocation required')
     target = shape['review_actions'][0]
     approval = target['kind'] == 'approve-pr'
+    if (not approval and not binding and not shape.get('paths')
+            and not any(shape.get(key) for key in ('remote_hosts', 'remote_repos', 'remote_actions',
+                                                    'metadata_posts', 'task_mutations'))
+            and session_task_unbound(workspace)):
+        # Task-specific scope (#1913): no Task in this session means no review
+        # grant to enforce. Approval keeps its operator-installed actor grant.
+        return {'gate': None, 'error': '', 'task_gate_absent': True}
     if approval and (not binding or shape.get('paths') or shape.get('remote_repos') or shape.get('remote_hosts')
                      or shape.get('metadata_posts') or shape.get('task_mutations')):
         return deny('approval needs one literal action and explicit own Task binding')
@@ -2171,8 +2380,6 @@ def select_issue_task_mutation(workspace: str, shape: dict) -> dict:
     if not session_id_from_env():
         return deny('verified current-session identity required.')
     binding = shape.get('binding') or task_binding()
-    if not binding:
-        return deny('select the exact issue Task before changing its state.')
     if shape.get('binding') and task_binding() and shape['binding'] != task_binding():
         return deny('conflicting explicit Task bindings.')
     if ((os.environ.get('GH_HOST') or 'github.com').casefold() != 'github.com'
@@ -2181,6 +2388,11 @@ def select_issue_task_mutation(workspace: str, shape: dict) -> dict:
     mutations = shape.get('task_mutations', [])
     if len(mutations) != 1:
         return deny('one literal issue state change per invocation is required.')
+    if not binding and session_task_unbound(workspace):
+        # Task-specific scope (#1913): no Task in this session, nothing to bind.
+        return {'gate': None, 'error': '', 'task_gate_absent': True}
+    if not binding:
+        return deny('select the exact issue Task before changing its state.')
     target = mutations[0]
     owners = [gate for gate in _session_thinks(workspace)
               if task_identity(gate['data']) == binding]
@@ -2211,8 +2423,6 @@ def select_pr_task_mutation(workspace: str, shape: dict, command: str = '', cwd:
     if not session_id_from_env():
         return deny('verified current-session identity required.')
     binding = shape.get('binding') or task_binding()
-    if not binding:
-        return deny('select the exact Task before changing a pull request.')
     if shape.get('binding') and task_binding() and shape['binding'] != task_binding():
         return deny('conflicting explicit Task bindings.')
     if (os.environ.get('GH_HOST') or 'github.com').casefold() != 'github.com' or os.environ.get('GH_REPO'):
@@ -2221,14 +2431,27 @@ def select_pr_task_mutation(workspace: str, shape: dict, command: str = '', cwd:
     if len(mutations) != 1:
         return deny('one literal PR operation is required.')
     target = mutations[0]
+    # The typed parser owns option normalization, including clustered aliases.
+    deletes_branch = target.get('delete_branch', False)
+    if (target['operation'] != 'merge' and not deletes_branch
+            and not binding and session_task_unbound(workspace)):
+        # Task-specific scope (#1913): marking ready, closing or reopening a
+        # PR from a session with no Task has no Task scope to enforce. Merges
+        # keep the queue or head-pinned Task route: that proof binds the
+        # reviewed head and refuses --admin outside a Task worktree.
+        return {'gate': None, 'error': '', 'task_gate_absent': True}
+    if not binding:
+        return deny('select the exact Task before changing a pull request.')
     owners = [gate for gate in _session_thinks(workspace)
               if task_identity(gate['data']) == binding]
     if len(owners) != 1:
         return deny('one unambiguous current-session Task is required.')
     gate = owners[0]
     data = gate['data']
-    if data.get('status') != 'implementing':
-        return deny('the selected Task must be implementing.')
+    # Marking ready and merging follow implementation; a Task already in its
+    # verifying phase still owns its PR (#1913).
+    if data.get('status') not in {'implementing', 'verifying'}:
+        return deny('the selected Task must be implementing or verifying.')
     role = str(data.get('role', '')).casefold()
     if re.search(r'read.only|review.only', role) or role in {'reviewer', 'observer', 'comment-only'}:
         return deny('the selected Task role does not authorize PR state changes.')
@@ -2433,6 +2656,8 @@ def main():
     parser.add_argument("--session-id", default="")
     parser.add_argument("--session-value", action="store_true", help="Print resolved runtime session identity without gate lookup")
     parser.add_argument("--session-known", action="store_true", help="Return 1 if a current session id is resolvable, else 0")
+    parser.add_argument("--unbound-file-proposal", metavar="CWD", help="Check a standalone develop proposal with a literal quoted file body")
+    parser.add_argument("--task-unbound", action="store_true", help="Read a command on stdin; print 1 when no Task is selected for it, else 0 (#1913)")
     parser.add_argument("--session-gate", action="store_true", help="Resolve <gate-name>.json from the current session's own signal dir only, no repo binding (#926)")
     parser.add_argument("--session-scoped", action="store_true", help="With --resolve-many: resolve from the session dir only; no --repo-root required (#926)")
     parser.add_argument("--project", action="store_true", help="Print the project slug for --repo-root (or 'umbrella')")
@@ -2456,6 +2681,15 @@ def main():
     if args.write_dir:
         think = find_gate_for_repo(args.workspace, args.repo_root, session_id=args.session_id) if args.repo_root else find_session_gate(args.workspace, session_id=args.session_id)
         print(write_directory(think, args.workspace, args.session_id) if think else "")
+        return
+    if args.unbound_file_proposal is not None:
+        print("1" if unbound_file_proposal(args.workspace, sys.stdin.read(), args.unbound_file_proposal) else "0")
+        return
+    if args.task_unbound:
+        try:
+            print("1" if session_task_unbound(args.workspace, sys.stdin.read()) else "0")
+        except Exception:
+            print("0")  # Unknown Task presence keeps each guard's strict path.
         return
     if args.session_known:
         print("1" if (args.session_id or session_id_from_env()) else "0")

@@ -134,6 +134,7 @@ def verified_session_dir(env_dir: str, payload) -> str:
             return candidate
     if not own:
         return env_dir  # no anchor names this dir's session either way
+    os.environ["CCP_CRAFT_ROUTER_SESSION_UNRESOLVED"] = "1"
     return os.path.join(parent, uuid)
 
 
