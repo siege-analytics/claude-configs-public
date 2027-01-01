@@ -37,6 +37,16 @@ def main():
                   ("Repair", "Rerun", "Rewrite", "Update", "Patch", "Test"))):
   job=M.select(manifest,inventory,prompt,"electinfo/airflow")
   assert [item["slug"] for item in job["selected"]]==["pipeline-jobs"],(prompt,job)
+ for prompt in ("Fix the FEC parser so unparsed lines are recorded", "Fix the pipeline writer so a retry does not duplicate rows",
+                "Debug the silver writer", "Repair the silver writer", "Implement the publication step for the gold tables",
+                "Fix the data pipeline so reruns are safe", "Fix the partition publication step"):
+  job=M.select(manifest,inventory,prompt,"electinfo/airflow")
+  assert [item["slug"] for item in job["selected"]]==["pipeline-jobs"],(prompt,job)
+ for prompt in ("What is the status of the data pipeline?", "Is the silver writer running?", "Fix the argument parser in the CLI",
+                "Fix the markdown parser", "Fix the CI pipeline", "Review the README wording",
+                "Fix the publication step for the newsroom newsletter", "Fix the publication step for the Python package release"):
+  job=M.select(manifest,inventory,prompt,"electinfo/airflow")
+  assert "pipeline-jobs" not in [item["slug"] for item in job["selected"]],(prompt,job)
  known,_=M.inventory_maps(inventory)
  M.validate_manifest({"routes":[{"id":"pattern-only","priority":1,"skills":["python"],"match_patterns":["x"]}]},known)
  try: M.validate_manifest({"routes":[{"id":"no-signal","priority":1,"skills":["python"],"verbs":["fix"]}]},known)

@@ -678,7 +678,19 @@
         "recurring pipeline job",
         "etl job",
         "batch data processing job",
-        "schedule pipeline"
+        "schedule pipeline",
+        "data pipeline",
+        "pipeline writer",
+        "pipeline parser",
+        "fec parser",
+        "filing parser",
+        "bronze writer",
+        "silver writer",
+        "gold writer"
+      ],
+      "match_patterns": [
+        "\\b(?:data|tables?|partitions?|bronze|silver|gold|warehouse|parquet|delta) publication step\\b",
+        "\\bpublication step (?:for|of|to|in|into) (?:the |our |each |every )?(?:[\\w-]+ ){0,2}(?:data|tables?|partitions?|bronze|silver|gold|warehouse|parquet|delta)\\b"
       ],
       "skills": [
         "pipeline-jobs"
@@ -700,6 +712,7 @@
         "register",
         "save",
         "load",
+        "repair",
         "analyze"
       ],
       "exclude_terms": [

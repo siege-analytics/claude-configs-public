@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+### Changed: recovery and bad-input evidence for pipeline changes (#1941)
+
+- The pipeline job standard asks for a recovery test and a bad-input test when a production parser, writer or publication step changes. Each case applies only where the source and consumer contract make it possible. This is review guidance and is not enforced by a hook or CI job.
+- The standard now loads for requests such as "fix the FEC parser", "repair the silver writer" and "implement the publication step for the gold tables".
+
 ### Added: changed Python tests that cannot fail are blocked (#1939)
 
 - The fingerprint scanner reports a changed test with no assertion, an always-true assertion, or a patch over the only function it calls. The push hook and this repository's CI stop on it; untouched tests are not reported. `# noqa: writing-tests-1 <reason>` records a deliberate exception.

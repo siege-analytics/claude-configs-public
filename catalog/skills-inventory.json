@@ -11049,10 +11049,10 @@
     },
     {
       "canonical_source": "skills/pipeline-jobs/SKILL.md",
-      "characters": 2427,
-      "content_sha256": "5d4aa48ecfdaa4297dbc0e996e22169513f391efbe78213159ba5e373f9ba876",
+      "characters": 4420,
+      "content_sha256": "9a21424af6b2fb32eb8d63648ed01c45970ce6487d7aeb19d1f0e68aa85ad63c",
       "description": "Pipeline job pattern. TRIGGER: writing data pipeline scripts, Rundeck jobs, Airflow DAGs, or scheduled data processing. Python first, scheduler second.",
-      "estimated_tokens": 607,
+      "estimated_tokens": 1105,
       "frontmatter_name": "pipeline-jobs",
       "generated_outputs": [
         "dist/nested/skills/pipeline-jobs",
@@ -11077,7 +11077,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 22,
+      "lines": 29,
       "owner": [
         "unknown"
       ],
@@ -11086,9 +11086,9 @@
         "completeness": 0,
         "cross_references": 50,
         "grade": "F",
-        "provenance": 0,
+        "provenance": 20,
         "structure": 85.0,
-        "total": 33.75
+        "total": 38.75
       },
       "rule_definitions": [],
       "slug": "pipeline-jobs",
@@ -13412,9 +13412,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2476661,
+    "characters": 2478654,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 619238,
+    "estimated_tokens": 619736,
     "item_count": 201,
     "kind_counts": {
       "project-rule": 1,
@@ -13435,7 +13435,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1296327,
-      "unclassified": 1081228
+      "unclassified": 1083221
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13447,7 +13447,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324109,
-      "unclassified": 270346
+      "unclassified": 270844
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 197,
