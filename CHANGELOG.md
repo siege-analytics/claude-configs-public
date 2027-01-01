@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+### Added: changed Python tests that cannot fail are blocked (#1939)
+
+- The fingerprint scanner reports a changed test with no assertion, an always-true assertion, or a patch over the only function it calls. The push hook and this repository's CI stop on it; untouched tests are not reported. `# noqa: writing-tests-1 <reason>` records a deliberate exception.
+- `writing-tests` now says "block" only for these checks. The other named smells are marked review only.
+
 - Reconcile existing exact-owned duplicate native skills in the standard shared user discovery root, and report preserved conflicts alongside the Codex installation receipt (#1804).
 
 ### Fixed: literal curl download output path (#1866)

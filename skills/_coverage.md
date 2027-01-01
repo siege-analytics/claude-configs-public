@@ -117,12 +117,20 @@ originating_arc = { session-id = "260502-vital-channel", incident-name = "v1.6.0
 
 [[failure_mode]]
 name = "tests-that-pass-on-broken-production"
-description = "Tests that pass even when the implementation is reverted; tests that re-implement the production algorithm in the test body."
+description = "Tests that pass even when the implementation is reverted, for example because an assertion is never reached or cannot tell a wrong result apart; tests that re-implement the production algorithm in the test body."
 rule_id = ["writing-tests:1"]
 enforcement = "code-review"
 tooling_status = "judgment"
-prevention_path = "needs: AST-walk per test file for module-import detection plus project-namespace config"
+prevention_path = "needs: mutation testing, because whether a test notices a wrong result requires running the code"
 originating_arc = { session-id = "260502-vital-channel", incident-name = "extended-siege-utilities-arc" }
+
+[[failure_mode]]
+name = "tests-that-cannot-fail"
+description = "Changed Python tests with no assertion, an assertion that is always true, or a patch over the only function the test calls. AST scanner, run on push and in this repository's CI; untouched tests are not reported."
+rule_id = ["writing-tests:1"]
+enforcement = "scanner"
+tooling_status = "mechanical"
+originating_arc = { session-id = "claude-configs-public#1939", incident-name = "siege-utilities-mutation-audit" }
 
 [[failure_mode]]
 name = "cargo-culted-test-shapes-across-modules"
@@ -425,7 +433,7 @@ originating_arc = { session-id = "260905-clever-quasar", incident-name = "strate
 
 ## Tooling-status summary
 
-- `mechanical` rows: 16 (writing-prose:1, :2, :3, :4; writing-code:2, :5, :7, :9, :12, :15; writing-tests:3; writing-tests:4 mock-without-spec; writing-claims:2, :3; writing-releases:2, :3, :4).
+- `mechanical` rows: 17 (writing-prose:1, :2, :3, :4; writing-code:2, :5, :7, :9, :12, :15; writing-tests:1 cannot-fail; writing-tests:3; writing-tests:4 mock-without-spec; writing-claims:2, :3; writing-releases:2, :3, :4).
 - `judgment` rows: 29 (writing-code:1, :3, :4, :6, :8, :10, :11, :13, :14; writing-tests:1, :2, :4 shape-correct-mock-without-real-exceptions, :4 mock-without-spec, :4 fixture-without-real-response, :5, :7; writing-claims:1, :3; writing-releases:2, :5; session-coordination:5, :6, :7, :8, :9; tandem-agent:1, :2, :3, :4, :5, :6; standing-approval:4; work-item-ownership:2; strategic-agency:1, :2, :3, :4; counted by failure-mode row, so dual-coverage rows list each covering rule but count once).
 - `gap` rows: 1 (writing-releases:1, pending public-surface differ at upstream issue #51).
 

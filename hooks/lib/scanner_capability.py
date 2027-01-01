@@ -10,9 +10,9 @@ import subprocess
 # Reviewed source-generation closure: refresh these digests with actual
 # scanner/adapter changes in the same reviewed source change, never at runtime.
 CLOSURE = {
-    'skills/detect-ai-fingerprints/scan.sh':'a69df093ed7a84a0a0864250927857d8294df21cffc6e50c9d8a1de663616fb8',
-    'skills/detect-ai-fingerprints/scan_snapshot.py':'7003c6ca9c30cd394b7dfe1121a9b6707dedc6dd512f9ea4a96bdb1a25a8740f',
-    'skills/detect-ai-fingerprints/scan_ast.py':'ad9faede7b7217eb8c31a2fabb8ba5dd57d876f347136f586b1b96f91c8ec7f4',
+    'skills/detect-ai-fingerprints/scan.sh':'130c4ebb9f0b0fddf8a98871d70747c261ecce31cb7e702354324e11bc937e24',
+    'skills/detect-ai-fingerprints/scan_snapshot.py':'f2be2ee3b6e9a4cfe7596335e7bac5fe6449d6864c17cd69323a8346f04d2308',
+    'skills/detect-ai-fingerprints/scan_ast.py':'f48fa4a58cd3c4a5ebbc2f1a2da9b13ffa30eaf7b746eff749df640e1e87a8a1',
 }
 
 class ScannerError(ValueError):
