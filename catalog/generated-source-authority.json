@@ -2245,29 +2245,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/pipeline-jobs",
           "file_count": 2,
-          "tree_sha256": "b4abd674e69106b236702963d9c4aaa05679bcedbbcfb5c3bad3a716d8435a15"
+          "tree_sha256": "4390e926f347817e5294312d07e733ea1261df4ea1ed5b235a983de5405f4365"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/pipeline-jobs",
           "file_count": 2,
-          "tree_sha256": "b4abd674e69106b236702963d9c4aaa05679bcedbbcfb5c3bad3a716d8435a15"
+          "tree_sha256": "4390e926f347817e5294312d07e733ea1261df4ea1ed5b235a983de5405f4365"
         },
         "flat": {
           "destination": "dist/flat/skills/pipeline-jobs",
           "file_count": 2,
-          "tree_sha256": "b4abd674e69106b236702963d9c4aaa05679bcedbbcfb5c3bad3a716d8435a15"
+          "tree_sha256": "4390e926f347817e5294312d07e733ea1261df4ea1ed5b235a983de5405f4365"
         },
         "nested": {
           "destination": "dist/nested/skills/pipeline-jobs",
           "file_count": 2,
-          "tree_sha256": "b4abd674e69106b236702963d9c4aaa05679bcedbbcfb5c3bad3a716d8435a15"
+          "tree_sha256": "4390e926f347817e5294312d07e733ea1261df4ea1ed5b235a983de5405f4365"
         }
       },
       "canonical_source": "skills/pipeline-jobs/SKILL.md",
       "kind": "skill",
       "slug": "pipeline-jobs",
       "source_file_count": 2,
-      "source_tree_sha256": "b4abd674e69106b236702963d9c4aaa05679bcedbbcfb5c3bad3a716d8435a15"
+      "source_tree_sha256": "4390e926f347817e5294312d07e733ea1261df4ea1ed5b235a983de5405f4365"
     },
     {
       "artifacts": {

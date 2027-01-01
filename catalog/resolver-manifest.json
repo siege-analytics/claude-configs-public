@@ -628,14 +628,12 @@
     {
       "id": "canonical-reconstruction-job",
       "priority": 77,
-      "terms": [
-        "canonical reconstruction airflow job"
-      ],
+      "split_sentences": true,
       "match_patterns": [
-        "(?:^|[.,:] )(?:[-*] |\\d+\\. )?(?:(?:can|could|would) you |please |now |let['\u2019]s |we need to )*(?:fix|repair|debug|implement|run|rerun|review|write|rewrite|update|patch|test|optimize|refactor|create|design|build)(?: and (?:fix|repair|debug|implement|run|rerun|review|write|rewrite|update|patch|test|optimize|refactor|create|design|build))? (?:the |this |a |our )?(?:(?:broken|failing|stale|fec) )*canonical[-_ ]reconstruction (?:job|pipeline)s?\\b(?! (?:run |job )?(?:status|history|results?|logs?|reports?|summary|readme|ticket|title|dashboard|docs|documentation|issue)\\b)"
+        "(?:^|[.,:] )(?:[-*] |\\d+\\. )?(?:(?:can|could|would) you |please |now |let['\u2019]s |we need to )*(?:fix|repair|debug|implement|run|rerun|review|write|rewrite|update|patch|test|optimize|refactor|create|design|build)(?: and (?:fix|repair|debug|implement|run|rerun|review|write|rewrite|update|patch|test|optimize|refactor|create|design|build))? (?:the |this |a |our )?(?:(?:broken|failing|stale|fec) )*canonical[-_ ]reconstruction (?:airflow )?(?:job|pipeline)s?\\b(?! (?:run |job )?(?:status|history|results?|logs?|reports?|summary|readme|ticket|title|dashboard|docs|documentation|issue)\\b)"
       ],
       "exclude_patterns": [
-        "\\b(?:do not|don['\\u2019]t|must not|should not|never|under no circumstances)\\b[^.]{0,80}\\bcanonical[-_ ]reconstruction (?:job|pipeline)|\\b(?:not now|no wait)\\b",
+        "\\b(?:do not|don['\\u2019]t|must not|should not|never|under no circumstances)\\b[^.]{0,80}\\bcanonical[-_ ]reconstruction (?:airflow )?(?:job|pipeline)|\\b(?:not now|no wait)\\b",
         "^(?:did|does|has|was|summarize|show)\\b"
       ],
       "skills": [

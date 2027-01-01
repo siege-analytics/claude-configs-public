@@ -126,6 +126,8 @@ If Rundeck disconnects during step 3, the process continues via nohup. The log f
 
 With `--check-only` the script exits 0 for new data, 1 for none and 2 for any failure, so a source outage is never read as "no updates".
 
+Pass the same source, output directory and load command to the check and to the run; they identify the job. Have the scheduler prevent overlapping runs, because runs that write the same file would overwrite each other.
+
 ```python
 #!/usr/bin/env python3
 """Check [source] for new data and download if available.
@@ -136,6 +138,8 @@ Schedule:   [frequency]
 """
 
 import argparse
+import hashlib
+import json
 import logging
 import sys
 from pathlib import Path
@@ -143,11 +147,36 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
-def check_for_updates(source: str, state_file: Path) -> tuple[bool, str]:
+def job_key(source: str, output_dir: Path, load_command: str | None) -> str:
+    """Identify this job, so its state never answers for a different one.
+
+    The load command is part of the key: a fetch-only run does not count as
+    done for a run that also loads. Hashing keeps any URL credentials out of
+    the state file.
+    """
+    parts = json.dumps([source, str(output_dir.resolve()), load_command])
+    return hashlib.sha256(parts.encode()).hexdigest()
+
+
+def read_state(state_file: Path) -> dict:
+    """Return the saved record, or an empty one if it is missing or unreadable."""
+    if not state_file.exists():
+        return {}
+    try:
+        state = json.loads(state_file.read_text())
+    except ValueError:
+        state = None
+    if not isinstance(state, dict):
+        logger.warning("Ignoring unreadable state file %s", state_file)
+        return {}
+    return state
+
+
+def check_for_updates(source: str, state_file: Path, key: str) -> tuple[bool, str]:
     """Return whether the source changed, and its current version marker.
 
     Compares the Last-Modified header (or equivalent) with the value saved
-    after the last successful run. A source without the header always counts
+    after this job's last successful run. A source without the header always counts
     as changed.
     """
     import requests
@@ -156,10 +185,9 @@ def check_for_updates(source: str, state_file: Path) -> tuple[bool, str]:
     resp.raise_for_status()
     remote_modified = resp.headers.get("Last-Modified", "")
 
-    if remote_modified and state_file.exists():
-        if remote_modified == state_file.read_text().strip():
-            logger.info("No new data (Last-Modified: %s)", remote_modified)
-            return False, remote_modified
+    if remote_modified and read_state(state_file) == {"job": key, "version": remote_modified}:
+        logger.info("No new data (Last-Modified: %s)", remote_modified)
+        return False, remote_modified
 
     logger.info("New data available (Last-Modified: %s)", remote_modified)
     return True, remote_modified
@@ -199,16 +227,16 @@ def load(file_path: Path, command: str) -> None:
     )
 
 
-def update_state(state_file: Path, version: str) -> None:
-    """Record the source version that was fetched and loaded."""
-    state_file.write_text(version)
+def update_state(state_file: Path, key: str, version: str) -> None:
+    """Record the source version this job has finished with."""
+    state_file.write_text(json.dumps({"job": key, "version": version}))
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True)
     parser.add_argument("--output-dir", type=Path, default=Path("/data/spatial"))
-    parser.add_argument("--state-file", type=Path, default=Path("/tmp/fetch-state.txt"))
+    parser.add_argument("--state-file", type=Path, help="Default: one file per job under /tmp")
     parser.add_argument("--load-command", help="Django management command to run after download")
     parser.add_argument("--check-only", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
@@ -221,7 +249,10 @@ def main() -> int:
     )
 
     try:
-        has_updates, version = check_for_updates(args.source, args.state_file)
+        key = job_key(args.source, args.output_dir, args.load_command)
+        state_file = args.state_file or Path(f"/tmp/fetch-state-{key[:16]}.json")
+
+        has_updates, version = check_for_updates(args.source, state_file, key)
 
         if args.check_only:
             return 0 if has_updates else 1
@@ -239,8 +270,8 @@ def main() -> int:
         if args.load_command:
             load(file_path, args.load_command)
 
-        # Save the version only after the load, so a failed run is retried.
-        update_state(args.state_file, version)
+        # Save the version last, so a failed fetch or load is retried.
+        update_state(state_file, key, version)
         logger.info("Done")
         return 0
     except Exception:
