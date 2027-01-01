@@ -137,7 +137,7 @@ Pass the same source, output directory and load command to the check and to the 
 
 - Keep credentials out of the source URL: error messages from `requests`, and the `-v` log, can include it.
 - The load command must already know where the file is; the script does not pass it the path.
-- The check compares the source with the last successful run. It does not notice that a downloaded file was later deleted; remove the state file to fetch again.
+- The check compares only the source's `Last-Modified` header with the last successful run. It does not notice content that changed under the same date, or that a downloaded file was later deleted; remove the state file to fetch again.
 - The check opens the download and closes it after reading the headers.
 - A source that sends neither a length nor chunks gives no sign that a download ended early; check the file before loading it.
 - A response sent with `Content-Encoding` is saved decompressed, whatever its file name.
@@ -304,6 +304,8 @@ def main() -> int:
                 logger.info("DRY RUN: would fetch into %s", args.output_dir)
                 return 0
 
+            # Forget the old version first, so that no failure below can leave it looking current.
+            state_file.unlink(missing_ok=True)
             file_path = save(resp, args.source, args.output_dir)
 
         if args.load_command:
