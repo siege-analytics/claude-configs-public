@@ -126,23 +126,33 @@ If Rundeck disconnects during step 3, the process continues via nohup. The log f
 
 With `--check-only` the script exits 0 for new data, 1 for none and 2 for any failure, so a source outage is never read as "no updates".
 
-Pass the same source, output directory and load command to the check and to the run; they identify the job. Have the scheduler prevent overlapping runs, because runs that write the same file would overwrite each other.
+Pass the same source, output directory and load command to the check and to the run; they identify the job. Give each job its own output directory, because two sources with the same file name would overwrite each other. Have the scheduler prevent overlapping runs of one job.
+
+- Keep credentials out of the source URL: error messages from `requests` can include it.
+- The load command must already know where the file is; the script does not pass it the path.
+- The check compares the source with the last successful run. It does not notice that a downloaded file was later deleted; remove the state file to fetch again.
+- A killed run can leave a hidden `.*.partial` file. Delete those when no run is active.
 
 ```python
 #!/usr/bin/env python3
 """Check [source] for new data and download if available.
 
-Reads from: [source URL/FTP]
-Writes to:  [local path or S3]
+Reads from: [HTTP(S) source URL]
+Writes to:  [local path]
 Schedule:   [frequency]
 """
+
+from __future__ import annotations
 
 import argparse
 import hashlib
 import json
 import logging
+import shlex
 import sys
+import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
@@ -197,20 +207,26 @@ def fetch(source: str, output_dir: Path) -> Path:
     """Download data from source."""
     import requests
 
+    filename = urlsplit(source).path.rsplit("/", 1)[-1]
+    if filename in ("", ".", ".."):
+        raise ValueError("The source URL must end in a file name")
     output_dir.mkdir(parents=True, exist_ok=True)
-    filename = source.rsplit("/", 1)[-1]
     output_path = output_dir / filename
 
-    logger.info("Downloading %s → %s", source, output_path)
+    logger.info("Downloading to %s", output_path)
     resp = requests.get(source, stream=True, timeout=300)
     resp.raise_for_status()
 
-    # Rename only when complete, so a dropped connection leaves no partial file under the final name.
-    partial = output_path.with_name(output_path.name + ".part")
-    with open(partial, "wb") as f:
-        for chunk in resp.iter_content(chunk_size=8192):
-            f.write(chunk)
-    partial.replace(output_path)
+    # Write under a unique name and rename only when complete, so a dropped connection
+    # leaves no partial file and no other download is overwritten on the way.
+    partial = output_dir / f".{uuid.uuid4().hex}.partial"
+    try:
+        with open(partial, "xb") as f:
+            for chunk in resp.iter_content(chunk_size=8192):
+                f.write(chunk)
+        partial.replace(output_path)
+    finally:
+        partial.unlink(missing_ok=True)
 
     logger.info("Downloaded %d bytes", output_path.stat().st_size)
     return output_path
@@ -222,20 +238,21 @@ def load(file_path: Path, command: str) -> None:
 
     logger.info("Loading via: python manage.py %s", command)
     subprocess.run(
-        ["python", "manage.py"] + command.split(),
+        ["python", "manage.py"] + shlex.split(command),
         check=True,
     )
 
 
 def update_state(state_file: Path, key: str, version: str) -> None:
     """Record the source version this job has finished with."""
+    state_file.parent.mkdir(parents=True, exist_ok=True)
     state_file.write_text(json.dumps({"job": key, "version": version}))
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True)
-    parser.add_argument("--output-dir", type=Path, default=Path("/data/spatial"))
+    parser.add_argument("--output-dir", type=Path, required=True, help="One directory per job")
     parser.add_argument("--state-file", type=Path, help="Default: one file per job under /tmp")
     parser.add_argument("--load-command", help="Django management command to run after download")
     parser.add_argument("--check-only", action="store_true")
@@ -262,7 +279,7 @@ def main() -> int:
             return 0
 
         if args.dry_run:
-            logger.info("DRY RUN: would fetch %s", args.source)
+            logger.info("DRY RUN: would fetch into %s", args.output_dir)
             return 0
 
         file_path = fetch(args.source, args.output_dir)
