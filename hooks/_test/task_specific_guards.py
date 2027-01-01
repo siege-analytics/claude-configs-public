@@ -10,6 +10,7 @@ Candidate commands never execute; only hook decisions are observed.
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import unittest
@@ -27,6 +28,12 @@ class TaskSpecificGuards(unittest.TestCase):
         self.f.setUp()
         self.addCleanup(self.f.tearDown)
         repo = self.f.repo
+        # The fixture directory is inside this checkout. Without its own Git
+        # directory, commands run from it would read the checkout's branch, and
+        # decisions would differ between a pull request and a push to main.
+        for args in (['init', '-q'], ['symbolic-ref', 'HEAD', 'refs/heads/feat/parent']):
+            subprocess.run(['git', '-C', str(repo.parent), *args], env=self.f.env, check=True,
+                           capture_output=True, timeout=60)
         git = lambda *a: subprocess.run(['git', '-C', str(repo), *a], env=self.f.env, check=True,
                                         capture_output=True, timeout=60)
         git('remote', 'add', 'origin', 'https://github.com/example/target.git')
@@ -84,6 +91,13 @@ class TaskSpecificGuards(unittest.TestCase):
                             'gh pr create --base main --head feat/x --title t --body "$(cat body.md)"')
         self.assertDecision(0, 'git/pr-base-guard.sh',
                             'gh pr create --base develop --head feat/x --title t --body "$(cat body.md)"')
+
+    def test_quoted_proposal_requires_local_regular_text(self):
+        command = 'gh pr create --base develop --head feat/x --title proposal --body "$(cat body.md)"'
+        self.assertDecision(0, 'git/pr-base-guard.sh', command)
+        self.assertDecision(2, 'git/pr-base-guard.sh', command + 'suffix')
+        (self.f.repo / 'body.md').write_bytes(bytes([0, 1, 2]))
+        self.assertDecision(2, 'git/pr-base-guard.sh', command)
 
     def test_unbound_unparseable_git_allows_but_findings_block(self):
         parent = self.f.repo.parent
@@ -256,6 +270,23 @@ class TaskSpecificGuards(unittest.TestCase):
         other = self.f.ws / 'sessions/one/tasks/other/think-gate.json'
         self.assertDecision(2, 'bash/task-mutation-guard.sh', '', tool='Write', path=other,
                             env=dict(self.f.env, CCP_TASK_ID='own/task#7'))
+
+    def test_own_task_file_needs_every_other_task_readable(self):
+        own = self.f.task('own/task#7', self.f.repo) / 'think-gate.json'
+        second = self.f.task('own/task#8', self.f.repo) / 'think-gate.json'
+        del self.f.env['CCP_TASK_ID']
+        write = lambda **extra: self.assertDecision(
+            extra.pop('code'), 'bash/task-mutation-guard.sh', '', tool='Write', path=own,
+            env=dict(self.f.env, **extra))
+        for unreadable in ('{', '[]', '{}'):
+            with self.subTest(unreadable=unreadable):
+                second.write_text(unreadable)
+                write(code=2)
+                write(code=0, CCP_TASK_ID='own/task#7')
+        # A malformed target can still be repaired when it is the only Task.
+        shutil.rmtree(second.parent)
+        own.write_text('{')
+        write(code=0)
 
     # --- A Task is selected ------------------------------------------------------
 

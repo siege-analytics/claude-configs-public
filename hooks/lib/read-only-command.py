@@ -232,6 +232,60 @@ def git_file_effects(words):
     return {'kind': 'archive', 'read_only': output is None, 'output': output}
 
 
+def git_option_fields(args, short_values="", long_values=(), short_optional="", long_optional=()):
+    """Yield options separately from operands, preserving value boundaries."""
+    i = 0
+    while i < len(args):
+        word = args[i]
+        i += 1
+        if word == "--":
+            for operand in args[i:]:
+                yield "", operand
+            break
+        if word.startswith("--"):
+            option, equal, value = word.partition("=")
+            # An exact optional-attached option wins over its longer,
+            # required-value sibling. Ambiguity cannot establish that the
+            # next argument is data and may be skipped.
+            name = option.lower()
+            separate_value = (name in long_values or
+                              long_opt(name, *long_values) and not long_opt(name, *long_optional))
+            if not equal and separate_value and i < len(args):
+                value = args[i]
+                i += 1
+            yield option, value
+        elif word.startswith("-") and len(word) > 1:
+            for index, letter in enumerate(word[1:], 2):
+                if letter in short_optional:
+                    yield "-" + letter, word[index:]
+                    break
+                if letter in short_values:
+                    value = word[index:]
+                    if not value and i < len(args):
+                        value = args[i]
+                        i += 1
+                    yield "-" + letter, value
+                    break
+                yield "-" + letter, ""
+        else:
+            yield "", word
+
+
+def git_fetch_fields(args, *, pull=False):
+    values = ("--depth", "--deepen", "--shallow-since", "--shallow-exclude", "--upload-pack",
+              "--server-option", "--filter", "--negotiation-tip", "--refmap",
+              "--submodule-prefix", "--recurse-submodules-default")
+    optional = ("--recurse-submodules",)
+    if pull:
+        return git_option_fields(args, "osX", values + ("--strategy", "--strategy-option", "--cleanup"),
+                                 short_optional="rSj", long_optional=optional + ("--jobs",))
+    return git_option_fields(args, "jo", values + ("--jobs",), long_optional=optional)
+
+
+def fetch_uses_stdin(args):
+    return any(long_opt(option, "--stdin") for option, _ in git_fetch_fields(args))
+
+
 def git_ok(args):
     # The version flag is global, repository-independent, and has no worktree
     # effects. Classify the exact form before repository-target resolution so
@@ -289,7 +343,7 @@ def git_ok(args):
     if sub == "hash-object":   # computes object names; only -w writes into the object store
         return not hash_object_writes(rest)
     if sub == "fetch":   # remote-tracking refs only: no refspec that names a local ref
-        return all(":" not in a and not a.startswith("+") for a in rest)
+        return not fetch_uses_stdin(rest) and all(":" not in a and not a.startswith("+") for a in rest)
     if sub == "branch":
         return all(a in {"-a", "-r", "-v", "-vv", "--list", "--show-current", "--contains", "--merged",
                          "--no-merged", "--all", "--remotes"} or not a.startswith("-") and rest and rest[0] in
@@ -1025,6 +1079,7 @@ def unsafe(words):
                                             "--remove-section", "--edit") or a == "-e" for a in rest):
             return True
         return (sub == "grep" and any(short_has(a, "O", "efABCm") for a in args)
+                or sub == "fetch" and fetch_uses_stdin(rest)
                 or sub in {"ls-remote", "fetch"} and any(short_has(a, "u", "jo") for a in args)
                 or sub == "hash-object" and hash_object_writes(args))
     if w == "gh" and any(long_opt(a, "--web") or short_has(a, "w", "HpqtRJLSB") for a in args[1:]):
