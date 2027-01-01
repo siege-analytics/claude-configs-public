@@ -8,13 +8,13 @@
     },
     "kernel": 5663,
     "legacy_root_resolver": 33793,
-    "legacy_rules_bundle": 350202,
+    "legacy_rules_bundle": 350706,
     "skill_resolver": 18166
   },
   "fixture_selected_content": {
     "explicit_overflow": {
-      "characters": 155419,
-      "estimated_tokens": 38857,
+      "characters": 155553,
+      "estimated_tokens": 38891,
       "items": 13
     },
     "generic": {
@@ -33,8 +33,8 @@
       "items": 2
     },
     "siege_utilities_review": {
-      "characters": 59153,
-      "estimated_tokens": 14789,
+      "characters": 59287,
+      "estimated_tokens": 14823,
       "items": 3
     }
   },

@@ -9,9 +9,11 @@
 # (optional-import callsite guards), writing-code:9 (silently-dropped
 # params, scoped visitor), writing-code:15 (unbounded blocking I/O,
 # incl. Popen chains + Session/Client instance methods + invalid literal
-# timeouts), writing-tests:5 (untested named exception handlers, cross-file,
-# incl. except* PEP 654), writing-releases:3 (deprecation msg format).
-# Not mechanized (judgment-bound): writing-code:1/3/5/6, writing-tests:1/2/4,
+# timeouts), writing-tests:1 (tests that cannot fail: no assertion, always-true
+# assertion, patched subject; changed tests only), writing-tests:5 (untested named
+# exception handlers, cross-file, incl. except* PEP 654), writing-releases:3 (deprecation msg format).
+# Not mechanized (judgment-bound): writing-code:1/3/5/6, writing-tests:2/4, whether a
+# writing-tests:1 assertion is strong enough,
 # writing-claims:1/3, writing-releases:1/2.
 # Selects index/PR objects or working-tree input based on flags.
 # Reports violations as <file>:<line>:<rule>:<excerpt>. Exit 0 clean, 1 findings,
@@ -21,6 +23,7 @@
 #   scan.sh                       # scan staged diff (git diff --cached)
 #   scan.sh --pr <number>         # scan a GitHub PR (requires gh)
 #   scan.sh --working             # scan working-tree diff (git diff)
+#   scan.sh --changed-tests <base> # only writing-tests:1, on tests HEAD changes since <base>
 #   scan.sh --message <text>      # scan a commit/PR message body for writing-prose / writing-claims violations
 #   scan.sh --message-file <path> # scan a commit/PR message body from a file
 #   scan.sh --commit-message-file <path> # scan full commit message; line 1 subject is exempt
@@ -365,6 +368,11 @@ while (( $# > 0 )); do
             mode="working"
             shift
             ;;
+        --changed-tests)
+            mode="range"
+            arg="${2:?--changed-tests requires a base revision}"
+            shift 2
+            ;;
         --message)
             mode="message-inline"
             arg="${2:?--message requires text}"
@@ -385,7 +393,7 @@ while (( $# > 0 )); do
             shift 2
             ;;
         -h|--help)
-            sed -n '2,22p' "$0"
+            sed -n '2,37p' "$0"
             exit 0
             ;;
         *)
@@ -396,7 +404,7 @@ while (( $# > 0 )); do
 done
 
 case "$mode" in
-    staged|working|pr)
+    staged|working|pr|range)
         if ! command -v python3 >/dev/null 2>&1; then
             echo "scan-source-error: python3 is required; scan incomplete" >&2
             exit 2
@@ -404,14 +412,21 @@ case "$mode" in
         snapshot_tmp=$(mktemp -d) || exit 2
         trap 'rm -rf "$snapshot_tmp"' EXIT
         snapshot="$snapshot_tmp/selection"
-        if ! python3 -I -B "$SCRIPT_DIR/scan_snapshot.py" --mode "$mode" --pr "$arg" --output "$snapshot"; then
+        if ! python3 -I -B "$SCRIPT_DIR/scan_snapshot.py" --mode "$mode" --pr "$arg" --base "$arg" --output "$snapshot"; then
             echo "scan incomplete: source selection failed" >&2
             exit 2
         fi
         if [[ -n "${SCANNER_SELECTION_OUTPUT:-}" ]]; then
             cp "$snapshot/selection.json" "$SCANNER_SELECTION_OUTPUT" || exit 2
         fi
-        scan_diff_stdin < "$snapshot/diff" || exit 2
+        # Inherited tests must not block unrelated work, so writing-tests:1
+        # reports only tests that this diff touches.
+        ast_args=(--changed-diff "$snapshot/python-diff")
+        if [[ "$mode" == "range" ]]; then
+            ast_args+=(--hollow-tests-only)
+        else
+            scan_diff_stdin < "$snapshot/diff" || exit 2
+        fi
         : > "$snapshot/selected-python-paths"
         while IFS= read -r -d '' f; do
             is_ignored "$f" && continue
@@ -420,14 +435,14 @@ case "$mode" in
         # Related tests and scanner config share the selected source tree. Only
         # the trusted scanner is executed; selected Python is parsed as data.
         if [[ -f "$snapshot/source/.claude/scanner-config.toml" ]]; then
-            ast_out=$(cd "$snapshot/source" && python3 -I -B "$SCRIPT_DIR/scan_ast.py" --config .claude/scanner-config.toml --files-from "$snapshot/selected-python-paths" 2>&1)
+            ast_out=$(cd "$snapshot/source" && python3 -I -B "$SCRIPT_DIR/scan_ast.py" "${ast_args[@]}" --config .claude/scanner-config.toml --files-from "$snapshot/selected-python-paths" 2>&1)
             ast_status=$?
         else
-            ast_out=$(cd "$snapshot/source" && python3 -I -B "$SCRIPT_DIR/scan_ast.py" --files-from "$snapshot/selected-python-paths" 2>&1)
+            ast_out=$(cd "$snapshot/source" && python3 -I -B "$SCRIPT_DIR/scan_ast.py" "${ast_args[@]}" --files-from "$snapshot/selected-python-paths" 2>&1)
             ast_status=$?
         fi
         [[ -n "$ast_out" ]] && printf '%s\n' "$ast_out"
-        ast_n=$(printf '%s\n' "$ast_out" | grep -cE ':writing-(code-(4|7|8|9|15)|tests-5|releases-3)' || true)
+        ast_n=$(printf '%s\n' "$ast_out" | grep -cE ':writing-(code-(4|7|8|9|15)|tests-(1|5)|releases-3)' || true)
         if [[ "$ast_status" -gt 1 ]] || { [[ "$ast_status" -eq 1 ]] && [[ "$ast_n" -eq 0 ]]; }; then
             echo "scan incomplete: AST scanner failed (exit $ast_status)" >&2
             exit 2
@@ -453,7 +468,11 @@ case "$mode" in
         ;;
 esac
 
-COVERAGE_NOTE='scanned: writing-prose:1-4 (stylistic; broader Unicode class), writing-code:2 (history references in code comments), writing-code:4 (Django ORM kwarg validation, same-file models; AST), writing-code:7 (silent error swallowing; AST), writing-code:8 (optional-import callsite guards; AST), writing-code:9 (silently-dropped parameters; AST scoped visitor), writing-code:15 (unbounded blocking I/O; AST, incl. Popen chains, Session/Client instance methods, invalid literal timeouts), writing-tests:3 (skip messages must be actionable), writing-tests:5 (untested named exception handlers, cross-file; AST), writing-claims:2 (countable claims need Verified-by trailer), rule citations in messages require Rule-executed evidence (#282), writing-releases:3 (deprecation messages need version+removal-keyword anchors; AST). Not mechanized (judgment-bound): writing-code:1/3/5/6, writing-tests:1/2/4, writing-claims:1/3, writing-releases:1/2.'
+COVERAGE_NOTE='scanned: writing-prose:1-4 (stylistic; broader Unicode class), writing-code:2 (history references in code comments), writing-code:4 (Django ORM kwarg validation, same-file models; AST), writing-code:7 (silent error swallowing; AST), writing-code:8 (optional-import callsite guards; AST), writing-code:9 (silently-dropped parameters; AST scoped visitor), writing-code:15 (unbounded blocking I/O; AST, incl. Popen chains, Session/Client instance methods, invalid literal timeouts), writing-tests:1 (changed Python tests that cannot fail: no assertion, always-true assertion, patched subject; AST), writing-tests:3 (skip messages must be actionable), writing-tests:5 (untested named exception handlers, cross-file; AST), writing-claims:2 (countable claims need Verified-by trailer), rule citations in messages require Rule-executed evidence (#282), writing-releases:3 (deprecation messages need version+removal-keyword anchors; AST). Not mechanized (judgment-bound): writing-code:1/3/5/6, writing-tests:2/4, writing-tests:1 assertion strength, writing-claims:1/3, writing-releases:1/2.'
+
+if [[ "$mode" == "range" ]]; then
+    COVERAGE_NOTE='scanned: writing-tests:1 only (changed Python tests that cannot fail: no assertion, always-true assertion, patched subject). No other rule ran.'
+fi
 
 if (( violations > 0 )); then
     # Summary to stderr to avoid bash 3.2 SIGSEGV on stdout buffer flush

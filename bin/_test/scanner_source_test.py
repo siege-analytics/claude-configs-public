@@ -63,6 +63,22 @@ class ScannerSourceTest(unittest.TestCase):
         script.chmod(0o755)
         self.env['PATH'] = str(folder) + ':' + self.env['PATH']
 
+    def test_hollow_test_scan_reports_unusable_helper_and_diff_as_incomplete(self):
+        self.write('tests/test_total.py', 'import helpers\ndef test_total():\n    helpers.check(1)\n')
+        self.git('add', 'tests/test_total.py')
+        for broken in (b'def check(:\n', b'# \xff\n'):
+            with self.subTest(broken=broken):
+                self.write('tests/helpers.py', broken); self.git('add', 'tests/helpers.py')
+                self.expect(self.scan(), 2, 'test helper unusable')
+                with self.assertRaises(ast_scanner.ScanInputError) as raised:
+                    ast_scanner._support_finder.__wrapped__(self.root / 'tests/helpers.py')
+                self.assertIsInstance(raised.exception.__cause__, (SyntaxError, UnicodeDecodeError))
+        self.write('tests/helpers.py', 'def check(value):\n    assert value\n'); self.git('add', 'tests/helpers.py')
+        self.expect(self.scan(), 0, 'clean. scanned:')
+        result = subprocess.run([sys.executable, str(SKILL / 'scan_ast.py'), '--changed-diff', 'missing.diff', 'client.py'],
+                                cwd=self.root, text=True, capture_output=True, timeout=30)
+        self.expect(result, 2, 'cannot read changed diff')
+
     def test_staged_violation_uses_index_despite_clean_working_file(self):
         self.write('client.py', VIOLATION); self.git('add', 'client.py'); self.write('client.py', CLEAN)
         before = self.git('write-tree')

@@ -1,6 +1,6 @@
 ---
 name: detect-ai-fingerprints
-description: "Mechanical scanner for AI-fingerprint rules across the per-act rule files. Covers writing-prose:1-4, writing-code:2/4/7/8/9/15, writing-tests:3/5, writing-claims:2, writing-releases:3, plus rule-citation Rule-executed evidence, in staged diffs, working-tree diffs, GitHub PR diffs, or commit/PR message bodies. Reports file:line violations and 0/1/2 exit codes. Remaining rules require [skill:code-review] judgment and are not in scope."
+description: "Mechanical scanner for AI-fingerprint rules across the per-act rule files. Covers writing-prose:1-4, writing-code:2/4/7/8/9/15, writing-tests:1/3/5, writing-claims:2, writing-releases:3, plus rule-citation Rule-executed evidence, in staged diffs, working-tree diffs, GitHub PR diffs, or commit/PR message bodies. Reports file:line violations and 0/1/2 exit codes. Remaining rules require [skill:code-review] judgment and are not in scope."
 allowed-tools: Bash Read
 ---
 
@@ -10,17 +10,18 @@ Mechanical pre-flight scan for the AI-fingerprint rules across the per-act rule 
 
 **Prose-side (scan.sh regex):** em-dashes and broader typographic Unicode, banned adverbs, structured `Why:` / `How to apply:` rationale blocks in commit messages, bullets and `##` headers in commit bodies, history references in code comments, countable claims missing the `Verified-by:` trailer, rule citations missing the `Rule-executed:` evidence trailer, skip messages without actionable remediation.
 
-**Code-side (scan_ast.py AST scanner):** Django ORM kwarg validation against same-file models (writing-code:4), silent exception swallowing (writing-code:7), optional-import callsite guards (writing-code:8), silently-dropped defaulted parameters (writing-code:9), unbounded blocking I/O without timeout (writing-code:15), untested named exception handlers cross-file (writing-tests:5), deprecation messages missing removal anchor + keyword (writing-releases:3). Dedicated rule fixtures and selected-source/error regressions verify these paths.
+**Code-side (scan_ast.py AST scanner):** Django ORM kwarg validation against same-file models (writing-code:4), silent exception swallowing (writing-code:7), optional-import callsite guards (writing-code:8), silently-dropped defaulted parameters (writing-code:9), unbounded blocking I/O without timeout (writing-code:15), changed tests that cannot fail (writing-tests:1), untested named exception handlers cross-file (writing-tests:5), deprecation messages missing removal anchor + keyword (writing-releases:3). Dedicated rule fixtures and selected-source/error regressions verify these paths.
 
-The remaining structural rules — vacuous tests (writing-tests:1), cargo-culted patterns (writing-tests:2), speculative abstractions (writing-code:3), asserting non-existent symbols (writing-code:4-broader), scope-of-fix (writing-claims:1), hypothetical code (writing-code:5), doc-edit symmetry (writing-code:6), unquantified completeness claims (writing-claims:3), BREAKING-changelog determination (writing-releases:1), skip-count trending (writing-releases:2), mock-without-spec (writing-tests:4) — remain judgment-bound and stay in `[skill:code-review]` and (for `[rule:writing-code]` writing-code:5) `[skill:commit]` step 4 (the affected-tests gate).
+The remaining structural rules -- tests whose assertions are never reached or too weak (writing-tests:1, beyond the three shapes below), cargo-culted patterns (writing-tests:2), speculative abstractions (writing-code:3), asserting non-existent symbols (writing-code:4-broader), scope-of-fix (writing-claims:1), hypothetical code (writing-code:5), doc-edit symmetry (writing-code:6), unquantified completeness claims (writing-claims:3), BREAKING-changelog determination (writing-releases:1), skip-count trending (writing-releases:2), mock-without-spec (writing-tests:4) -- remain judgment-bound and stay in `[skill:code-review]` and (for `[rule:writing-code]` writing-code:5) `[skill:commit]` step 4 (the affected-tests gate).
 
 ## When to invoke
 
-The scanner runs as a sub-routine of three callers:
+The scanner runs as a sub-routine of these callers:
 
 1. `[skill:commit]` step 3 (pre-review gate): scan the full selected snapshot and proposed commit message before code-review starts, then apply the acceptance contract below.
 2. `[skill:code-review]` start: scan the diff under review (staged or PR). Surface violations as findings before the six-layer human review begins, so attention is not wasted on em-dash hunting.
-3. Direct invocation as `/detect-ai-fingerprints` for ad-hoc use (PR triage, post-merge spot checks, scanning your own draft before committing).
+3. The `git push` hook (`hooks/git/detect-ai-fingerprints.sh`) scans the latest commit message, then runs `scan.sh --changed-tests <base>` against the closest of `origin/develop`, `origin/HEAD`, `origin/main` and `origin/master`. A finding blocks the push. `gh pr merge` skips this step, because it lands the remote head that CI scans. An incomplete changed-test scan is printed and does not block. This repository's CI runs the same command against the PR base, where an incomplete scan fails.
+4. Direct invocation as `/detect-ai-fingerprints` for ad-hoc use (PR triage, post-merge spot checks, scanning your own draft before committing).
 
 ## Invocation
 
@@ -56,6 +57,9 @@ bash <this-skill-dir>/scan.sh --working
 # Scan a GitHub PR diff
 bash <this-skill-dir>/scan.sh --pr 43
 
+# Scan only for changed Python tests that cannot fail, since a base revision
+bash <this-skill-dir>/scan.sh --changed-tests origin/develop
+
 # Scan a commit/PR message body from text
 bash <this-skill-dir>/scan.sh --message "fix: bad
 
@@ -84,7 +88,9 @@ against the selected merge base. Missing metadata/objects are incomplete results
 there is no fallback to the local checkout.
 
 Working mode reads working files and refuses changes observed during selection.
-AST rules inspect whole changed Python files, including pre-existing findings.
+AST rules inspect whole changed Python files, including pre-existing findings,
+except writing-tests:1, which reports only tests the diff touches and follows
+renamed files.
 Snapshots preserve logical repository paths, support spaces and subdirectory
 invocation, and reject unmerged indexes, relevant symlinks and case-colliding
 inputs. Candidate Python is parsed as data and is never executed. Source and
@@ -164,7 +170,7 @@ sample.py:2:writing-prose-3-adverb(notably):     """Say hello -- crucially, this
 COMMIT_EDITMSG:5:writing-prose-4-header: ## Summary
 COMMIT_EDITMSG:6:writing-prose-4-bullet: - thing one
 
-scanned: writing-prose:1-4 (stylistic; broader Unicode class), writing-code:2 (history references in code comments), writing-code:4 (Django ORM kwarg validation, same-file models; AST), writing-code:7 (silent error swallowing; AST), writing-code:8 (optional-import callsite guards; AST), writing-code:9 (silently-dropped parameters; AST scoped visitor), writing-code:15 (unbounded blocking I/O; AST, incl. Popen chains, Session/Client instance methods, invalid literal timeouts), writing-tests:3 (skip messages must be actionable), writing-tests:5 (untested named exception handlers, cross-file; AST), writing-claims:2 (countable claims need Verified-by trailer), rule citations in messages require Rule-executed evidence (#282), writing-releases:3 (deprecation messages need version+removal-keyword anchors; AST). Not mechanized (judgment-bound): writing-code:1/3/5/6, writing-tests:1/2/4, writing-claims:1/3, writing-releases:1/2.
+scanned: writing-prose:1-4 (stylistic; broader Unicode class), writing-code:2 (history references in code comments), writing-code:4 (Django ORM kwarg validation, same-file models; AST), writing-code:7 (silent error swallowing; AST), writing-code:8 (optional-import callsite guards; AST), writing-code:9 (silently-dropped parameters; AST scoped visitor), writing-code:15 (unbounded blocking I/O; AST, incl. Popen chains, Session/Client instance methods, invalid literal timeouts), writing-tests:1 (changed Python tests that cannot fail: no assertion, always-true assertion, patched subject; AST), writing-tests:3 (skip messages must be actionable), writing-tests:5 (untested named exception handlers, cross-file; AST), writing-claims:2 (countable claims need Verified-by trailer), rule citations in messages require Rule-executed evidence (#282), writing-releases:3 (deprecation messages need version+removal-keyword anchors; AST). Not mechanized (judgment-bound): writing-code:1/3/5/6, writing-tests:2/4, writing-tests:1 assertion strength, writing-claims:1/3, writing-releases:1/2.
 violations: 4
 ```
 
@@ -185,6 +191,11 @@ The trailing reminder is not decoration. It exists so a clean scan does not get 
 - **`[rule:writing-code]` writing-code:8 -- optional-import callsite hygiene** (AST scanner). Detects `try/except ImportError` optional-import patterns and flags every callsite of the imported name not guarded by the availability flag. Recognizes `if not FLAG: <raise/return>` early-return guards, `if FLAG: <body>` positive guards, private-helper docstrings with a caller-contract phrase, and the try-body itself (where the flag can't be false).
 - **`[rule:writing-code]` writing-code:9 -- silently-dropped parameters** (AST scanner). Function parameters with non-None defaults that are never Load-referenced in the function's own scope, not documented in the docstring, and not decorator-consumed. Scoped visitor (no nested-scope shadowing); `**locals()` escape hatch.
 - **`[rule:writing-code]` writing-code:15 -- unbounded blocking I/O** (AST scanner). Subprocess / requests / httpx / urllib / socket / sqlite3 calls without a `timeout=` kwarg. Handles aliased imports, bare-name from-imports, `Popen(...).communicate/wait` chains, `Popen(...).stdout.read()` pipe reads, `Session()/Client()/AsyncClient().<verb>` instance methods, and invalid literal timeouts (`timeout=0`, `timeout=False`, `timeout=()`, invalid tuple shapes). `timeout=None` requires an audit-signal comment.
+- **`[rule:writing-tests]` writing-tests:1 -- tests that cannot fail** (AST scanner, changed tests only). Covers pytest and unittest tests in test files and `_test/` directories. Three findings:
+  - `writing-tests-1-no-assertion`: nothing in the test, or in a test-side helper or fixture it uses, checks a result. Counts `assert`, `pytest.raises`/`warns`, unittest, mock, numpy and pandas assertions, Hypothesis, `check=True` child processes, warnings turned into errors, common helpers that raise (such as `raise_for_status` and `data_regression.check`), and names containing the words `validate` or `verify`.
+  - `writing-tests-1-always-true`: a truthy constant, a non-empty tuple, `x == x`, `x is x`, `x <= x`, `x >= x`, `... or True`, and unittest equivalents. Calls are never treated as identical, `is` compares only plain names, and tests of a class's own equality are left alone.
+  - `writing-tests-1-patched-subject`: the test patches a function and calls only that. Any other use of real code in the test, or a replacement that may run the original, means no report.
+  Carve-out: `# noqa: writing-tests-1 <reason>` with at least three words. Limits: helpers are matched by name, so an unrelated same-name function that raises counts as a check; a checking helper that lives in production code is not recognised and needs the comment; an autouse fixture counts only in its own file or class; a constructor that itself calls the patched method is not seen; removing the assertion from a shared helper is not charged to unchanged tests that use it; branches the test never reaches and numbers that cannot tell two results apart need the code to run.
 - **`[rule:writing-tests]` writing-tests:5 -- untested named exception handlers** (AST scanner, cross-file). Every `except <Class>:` in a production file requires a matching `pytest.raises(<Class>)` / `assertRaises(<Class>)` / `raises(<Class>)` in the sibling test file (namespaced-layout aware). Recognizes `Optional[<Class>]` / `Union[<A>, <B>]` argument shapes, `except* <Class>:` (PEP 654 exception groups), and short-name matches for dotted exception classes. Carve-outs: `# noqa: writing-tests-5 <category>` with a controlled-vocabulary category keyword; test-path exemption for source files.
 - **`[rule:writing-releases]` writing-releases:3 -- deprecation message format** (AST scanner). `DeprecationWarning(...)`, `PendingDeprecationWarning(...)`, and `warnings.warn(..., DeprecationWarning)` messages must contain BOTH a version-or-date anchor (`vN.N.N` or `YYYY-MM-DD`) AND a removal-commitment keyword (`remove`, `removed`, `dropped`, `slated for`, `target`, `EOL`). Handles implicit string-literal concatenation.
 - **`[rule:siege-utilities]` SU-4c -- no full-suite runner inside a test** (diff scanner, siege-utilities scope). Flags `run_comprehensive_test(` calls on added lines under a `tests/` directory in a `test_*.py` file (the call dispatches the whole suite, so calling it from inside a test re-enters the suite). Comment-stripped before matching; non-test and non-siege code untouched. Reports `siege-utilities-SU4-suite-runner-in-test`. Forward-only on added lines; the whole-tree invariant (`grep -rn "run_comprehensive_test(" tests/` returns zero) is the review-time check.
@@ -192,7 +203,7 @@ The trailing reminder is not decoration. It exists so a clean scan does not get 
 ## What the scanner does NOT cover
 
 - `[rule:writing-code]` writing-code:1 (multi-paragraph docstrings on internal helpers): requires distinguishing public from internal API, which the scanner cannot do mechanically without project-namespace and `__all__` detection.
-- `[rule:writing-code]` writing-code:3, :5, :6; `[rule:writing-tests]` writing-tests:1, :2, :4; `[rule:writing-claims]` writing-claims:1, :3; `[rule:writing-releases]` writing-releases:1, :2: judgment-bound. writing-tests:4 (mock-without-spec), writing-releases:2 (skip-count trending), and writing-claims:3 (unquantified completeness claims) are candidates for mechanization but not currently implemented. These belong in `[skill:code-review]` and (for `[rule:writing-code]` writing-code:5) `[skill:commit]` step 4 (the affected-tests gate). See `_coverage.md` for the per-rule prevention-path noting what tooling would mechanize each judgment row.
+- `[rule:writing-code]` writing-code:3, :5, :6; `[rule:writing-tests]` writing-tests:2, :4, and writing-tests:1 beyond the three shapes above; `[rule:writing-claims]` writing-claims:1, :3; `[rule:writing-releases]` writing-releases:1, :2: judgment-bound. writing-tests:4 (mock-without-spec), writing-releases:2 (skip-count trending), and writing-claims:3 (unquantified completeness claims) are candidates for mechanization but not currently implemented. These belong in `[skill:code-review]` and (for `[rule:writing-code]` writing-code:5) `[skill:commit]` step 4 (the affected-tests gate). See `_coverage.md` for the per-rule prevention-path noting what tooling would mechanize each judgment row.
 
 A clean scan does not mean clean code. It means the mechanical checks passed. The judgment checks still need a reviewer.
 
@@ -214,7 +225,7 @@ There is no override flag in the scanner. Address the violation or accept that i
 
 ```
 $ bash skills/detect-ai-fingerprints/scan.sh
-clean. scanned: writing-prose:1-4 (stylistic; broader Unicode class), writing-code:2 (history references in code comments), writing-code:4 (Django ORM kwarg validation, same-file models; AST), writing-code:7 (silent error swallowing; AST), writing-code:8 (optional-import callsite guards; AST), writing-code:9 (silently-dropped parameters; AST scoped visitor), writing-code:15 (unbounded blocking I/O; AST), writing-tests:3 (skip messages must be actionable), writing-tests:5 (untested named exception handlers, cross-file; AST), writing-claims:2 (countable claims need Verified-by trailer), rule citations in messages require Rule-executed evidence (#282), writing-releases:3 (deprecation messages need version+removal-keyword anchors; AST). Not mechanized (judgment-bound): writing-code:1/3/5/6, writing-tests:1/2/4, writing-claims:1/3, writing-releases:1/2.
+clean. scanned: writing-prose:1-4 (stylistic; broader Unicode class), writing-code:2 (history references in code comments), writing-code:4 (Django ORM kwarg validation, same-file models; AST), writing-code:7 (silent error swallowing; AST), writing-code:8 (optional-import callsite guards; AST), writing-code:9 (silently-dropped parameters; AST scoped visitor), writing-code:15 (unbounded blocking I/O; AST), writing-tests:1 (changed Python tests that cannot fail: no assertion, always-true assertion, patched subject; AST), writing-tests:3 (skip messages must be actionable), writing-tests:5 (untested named exception handlers, cross-file; AST), writing-claims:2 (countable claims need Verified-by trailer), rule citations in messages require Rule-executed evidence (#282), writing-releases:3 (deprecation messages need version+removal-keyword anchors; AST). Not mechanized (judgment-bound): writing-code:1/3/5/6, writing-tests:2/4, writing-tests:1 assertion strength, writing-claims:1/3, writing-releases:1/2.
 $ echo $?
 0
 ```
@@ -225,7 +236,7 @@ $ echo $?
 $ bash skills/detect-ai-fingerprints/scan.sh
 src/parser.py:42:writing-prose-3-adverb(deliberately):     # We deliberately drop NULLs here
 
-scanned: writing-prose:1-4 (stylistic; broader Unicode class), writing-code:2 (history references in code comments), writing-code:4 (Django ORM kwarg validation, same-file models; AST), writing-code:7 (silent error swallowing; AST), writing-code:8 (optional-import callsite guards; AST), writing-code:9 (silently-dropped parameters; AST scoped visitor), writing-code:15 (unbounded blocking I/O; AST), writing-tests:3 (skip messages must be actionable), writing-tests:5 (untested named exception handlers, cross-file; AST), writing-claims:2 (countable claims need Verified-by trailer), rule citations in messages require Rule-executed evidence (#282), writing-releases:3 (deprecation messages need version+removal-keyword anchors; AST). Not mechanized (judgment-bound): writing-code:1/3/5/6, writing-tests:1/2/4, writing-claims:1/3, writing-releases:1/2.
+scanned: writing-prose:1-4 (stylistic; broader Unicode class), writing-code:2 (history references in code comments), writing-code:4 (Django ORM kwarg validation, same-file models; AST), writing-code:7 (silent error swallowing; AST), writing-code:8 (optional-import callsite guards; AST), writing-code:9 (silently-dropped parameters; AST scoped visitor), writing-code:15 (unbounded blocking I/O; AST), writing-tests:1 (changed Python tests that cannot fail: no assertion, always-true assertion, patched subject; AST), writing-tests:3 (skip messages must be actionable), writing-tests:5 (untested named exception handlers, cross-file; AST), writing-claims:2 (countable claims need Verified-by trailer), rule citations in messages require Rule-executed evidence (#282), writing-releases:3 (deprecation messages need version+removal-keyword anchors; AST). Not mechanized (judgment-bound): writing-code:1/3/5/6, writing-tests:2/4, writing-tests:1 assertion strength, writing-claims:1/3, writing-releases:1/2.
 violations: 1
 $ echo $?
 1
@@ -250,9 +261,9 @@ Reviewer addresses these before opening the six-layer human review.
 
 ## Implementation notes
 
-The scanner has two layers: `scan.sh` (bash + `grep -oE`) parses unified diffs and message bodies for the prose-side rules; `scan_ast.py` (Python AST) is invoked by `scan.sh` on any changed `.py` files for the code-side rules. Prose/regex checks are added-line and message-body scoped (they read the diff hunks only). AST checks scan the full post-state file for each changed `.py`, so pre-existing violations in a touched file surface alongside newly-added ones. See `scan.sh` and `scan_ast.py` for the sources; both are readable top to bottom.
+The scanner has two layers: `scan.sh` (bash + `grep -oE`) parses unified diffs and message bodies for the prose-side rules; `scan_ast.py` (Python AST) is invoked by `scan.sh` on any changed `.py` files for the code-side rules. Prose/regex checks are added-line and message-body scoped (they read the diff hunks only). AST checks, apart from writing-tests:1, scan the full post-state file for each changed `.py`, so pre-existing violations in a touched file surface alongside newly-added ones. See `scan.sh` and `scan_ast.py` for the sources; both are readable top to bottom.
 
-Lexical diff checks inspect added lines (`+` prefix), not removed or context lines. AST checks inspect whole selected Python files and can report inherited findings. Classify each finding by behavior and caller relevance under the task-scoped acceptance contract; do not infer relevance from line numbers alone.
+Lexical diff checks inspect added lines (`+` prefix), not removed or context lines. Apart from writing-tests:1, AST checks inspect whole selected Python files and can report inherited findings. Classify each finding by behavior and caller relevance under the task-scoped acceptance contract; do not infer relevance from line numbers alone.
 
 ## Cross-references
 

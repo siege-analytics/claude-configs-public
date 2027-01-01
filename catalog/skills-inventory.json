@@ -5802,6 +5802,7 @@
         "skills/detect-ai-fingerprints/test_writing_code_8.sh",
         "skills/detect-ai-fingerprints/test_writing_code_9.sh",
         "skills/detect-ai-fingerprints/test_writing_releases_3.sh",
+        "skills/detect-ai-fingerprints/test_writing_tests_1.sh",
         "skills/detect-ai-fingerprints/test_writing_tests_5.sh",
         "templates/tests/README.md"
       ],
@@ -8048,10 +8049,10 @@
     },
     {
       "canonical_source": "skills/_writing-tests-rules.md",
-      "characters": 25880,
-      "content_sha256": "39cc51a7ec1605320d5d8c0baf713319492df4abdae43e437ee64d2ce9d4a495",
+      "characters": 26384,
+      "content_sha256": "1a8ac7e0344e0bfb6cea5c571900513dafb5fe909fded50866b26afc4c8ee5a0",
       "description": "Always-on. Test-writing discipline. Tests must exercise the production code, not the mock setup; mocks must use real exception classes and real-shape fixtures; skip messages must name how to unskip; no cargo-culted copy-modify across similar targets. Code-writing rules live in `_writing-code-rules.md`; claim-grounding lives in `_writing-claims-rules.md`.",
-      "estimated_tokens": 6470,
+      "estimated_tokens": 6596,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_writing-tests-rules.md",
@@ -8091,7 +8092,7 @@
       "kind": "rule",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 275,
+      "lines": 268,
       "owner": [
         "unknown"
       ],
@@ -8173,6 +8174,7 @@
         "skills/detect-ai-fingerprints/test_rule_citations.sh",
         "skills/detect-ai-fingerprints/test_scan_sh_exit_code.sh",
         "skills/detect-ai-fingerprints/test_writing_code_8.sh",
+        "skills/detect-ai-fingerprints/test_writing_tests_1.sh",
         "skills/detect-ai-fingerprints/test_writing_tests_5.sh",
         "templates/tests/README.md"
       ],
@@ -9095,6 +9097,7 @@
         "hooks/_test/branch_state_advisory.test.sh",
         "hooks/_test/coordinator_mechanical_completion.py",
         "hooks/_test/coordinator_status_guard.test.sh",
+        "hooks/_test/detect_ai_fingerprints.test.sh",
         "hooks/_test/detect_host.test.sh",
         "hooks/_test/explicit_gh_get.py",
         "hooks/_test/explicit_target_operands.py",
@@ -9125,7 +9128,8 @@
         "scripts/discipline/tests/fixtures/fail-esm-branch-range-multi-commit.md",
         "scripts/discipline/tests/run-tests.sh",
         "scripts/discipline/tests/test-hook-fail-closed.sh",
-        "skills/detect-ai-fingerprints/test_writing_code_8.sh"
+        "skills/detect-ai-fingerprints/test_writing_code_8.sh",
+        "skills/detect-ai-fingerprints/test_writing_tests_1.sh"
       ],
       "tier": "unclassified",
       "tier_basis": "no committed tier metadata",
@@ -9271,10 +9275,10 @@
     },
     {
       "canonical_source": "skills/code-review/SKILL.md",
-      "characters": 21708,
-      "content_sha256": "998ffdd280fac058a14ee1cc1f71d7e605c1bfccd67aad3bd77d8b58e7e98e6e",
+      "characters": 21842,
+      "content_sha256": "503552ae057ce4f09e2267198824fe96ee4ef6037ccd507760a555ea9bc4e8da",
       "description": "Review the actual change against its requested outcome, relevant failure modes and validation. Produce useful actionable findings; use proportionate depth without mandatory ticket-format or rank ceremonies.",
-      "estimated_tokens": 5427,
+      "estimated_tokens": 5461,
       "frontmatter_name": "code-review",
       "generated_outputs": [
         "dist/nested/skills/code-review",
@@ -9627,7 +9631,8 @@
         "scripts/discipline/tests/run-tests.sh",
         "scripts/discipline/tests/test-hook-fail-closed.sh",
         "skills/detect-ai-fingerprints/test_run_comprehensive_test.sh",
-        "skills/detect-ai-fingerprints/test_scan_sh_exit_code.sh"
+        "skills/detect-ai-fingerprints/test_scan_sh_exit_code.sh",
+        "skills/detect-ai-fingerprints/test_writing_tests_1.sh"
       ],
       "tier": "unclassified",
       "tier_basis": "no committed tier metadata",
@@ -9990,10 +9995,10 @@
     },
     {
       "canonical_source": "skills/detect-ai-fingerprints/SKILL.md",
-      "characters": 26929,
-      "content_sha256": "4e26f91f1225e139b646648b8599cc4099a3b7d14820a851d3c4f3be779238b5",
-      "description": "Mechanical scanner for AI-fingerprint rules across the per-act rule files. Covers writing-prose:1-4, writing-code:2/4/7/8/9/15, writing-tests:3/5, writing-claims:2, writing-releases:3, plus rule-citation Rule-executed evidence, in staged diffs, working-tree diffs, GitHub PR diffs, or commit/PR message bodies. Reports file:line violations and 0/1/2 exit codes. Remaining rules require [skill:code-review] judgment and are not in scope.",
-      "estimated_tokens": 6733,
+      "characters": 29990,
+      "content_sha256": "f3d0983223acfc72d8abd8f64341d9287c7fa5fa3b1672b4a8b0f7a469135426",
+      "description": "Mechanical scanner for AI-fingerprint rules across the per-act rule files. Covers writing-prose:1-4, writing-code:2/4/7/8/9/15, writing-tests:1/3/5, writing-claims:2, writing-releases:3, plus rule-citation Rule-executed evidence, in staged diffs, working-tree diffs, GitHub PR diffs, or commit/PR message bodies. Reports file:line violations and 0/1/2 exit codes. Remaining rules require [skill:code-review] judgment and are not in scope.",
+      "estimated_tokens": 7498,
       "frontmatter_name": "detect-ai-fingerprints",
       "generated_outputs": [
         "dist/nested/skills/detect-ai-fingerprints",
@@ -10031,7 +10036,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 268,
+      "lines": 279,
       "owner": [
         "unknown"
       ],
@@ -10913,6 +10918,7 @@
         "hooks/_test/coordinator_mechanical_completion.py",
         "hooks/_test/coordinator_status_guard.test.sh",
         "hooks/_test/destructive_bash_guard.test.sh",
+        "hooks/_test/detect_ai_fingerprints.test.sh",
         "hooks/_test/execution_risk.py",
         "hooks/_test/explicit_target_operands.py",
         "hooks/_test/fix_shape_guard.test.sh",
@@ -11734,6 +11740,7 @@
         "skills/detect-ai-fingerprints/test_writing_code_8.sh",
         "skills/detect-ai-fingerprints/test_writing_code_9.sh",
         "skills/detect-ai-fingerprints/test_writing_releases_3.sh",
+        "skills/detect-ai-fingerprints/test_writing_tests_1.sh",
         "skills/detect-ai-fingerprints/test_writing_tests_5.sh"
       ],
       "tier": "unclassified",
@@ -13405,9 +13412,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2472962,
+    "characters": 2476661,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 618313,
+    "estimated_tokens": 619238,
     "item_count": 201,
     "kind_counts": {
       "project-rule": 1,
@@ -13428,7 +13435,7 @@
       "on-demand": 43064,
       "project": 56042,
       "reference": 1296327,
-      "unclassified": 1077529
+      "unclassified": 1081228
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13440,7 +13447,7 @@
       "on-demand": 10771,
       "project": 14012,
       "reference": 324109,
-      "unclassified": 269421
+      "unclassified": 270346
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 197,

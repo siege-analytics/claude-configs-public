@@ -16,6 +16,8 @@ Before merging any test, ask: "If I reverted the implementation, would this test
 
 Necessary condition: tests must import the module they claim to test. A test that re-implements the production algorithm in the test body is theater regardless of what it asserts. Check at PR time: grep for `from <project-namespace>` in any `test_*.py` file claiming to cover production code.
 
+Mechanical, in part: `[skill:detect-ai-fingerprints]` blocks a changed Python test with no assertion, an always-true assertion, or a patch over the function it then calls (see missing_assertions, tautology_assert and patched_subject below). It reads the source without running it. It cannot tell whether an assertion is reached or would notice a wrong result; breaking the code and watching the test fail is still the way to show that.
+
 **Retroactive-fix corollary (v2.3.1).** When a Tier-3 rule is applied retroactively to landed code, tests that asserted the now-banned behaviour fail and must be updated, not deleted. The author's writing-tests:1 check ("would this go red on revert?") passed at original-author time because the test was designed for the now-banned implementation; correctness against the implementation does not equal correctness against the rule. Author-time correctness != rule-time correctness; rules win on conflict.
 
 The fix-exercise commit that touches such a test must (a) rename the test to reflect the corrected assertion (`test_returns_none_on_exception` -> `test_propagates_transport_errors_instead_of_swallowing`); (b) cite the rule that drove the test change in the test docstring or commit message body, so the audit trail shows test-vs-rule resolution explicitly; (c) NOT delete the test outright. The test's intent ("behaviour X happens") becomes "rule-compliant behaviour X' happens" at the same coverage level.
@@ -109,10 +111,24 @@ Forward-only; scoped to behaviour changes on shared functions. Enforcement: judg
 
 ## Structural test smells
 
-Named patterns detectable by static analysis (grep or AST). These
-complement the writing-tests rules by naming structural anti-patterns
-that indicate test quality problems. Severity: warn (inform review)
-unless noted as block.
+Named patterns that signal a weak test. Each states how it is enforced:
+
+- **block**: `[skill:detect-ai-fingerprints]` reports it with exit 1, and the
+  installed `git push` hook and this repository's CI stop on it. It applies to Python
+  tests the change adds or edits, never to untouched ones. Only
+  missing_assertions, tautology_assert and patched_subject block.
+- **review only**: no automated check exists. The commands shown are manual
+  aids for the reviewer, and nothing runs them for you.
+
+A test that breaks a blocking check for a good reason says so in a comment on
+or directly above the flagged line, or anywhere in the test for
+missing_assertions and patched_subject. The reason needs three or more words; a
+bare `noqa` is still reported.
+
+```python
+def test_empty_input_is_accepted():  # noqa: writing-tests-1 an empty list must not raise
+    total([])
+```
 
 **sleepy_test** -- test contains `time.sleep()` or `asyncio.sleep()`.
 Sleeping in tests masks timing-dependent failures and slows the suite.
@@ -122,7 +138,7 @@ Sleeping in tests masks timing-dependent failures and slows the suite.
 git grep -n 'time\.sleep\|asyncio\.sleep' -- "test_*.py" "*_test.py"
 ```
 
-Severity: warn. Remediation: use polling with a timeout, or mock the
+Enforcement: review only. Remediation: use polling with a timeout, or mock the
 time-dependent component. If the sleep is genuinely required (hardware
 test, rate-limit compliance), add a `# sleepy_test: <reason>` comment.
 
@@ -135,34 +151,22 @@ different things depending on state, making failures non-reproducible.
 git grep -n '^\s*if \|^\s*for \|^\s*while ' -- "test_*.py" "*_test.py" | grep -v 'def \|#\|import'
 ```
 
-Severity: warn. Remediation: split into multiple test cases, one per
+Enforcement: review only. Remediation: split into multiple test cases, one per
 branch. Use `@pytest.mark.parametrize` for data-driven variation.
 Exception: fixture setup loops and context managers in test setup are
 acceptable.
 
-**missing_assertions** -- test function body has no `assert`, no
-`pytest.raises`, no `self.assert*`, and no `mock.assert_*` call.
-A test without assertions is a test that cannot fail.
+**missing_assertions** -- a test with nothing that checks a result: no
+`assert`, `pytest.raises`/`warns`, unittest or mock assertion, numpy or pandas
+testing helper, Hypothesis property, or helper that asserts. Such a test fails
+only if the code raises.
 
-```bash
-# Detection
-for f in $(git diff --name-only HEAD~1 | grep 'test_.*\.py$'); do
-  python3 -c "
-import ast, sys
-tree = ast.parse(open('$f').read())
-for node in ast.walk(tree):
-    if isinstance(node, ast.FunctionDef) and node.name.startswith('test_'):
-        src = ast.get_source_segment(open('$f').read(), node)
-        if src and 'assert' not in src and 'raises' not in src:
-            print(f'$f:{node.lineno}: {node.name} has no assertions')
-"
-done
-```
-
-Severity: block (writing-tests:1 violation). Remediation: add
-assertions that verify the expected behavior. A test that only calls
-production code without checking results is an invocation, not a test.
-Complements writing-tests:1 (tests must fail if production breaks).
+Enforcement: block (`writing-tests-1-no-assertion`). Helpers are followed
+through the same file, other test files and `conftest.py`. A name containing
+`assert`, `validate` or `verify` counts as a check, so a test that ignores a
+returned verdict is missed. A checking helper in production code is not
+recognised. Remediation: assert the
+expected result, or give the reason as above when not raising is the point.
 
 **giant_test** -- test function exceeds 50 lines (excluding blank
 lines and comments). Long tests obscure what is being tested and make
@@ -174,7 +178,7 @@ git grep -n '^def test_' -- "test_*.py" "*_test.py"
 # Manual check: count lines between consecutive test function definitions
 ```
 
-Severity: warn. Remediation: extract setup into fixtures, split into
+Enforcement: review only. Remediation: extract setup into fixtures, split into
 focused test cases. Each test should verify one behavior.
 
 **mock_heavy** -- test file has more `Mock()` or `MagicMock()`
@@ -192,7 +196,7 @@ for f in $(git diff --name-only HEAD~1 | grep 'test_.*\.py$'); do
 done
 ```
 
-Severity: warn. Remediation: reduce mocking by using real objects,
+Enforcement: review only. Remediation: reduce mocking by using real objects,
 fixtures from recorded responses (writing-tests:4), or dependency
 injection. Complements writing-tests:4 (mock fidelity).
 
@@ -206,47 +210,35 @@ dependencies and non-deterministic failures.
 git grep -n '^\w.*= \[\]\|^\w.*= {}\|^\w.*= set()' -- "test_*.py" "*_test.py"
 ```
 
-Severity: warn. Remediation: move shared state into fixtures with
+Enforcement: review only. Remediation: move shared state into fixtures with
 appropriate scope (`function` for isolation, `session` only when
 truly read-only). Use `copy.deepcopy()` in fixtures that return
 mutable data.
 
-**tautology_assert** -- assertion whose truth is trivially satisfied
-by construction and thus cannot fail on any revert of the code under
-test. Common shapes: `assert True`, `assert 1 == 1`, `assert x == x`,
-`assert isinstance(x, type(x))`, `assert len(list_i_just_built) == len(list_i_just_built)`.
-Distinct from `missing_assertions` (which detects zero-assertion
-tests) -- a tautology test HAS assertions, they just never fail.
+**tautology_assert** -- an assertion that is true by construction, so no change
+to the code can fail it: `assert True`, `assert (x, "message")`, `assert 1 == 1`,
+`assert x == x`, `assert x is x`, `assert x or True`, and the unittest forms
+such as `self.assertEqual(x, x)`. Unlike missing_assertions, the test has an
+assertion; it just never fails.
 
-```bash
-# Detection (AST-based; matches literal-vs-literal, x-vs-x)
-python3 -c "
-import ast, sys, pathlib
-for p in pathlib.Path('tests').rglob('test_*.py'):
-    tree = ast.parse(p.read_text())
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Assert): continue
-        t = node.test
-        # assert True / assert 1
-        if isinstance(t, ast.Constant) and t.value:
-            print(f'{p}:{node.lineno}: assert <constant>')
-        # assert x == x / assert x is x
-        elif (isinstance(t, ast.Compare) and len(t.comparators) == 1
-              and isinstance(t.left, ast.Name)
-              and isinstance(t.comparators[0], ast.Name)
-              and t.left.id == t.comparators[0].id):
-            print(f'{p}:{node.lineno}: assert <name> op <same-name>')
-"
+Enforcement: block (`writing-tests-1-always-true`). `x == x` is not reported
+when the test is about equality itself: its name says so, or it also compares
+`x` with something else. Other trivially true shapes, such as `len(x) >= 0` or
+`isinstance(x, type(x))`, are review only. Remediation: assert the observed
+value, the exception type or the emitted record, or delete the test.
+
+**patched_subject** -- the test patches a function and then calls only that
+function, so the mock is tested and the real code never runs.
+
+```python
+with patch.object(client, "fetch", return_value=3):
+    assert client.fetch("x") == 3
 ```
 
-Severity: block (writing-tests:1 violation). Remediation: replace with
-an assertion that binds to production behavior -- assert the observed
-return value equals an expected constant, assert the exception type
-raised, assert a log record was emitted. If no meaningful assertion
-exists, the test is not testing production behavior and should be
-deleted or rewritten. Complements writing-tests:1 (tests must fail if
-production breaks) -- a tautology test is a subclass of "cannot fail
-if production breaks."
+Enforcement: block (`writing-tests-1-patched-subject`). Patching a collaborator
+is normal, including one in the same module, so a test that calls anything else
+is not reported. That also misses a patched subject reached through another
+function. Remediation: patch what the function depends on, not the function.
 
 ### Cross-references to writing-tests rules
 
@@ -256,7 +248,8 @@ if production breaks."
 | mock_heavy | writing-tests:4 | Mock-dominated tests verify setup, not behavior |
 | conditional_test_logic | writing-tests:2 | Conditional tests are a form of cargo-cult (one shape serving multiple purposes) |
 | sleepy_test | writing-tests:5 | Sleeps often mask untested timing-dependent exception paths |
-| tautology_assert | writing-tests:1 | Subclass of missing_assertions -- the assert exists but its truth is trivial |
+| tautology_assert | writing-tests:1 | The assertion exists but cannot fail |
+| patched_subject | writing-tests:1 | Reverting the real function changes nothing, because it never runs |
 
 ## Override
 

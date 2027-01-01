@@ -167,6 +167,9 @@ jobs:
           for test_file in skills/detect-ai-fingerprints/test_*.sh; do
             bash "$test_file"
           done
+          if [[ -n "$LIFECYCLE_PREVIOUS_REF" ]]; then
+            bash skills/detect-ai-fingerprints/scan.sh --changed-tests "$LIFECYCLE_PREVIOUS_REF"
+          fi
           python3 skills/detect-ai-fingerprints/scan_ast.py \
             skills/detect-ai-fingerprints/scan_ast.py \
             skills/detect-ai-fingerprints/scan_snapshot.py
