@@ -135,9 +135,12 @@ With `--check-only` the script exits 0 for new data, 1 for none and 2 for any fa
 
 Pass the same source, output directory and load command to the check and to the run; they identify the job. Give each job its own output directory, because two sources with the same file name would overwrite each other. Have the scheduler prevent overlapping runs of one job.
 
-- Keep credentials out of the source URL: error messages from `requests` can include it.
+- Keep credentials out of the source URL: error messages from `requests`, and the `-v` log, can include it.
 - The load command must already know where the file is; the script does not pass it the path.
 - The check compares the source with the last successful run. It does not notice that a downloaded file was later deleted; remove the state file to fetch again.
+- The check opens the download and closes it after reading the headers.
+- A source that sends neither a length nor chunks gives no sign that a download ended early; check the file before loading it.
+- A response sent with `Content-Encoding` is saved decompressed, whatever its file name.
 - A killed run can leave a hidden `.*.partial` file. Delete those when no run is active.
 
 ```python
@@ -159,7 +162,11 @@ import shlex
 import sys
 import uuid
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
+
+if TYPE_CHECKING:
+    import requests
 
 logger = logging.getLogger(__name__)
 
@@ -189,42 +196,46 @@ def read_state(state_file: Path) -> dict:
     return state
 
 
-def check_for_updates(source: str, state_file: Path, key: str) -> tuple[bool, str]:
-    """Return whether the source changed, and its current version marker.
+def open_source(source: str) -> requests.Response:
+    """Request the source without reading its body yet; close the result after use.
 
-    Compares the Last-Modified header (or equivalent) with the value saved
-    after this job's last successful run. A source without the header always counts
-    as changed.
+    One request serves the check and the download, so the recorded version always
+    belongs to the saved file and the source does not need to support HEAD.
     """
-    import requests
+    import requests  # Here, so that a missing library exits 2 and not 1 ("no updates").
 
-    resp = requests.head(source, timeout=30, allow_redirects=True)
+    resp = requests.get(source, stream=True, timeout=300)
     resp.raise_for_status()
-    remote_modified = resp.headers.get("Last-Modified", "")
-
-    if remote_modified and read_state(state_file) == {"job": key, "version": remote_modified}:
-        logger.info("No new data (Last-Modified: %s)", remote_modified)
-        return False, remote_modified
-
-    logger.info("New data available (Last-Modified: %s)", remote_modified)
-    return True, remote_modified
+    if resp.status_code != 200:  # Such as 204, or a redirect without a target: no file to save.
+        raise ValueError(f"Expected status 200, got {resp.status_code}")
+    # urllib3 1.x would otherwise accept a body that ends early.
+    resp.raw.enforce_content_length = True
+    return resp
 
 
-def fetch(source: str, output_dir: Path) -> Path:
-    """Download data from source."""
-    import requests
+def has_changed(version: str, state_file: Path, key: str) -> bool:
+    """Compare Last-Modified with the value saved after this job's last successful run.
 
-    filename = urlsplit(source).path.rsplit("/", 1)[-1]
+    A source without the header always counts as changed.
+    """
+    if version and read_state(state_file) == {"job": key, "version": version}:
+        logger.info("No new data (Last-Modified: %s)", version)
+        return False
+    logger.info("New data available (Last-Modified: %s)", version)
+    return True
+
+
+def save(resp: requests.Response, source: str, output_dir: Path) -> Path:
+    """Write the response body to the output directory."""
+    url = urlsplit(source)
+    filename = url.path.rsplit("/", 1)[-1]
     if filename in ("", ".", ".."):
         raise ValueError("The source URL must end in a file name")
     output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / filename
 
     # Log the host and path only: the full URL can carry credentials or a signature.
-    url = urlsplit(source)
     logger.info("Downloading %s%s to %s", url.hostname, url.path, output_path)
-    resp = requests.get(source, stream=True, timeout=300)
-    resp.raise_for_status()
 
     # Write under a unique name and rename only when complete, so a dropped connection
     # leaves no partial file and no other download is overwritten on the way.
@@ -278,20 +289,22 @@ def main() -> int:
         key = job_key(args.source, args.output_dir, args.load_command)
         state_file = args.state_file or Path(f"/tmp/fetch-state-{key[:16]}.json")
 
-        has_updates, version = check_for_updates(args.source, state_file, key)
+        with open_source(args.source) as resp:
+            version = resp.headers.get("Last-Modified", "")
+            changed = has_changed(version, state_file, key)
 
-        if args.check_only:
-            return 0 if has_updates else 1
+            if args.check_only:
+                return 0 if changed else 1
 
-        if not has_updates:
-            logger.info("No updates -- nothing to do")
-            return 0
+            if not changed:
+                logger.info("No updates -- nothing to do")
+                return 0
 
-        if args.dry_run:
-            logger.info("DRY RUN: would fetch into %s", args.output_dir)
-            return 0
+            if args.dry_run:
+                logger.info("DRY RUN: would fetch into %s", args.output_dir)
+                return 0
 
-        file_path = fetch(args.source, args.output_dir)
+            file_path = save(resp, args.source, args.output_dir)
 
         if args.load_command:
             load(file_path, args.load_command)
