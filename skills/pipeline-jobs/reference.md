@@ -34,8 +34,6 @@ Rundeck YAML template and nohup wrapper pattern.
     dayofmonth:
       day: '*'
     year: '*'
-    weekday:
-      day: '*'
   scheduleEnabled: true
   options:
   - description: Show planned steps without executing
@@ -58,7 +56,7 @@ Rundeck YAML template and nohup wrapper pattern.
         set -e
 
         DRY_RUN="@option.dry-run@"
-        LOGFILE="/tmp/my-job-$(date +%Y%m%d-%H%M%S).log"
+        LOGFILE="/tmp/my-job-$(date +%Y%m%d-%H%M%S)-$$.log"
         PIDFILE="/tmp/my-job.pid"
 
         echo "=============================================="
@@ -77,6 +75,13 @@ Rundeck YAML template and nohup wrapper pattern.
         echo "Running: $CMD"
         echo "=============================================="
 
+        # After a dropped connection the job keeps running, so do not start a second one.
+        if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+          echo "An earlier run is still active (PID $(cat "$PIDFILE"))"
+          exit 3
+        fi
+        : > "$PIDFILE"  # Stop here if the PID cannot be recorded.
+
         # nohup pattern: survives websocket drops
         nohup bash -c "$CMD" > "$LOGFILE" 2>&1 &
         PID=$!
@@ -94,6 +99,7 @@ Rundeck YAML template and nohup wrapper pattern.
         # Capture the exit code. A bare `wait` would end the script here under `set -e`.
         EXIT_CODE=0
         wait $PID || EXIT_CODE=$?
+        rm -f "$PIDFILE"
 
         echo ""
         echo "=============================================="
@@ -101,7 +107,8 @@ Rundeck YAML template and nohup wrapper pattern.
           echo "Job completed successfully"
         else
           echo "Job FAILED (exit code: $EXIT_CODE)"
-          tail -20 "$LOGFILE"
+          # A missing log must not replace the job's exit code.
+          tail -20 "$LOGFILE" || true
         fi
         echo "=============================================="
 
@@ -115,12 +122,14 @@ Rundeck YAML template and nohup wrapper pattern.
 The Rundeck K8s executor websocket drops after ~7 minutes. Without nohup, a long-running job dies when the connection drops. The pattern:
 
 1. **`nohup bash -c "$CMD" > "$LOGFILE" 2>&1 &`** -- starts the job in the background, immune to hangup signals, logging to a file
-2. **`echo $PID > "$PIDFILE"`** -- saves the PID for monitoring
+2. **`echo $PID > "$PIDFILE"`** -- saves the PID. The next run reads it and exits 3 while the earlier job is still active
 3. **`while kill -0 $PID`** -- polls until the process finishes, tailing the log for Rundeck output
 4. **`EXIT_CODE=0; wait $PID || EXIT_CODE=$?`** -- captures the exit code, including a failure, without ending the script early under `set -e`
 5. **`exit $EXIT_CODE`** -- propagates the exit code to Rundeck
 
 If Rundeck disconnects during step 3, the process continues via nohup. The log file persists on the pod.
+
+Stopping the wrapper does not stop the job; kill the PID in the PID file and any child processes, such as a running load command. The check for an earlier run does not cover two runs that start at the same instant. If a killed wrapper left the file behind and its PID now belongs to another process, delete the file.
 
 ## Fetch Script Template
 
@@ -213,7 +222,9 @@ def fetch(source: str, output_dir: Path) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / filename
 
-    logger.info("Downloading to %s", output_path)
+    # Log the host and path only: the full URL can carry credentials or a signature.
+    url = urlsplit(source)
+    logger.info("Downloading %s%s to %s", url.hostname, url.path, output_path)
     resp = requests.get(source, stream=True, timeout=300)
     resp.raise_for_status()
 
@@ -238,7 +249,7 @@ def load(file_path: Path, command: str) -> None:
 
     logger.info("Loading via: python manage.py %s", command)
     subprocess.run(
-        ["python", "manage.py"] + shlex.split(command),
+        [sys.executable, "manage.py"] + shlex.split(command),
         check=True,
     )
 
