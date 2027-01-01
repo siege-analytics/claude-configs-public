@@ -11069,6 +11069,7 @@
         "catalog/shelf-ownership.json",
         "catalog/skill-lifecycle-bootstrap.json",
         "catalog/skill-lifecycle-legacy.json",
+        "plans/self-review-1941-pipeline-recovery.md",
         "skills/RESOLVER.md",
         "skills/coding/SKILL.md",
         "skills/postgis/references/mastering-postgis/06-etl-patterns.md",
