@@ -46,7 +46,7 @@ its hosted checks and lets reviewers start. Ask for a review and carry on:
 once required checks pass at the exact PR head, carry it through the verified merge queue
 under the standing steward/hub role grant or task-specific operator grant. Do
 not hand PR creation or queue admission back to the operator as routine work.
-Keep owner holds and required CI in force unless standing operator authorization or the task grant covers an override. An authenticated repository administrator may use the standalone, full-head-pinned `gh pr merge ... --admin` route documented in `docs/pinned-merge-queue.md`; it receives no queue exemption and still requires the ordinary per-task repository scope and local publication checks. Never use direct REST merge.
+Keep owner holds and required CI in force unless standing operator authorization or the task grant covers an override. Merge with `gh pr merge N --match-head-commit <full sha>`; `--admin` and REST merges are refused.
 6. **Move each referenced ticket to In Review** per `[rule:ticket-lifecycle]` (or add `Status: In Review` comment when no mutable status field is available)
 7. **Update each referenced ticket with a comment linking back to the PR** (bidirectional linking)
 8. Add reviewers, labels, and project board assignment as appropriate
@@ -377,7 +377,7 @@ This skill is written GitHub-shaped (`gh` CLI, "pull request"). On GitLab, the s
 
 Default-branch metadata is descriptive; it does not select the normal feature source or PR base. Normal development uses develop even when the repository default is main.
 
-The structural requirements (commit-table, ticket-references, Testing section, bidirectional ticket linking, no AI attribution) bind both platforms identically. The `pr-base-guard.sh` hook (CCP#198/#201) enforces target-branch shape on both `gh pr create` and `glab mr create`.
+The structural requirements (commit-table, ticket-references, Testing section, bidirectional ticket linking, no AI attribution) bind both platforms identically.
 
 # Checklist
 

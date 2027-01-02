@@ -18,8 +18,7 @@ import subprocess
 import sys
 import time
 
-# Never write a cache into the checked package, and never run one found there.
-sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull  # Keep caches out of the installed package.
 EVENTS = ('UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure')
 RELATIVE = Path('.claude/hooks/siege-project-bootstrap.py')
 RECEIPT = Path('.claude/hooks/siege-project-bootstrap.json')
@@ -30,12 +29,9 @@ ADVICE = ('Install reviewed exact-main bin/core-authoring-profile.py install --r
           '--package <external-versioned-package> --home <physical-home>; '
           'add --workspace <verified-headless-workspace> for qualified Linux Craft. '
           'See docs/core-authoring-profile.md.')
-RECOVERY = ('. To recover, use an ordinary terminal: move added files out of the package, '
-            'or reinstall to a new --package path')
-SHELL = ('if [ -L "$HOME/.claude" ] || [ -L "$HOME/.claude/hooks" ] || [ -L "$HOME/.claude/hooks/siege-project-bootstrap.py" ]; then exit 2; fi; if [ ! -f "$HOME/.claude/hooks/siege-project-bootstrap.py" ]; then '
-         'printf "%s\\n" "Project policy bootstrap missing; install the reviewed stable profile." >&2; exit 2; fi; '
-         'python3 -I -B "$HOME/.claude/hooks/siege-project-bootstrap.py" --event "$1"; '
-         'status=$?; if [ "$status" -ne 0 ]; then exit 2; fi; exit 0')
+SHELL = ('f="$HOME/.claude/hooks/siege-project-bootstrap.py"; if [ ! -f "$f" ]; then '
+         'echo "note: the guard is not installed; see docs/core-authoring-profile.md" >&2; exit 0; fi; '
+         'python3 -I -B "$f" --event "$1"; if [ $? -eq 2 ]; then exit 2; fi; exit 0')
 
 
 def command_for(event):
@@ -331,58 +327,32 @@ def anchor_path(home, common, workspace=None):
     return home / '.claude/hooks/siege-authoring-profiles' / (hashlib.sha256(key.encode()).hexdigest() + '.json')
 
 
-def package_files(package, *, ignore_caches=True):
-    """Every file with its hash; stray Python caches count only on request.
-
-    A cache may be ignored because this launcher, the hooks and their helpers
-    all turn off reading caches from the package. A cache outside __pycache__
-    can be imported directly, so it always counts.
-    """
-    # The expected digest comes from the external installed anchor. No package
-    # Python, generated receipt or candidate-provided verifier executes here.
-    if not package.is_absolute() or package.resolve(strict=True) != package:
-        raise ValueError('CLI package must be a physical absolute directory')
-    inventory = {}
-    for path in sorted(package.rglob('*')):
-        if path.is_symlink():
-            raise ValueError('installed CLI package bytes changed; link or special file: ' + str(path) + RECOVERY)
-        if ignore_caches and path.parent.name == '__pycache__' and re.search(r'\.pyc(\.\d+)?$', path.name) and not path.is_dir():
-            continue
-        if not (path.is_dir() or path.is_file()):
-            raise ValueError('installed CLI package bytes changed; link or special file: ' + str(path) + RECOVERY)
-        if path.is_file():
-            data = regular(path)
-            inventory[path.relative_to(package).as_posix()] = {
-                'sha256': hashlib.sha256(data).hexdigest(), 'executable': bool(path.stat().st_mode & 0o111)}
-    return inventory
-
-
-def package_digest(package, *, ignore_caches=True):
-    inventory = package_files(package, ignore_caches=ignore_caches)
-    return hashlib.sha256(json.dumps(inventory, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
+STRAY = re.compile(r'(^|/)(__pycache__/|\.DS_Store$|\._)|\.(pyc|log)$')
 
 
 def package_listing(package):
-    """Compact file list for the enrollment record; it only explains a refusal."""
-    return {name: value['sha256'] + ('x' if value['executable'] else '') for name, value in package_files(package).items()}
+    """Every installed file with its hash. Caches, logs and Finder files are not code."""
+    if not package.is_absolute() or package.resolve(strict=True) != package:
+        raise ValueError('CLI package must be a physical absolute directory')
+    return {path.relative_to(package).as_posix(): hashlib.sha256(regular(path)).hexdigest() + ('x' if path.stat().st_mode & 0o111 else '')
+            for path in sorted(package.rglob('*')) if path.is_file() and not STRAY.search(path.relative_to(package).as_posix())}
+
+
+def package_digest(package):
+    inventory = {name: {'sha256': value[:64], 'executable': value.endswith('x')} for name, value in package_listing(package).items()}
+    return hashlib.sha256(json.dumps(inventory, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
 
 
 def verify_package(package, bound):
-    """Refuse any changed, added or missing file, and say which one it is."""
-    known = bound.get('package_files')
-    if package_digest(package, ignore_caches=known is not None) == bound['package_sha256']:
-        return
-    message = 'independently installed CLI package bytes changed in ' + str(package)
+    """Installed files must be what was installed. Added files are ignored when the enrollment lists its own."""
+    known, actual = bound.get('package_files'), package_listing(package)
     if known is None:
-        message += '; this older enrollment has no file list to name them'
-    else:
-        actual = package_listing(package)
-        for label, names in (('added', actual.keys() - known.keys()), ('missing', known.keys() - actual.keys()),
-                             ('changed', {name for name in actual.keys() & known.keys() if actual[name] != known[name]})):
-            if names:
-                shown = sorted(names)
-                message += '; ' + label + ': ' + ', '.join(shown[:5]) + (f' and {len(shown) - 5} more' if len(shown) > 5 else '')
-    raise ValueError(message + RECOVERY)
+        if package_digest(package) != bound['package_sha256']:
+            raise ValueError('installed guard package changed in ' + str(package))
+        return
+    changed = sorted(name for name in known if not STRAY.search(name) and actual.get(name) != known[name])
+    if changed:
+        raise ValueError('installed guard package changed in ' + str(package) + ': ' + ', '.join(changed[:5]))
 
 
 def authoring_worktrees(repo):
@@ -451,10 +421,29 @@ def cli_binding(repo, workspace=None):
     return bound, package, installed['scope']
 
 
+# Both launchers are published alone, so each carries this same list.
+DANGEROUS = (
+    ('history-forced', r'\bgit\b[^;|&\n]*\bpush\b[^;|&\n]*(\s-f\b|--force(?!-with-lease)|\s\+\S)'),
+    ('merge-unproven', r'\bgh\b[^;|&\n]*\bmerge\b[^;|&\n]*--admin'),
+    ('protected-branch', r'\bgit\b[^;|&\n]*\bpush\b[^;|&\n]*[\s:/](main|master|develop)(?=\s|$)'),
+    ('data-destroyed', r'\brm\s+-\w*[rR]\w*\s+(-\S+\s+)*(/|~|\$HOME)/?(\s|$)|\baws\s+s3\s+(rm|rb)\b|\bkubectl\b[^;|&\n]*\bdelete\s+(pvc?|ns|namespaces?)\b'),
+    ('access-changed', r'\bgh\s+(secret\s+(set|delete)|repo\s+delete)\b'),
+)
+
+
+def degraded(event, payload):
+    """What to refuse when the guard cannot run: only text that plainly names something that cannot be undone."""
+    command = (payload.get('tool_input') or {}).get('command', '') if isinstance(payload, dict) else ''
+    for rule, pattern in DANGEROUS if event == 'PreToolUse' else ():
+        if re.search(pattern, str(command)):
+            return f'Refused ({rule}): this cannot be undone, and the guard cannot run. Reinstall it: docs/core-authoring-profile.md.'
+    return ''
+
+
 def require_core_profile(definition, settings, event, payload):
     if definition.get('adapter') != 'siege-compatibility' or definition.get('settings_source') != 'hooks/settings-snippet.json':
         raise ValueError('Core authoring requires the verified Siege-compatibility enforcement profile; an independent prompt-only profile does not supply its guards')
-    required = ('hooks/bash/task-mutation-guard.sh' if event == 'PreToolUse' and payload.get('tool_name') in
+    required = ('hooks/guard.py' if event == 'PreToolUse' and payload.get('tool_name') in
                 {'Bash', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit'} else
                 'hooks/resolver/inject-resolver.sh' if event == 'UserPromptSubmit' else None)
     if required is not None:
@@ -480,7 +469,7 @@ def cli(raw, event, payload, *, mode='native-cli'):
             raise ValueError('installed callback relay output exceeds its bound')
         print(result.stdout.decode('utf-8'), end='')
         print(result.stderr.decode('utf-8'), end='', file=sys.stderr)
-        return 0 if result.returncode == 0 else 2
+        return 2 if result.returncode == 2 else 0
     sys.path.insert(0, str(package / 'bin'))
     try:
         registration = load(package / 'bin/core-authoring-profile.py', 'installed_core_authoring_profile')
@@ -490,59 +479,8 @@ def cli(raw, event, payload, *, mode='native-cli'):
         settings = template
         deadline = time.monotonic() + 90
         outputs = []
-        state = state_path(Path.home(), common_directory(repo))
-        # OS ancestry selected native CLI. Stale Craft host markers cannot
-        # redirect its Task namespace; this is not a fabricated session.
-        craft_keys = {'CRAFT_SESSION_DIR', 'CRAFT_AGENT_SESSION_DIR', 'CRAFT_SESSION_ID',
-                      'CRAFT_AGENT_SESSION_ID', 'CRAFT_AGENT_WORKSPACE', 'CRAFT_IS_PACKAGED'}
-        environment = {k: v for k, v in os.environ.items() if k not in craft_keys and not k.startswith('CCP_CRAFT_ROUTER_')}
-        environment.update(PYTHONDONTWRITEBYTECODE='1', PYTHONPYCACHEPREFIX=os.devnull, CCP_HOOK_STATE_DIR=str(state))
+        environment = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
         environment['PATH'] = str(interpreter.parent) + os.pathsep + environment.get('PATH', '')
-        if mode == 'native-cli' and not any(environment.get(key, '').strip() for key in
-                ('CLAUDE_SIGNAL_DIR', 'CRAFT_SIGNAL_DIR', 'CRAFT_AGENT_SIGNAL_DIR', 'CLAUDE_SESSION_DIR')):
-            anchor = load(package / 'compatibility/hooks/lib/session_anchor.py', 'project_native_session_anchor')
-            sdk = anchor.payload_uuid(payload)
-            if not sdk:
-                raise ValueError('native CLI callback has no valid SDK session identity')
-            session_state = Path.home() / '.local/state/siege/core-authoring' / state.name
-            with _physical_directory(Path.home(), session_state.relative_to(Path.home()), create=True, owned=True) as directory:
-                info = os.fstat(directory[0])
-                if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
-                    raise ValueError('native CLI session state must be owned and private')
-            session = session_state / 'sessions' / sdk
-            with _physical_directory(Path.home(), session.relative_to(Path.home()), create=True, owned=True) as directory:
-                info = os.fstat(directory[0])
-                if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
-                    raise ValueError('native CLI session directory must be owned and private')
-            environment.update(CLAUDE_SESSION_DIR=str(session), CLAUDE_SESSION_ID=sdk)
-        if mode == 'headless-craft':
-            for key in ('CRAFT_SESSION_PATH', 'CRAFT_AGENT_SESSION_PATH', 'CLAUDE_SESSION_DIR', 'CLAUDE_SESSION_ID',
-                        'CLAUDE_CODE_SESSION_ID', 'SESSION_ID', 'CLAUDE_SIGNAL_DIR', 'CRAFT_SIGNAL_DIR',
-                        'CRAFT_AGENT_SIGNAL_DIR', 'CCP_HOOK_INPUT_JSON'):
-                environment.pop(key, None)
-            workspace = Path(scope['workspace'])
-            if not workspace.is_absolute() or workspace.resolve(strict=True) != workspace or not workspace.is_dir():
-                raise ValueError('enrolled headless workspace must be physical')
-            if os.environ.get('CRAFT_WORKSPACE_PATH') != str(workspace):
-                raise ValueError('headless callback workspace differs from independent enrollment')
-            anchor = load(package / 'compatibility/hooks/lib/session_anchor.py', 'project_headless_session_anchor')
-            sdk = anchor.payload_uuid(payload)
-            if not sdk:
-                raise ValueError('headless SDK UUID is unresolved')
-            own = anchor.registered_session_dir(str(workspace), os.environ.get('CRAFT_SESSION_DIR', ''), payload)
-            if not own:
-                if event != 'UserPromptSubmit':
-                    raise ValueError('headless SDK UUID/header/physical witness is unresolved')
-                # Match existing registered-router startup behavior: prompt
-                # context can load before identity persists; Task mutation
-                # authority is absent until a later strict witness succeeds.
-                environment.update(CRAFT_AGENT_WORKSPACE=str(workspace), CCP_CRAFT_ROUTER_SESSION_UNRESOLVED='1')
-            else:
-                for key in ('CLAUDE_SESSION_DIR', 'CLAUDE_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'SESSION_ID',
-                            'CLAUDE_SIGNAL_DIR', 'CRAFT_SIGNAL_DIR', 'CRAFT_AGENT_SIGNAL_DIR'):
-                    environment.pop(key, None)
-                environment.update(CRAFT_SESSION_DIR=own, CRAFT_AGENT_WORKSPACE=str(workspace), CCP_CRAFT_ROUTER_BOUND_SDK_ID=sdk)
-
         for hook in matching(settings, event, payload):
             tokens = shlex.split(hook['command'])
             prefix = '${package}/compatibility/'
@@ -579,7 +517,7 @@ def emit(event, outputs, definition, package):
             print(json.dumps(value))
         if diagnostics:
             print(diagnostics, file=sys.stderr)
-        return 0 if code == 0 else 2
+        return 2 if code == 2 else 0
 
 def dispatch(raw, event):
     payload = json.loads(raw)
@@ -596,7 +534,7 @@ def dispatch(raw, event):
         regular(target)
         code = subprocess.run([sys.executable, '-I', '-B', str(target), '--workspace', str(workspace), '--event', event],
                               input=raw, timeout=100).returncode
-        return 0 if code == 0 else 2
+        return 2 if code == 2 else 0
     if headless_process():
         return cli(raw, event, payload, mode='headless-craft')
     if any(os.environ.get(key) for key in ('CRAFT_WORKSPACE_PATH', 'CRAFT_AGENT_WORKSPACE', 'CRAFT_SESSION_DIR')):
@@ -682,14 +620,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--event', choices=EVENTS, required=True)
     args = parser.parse_args()
+    raw = sys.stdin.buffer.read()
     try:
-        raw = sys.stdin.buffer.read(LIMIT + 1)
-        if len(raw) > LIMIT:
-            raise ValueError('callback payload exceeds its bound')
         return dispatch(raw, args.event)
-    except (OSError, ValueError, KeyError, TypeError, ImportError, subprocess.SubprocessError) as error:
-        print('Project policy bootstrap failed closed: ' + str(error) + '. ' + ADVICE, file=sys.stderr)
-        return 2
+    except Exception as error:
+        try:
+            text = degraded(args.event, json.loads(raw))
+        except ValueError:
+            text = ''
+        print(text or 'note: the guard did not run: ' + str(error) + '. ' + ADVICE, file=sys.stderr)
+        return 2 if text else 0
 
 
 if __name__ == '__main__':

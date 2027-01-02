@@ -48,7 +48,7 @@ Three enforcement layers keep the resolver active:
 
 1. **Session start** -- every project `CLAUDE.md` references `RESOLVER.md` as the first action of any non-trivial task.
 2. **Every user turn** -- [`hooks/resolver/inject-resolver.sh`](hooks/resolver/inject-resolver.sh) injects the compact safety kernel plus a deterministic task/project load set with reasons. Unknown or ambiguous prompts remain visibly kernel-only; the legacy resolver prose is not globally injected.
-3. **Pre-tool-use** -- [`hooks/infrastructure/catalog-guard.sh`](hooks/infrastructure/catalog-guard.sh) is a `PreToolUse` hook on `Bash` that matches dangerous catalog-bypass patterns and blocks them with a STOP-read-skill reminder.
+3. **Pre-tool-use** -- [`hooks/guard.py`](hooks/guard.py) refuses only what cannot be undone. [`hooks/README.md`](hooks/README.md) lists the reasons.
 
 For Craft, use the [normal installer](#wire-and-verify-hooks), which keeps managed policy in the workspace and registers a scoped router. For terminal Claude Code, merge [`hooks/settings-snippet.json`](hooks/settings-snippet.json) into project `.claude/settings.local.json` with command paths pointing to that project's installed hooks. User-level terminal hooks are a separate operator choice.
 
@@ -317,7 +317,7 @@ rsync -a "$TMP/repo/catalog/" "$WS/catalog/"
 rm -rf "$TMP"
 ```
 
-Plain `rsync -a` (no `--delete`): preserves local files not shipped upstream. Copy all four directories as one sync unit: the prompt hook requires `bin/resolve-load-set.py` plus `catalog/resolver-manifest.json`, and the push hook requires `bin/review-risk.py` plus `catalog/review-risk-policy.json`. Run the normal installer after copying: the policy commands and scoped router must reference files already present on disk.
+Plain `rsync -a` (no `--delete`): preserves local files not shipped upstream. Copy all four directories as one sync unit: the prompt hook requires `bin/resolve-load-set.py` plus `catalog/resolver-manifest.json`. Run the normal installer after copying: the policy commands and scoped router must reference files already present on disk.
 
 ### Wire and verify hooks
 
@@ -468,7 +468,7 @@ The same source serves two consumer runtimes via a build step. Pick the layout t
 | **claude-code package** | `release/claude-code`, `vX.Y.Z-claude-code`, release archive | Flat skills, hooks, settings snippet, resolver/rules bundle | Claude Code; other hosts require capability verification |
 | **craft-agent package** | `release/craft-agent`, `vX.Y.Z-craft-agent`, release archive | Flat skills, hooks, settings/enforcement files, Craft automation snippets | Craft Agent workspaces |
 
-Both layouts contain identical content; only the file-tree shape differs. Every hook-bearing layout is self-contained: `hooks/`, `bin/resolve-load-set.py`, `bin/review-risk.py`, and their `catalog/` manifests/policies ship together. Each resolver manifest records canonical `source_path` provenance separately from its layout-correct `package_path`; emitted hook instructions resolve that runtime path against the installation root. The build resolves `[skill:slug]` and `[rule:slug]` tokens to layout-appropriate paths so cross-references work in both worlds without manual maintenance.
+Both layouts contain identical content; only the file-tree shape differs. Every hook-bearing layout is self-contained: `hooks/`, `bin/resolve-load-set.py`, and their `catalog/` manifests/policies ship together. Each resolver manifest records canonical `source_path` provenance separately from its layout-correct `package_path`; emitted hook instructions resolve that runtime path against the installation root. The build resolves `[skill:slug]` and `[rule:slug]` tokens to layout-appropriate paths so cross-references work in both worlds without manual maintenance.
 
 Craft Agent consumers must use `release/flat` or the `craft-agent` package. The host resolver matches bare skill slugs against top-level `skills/<slug>/SKILL.md` directories; nested leaf paths such as `skills/coding/code-review/SKILL.md` are not reachable by bare slug in affected workspaces. CI validates that the flat layout and Craft Agent package expose known nested leaf skills, including `code-review` and `qml-component-review`, at top level.
 

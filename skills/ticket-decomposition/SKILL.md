@@ -45,7 +45,7 @@ If the project has no `testing.layers`, decomposition falls back to flat: file o
 
 ## Mechanical enforcement: decomposition-guard
 
-When layers declare `source:` globs (the optional field documented in `[skill:testing-frameworks]`), the `hooks/git/decomposition-guard.sh` hook enforces this skill's one-ticket/PR-per-layer rule mechanically. At push / PR time it maps each touched source file to its layer (longest-literal-prefix wins) and **warns** when a single PR spans more than one layer. This is the push-time backstop for the authoring-time decomposition table below: the table is behavioral (the agent can skip it), the hook is mechanical. V1 is warning-only. Intentional multi-layer pushes (Step-1/2 plumbing, explicit cross-referenced waivers) carry `[multi-layer-ok: <reason>]` in the latest commit body. Projects without `source:` globs are unaffected.
+At push / PR time it maps each touched source file to its layer (longest-literal-prefix wins) and **warns** when a single PR spans more than one layer. This is the push-time backstop for the authoring-time decomposition table below: the table is behavioral (the agent can skip it), the hook is mechanical. V1 is warning-only. Intentional multi-layer pushes (Step-1/2 plumbing, explicit cross-referenced waivers) carry `[multi-layer-ok: <reason>]` in the latest commit body. Projects without `source:` globs are unaffected.
 
 ## Authoring protocol
 
@@ -167,7 +167,6 @@ This vocabulary is documented here for reference. See `[rule:writing-tests]` for
 
 - `[rule:testing-frameworks]` testing-frameworks:1 -- projects declare layers in PROJECT.md
 - `[skill:testing-frameworks]` -- framework guidance per layer, and the optional `source:` glob field
-- `hooks/git/decomposition-guard.sh` -- push-time one-PR-per-layer warning (requires `source:` globs)
 - `[rule:definition-of-done]` criterion (g) -- multi-layer decomposition (opt-in)
 - `[skill:create-ticket]` -- ticket creation mechanics
 - `[skill:pre-work-check]` -- pre-work verification including ticket existence

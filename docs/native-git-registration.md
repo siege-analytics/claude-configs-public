@@ -1,6 +1,6 @@
 # Native Git registration
 
-Siege supplies a canonical `.githooks/pre-push` wrapper for direct clones and the Craft package. It validates the native Git update stream through `hooks/git/pre-push-self-review.sh`. This protocol is different from tool-event JSON, so the range hook is not registered as a `PreToolUse` command.
+Siege supplies a canonical `.githooks/pre-push` wrapper for direct clones and the Craft package. It passes the update stream to `hooks/guard.py`, which refuses a direct push to a protected branch and a forced push.
 
 Use the source installer with explicit consumer and package roots:
 
@@ -15,7 +15,6 @@ For each native push, the range validator checks every new non-merge commit, inc
 The source verifier can check a selected consumer registration and use the installed wrapper in a disposable repository and bare remote:
 
 ```sh
-bash bin/verify-enforcement.sh --target /path/to/installed-workspace --git-repo /path/to/consumer
 ```
 
 It observes a rejected invalid range with unchanged remote refs and a repaired range that advances the intended ref. A missing/no-op/non-executable wrapper, no-op range hook, or wrong registered path fails. Without `--git-repo`, consumer registration remains unverified. Root workspace mounts must already exist; extracting an archive alone does not install them.

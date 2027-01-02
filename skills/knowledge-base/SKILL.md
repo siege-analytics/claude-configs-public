@@ -1,6 +1,6 @@
 ---
 name: knowledge-base
-description: "Platform-agnostic knowledge-base consultation protocol. Projects declare their knowledge sources in PROJECT.md; agents consult them during think/investigate, tag assumptions against findings, and update the KB when contradictions or gaps are found. Pairs with _knowledge-base-rules.md (always-on) and think-gate-guard.sh Level 3 (mechanical enforcement)."
+description: "Platform-agnostic knowledge-base consultation protocol. Projects declare their knowledge sources in PROJECT.md; agents consult them during think/investigate, tag assumptions against findings, and update the KB when contradictions or gaps are found."
 allowed-tools: Read Grep Glob Bash
 ---
 
@@ -35,7 +35,7 @@ Each source names:
 - **url** -- web URL or relative path to a documentation tree
 - **scope** -- what kind of questions this source answers (advisory, not enforced)
 
-Projects without `knowledge_base:` are unaffected by this enforcement. Once declared, the think-gate-guard warns when KB consultation is missing.
+Projects without `knowledge_base:` are unaffected by this enforcement.
 
 ## The protocol
 
@@ -108,7 +108,7 @@ After completing the tag step, record KB consultation in `think-gate.json`:
 }
 ```
 
-The `kb` key is optional in the signal file. The think-gate-guard Level 3 checks for its presence when the project declares `knowledge_base:`.
+The `kb` key is optional in the signal file.
 
 ## Platform-specific access
 
@@ -130,4 +130,3 @@ The skill does not prescribe a specific access method. If the platform is unreac
 - `[rule:definition-of-done]` criterion (f) -- KB delta as done criterion (opt-in)
 - `[skill:think]` Step 1 -- investigation is where KB consultation happens
 - `[skill:investigate]` -- Fact Sheet is the output of investigation; KB tags inform it
-- `hooks/resolver/think-gate-guard.sh` Level 3 -- mechanical warning when KB section missing

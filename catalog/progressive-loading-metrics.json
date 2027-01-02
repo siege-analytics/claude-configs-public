@@ -7,14 +7,14 @@
       "python_review": 6431
     },
     "kernel": 5669,
-    "legacy_root_resolver": 33793,
-    "legacy_rules_bundle": 350862,
-    "skill_resolver": 18166
+    "legacy_root_resolver": 32839,
+    "legacy_rules_bundle": 349304,
+    "skill_resolver": 18044
   },
   "fixture_selected_content": {
     "explicit_overflow": {
-      "characters": 155799,
-      "estimated_tokens": 38954,
+      "characters": 154408,
+      "estimated_tokens": 38607,
       "items": 13
     },
     "generic": {

@@ -8,7 +8,7 @@
 #
 # (Or vendor the YAML in-repo if you prefer not to depend on a remote URL.)
 #
-# Same intent as the local `hooks/git/pr-base-guard.sh` hook: fail MRs
+# Same intent as the local `hooks/guard.py`: fail MRs
 # whose target is a main-role branch unless the source is a develop-role
 # branch, matches `promote/*` / `release/*` / `hotfix/*`, or carries the
 # `hotfix-direct-to-main` label (explicit maintainer bypass, audit

@@ -59,7 +59,7 @@ def run(case, output):
     args = ['--selected', '--source', str(source), '--selection', str(Path(resolved['payload']) / 'provenance/selected-build.json'),
         *map(str, first_pins), '--identity', selection['identity'], '--backend', 'claude-code-local',
         '--hooks-root', str(package), '--workspace', str(repo), '--git-repo', str(repo), '--generation-store', str(store)]
-    for program in (['bash', 'bin/install-hooks.sh'], [sys.executable, '-B', 'bin/wire-enforcement.py'], ['bash', 'bin/verify-enforcement.sh']):
+    for program in (['bash', 'bin/install-hooks.sh'],):
         command([*program, *args], source)
     original_settings = (repo / '.claude/settings.json').read_bytes()
     original_files = selected.file_inventory(registration.package_inventory(Path(resolved['payload'])))

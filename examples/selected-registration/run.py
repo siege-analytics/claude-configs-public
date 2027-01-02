@@ -119,7 +119,7 @@ def exercise(output, selection, policy_source, policy_pin, registration_source, 
         '--identity', selection['identity'], '--backend', 'claude-code-local', '--hooks-root', str(package),
         '--workspace', str(repo), '--git-repo', str(repo)]
     observations = []
-    for program in (['bash', 'bin/install-hooks.sh'], [sys.executable, '-B', 'bin/wire-enforcement.py'], ['bash', 'bin/verify-enforcement.sh']):
+    for program in (['bash', 'bin/install-hooks.sh'],):
         observations.append(json.loads(command([*program, *arguments], source).stdout))
     decisions = operations(repo, remote, case)
     loaded = selected.effective.load_registered_inputs(source, registration_source=policy_source,

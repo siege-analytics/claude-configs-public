@@ -129,7 +129,7 @@ Banned shapes:
 
 **Incident justification.** Operator-observed recurrence pattern in claude-configs-public#268: six wrong causal claims stated as fact in one ~6h session, each falsified after the fact at half-hour-or-more cost per incident. The pattern: claims about "X took effect" / "Y drives Z" / "the DAG produces N" stated without same-turn probe, falsified later. Every existing verify-before-X rule gates an *action* (Edit / Write / Bash). Verbal claims happen at the LLM-output layer, which no PreToolUse hook intercepts. This rule gates *claims*, not actions, and lives at the speech-time enforcement surface alongside writing-prose:5.
 
-**Detection markers for Phase 2 scanner** (case-insensitive; intended for a future `hooks/resolver/post-claim-guard.sh` Stop-hook scanner, same re-injection pattern as `standing-order-guard.sh`):
+**Detection markers for Phase 2 scanner** (case-insensitive.
 
 - `(took effect|kicked in|landed|propagated|rolled out|fired|completed successfully)`
 - `(is now|now (has|shows|reflects)|currently (contains|produces))`
@@ -141,7 +141,7 @@ Banned shapes:
 
 Non-regex flag (LLM-eval for Phase 2 tuning, not a regex trigger): `(because|since|due to) <causal clause without same-turn probe>` -- the causal-clause boundary isn't matchable end-to-end without natural-language understanding; tracked as an LLM-eval candidate, not as a regex marker.
 
-**Anticipated Phase 2 hook path:** `hooks/resolver/post-claim-guard.sh` (not yet implemented). When built, it will follow the `standing-order-guard.sh` re-injection pattern: scan the just-emitted assistant response for the markers above and write `<workspace>/post-claim-warning.json` consumed by the next-turn `UserPromptSubmit` hook. The forward reference exists here so the audit chain isn't asymmetric -- readers know where the mechanical enforcement will live once the Stop-hook surface is confirmed in Claude Code. Same pattern as #266/#267 used for writing-prose:5's anticipated `post-action-guard.sh`.
+**Anticipated Phase 2 hook path:** `hooks/resolver/post-claim-guard.sh` (not yet implemented). scan the just-emitted assistant response for the markers above and write `<workspace>/post-claim-warning.json` consumed by the next-turn `UserPromptSubmit` hook. The forward reference exists here so the audit chain isn't asymmetric -- readers know where the mechanical enforcement will live once the Stop-hook surface is confirmed in Claude Code. Same pattern as #266/#267 used for writing-prose:5's anticipated `post-action-guard.sh`.
 
 Scanner flagging policy: flag any causal-marker hit without (a) inline probe in the same response, or (b) a URL / `#<NNN>` / `memory:<file>` / `session:<id>` reference within ±200 characters of the claim. Conservative default; operator-tunable false-positive rate.
 

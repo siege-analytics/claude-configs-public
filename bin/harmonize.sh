@@ -9,8 +9,8 @@
 # skills present, enforcement absent, and nothing that fails loudly to say so.
 #
 # harmonize.sh is what a consumer's recurring job should call INSTEAD of a bare
-# copy. It (re)runs the full install wiring and then runs verify-enforcement.sh,
-# which fails non-zero if enforcement did not actually come up. Copying skills/
+# copy. It (re)runs the full install, which fails non-zero when the
+# guard is not registered. Copying skills/
 # alone can no longer masquerade as harmonisation.
 #
 # It does NOT pull from a remote. Fetching upstream (git subtree, subtree-pull,
@@ -41,8 +41,7 @@ usage() {
     cat <<'USAGE'
 Usage: bash bin/harmonize.sh [--workspace <slug>] [--no-craft-agent]
 
-Runs the install wiring (bin/install.sh) then verifies enforcement is live
-(bin/verify-enforcement.sh). Idempotent. Intended as the canonical entrypoint
+Runs bin/install.sh, which installs the guard and checks its registration. Idempotent. Intended as the canonical entrypoint
 for a consumer's recurring harmonisation job -- a bare `cp skills/` is not
 harmonisation and will be caught by the verification step.
 USAGE

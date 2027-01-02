@@ -4,6 +4,13 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+### Changed: one guard that refuses only what cannot be undone (#1943)
+
+- `hooks/guard.py` replaces the separate hooks. It refuses the eleven reasons in `hooks/permitted-refusals.json`; unknown commands are allowed.
+- Agents can open, label, assign, merge (own pull request, required checks green) and deploy their work. Reviews advise.
+- Task gates, review receipts, ticket checks, test evidence and the enforcement wrapper are gone. Installers unregister them.
+- A test runs ordinary work and expects no refusal. The guard may only shrink unless the owner records a decision.
+
 ### Added: changed Python tests that cannot fail are blocked (#1939)
 
 - The fingerprint scanner reports a changed test with no assertion, an always-true assertion, or a patch over the only function it calls. The push hook and this repository's CI stop on it; untouched tests are not reported. `# noqa: writing-tests-1 <reason>` records a deliberate exception.

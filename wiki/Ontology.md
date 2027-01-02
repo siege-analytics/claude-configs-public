@@ -445,9 +445,6 @@ These bindings annotate existing fields without changing their runtime schema. I
   - `/routes/*/skills/*` → `skill` (string).
   - `/projects/*/routes/*/skills/*` → `skill` (string).
 - `dist/craft-agent/enforcement-manifest.json`:
-  - `/gates/*` → `gate` (object).
-  - `/gates/*/runtime_policy/*` → `configured` (string).
-  - `/gates/*/blocking` → `configured` (boolean).
   - `/gate_contract` → `generated-artifact` (object).
   - `/effective_policy` → `generated-artifact` (object).
   - `/effective_policy_evidence_state` → `configured` (string).

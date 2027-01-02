@@ -34,7 +34,7 @@ sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull  # Installed pack
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PATH_TOKEN = "/path/to/claude-configs-public"
-MIN_HOOK_COUNT = 20
+MIN_HOOK_COUNT = 3
 
 
 def load_settings(package_dir: Path | None) -> tuple[dict, Path]:

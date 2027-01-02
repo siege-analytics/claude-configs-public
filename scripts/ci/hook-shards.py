@@ -14,31 +14,10 @@ SHARDS = 4
 # (2026-12-21). Shorter and unmeasured/new files get a conservative estimate.
 # These are scheduling hints only; tracked source determines all coverage.
 DEFAULT_SECONDS = 15
-OBSERVED_SECONDS = {
-    'catalog_guard.test.sh': 51,
-    'coordinator_mechanical_completion.test.sh': 52,
-    'coordinator_status_guard.test.sh': 107,
-    'explicit_target_operands.test.sh': 48,
-    'git_bootstrap_targets.test.sh': 30,
-    'git_hook_fast_skip.test.sh': 84,
-    'github_merge_queue.test.sh': 250,
-    'github_project_scope.test.sh': 26,
-    'github_project_status.test.sh': 20,
-    'lean_publication_review.test.sh': 74,
-    'quoted_publication_metadata.test.sh': 108,
-    'read_allowlist.test.sh': 95,
-    'reader_git_safety.test.sh': 44,
-    'scanner_execution.test.sh': 31,
-    'task_keyed_gates.test.sh': 238,
-    'test_tracking_guard.test.sh': 23,
-    'ticket_required.test.sh': 69,
-    'universal_mutation_gate_ssh.test.sh': 41,
-    'verify_enforcement.test.sh': 66,
-}
+OBSERVED_SECONDS = {'craft_hook_router.test.sh': 60}
 PREFLIGHT_JOBS = {
     'validate',
     'validate-composition',
-    'validate-review-risk',
     'validate-progressive-loading',
     'validate-package-compatibility',
     'validate-integrations',

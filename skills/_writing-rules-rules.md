@@ -71,7 +71,6 @@ Silent escapes accumulate. A rule with escapes-without-evidence is indistinguish
 Canonical implementations:
 - Prose / template -- `self-review/SKILL.md` Trivial-change declaration block.
 - Script -- `scripts/discipline/check-trivial-claim.sh` enforces the three-field structure and the Evidence-token requirement.
-- Hook -- `hooks/git/self-review.sh` delegates to the script when an artifact contains `## Trivial-change declaration` or `## Exemption:` blocks.
 
 **writing-rules:5. Trivial = cannot produce a future error. Trivial-claim categories are a controlled vocabulary, per block type.**
 
@@ -249,7 +248,6 @@ writing-rules:5 + writing-rules:6 are a closed loop:
 Canonical implementations:
 - Prose / template -- `post-error-revision/SKILL.md` (the discipline + worked example).
 - Script -- `scripts/discipline/check-post-error-revision.sh` (block-structure validation).
-- Hook -- `hooks/git/post-error-revision-required.sh` (non-blocking reminder on revert / regression-fix commits).
 
 **writing-rules:7. Rules apply at session-scale, not just per-action invocation. `Pairs with` relationships are dependencies, not hints.**
 

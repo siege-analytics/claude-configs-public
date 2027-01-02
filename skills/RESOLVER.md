@@ -22,7 +22,7 @@ This is a navigation and compatibility index, not the executable auto-selection 
 | [rule:scipy-spec] | Scientific Python SPECs 0, 4, 6 -- version support, deprecation timelines, lazy loading. Applied when managing dependency versions or API lifecycle in library packages. |
 | [rule:packaging] | PyPA Packaging Guide -- pyproject.toml, dependency spec, version management. Applied when modifying pyproject.toml, managing dependencies, or publishing packages. |
 | [rule:security-scanning] | Bandit/OWASP security standards -- injection prevention, credential handling, TLS, serialization safety. Applied when writing code that handles user input, credentials, shell commands, or network requests. |
-| [rule:testing-frameworks] | Test framework declaration and enforcement -- projects declare frameworks per layer in PROJECT.md; agents use the declared frameworks; `test-guard.sh` verifies test evidence at push time. Applied when writing tests or choosing a test runner. |
+| [rule:testing-frameworks] | Test framework declaration and enforcement -- projects declare frameworks per layer in PROJECT.md; agents use the declared frameworks; judgment |
 
 ## Routing table
 
@@ -49,7 +49,7 @@ This is a navigation and compatibility index, not the executable auto-selection 
 | DuckDB-spatial -- `import duckdb` + `INSTALL spatial` / `LOAD spatial` / `ST_Read` (single-node SQL on Parquet, GDAL-less) | [skill:duckdb-spatial] |
 | Explicit QML component review -- optional generic Qt Quick checklist (not auto-routed; ChordLibrary/MuseScore identity UNKNOWN) | [skill:qml-component-review] |
 | Auditing error-path test coverage, writing-tests:5 compliance | [skill:test-coverage-audit] |
-| Choosing a test framework, declaring test layers in PROJECT.md, test-guard enforcement | [skill:testing-frameworks] |
+| Choosing a test framework, declaring test layers in PROJECT.md | [skill:testing-frameworks] |
 | Fix a bug or issue identified by code review / audit / static analysis | [skill:think]: verify the finding against current code, inspect related failure patterns and add a meaningful regression where practical. |
 
 Named data/engine routes require an operational task in the same clause, not a bare mention in documentation or a read-only “what/how-to” question. A pure choropleth/map request does not activate geometry engines just because its input is a GeoDataFrame; a requested spatial join, overlay, or reprojection does. Shelves remain opt-in, never auto-selected.

@@ -135,7 +135,7 @@ Each entity class has a canonical introspection. Project skills extend this set.
 
 When the work changes entity shape (adds/removes/renames a field; changes a function signature; alters a decorator shape that callers rely on), the same PR must update the corresponding entity doc page.
 
-The companion hook (`survey-context.sh`, see Known Limitations) enforces this when present. Without the hook the rule is operator-auditable: the Survey artifact's "Doc updates required" section names what must change; the PR's diff is checked against that list at self-review time.
+Without the hook the rule is operator-auditable: the Survey artifact's "Doc updates required" section names what must change; the PR's diff is checked against that list at self-review time.
 
 ## Composition with existing primitives
 
@@ -192,7 +192,7 @@ Carve-outs for v2.2 watched paths:
 
 ## Known limitations
 
-- **Hook enforcement** for v2.1 (definition-file match) shipped at `hooks/git/survey-context.sh`. v2.2 extends the same hook with Watched-path glob matching as of this skill's v2.2 revision.
+v2.2 extends the same hook with Watched-path glob matching as of this skill's v2.2 revision.
 - **Caller-side enforcement coverage** is bounded by what operators put in Watched paths. v2.3 (symbol-based AST detection) is deferred until evidence from v2.2 firings either justifies the broader scope or argues it would over-cover.
 - **Bootstrap tool deferred.** Mass-seeding entity docs from introspection across a repo is its own scope, filed separately.
 - **Drift-ticket auto-filing deferred.** Currently the survey records drift; the operator files the ticket manually. Future tooling can auto-file.

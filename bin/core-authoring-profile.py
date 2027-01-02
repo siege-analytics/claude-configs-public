@@ -65,8 +65,7 @@ def verify_runtime(bound):
             and resolved['organization_profile'] == 'strict-release', 'installed canonical Core adoption differs')
     template = (package / 'hooks/settings-snippet.json').read_bytes()
     require(hashlib.sha256(template).hexdigest() == bound['settings_sha256'], 'installed canonical settings changed')
-    require(set(json.loads(template)['hooks']) == {'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure'},
-            'installed Core profile lacks canonical events')
+    require('PreToolUse' in json.loads(template)['hooks'], 'installed Core profile does not register the guard')
     return {'adapter': 'siege-compatibility', 'settings_source': 'hooks/settings-snippet.json'}
 
 

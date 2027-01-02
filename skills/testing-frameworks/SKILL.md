@@ -1,6 +1,6 @@
 ---
 name: testing-frameworks
-description: "Framework guidance for test writing. Projects declare their test frameworks per architectural layer in PROJECT.md; this skill recommends frameworks by language ecosystem and enforces consistent usage. Pairs with _testing-frameworks-rules.md (always-on) and hooks/git/test-guard.sh (mechanical enforcement at push time). The optional per-layer source globs additionally drive hooks/git/decomposition-guard.sh (one-PR-per-layer warning)."
+description: "Framework guidance for test writing. Projects declare their test frameworks per architectural layer in PROJECT.md; this skill recommends frameworks by language ecosystem and enforces consistent usage."
 allowed-tools: Read Grep Glob Bash
 ---
 
@@ -17,7 +17,7 @@ The existing test-writing rules (`[rule:writing-tests]`) govern test _quality_ �
 The affected-tests gate (`[skill:commit]` step 4) runs tests at commit time, but two gaps remain:
 
 1. **No framework guidance.** An agent writing tests for a new module has no reference for which framework the project uses. It picks whatever it's seen in training data, producing inconsistent test stacks.
-2. **No push-time verification.** The commit skill's step 4 is behavioral — the agent can skip it. The `test-guard.sh` hook closes this gap mechanically: projects that declare a `testing:` section in PROJECT.md _demand_ test evidence at push time.
+2. **No push-time verification.** The commit skill's step 4 is behavioral — the agent can skip it. projects that declare a `testing:` section in PROJECT.md _demand_ test evidence at push time.
 
 ## Declaring your frameworks
 
@@ -53,7 +53,7 @@ Each layer names:
 - **framework** — the test runner for this layer
 - **test_dir** — where test files live (glob-compatible)
 - **pattern** — naming convention (`{stem}` = source file basename without extension)
-- **source** *(optional)* — glob list of production source files that belong to this layer. Drives `hooks/git/decomposition-guard.sh`: each touched file maps to exactly one layer (longest-literal-prefix wins), and a push or PR spanning more than one layer is flagged. Layers without `source:` (e.g. e2e/flow layers) are layer-neutral and never counted.
+- **source** *(optional)* — glob list of production source files that belong to this layer. each touched file maps to exactly one layer (longest-literal-prefix wins), and a push or PR spanning more than one layer is flagged. Layers without `source:` (e.g. e2e/flow layers) are layer-neutral and never counted.
 - **assertion_tools** *(optional)*: list of tools that can run a falsifying observation for an acceptance criterion touching this layer. Consumed by `[rule:writing-tests]` writing-tests:7 (every AC names a tool from this list) and by `[skill:ticket-decomposition]` (per-layer tool selection). Free-form tool names are refused by writing-tests:7; the tool must appear in this list. Layers without `assertion_tools:` cannot carry falsifiable-AC tickets until the field is declared.
 - **automation_template** *(optional)*: path to a skeleton test file the scaffold hook (`hooks/create-ticket/scaffold-test-stub.sh`, #661) renders per acceptance criterion at ticket-creation time. The template is parameterized on `{ticket_id}`, `{ac_id}`, `{feature}` and MUST fail with a message naming the AC when run against an unimplemented target. Layers without `automation_template:` skip stub generation and emit `Automation: not declared for layer <name>` in the ticket body.
 
@@ -74,12 +74,11 @@ Projects without a `testing:` section are unaffected by the hook. Once declared,
 
 The optional `source:` field on each layer lists the production files that belong to that layer. It turns the prose `[skill:ticket-decomposition]` doctrine — *one ticket/PR per architectural layer* — into a mechanical check:
 
-- `hooks/git/decomposition-guard.sh` maps every touched source file to exactly one layer (longest-literal-prefix wins) at push / PR time.
 - When a single push or PR spans more than one layer, the hook **warns** (V1 is warning-only; it never blocks).
 - Files matching no `source:` glob (tests, docs, config, scaffolding) are layer-neutral and never counted.
 - Override an intentional multi-layer push with `[multi-layer-ok: <reason>]` in the latest commit body.
 
-`source:` is optional and independent of `test_dir`/`pattern`: a project can adopt test enforcement (`test-guard.sh`) without decomposition enforcement, or both. Projects with no `source:` globs are unaffected by `decomposition-guard.sh`.
+`source:` is optional and independent of `test_dir`/`pattern`:
 
 ## Framework recommendations by ecosystem
 
@@ -210,8 +209,6 @@ Report-only prints the same validation problems but does not authorize a push. L
 - `[rule:writing-tests]` — test quality rules (mock fidelity, no cargo-cult, etc.)
 - `[rule:testing-frameworks]` — always-on rules for framework declaration and usage
 - `[skill:commit]` step 4 — the affected-tests gate that runs tests and writes the signal file
-- `hooks/git/test-guard.sh` — mechanical enforcement at push time
-- `hooks/git/decomposition-guard.sh` — one-PR-per-layer warning at push time, driven by the per-layer `source:` globs
 - `[skill:ticket-decomposition]` — the one-ticket/PR-per-layer doctrine that `source:` globs make mechanically checkable
 
 Test evidence is task-keyed: include the exact full ticket reference (or explicit task id), session id and repo scope. Legacy workspace/repo `test-gate.json` singletons cannot satisfy the task. Multiple tasks in one session retain independent evidence.

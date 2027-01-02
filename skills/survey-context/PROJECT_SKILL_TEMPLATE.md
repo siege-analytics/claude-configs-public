@@ -98,4 +98,4 @@ Project skills are resolved at `<projectRoot>/.agents/skills/<slug>/SKILL.md` pe
 1. Drop `config.md` + `templates/entity.md` into the project skill dir.
 2. Seed `entities/` with 3-6 of the highest-traffic entities (the ones that appear in incident postmortems or hostile-review findings).
 3. Let the skill grow the catalog organically -- every survey that hits `NO-DOC` offers to seed the doc page from live introspection.
-4. Once coverage is meaningful (~20 entities), enable the hook (`survey-context.sh`, v2.1) to make the shape-change → doc-touch DoD enforced.
+4. Once coverage is meaningful (~20 entities), check in review that the shape-change → doc-touch DoD enforced.

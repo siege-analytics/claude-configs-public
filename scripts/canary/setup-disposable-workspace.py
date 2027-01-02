@@ -159,26 +159,6 @@ def _resolved_base_settings(payload: Path, workspace: Path) -> dict[str, Any]:
 
 def _expected_wired_settings(payload: Path, workspace: Path, source: Path) -> dict[str, Any]:
     expected = _resolved_base_settings(payload, workspace)
-    generated = _json_object(
-        source / "dist/craft-agent/settings-enforcement.json", "pinned generated enforcement settings",
-    )
-    if set(generated) != {"_comment_", "_gate_contract", "hooks", "env"}:
-        raise ValueError("generated enforcement settings shape differs from the reviewed canonical artifact")
-    generated_hooks = generated.get("hooks")
-    if not isinstance(generated_hooks, dict) or set(generated_hooks) != {"UserPromptSubmit"}:
-        raise ValueError("generated enforcement settings must contain only UserPromptSubmit hooks")
-    additions = copy.deepcopy(generated_hooks["UserPromptSubmit"])
-    if not isinstance(additions, list):
-        raise ValueError("generated enforcement UserPromptSubmit groups must be an array")
-    for group in additions:
-        if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
-            raise ValueError("generated enforcement settings contains an invalid hook group")
-        for hook in group["hooks"]:
-            command = hook.get("command") if isinstance(hook, dict) else None
-            if not isinstance(command, str) or not command.startswith("/path/to/"):
-                raise ValueError("generated enforcement settings contains an unsupported command")
-            hook["command"] = command.replace("/path/to", str(workspace), 1)
-    expected["hooks"].setdefault("UserPromptSubmit", []).extend(additions)
     return expected
 
 
@@ -415,14 +395,6 @@ def configure(
     outputs.append(run([
         "bash", "bin/install-hooks.sh", "--workspace", str(workspace),
         "--hooks-root", str(workspace), "--git-repo", str(fixture),
-    ], cwd=source))
-    outputs.append(run([
-        sys.executable, "bin/wire-enforcement.py", "--workspace", str(workspace),
-        "--dist", str(source / "dist"),
-    ], cwd=source))
-    outputs.append(run([
-        "bash", "bin/verify-enforcement.sh", "--target", str(workspace),
-        "--mode", "craft-agent", "--git-repo", str(fixture),
     ], cwd=source))
     settings_bytes, settings_sha256, command_inventory = verify_wired_settings(canary, payload, workspace, source)
     registration = register_fixture_settings(

@@ -10,7 +10,6 @@ from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
-import re
 import shlex
 import subprocess
 import sys
@@ -21,56 +20,11 @@ import selected_registration as registration
 
 ep = registration.ep
 require = registration.require
-ZERO = '0' * 40
-OID = re.compile(r'[0-9a-f]{40}\Z')
 
 
 def runtime_environment():
     """Keep shell descendants from writing bytecode into the pinned package."""
     return dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-
-
-def explain(bound, operation):
-    loaded = ep.load_registered_inputs(Path(bound['policy_root']), registration_source=Path(bound['policy_inputs']),
-                                       registration_sha256=bound['policy_inputs_sha256'])
-    result = ep.explain(loaded['contract'], loaded['policy'], loaded['selection'],
-                        ep.default_context(bound['identity'], []), operation,
-                        selection_source=loaded['registration']['selection_source'])
-    require(result['state'] == 'resolved', 'native policy identity is unresolved')
-    return result
-
-
-def range_commits(repo, lines, remote):
-    """Validate the native stream; exclude only the actual destination's heads."""
-    exclusions = []
-    advertised = registration.git(repo, 'ls-remote', '--heads', '--', remote)
-    for line in advertised.splitlines():
-        fields = line.split()
-        require(len(fields) == 2 and OID.fullmatch(fields[0]) and fields[1].startswith('refs/heads/'),
-                'malformed destination advertisement')
-        registration.git(repo, 'cat-file', '-e', fields[0] + '^{commit}')
-        exclusions.append('^' + fields[0])
-    updates = []
-    for line in lines.splitlines():
-        fields = line.split()
-        require(len(fields) == 4, 'malformed native update line')
-        local_ref, local, remote_ref, prior = fields
-        require(OID.fullmatch(local) and OID.fullmatch(prior) and remote_ref.startswith('refs/heads/'),
-                'unsupported native update object/ref')
-        if local == ZERO:
-            updates.append((remote_ref, []))
-            continue
-        require(local_ref.startswith('refs/heads/') or local_ref == 'HEAD', 'unsupported local native ref')
-        registration.git(repo, 'cat-file', '-e', local + '^{commit}')
-        bases = list(exclusions)
-        if prior != ZERO:
-            registration.git(repo, 'cat-file', '-e', prior + '^{commit}')
-            bases.append('^' + prior)
-        commits = registration.git(repo, 'rev-list', '--reverse', local, *bases).splitlines()
-        updates.append((remote_ref, commits))
-    # Git sends no updates for an already up-to-date push. The caller has still
-    # verified the binding and destination; there is no operation to evaluate.
-    return updates
 
 
 def parse_arguments(argv):
@@ -99,6 +53,10 @@ def parse_arguments(argv):
     else:
         require(args.command is None, 'prompt does not accept a command')
     return args
+
+
+def argv_event(argv):
+    return (sys.argv[1:] if argv is None else list(argv))[:1] in (['commit-msg'], ['pre-push'])
 
 
 def main(argv=None):
@@ -159,33 +117,16 @@ def main(argv=None):
             command = Path(bound['hooks_root']) / 'compatibility/.githooks' / args.event
             result = subprocess.run([str(command), *args.arguments], timeout=90, env=runtime_environment())
             return result.returncode
-        if args.event == 'commit-msg':
-            require(len(args.arguments) == 1, 'commit-msg requires its message file')
-            message = Path(args.arguments[0]).read_text().strip()
-            operations = [{'type': 'ticket-commit', 'message': message}]
-        else:
-            require(len(args.arguments) == 2, 'pre-push requires native remote name and location')
-            updates = range_commits(repo, sys.stdin.read(), args.arguments[1])
-            operations = []
-            for ref, commits in updates:
-                target = ref[len('refs/heads/'):]
-                if target in definition['protected_targets']:
-                    operations.append({'type': 'feature-merge', 'target_branch': target})
-                for commit in commits:
-                    message = registration.git(repo, 'show', '-s', '--format=%B', commit)
-                    operations.append({'type': 'ticket-commit', 'message': message.strip()})
-        for operation in operations:
-            if operation['type'] == 'ticket-commit' and re.search('(?i)(?:^|[\\s="\\x27(])(?:file://)?(?:/|~/)(?:[^\\r\\n]*/)?(?:\\.craft-agent/workspaces/[^/\\s]+/sessions/|\\.codex/sessions/|\\.claude/projects/|sessions/[0-9]{6}-[a-z0-9-]+/)', operation['message']):
-                print('native-git: private local session path in commit message; cite a repository-relative artifact or ticket URL', file=sys.stderr)
-                return 1
-            result = explain(bound, operation)
-            if result['decision']['policy'] != 'allow':
-                print('native-git: policy denied ' + json.dumps(result, sort_keys=True), file=sys.stderr)
-                return 1
+        if args.event == 'pre-push':
+            for line in sys.stdin.read().splitlines():
+                fields = line.split()
+                if len(fields) == 4 and fields[2].removeprefix('refs/heads/') in definition['protected_targets']:
+                    print('Refused (protected-branch): this pushes directly to ' + fields[2] + '. Open a pull request.', file=sys.stderr)
+                    return 1
         return 0
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
-        print('native-git: incomplete registration/evidence: ' + str(exc), file=sys.stderr)
-        return 2
+        print('note: native Git hook did not run: ' + str(exc), file=sys.stderr)
+        return 0 if argv_event(argv) else 2
     finally:
         stack.close()
 

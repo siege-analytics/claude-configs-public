@@ -55,17 +55,6 @@ jobs:
           python3 bin/_test/kernel_budget_test.py
           python3 bin/kernel-budget.py --check
 
-      - name: Review-risk policy
-        if: inputs.group == 'review-risk'
-        run: |
-          python3 bin/_test/review_risk_test.py
-          bash hooks/_test/review_risk_policy.test.sh
-          python3 bin/review-risk-metrics.py --check
-          for pkg in claude-code craft-agent; do
-            test -f "dist/$pkg/bin/review-risk.py"
-            test -f "dist/$pkg/catalog/review-risk-policy.json"
-          done
-
       - name: Progressive loading and hook installation
         if: inputs.group == 'progressive-loading'
         run: |
@@ -141,7 +130,6 @@ jobs:
           set -euo pipefail
           python3 bin/_test/canonical_main_test.py
           python3 bin/_test/provider_event_test.py
-          python3 bin/_test/native_push_test.py
           python3 bin/_test/craft_backend_canary_test.py
           ci_proposal=$(mktemp)
           trap 'rm -f "$ci_proposal"' EXIT
@@ -175,7 +163,6 @@ jobs:
             skills/detect-ai-fingerprints/scan_snapshot.py
           python3 -c 'from pathlib import Path; assert not list(Path("skills/detect-ai-fingerprints").rglob("*.pyc")), "scanner suite left packageable bytecode"'
           python3 bin/generated-source-authority.py --check
-          python3 bin/_test/notebook_edit_guards_test.py
           bash .github/workflows/_test_pr_base_guard_policy.sh
           bash .github/workflows/_test_release_source_policy.sh
           python3 bin/_test/release_handoff_test.py

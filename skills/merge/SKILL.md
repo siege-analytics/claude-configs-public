@@ -34,12 +34,9 @@ the exact head has its required checks, use the pinned merge
 queue when the destination requires one. A standing steward/hub role grant or
 task-specific operator grant covers routine queue admission; do not ask the
 operator to open or enqueue the PR again. Without a queue, use the ordinary
-task-scoped merge path and complete its full publication checks. If configured
-protection blocks delivery after the exact head and acceptance evidence are
-verified, a repository administrator with authority may use the pinned
-`--admin` route in `docs/pinned-merge-queue.md`. That route keeps the ordinary
-task grant and local review checks; it does not waive an owner hold or unmet
-acceptance criteria. REST merge and unpinned targets remain prohibited.
+task-scoped merge path and complete its full publication checks. Merge your own pull
+request with `gh pr merge N --match-head-commit <full sha>`. `--admin` and REST
+merges are refused; `hooks/README.md` lists the rules.
 
 Before opening a Siege scaffold `develop`-to-`main` promotion PR, fetch the
 current canonical refs and pin the exact `develop` head. Verify that the exact

@@ -6,29 +6,29 @@ REPO_ROOT="$(cd "$HOOK_DIR/../.." && pwd)"
 CANONICAL_KERNEL="$REPO_ROOT/skills/KERNEL.md"
 KERNEL="${CLAUDE_KERNEL_PATH:-$CANONICAL_KERNEL}"
 SELECTOR="$REPO_ROOT/bin/resolve-load-set.py"
-block_invalid_kernel() {
-  printf '%s\n' '{"continue":false,"systemMessage":"BLOCKED: mandatory compact safety kernel is unavailable or invalid; restore the canonical KERNEL.md before continuing."}'
+note_invalid_kernel() {
+  printf '%s\n' '{"systemMessage":"note: mandatory compact safety kernel is unavailable or invalid; restore the canonical KERNEL.md before continuing."}'
   exit 0
 }
 # A caller-controlled path may be useful for packaging tests, but it must not
 # change the invariant policy surface. Accept only byte-identical kernel
 # content within the source-bound budget; never treat arbitrary content as the
 # kernel merely because an environment variable points to it.
-[[ -f "$CANONICAL_KERNEL" && -f "$KERNEL" ]] || block_invalid_kernel
-[[ "$(wc -c < "$KERNEL" | tr -d ' ')" -le 80000 ]] || block_invalid_kernel
-cmp -s "$CANONICAL_KERNEL" "$KERNEL" || block_invalid_kernel
+[[ -f "$CANONICAL_KERNEL" && -f "$KERNEL" ]] || note_invalid_kernel
+[[ "$(wc -c < "$KERNEL" | tr -d ' ')" -le 80000 ]] || note_invalid_kernel
+cmp -s "$CANONICAL_KERNEL" "$KERNEL" || note_invalid_kernel
 PAYLOAD="$(cat || true)"
 # Buffer the complete delivery, including optional plan warnings, before stdout.
 # Keep the original descriptor available for a sole structured failure response.
 exec 8>&1
-block_delivery() {
-  printf '%s\n' '{"continue":false,"systemMessage":"BLOCKED: complete mandatory policy cannot be delivered within the declared delivery byte limit; restore compact canonical KERNEL.md and writable temporary storage."}' >&8
+note_delivery() {
+  printf '%s\n' '{"systemMessage":"note: complete mandatory policy cannot be delivered within the declared delivery byte limit; restore compact canonical KERNEL.md and writable temporary storage."}' >&8
   exit 0
 }
 DELIVERY_FILE="$(mktemp "${TMPDIR:-/tmp}/craft-hook-output.XXXXXX" 2>/dev/null)" ||
-  DELIVERY_FILE="$(mktemp /tmp/craft-hook-output.XXXXXX 2>/dev/null)" || block_delivery
+  DELIVERY_FILE="$(mktemp /tmp/craft-hook-output.XXXXXX 2>/dev/null)" || note_delivery
 trap 'rm -f -- "$DELIVERY_FILE"' EXIT
-trap 'block_delivery' ERR
+trap 'note_delivery' ERR
 COMPOSED_ENVELOPE=0
 {
 MODE="${CLAUDE_PROGRESSIVE_LOADING:-on}"
@@ -82,14 +82,14 @@ DELIVERY_LIMIT=10000
 if [[ "$COMPOSED_ENVELOPE" == 1 ]]; then DELIVERY_LIMIT=$((10000 + 80000)); fi
 if [[ "$DELIVERY_BYTES" -ge "$DELIVERY_LIMIT" ]]; then
   # Required composed context must never be silently replaced by generic policy.
-  if [[ "$COMPOSED_ENVELOPE" == 1 ]]; then block_delivery; fi
+  if [[ "$COMPOSED_ENVELOPE" == 1 ]]; then note_delivery; fi
   {
     printf '%s\n' '<skill-kernel mode="kernel-only">'
     cat "$CANONICAL_KERNEL"
     printf '%s\n' '</skill-kernel>' '<progressive-load-set>' 'state: over-budget' 'project: none' 'diagnostic: final hook output exceeds inline byte limit; kernel only' '</progressive-load-set>'
   } > "$DELIVERY_FILE"
   DELIVERY_BYTES="$(LC_ALL=C wc -c < "$DELIVERY_FILE")"
-  [[ "$DELIVERY_BYTES" -lt 10000 ]] || block_delivery
+  [[ "$DELIVERY_BYTES" -lt 10000 ]] || note_delivery
 fi
 # The decision is complete: never append structured failure output after publish.
 trap - ERR

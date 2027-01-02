@@ -87,17 +87,4 @@ done
 echo
 echo "Summary: $PASSED passed, $FAILED failed."
 
-# Hook regression tests (fail-closed guard + branch-range diff scope).
-# Ref: 260905-clever-quasar hostile findings #1 and #2 on PR #814.
-HOOK_TEST="$HERE/test-hook-fail-closed.sh"
-if [[ -x "$HOOK_TEST" ]]; then
-    if bash "$HOOK_TEST"; then
-        PASSED=$((PASSED + 1))
-    else
-        FAILED=$((FAILED + 1))
-        RC_OVERALL=1
-    fi
-    echo "Total with hook regression: $PASSED passed, $FAILED failed."
-fi
-
 exit "$RC_OVERALL"

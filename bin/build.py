@@ -470,7 +470,7 @@ def _deployed_generation_files(builder) -> dict[str, tuple[bytes, bool | None]]:
     if resolver.is_file():
         expected["RESOLVER.md"] = (builder.strip_craft_incompatible_keys(resolver.read_text()).encode(), None)
     for relative in ("bin/resolve-load-set.py", "catalog/resolver-manifest.json",
-                     "bin/review-risk.py", "bin/prepare-task-branch.py", "bin/new-task-gate.py", "catalog/review-risk-policy.json"):
+                     "bin/prepare-task-branch.py",):
         source = builder.DIST / "craft-agent" / relative
         expected[relative] = (source.read_bytes(), bool(source.stat().st_mode & stat.S_IXUSR))
     for source in (builder.DIST / "craft-agent/.githooks").iterdir():
@@ -1596,103 +1596,11 @@ def build_rules_bundle(
 # Craft Agent enforcement artifact
 # ---------------------------------------------------------------------------
 
-# Gate definitions: maps gate ID → hook script, enforcement surface, blocking condition.
-# This is the single source of truth; the generated manifest + settings derive from it.
-#
-# Scoping fields (#873 P0, defect D6). These make gate identity data rather than
-# hardcoded strings, so later stages (P1 runtime policy, P4 task-relevance) read
-# the manifest instead of editing every script:
-#   action_class    -- what class of action the gate governs. Used by P4
-#                      gate_applies(); a gate is advisory for actions outside its
-#                      class. One of: design | investigation | mutation |
-#                      branch-state | skill-read | test-evidence.
-#   runtime_policy   -- per-runtime enforcement mode (#873 P1, defect D5). The
-#                      SAME hook is advisory in claude-code but fatal in craft
-#                      (continue:false honored as a hard halt). "advisory" = narrate
-#                      only; "block" = hard-stop. A gate must not be "block" in a
-#                      runtime that treats the block as terminal-without-recovery.
-#                      Keys: craft | claude-code | codex-cli | unknown.
-#   block_signals    -- the stdout patterns ca-enforcement-gate.sh treats as a
-#                      block, lifted out of that script's hardcoded BLOCK_PATTERNS
-#                      so the manifest is the single source of truth.
-# These fields are ADDITIVE in P0: the manifest carries them but no hook reads
-# them yet. P1/P4 wire them in. This keeps P0 a pure, inert infrastructure change.
-CA_ENFORCEMENT_GATES = [
-    {
-        "id": "think-gate",
-        "rule_source": "_definition-of-done-rules.md",
-        "hook": "hooks/resolver/think-gate-guard.sh",
-        "surface": "UserPromptSubmit",
-        "blocking": True,
-        "condition": "Stale, expired, or scope-mismatched design signal; missing design note is advisory until mutation gates",
-        "action_class": "design",
-        "runtime_policy": {"craft": "advisory", "claude-code": "block", "codex-cli": "block", "unknown": "block"},
-        "block_signals": ["STALE DESIGN", "SCOPE MISMATCH", "EXPIRED SIGNAL"],
-    },
-    {
-        "id": "investigate-gate",
-        "rule_source": "_definition-of-done-rules.md",
-        "hook": "hooks/resolver/investigate-gate-guard.sh",
-        "surface": "UserPromptSubmit",
-        "blocking": True,
-        "condition": "Think gate exists but no investigation artifact",
-        "action_class": "investigation",
-        "runtime_policy": {"craft": "advisory", "claude-code": "block", "codex-cli": "block", "unknown": "block"},
-        "block_signals": ["STALE INVESTIGATION"],
-    },
-    {
-        "id": "self-review",
-        "rule_source": "_definition-of-done-rules.md",
-        "hook": "hooks/git/pre-push-self-review.sh",
-        "surface": "native-git-pre-push",
-        "blocking": True,
-        "condition": "Any new non-merge commit lacks required review evidence",
-        "action_class": "mutation",
-        "runtime_policy": {"craft": "block", "claude-code": "block", "codex-cli": "block", "unknown": "block"},
-        "block_signals": [],
-    },
-    {
-        "id": "branch-guard",
-        "rule_source": "_writing-code-rules.md",
-        "hook": "hooks/git/branch-guard.sh",
-        "surface": "native-git-pre-push",
-        "blocking": True,
-        "condition": "Commit to protected branch",
-        "action_class": "branch-state",
-        "runtime_policy": {"craft": "block", "claude-code": "block", "codex-cli": "block", "unknown": "block"},
-        "block_signals": [],
-    },
-    {
-        "id": "test-guard",
-        "rule_source": "_testing-frameworks-rules.md",
-        "hook": "hooks/git/test-guard.sh",
-        "surface": "native-git-pre-push",
-        "blocking": True,
-        "condition": "Push without test evidence (opt-in via testing: in PROJECT.md)",
-        "action_class": "test-evidence",
-        "runtime_policy": {"craft": "block", "claude-code": "block", "codex-cli": "block", "unknown": "block"},
-        "block_signals": [],
-    },
-    {
-        "id": "skill-enforcement-gate",
-        "rule_source": "_definition-of-done-rules.md",
-        "hook": "hooks/resolver/skill-enforcement-gate.sh",
-        "surface": "UserPromptSubmit",
-        "blocking": True,
-        "condition": "SKILL.md not Read when think-gate status=implementing",
-        "action_class": "skill-read",
-        "runtime_policy": {"craft": "advisory", "claude-code": "block", "codex-cli": "block", "unknown": "block"},
-        "block_signals": ["BLOCKED: knowledge-base consultation required"],
-    },
-]
-
-
 def build_ca_enforcement() -> None:
     """Generate Craft Agent enforcement artifacts.
 
     Emits:
       dist/craft-agent/enforcement-manifest.json  -- gate definitions for auditability
-      dist/craft-agent/settings-enforcement.json   -- hook settings fragment for merge
       dist/craft-agent/.githooks/{commit-msg,pre-push} -- native git boundaries
     """
     ca_dist = DIST / "craft-agent"
@@ -1721,7 +1629,7 @@ def build_ca_enforcement() -> None:
         "effective_policy": effective_policy,
         "effective_policy_selection": effective_policy_selection,
         "effective_policy_evidence_state": "configured",
-        "gates": CA_ENFORCEMENT_GATES,
+        "refusals": json.loads((REPO_ROOT / "hooks/permitted-refusals.json").read_text())["refusals"],
     }
     manifest_text = json.dumps(manifest, indent=2) + "\n"
     (ca_dist / "enforcement-manifest.json").write_text(manifest_text)
@@ -1731,44 +1639,6 @@ def build_ca_enforcement() -> None:
     # NOT written into the source hooks/ tree: that would commit a generated file
     # and the repo-dev resolver path (hooks/../../dist/craft-agent/) already
     # covers running from the checkout.
-
-    # 2. Settings enforcement fragment — the CA enforcement wrapper as a
-    #    UserPromptSubmit hook.  The installer merges this into the workspace's
-    #    .claude/settings.json.
-    settings_fragment = {
-        "_comment_": (
-            "Generated by build.py for Craft Agent enforcement (#409). "
-            "The ca-enforcement-gate.sh wrapper converts advisory gate output "
-            "into blocking continue:false signals.  Merge into workspace "
-            ".claude/settings.json — do not replace the full file."
-        ),
-        "_gate_contract": {
-            "schema_version": contract["schema_version"],
-            "contract_version": contract["contract_version"],
-            "source": GATE_CONTRACT_SOURCE.as_posix(),
-            "sha256": contract_sha256,
-            "evidence_state": "configured",
-        },
-        "hooks": {
-            "UserPromptSubmit": [
-                {
-                    "hooks": [
-                        {
-                            "type": "command",
-                            "command": "/path/to/hooks/resolver/ca-enforcement-gate.sh",
-                            "timeout": 15,
-                        }
-                    ]
-                }
-            ]
-        },
-        "env": {
-            "CLAUDE_CA_ENFORCE": "1"
-        },
-    }
-    (ca_dist / "settings-enforcement.json").write_text(
-        json.dumps(settings_fragment, indent=2) + "\n"
-    )
 
     # 3. Native git hooks. Both boundaries have canonical, reviewed source
     # files and are copied byte-for-byte. Range review uses the native protocol.
@@ -1784,19 +1654,7 @@ def build_ca_enforcement() -> None:
             )
         shutil.copy2(hook_source, githooks_dir / hook_name)
 
-    push_gates = [g for g in CA_ENFORCEMENT_GATES if g["surface"] == "native-git-pre-push"]
-    if [g["hook"] for g in push_gates] != [
-        "hooks/git/pre-push-self-review.sh", "hooks/git/branch-guard.sh", "hooks/git/test-guard.sh",
-    ]:
-        raise BuildError("native pre-push dispatch disagrees with its reviewed registration")
-
-    print(f"  CA enforcement: {len(CA_ENFORCEMENT_GATES)} gates")
-    print(f"    {sum(1 for g in CA_ENFORCEMENT_GATES if g['surface'] == 'UserPromptSubmit')} UserPromptSubmit (continue:false)")
-    print(f"    {len(push_gates)} native git pre-push")
-    print(f"  -> dist/craft-agent/enforcement-manifest.json")
-    print(f"  -> dist/craft-agent/settings-enforcement.json")
-    print(f"  -> dist/craft-agent/.githooks/commit-msg")
-    print(f"  -> dist/craft-agent/.githooks/pre-push")
+    print("  -> dist/craft-agent/enforcement-manifest.json and .githooks/")
 
 
 # ---------------------------------------------------------------------------
@@ -1898,16 +1756,12 @@ def install_hook_runtime(pkg_dir: Path, layout: str, include_validator: bool = F
     """Install all scripts and catalogs required by shipped hooks."""
     bin_dir = pkg_dir / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
-    script_names = ["resolve-load-set.py", "review-risk.py", "prepare-task-branch.py", "new-task-gate.py", "project-settings-bootstrap.py"]
+    script_names = ["resolve-load-set.py", "prepare-task-branch.py", "project-settings-bootstrap.py"]
     if include_validator:
         script_names.insert(0, "validate-hooks.py")
     for script_name in script_names:
         shutil.copy2(REPO_ROOT / "bin" / script_name, bin_dir / script_name)
     write_package_resolver_manifest(pkg_dir, layout)
-    shutil.copy2(
-        REPO_ROOT / "catalog" / "review-risk-policy.json",
-        pkg_dir / "catalog" / "review-risk-policy.json",
-    )
 
 
 def write_package_documentation(pkg_dir: Path, form: str) -> None:
@@ -1918,14 +1772,14 @@ def write_package_documentation(pkg_dir: Path, form: str) -> None:
     upstream = f'https://github.com/siege-analytics/claude-configs-public/tree/{source_commit}'
     metadata = 'build-info.json' if form in ('nested', 'flat') else 'package.json'
     paths = [metadata, 'skills/KERNEL.md', 'catalog/resolver-manifest.json',
-             'catalog/review-risk-policy.json', 'bin/resolve-load-set.py',
-             'bin/review-risk.py', 'bin/prepare-task-branch.py', 'bin/new-task-gate.py', 'hooks/settings-snippet.json',
+             'bin/resolve-load-set.py',
+             'bin/prepare-task-branch.py', 'hooks/settings-snippet.json',
              'hooks/resolver/inject-resolver.sh', 'CHANGELOG.md', 'LICENSE',
              'THIRD_PARTY_NOTICES.md']
     if form in ('claude-code', 'craft-agent'):
         paths.append('bin/validate-hooks.py')
     if form == 'craft-agent':
-        paths.extend(['settings-enforcement.json', 'enforcement-manifest.json',
+        paths.extend(['enforcement-manifest.json',
                       '.githooks/commit-msg', '.githooks/pre-push',
                       'automations-snippet.json', 'standing-order-watchdog.json',
                       'mission-continuation.cjs'])
@@ -1944,13 +1798,11 @@ def write_package_documentation(pkg_dir: Path, form: str) -> None:
              'structure intact when extracting or copying it to a new consumer location.',
              'Each resolver result reports the actual package-relative load path.', '',
              '## Package-local diagnostics', '',
-             'From this package root, with Python 3, run these read-only diagnostics:', '',
+             'From this package root, with Python 3, run this read-only diagnostic:', '',
              '```sh',
              'python3 bin/resolve-load-set.py --prompt "review this Python diff" --repo other/repo',
-             'python3 bin/review-risk.py --paths README.md',
              '```', '',
-             'The first command reports selected content; the second classifies a sample',
-             'path. Neither command grants permission or proves host hook registration.']
+             'It reports selected content. It does not prove host hook registration.']
     if form in ('claude-code', 'craft-agent'):
         lines.extend(['', 'Validate the packaged hook configuration:', '', '```sh',
                       'python3 bin/validate-hooks.py .', '```', '',
@@ -2021,7 +1873,9 @@ def build_consumer_packages() -> None:
             shutil.rmtree(dst_hooks)
         dst_hooks.mkdir()
 
-        for subdir in ("bash", "git", "write", "resolver", "infrastructure", "agent-comms", "lib"):
+        for name in ("guard.py", "permitted-refusals.json"):
+            shutil.copy2(src_hooks / name, dst_hooks / name)
+        for subdir in ("git", "resolver", "lib"):
             src_sub = src_hooks / subdir
             if not src_sub.exists():
                 continue
@@ -2143,78 +1997,6 @@ def strip_craft_incompatible_keys(text: str) -> str:
     return "".join(result)
 
 
-def _merge_ca_enforcement_settings(src: Path, dst: Path) -> None:
-    """Merge CA enforcement hook into existing .claude/settings.json.
-
-    Adds the ca-enforcement-gate.sh UserPromptSubmit entry and the
-    CLAUDE_CA_ENFORCE env var.  Preserves all operator-owned settings.
-    If the enforcement hook is already present (by command path match),
-    it is replaced with the build-generated version.
-    """
-    try:
-        existing = json.loads(dst.read_text())
-    except FileNotFoundError:
-        existing = {}
-    except json.JSONDecodeError as exc:
-        raise BuildError(f"invalid existing enforcement settings; refusing to overwrite {dst}: {exc}") from exc
-
-    generated = json.loads(src.read_text())
-
-    if "hooks" not in existing:
-        existing["hooks"] = {}
-    if "UserPromptSubmit" not in existing["hooks"]:
-        existing["hooks"]["UserPromptSubmit"] = []
-
-    # The generated fragment has one UserPromptSubmit entry with the
-    # enforcement wrapper.  Resolve the path placeholder.
-    ws_root = dst.parent.parent  # .claude/settings.json → workspace root
-    gen_hooks = generated.get("hooks", {}).get("UserPromptSubmit", [])
-    for entry in gen_hooks:
-        for hook in entry.get("hooks", []):
-            if "command" in hook:
-                resolved = hook["command"].replace(
-                    "/path/to", str(ws_root)
-                )
-                if resolved.endswith("ca-enforcement-gate.sh"):
-                    resolved = shlex.quote(resolved)
-                hook["command"] = resolved
-
-    # Retirement requires the exact generated command identity, not a basename
-    # substring that could belong to an unrelated operator hook.
-    managed_commands = {
-        tuple(shlex.split(hook["command"]))
-        for group in gen_hooks for hook in group.get("hooks", [])
-        if hook.get("type") == "command" and isinstance(hook.get("command"), str)
-    }
-
-    def owned_wrapper(hook: object) -> bool:
-        if not isinstance(hook, dict) or hook.get("type") != "command" or not isinstance(hook.get("command"), str):
-            return False
-        try:
-            tokens = tuple(shlex.split(hook["command"]))
-        except ValueError:
-            tokens = ()  # An unparseable operator command establishes no ownership.
-        return tokens in managed_commands
-
-    retained = []
-    for group in existing["hooks"]["UserPromptSubmit"]:
-        if isinstance(group, dict) and isinstance(group.get("hooks"), list):
-            original = group["hooks"]
-            group["hooks"] = [hook for hook in original if not owned_wrapper(hook)]
-            if original and not group["hooks"]:
-                continue
-        retained.append(group)
-    existing["hooks"]["UserPromptSubmit"] = retained + gen_hooks
-
-    # Set the enforcement env var.
-    if "env" not in existing:
-        existing["env"] = {}
-    existing["env"]["CLAUDE_CA_ENFORCE"] = "1"
-
-    dst.write_text(json.dumps(existing, indent=2) + "\n")
-    print(f"  Merged CA enforcement into {dst}")
-
-
 def _legacy_owned_artifacts() -> list[dict]:
     """Bound retirement authority to observed legacy dispatcher bytes."""
     manifest = json.loads((REPO_ROOT / "catalog/legacy-owned-artifacts.json").read_text())
@@ -2245,6 +2027,24 @@ def _retire_legacy_owned_artifacts(workspace: Path, artifacts: list[dict]) -> No
         if info is None or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             continue
         if info.st_size == item["size_bytes"] and hashlib.sha256(path.read_bytes()).hexdigest() == item["sha256"]:
+            path.unlink()
+
+
+def _remove_retired_hooks(workspace: Path, shipped: Path) -> None:
+    """Delete hook files that the last deployment wrote, that are unchanged, and that no longer ship."""
+    try:
+        commit = json.loads((workspace / "deploy-stamp.json").read_text())["commit"]
+        listing = subprocess.check_output(["git", "-C", str(REPO_ROOT), "ls-tree", "-r", commit, "--", "hooks"],
+                                          text=True, timeout=30, stderr=subprocess.DEVNULL)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return  # No readable record of what we wrote, so nothing here is ours to delete.
+    for line in listing.splitlines():
+        details, name = line.split("\t", 1)
+        path = workspace / name
+        if path.is_symlink() or not path.is_file() or (shipped.parent / name).exists():
+            continue
+        data = path.read_bytes()
+        if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() == details.split()[2]:
             path.unlink()
 
 
@@ -2308,6 +2108,7 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
     # Removed package files remain until an exact-ownership retirement entry is
     # approved; the install path must never treat the whole directory as ours.
     ws_hooks = craft_workspace / "hooks"
+    _remove_retired_hooks(craft_workspace, src_hooks)
     if src_hooks.exists():
         ws_hooks.mkdir(parents=True, exist_ok=True)
         for src_path in src_hooks.rglob("*"):
@@ -2371,10 +2172,7 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
         for rel in (
             Path("bin/resolve-load-set.py"),
             Path("catalog/resolver-manifest.json"),
-            Path("bin/review-risk.py"),
             Path("bin/prepare-task-branch.py"),
-            Path("bin/new-task-gate.py"),
-            Path("catalog/review-risk-policy.json"),
         ):
             src = ca_dist / rel
             if src.exists():
@@ -2392,17 +2190,6 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
                 shutil.copy2(hook_file, dst)
                 dst.chmod(0o755)
             print(f"  Installed {sum(1 for _ in githooks_src.iterdir())} native git hook(s) to {ws_githooks}/")
-
-        # A router receipt selects the non-autoload policy filename. Its
-        # presence is routing only; the bootstrap helper verifies its authority.
-        # Never re-add a managed wrapper to SDK-autoload project settings after
-        # scoped registration, even if the receipt itself needs repair.
-        settings_src = ca_dist / "settings-enforcement.json"
-        receipt = craft_workspace / ".claude" / "craft-hook-registration.json"
-        settings_name = "craft-settings.json" if receipt.exists() or receipt.is_symlink() else "settings.json"
-        settings_dst = craft_workspace / ".claude" / settings_name
-        if settings_src.exists() and settings_dst.exists():
-            _merge_ca_enforcement_settings(settings_src, settings_dst)
 
     # Write deploy-stamp.json so the pre-push hook can verify deployment
     # happened after the last commit touching hooks/skills/rules (#489).

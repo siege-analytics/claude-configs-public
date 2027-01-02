@@ -276,14 +276,6 @@ install_craft_agent() {
         --target-file "$settings_file"
     echo
 
-    # Merge the blocking wrapper after the base hook settings. Both operations
-    # preserve unrelated project settings; neither establishes live host
-    # invocation by itself. Standing-order prompt automations are opt-in;
-    # auto-registering them can spawn recurring watchdog/audit sessions.
-    echo "--- Wiring enforcement (blocking gate; standing-order automations are opt-in) ---"
-    python3 "$REPO_ROOT/bin/wire-enforcement.py" --workspace "$ws_path" --settings-file "$settings_file"
-    echo
-
     # Validate
     echo "--- Validating deployment ---"
     local errors=0
@@ -361,8 +353,7 @@ install_craft_agent() {
     for runtime_file in \
         bin/resolve-load-set.py \
         catalog/resolver-manifest.json \
-        bin/review-risk.py \
-        catalog/review-risk-policy.json; do
+        hooks/guard.py; do
         if [[ -f "$ws_path/$runtime_file" ]]; then
             echo "  [ok] $runtime_file deployed"
         else
@@ -373,9 +364,7 @@ install_craft_agent() {
 
     # CA enforcement artifacts
     if [[ -f "$ws_path/enforcement-manifest.json" ]]; then
-        local gate_count
-        gate_count="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["gates"]))' "$ws_path/enforcement-manifest.json" 2>/dev/null || echo 0)"
-        echo "  [ok] enforcement-manifest.json present ($gate_count gates)"
+        echo "  [ok] enforcement-manifest.json present"
     else
         echo "  [FAIL] enforcement-manifest.json not found (CA enforcement not deployed)" >&2
         errors=$((errors + 1))
@@ -385,14 +374,6 @@ install_craft_agent() {
         echo "  [ok] .githooks/pre-push installed"
     else
         echo "  [warn] .githooks/pre-push not found (push-time enforcement not active)"
-    fi
-
-    # Local registration and direct-hook probes are installation checks.
-    # Actual backend callback delivery requires separate host-native canaries.
-    echo
-    echo "--- Verifying local registration and direct-hook probes ---"
-    if ! bash "$REPO_ROOT/bin/verify-enforcement.sh" --target "$ws_path" --mode craft-agent --settings-file "$settings_file"; then
-        errors=$((errors + 1))
     fi
 
     echo
@@ -422,7 +403,7 @@ install_craft_agent() {
     echo "Craft ancestry; terminal sessions outside Craft retain their own policy."
     echo "Kernel discovery and actual backend callback delivery need a live canary."
     echo
-    echo "Local hook probes passed; backend callback delivery still needs live verification."
+    echo "Backend callback delivery still needs live verification."
     echo "Craft 0.15.6 Pi/Codex does not dispatch these Claude settings hooks."
     echo "Native Git hook files are at: $ws_path/.githooks/"
     echo "Register each consumer with install-hooks.sh --git-repo <repo>."

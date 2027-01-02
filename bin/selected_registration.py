@@ -28,7 +28,7 @@ CORE_FILES = (
     'bin/frontmatter_validation.py',
     'bin/gate_contract.py', 'bin/package_selection.py', 'bin/source_snapshot.py',
     'bin/selected_registration.py', 'bin/native_git.py', 'bin/install-hooks.sh',
-    'bin/wire-enforcement.py', 'bin/verify-enforcement.sh', 'catalog/gate-contract-schema.json',
+    'catalog/gate-contract-schema.json',
 )
 
 
@@ -76,9 +76,7 @@ def load_definition(root, selection, policy_root, policy_source, policy_pin, sou
         for name in selected.SCAFFOLD_FILES:
             current = selected.ROOT / name
             require(name in runtime and runtime[name][0] == current.read_bytes(), 'compatibility scaffold differs: ' + name)
-        for name in ('.githooks/commit-msg', '.githooks/pre-push', 'hooks/git/pre-push-self-review.sh',
-                     'hooks/git/branch-guard.sh', 'hooks/git/test-guard.sh',
-                     'bin/review-risk.py', 'catalog/review-risk-policy.json'):
+        for name in ('.githooks/commit-msg', '.githooks/pre-push', 'hooks/guard.py'):
             require(name in runtime, 'missing compatibility adapter/helper: ' + name)
             if name.startswith('.githooks/') or name.endswith('.sh'):
                 require(runtime[name][1], 'non-executable compatibility adapter: ' + name)

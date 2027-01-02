@@ -26,21 +26,6 @@
       "artifact": "dist/craft-agent/enforcement-manifest.json",
       "fields": [
         {
-          "pointer": "/gates/*",
-          "term": "gate",
-          "value_type": "object"
-        },
-        {
-          "pointer": "/gates/*/runtime_policy/*",
-          "term": "configured",
-          "value_type": "string"
-        },
-        {
-          "pointer": "/gates/*/blocking",
-          "term": "configured",
-          "value_type": "boolean"
-        },
-        {
           "pointer": "/gate_contract",
           "term": "generated-artifact",
           "value_type": "object"

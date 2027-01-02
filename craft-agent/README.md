@@ -21,8 +21,7 @@ bash bin/harmonize.sh --workspace <slug>   # recurring / unattended (idempotent)
 ```
 
 The normal installer writes managed policy to workspace
-`.claude/craft-settings.json` and runs `bin/verify-enforcement.sh --settings-file`
-against that file. Only after local checks pass does it apply and verify the
+`.claude/craft-settings.json`. Only after local checks pass does it apply and verify the
 minimal user-level router registration with `bin/install-craft-hook-router.py`.
 That helper defaults to preview when invoked directly; `--apply` writes its
 registration, and `--verify-registration` checks registration without claiming a
@@ -150,17 +149,7 @@ emitting a single `{"continue": false, "systemMessage": "..."}` object as
 its sole stdout. Mixed human text plus a later JSON line does not parse and
 does not block (verified in #416); the JSON must be the only thing on stdout.
 
-`hooks/resolver/ca-enforcement-gate.sh` is wired only to `UserPromptSubmit` in
-Craft. It provides prompt-time diagnostics and does not gate tool events. It
-runs the advisory gates (`think-gate-guard`,
-`investigate-gate-guard`, `skill-enforcement-gate`), scans their output for
-blocking signals (STALE DESIGN, BLOCKED, missing investigation, and similar),
-and consults the manifest's per-runtime policy. These three prompt checks are
-advisory in Craft: hard-stopping the prompt would prevent the model from
-answering status questions or repairing missing artifacts. Craft 0.15.9 does
-not invoke the configured tool-event callbacks, so this wrapper supplies no
-tool-level enforcement in Craft. Native Git hooks and provider protections
-remain independently enforceable.
+`hooks/guard.py` is the only hook that can refuse a tool call.
 
 Craft's SDK child legitimately carries both Craft and Claude markers. When
 markers overlap, the wrapper corroborates a packaged macOS Craft ancestor using
@@ -232,7 +221,7 @@ The installer must not silently flatten or overwrite that content.
 | `standing-order-watchdog.json` | Historical design and deprecation note. Standing-order continuation uses the same-session resolver hook; no scheduled or workspace-wide prompt session is shipped. |
 | `mission-continuity-preference.txt` | Compact global preference note for Craft sessions whose working directory misses the workspace kernel. |
 
-Generated artifacts (`enforcement-manifest.json`, `settings-enforcement.json`,
+Generated artifacts (`enforcement-manifest.json`,
 `.githooks/pre-push`) are emitted under `dist/craft-agent/` by
 `build_ca_enforcement()` and deployed by `deploy_to_workspace()`.
 
@@ -375,13 +364,7 @@ retain the compatibility deployment path.
    cross-provider mission-continuity note in user-level Craft preferences.
 3. `bin/install-hooks.sh --target-file <ws>/.claude/craft-settings.json`
    merges the base managed hook registrations while preserving operator entries.
-4. `bin/wire-enforcement.py --workspace <ws> --settings-file <ws>/.claude/craft-settings.json`
-   merges the runtime-aware `ca-enforcement-gate.sh` wrapper and leaves workspace
-   automations untouched. Re-running the merge does not duplicate the wrapper.
-5. `bin/verify-enforcement.sh --target <ws> --mode craft-agent --settings-file <ws>/.claude/craft-settings.json`
-   checks local conversion behavior, registry recovery policy, wiring and native
-   Git probes. Non-zero means a failed local check.
-6. `bin/install-craft-hook-router.py --workspace <ws> --apply` installs the scoped
+4. `bin/install-craft-hook-router.py --workspace <ws> --apply` installs the scoped
    bootstrap, followed by `--verify-registration`. Then verify a bounded live
    backend turn; registration is not callback delivery evidence.
 

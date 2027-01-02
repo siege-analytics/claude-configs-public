@@ -2,8 +2,7 @@
 """Validate the bounded gate/capability contract and its generated agreement.
 
 This module deliberately is not a policy resolver. It validates the typed source
-contract, two synthetic instances, configured artifact agreement, and the one
-native ticket pilot probe. Live host and protected-acceptance evidence belong to
+contract, two synthetic instances and configured artifact agreement. Live host and protected-acceptance evidence belong to
 later acceptance stages (#1002/#1003).
 """
 from __future__ import annotations
@@ -12,10 +11,7 @@ import argparse
 import hashlib
 import json
 import re
-import shutil
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -569,7 +565,7 @@ def validate_protected_workflow(content: str) -> None:
         marker,
         "run: |",
         "python3 bin/_test/gate_contract_test.py",
-        "python3 bin/gate_contract.py --check --probe --generated-root dist",
+        "python3 bin/gate_contract.py --check --generated-root dist",
         "python3 bin/_test/effective_policy_test.py",
         "python3 bin/effective_policy.py validate --generated-root dist",
     ]
@@ -596,44 +592,11 @@ def validate_protected_adapter_workflow(content: str) -> None:
 
 def validate_generated(root: Path, generated_root: Path, contract: dict[str, Any]) -> None:
     manifest = read_json(generated_root / "craft-agent/enforcement-manifest.json")
-    settings = read_json(generated_root / "craft-agent/settings-enforcement.json")
     digest = contract_digest(contract)
     if manifest.get("gate_contract_source") != CONTRACT.as_posix():
         fail("generated enforcement manifest has wrong gate contract source")
     if manifest.get("gate_contract_sha256") != digest or manifest.get("gate_contract") != contract:
         fail("generated enforcement manifest disagrees with source gate contract")
-    expected = {
-        "schema_version": contract["schema_version"],
-        "contract_version": contract["contract_version"],
-        "source": CONTRACT.as_posix(),
-        "sha256": digest,
-        "evidence_state": "configured",
-    }
-    if settings.get("_gate_contract") != expected:
-        fail("generated enforcement settings metadata disagrees with source gate contract")
-    expected_wrapper = [{"hooks": [{
-        "type": "command",
-        "command": "/path/to/hooks/resolver/ca-enforcement-gate.sh",
-        "timeout": 15,
-    }]}]
-    if settings.get("hooks", {}).get("UserPromptSubmit") != expected_wrapper:
-        fail("generated enforcement settings lost or changed the registered wrapper")
-    if settings.get("env", {}).get("CLAUDE_CA_ENFORCE") != "1":
-        fail("generated enforcement settings lost CLAUDE_CA_ENFORCE")
-    gates = manifest.get("gates")
-    if not isinstance(gates, list) or not gates:
-        fail("generated enforcement manifest lost gate registrations")
-    gate_ids = [gate.get("id") for gate in gates if isinstance(gate, dict)]
-    if len(gate_ids) != len(set(gate_ids)):
-        fail("generated enforcement manifest has duplicate gate registrations")
-    branch = [gate for gate in gates if gate.get("id") == "branch-guard"]
-    if len(branch) != 1 or any(branch[0].get(key) != value for key, value in {
-        "hook": "hooks/git/branch-guard.sh",
-        "surface": "native-git-pre-push",
-        "blocking": True,
-    }.items()):
-        fail("generated enforcement manifest disagrees with native-branch-pre-push")
-
     by_id = {capability["id"]: capability for capability in contract["capabilities"]}
     packaged: dict[str, list[Path]] = {}
     for capability in contract["capabilities"]:
@@ -659,7 +622,6 @@ def validate_generated(root: Path, generated_root: Path, contract: dict[str, Any
         fail("packaged native-ticket-commit-msg bytes disagree with registered source")
     if not ticket.stat().st_mode & 0o111:
         fail("packaged native-ticket-commit-msg is not executable")
-    run_ticket_probe(root, contract, executable_override=ticket)
 
     branch_capability = by_id["native-branch-pre-push"]
     branch_targets = packaged.get("native-branch-pre-push", [])
@@ -677,16 +639,6 @@ def validate_generated(root: Path, generated_root: Path, contract: dict[str, Any
         fail("native-branch-pre-push declared registration disagrees with package target")
     if not pre_push.stat().st_mode & 0o111:
         fail("packaged native-branch-pre-push is not executable")
-    pre_push_text = pre_push.read_text(encoding="utf-8")
-    required_branch_sites = (
-        "# Gate: branch-guard — Commit to protected branch",
-        'GATE_SCRIPT="$HOOKS_ROOT/git/branch-guard.sh"',
-        'echo "pre-push: branch-guard gate BLOCKED push" >&2',
-    )
-    if any(pre_push_text.count(site) != 1 for site in required_branch_sites):
-        fail("packaged native-branch-pre-push lost or duplicated branch-guard registration")
-    run_pre_push_probe(pre_push, contract)
-
     protected_capability = by_id["protected-range-validation"]
     workflow = repository_path(
         root, protected_capability["registered_path"], "protected validation declared registration"
@@ -699,101 +651,20 @@ def validate_generated(root: Path, generated_root: Path, contract: dict[str, Any
     )
 
 
-def _run(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(command, cwd=cwd, text=True, capture_output=True, timeout=20)
-
-
-def run_pre_push_probe(executable: Path, contract: dict[str, Any]) -> None:
-    capability = next(item for item in contract["capabilities"] if item["id"] == "native-branch-pre-push")
-    if not executable.is_file() or not executable.stat().st_mode & 0o111:
-        fail("pre-push probe executable is missing or not executable")
-    with tempfile.TemporaryDirectory(prefix="gate-contract-pre-push-") as raw:
-        package = Path(raw)
-        target = package / ".githooks/pre-push"
-        target.parent.mkdir(parents=True)
-        shutil.copy2(executable, target)
-        hooks = package / "hooks/git"; hooks.mkdir(parents=True)
-        # This bounded probe checks delegation only. Real native range behavior
-        # is exercised separately through registered consumer Git pushes (#845).
-        (package / "bin").mkdir()
-        (package / "catalog").mkdir()
-        (package / "bin/review-risk.py").write_text("# dispatch fixture\n")
-        (package / "catalog/review-risk-policy.json").write_text("{}\n")
-        for name, code in (("pre-push-self-review.sh", 0), ("branch-guard.sh", 1), ("test-guard.sh", 0)):
-            gate = hooks / name
-            gate.write_text(f"#!/usr/bin/env bash\nexit {code}\n", encoding="utf-8")
-            gate.chmod(0o755)
-        denied = _run([str(target), "origin", "synthetic"], package)
-        if denied.returncode not in capability["result_contract"]["deny"]:
-            fail("branch-protected-update-denies failed: packaged pre-push accepted the blocking branch gate")
-        (hooks / "branch-guard.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
-        (hooks / "branch-guard.sh").chmod(0o755)
-        allowed = _run([str(target), "origin", "synthetic"], package)
-        if allowed.returncode not in capability["result_contract"]["allow"]:
-            fail("branch-clean-update-allows failed: packaged pre-push rejected clean gate results")
-
-
-def run_ticket_probe(root: Path, contract: dict[str, Any], *, executable_override: Path | None = None) -> None:
-    capability = next(item for item in contract["capabilities"] if item["id"] == "native-ticket-commit-msg")
-    executable = executable_override or repository_path(root, capability["registered_path"], "ticket probe executable")
-    if not executable.is_file() or not executable.stat().st_mode & 0o111:
-        fail("ticket probe executable is missing or not executable")
-    with tempfile.TemporaryDirectory(prefix="gate-contract-ticket-") as raw:
-        repo = Path(raw)
-        (repo / ".githooks").mkdir()
-        (repo / "bin").mkdir()
-        (repo / "catalog").mkdir()
-        if executable_override is None:
-            shutil.copy2(executable, repo / ".githooks/commit-msg")
-            shutil.copytree(root / "hooks/lib", repo / "hooks/lib")
-            shutil.copy2(root / "bin/review-risk.py", repo / "bin/review-risk.py")
-            shutil.copy2(root / "catalog/review-risk-policy.json", repo / "catalog/review-risk-policy.json")
-            target = repo / ".githooks/commit-msg"
-        else:
-            target = executable
-        for command in (
-            ["git", "init", "-q"],
-            ["git", "config", "user.email", "fixture@example.invalid"],
-            ["git", "config", "user.name", "Synthetic Fixture"],
-        ):
-            result = _run(command, repo)
-            if result.returncode:
-                fail(f"ticket probe setup failed: {result.stderr.strip()}")
-        (repo / "README.md").write_text("synthetic\n", encoding="utf-8")
-        result = _run(["git", "add", "README.md"], repo)
-        if result.returncode:
-            fail(f"ticket probe staging failed: {result.stderr.strip()}")
-        valid = repo / "valid.msg"
-        invalid = repo / "invalid.msg"
-        valid.write_text("Synthetic change #851\n\nReview-Tier: A\nSelf-Review: synthetic\n", encoding="utf-8")
-        invalid.write_text("Synthetic change\n\nReview-Tier: A\nSelf-Review: synthetic\n", encoding="utf-8")
-        valid_result = _run([str(target), str(valid)], repo)
-        invalid_result = _run([str(target), str(invalid)], repo)
-        allow_codes = capability["result_contract"]["allow"]
-        deny_codes = capability["result_contract"]["deny"]
-        if valid_result.returncode not in allow_codes:
-            fail(f"ticket-valid-reference-allows failed with {valid_result.returncode}: {valid_result.stderr.strip()}")
-        if invalid_result.returncode not in deny_codes:
-            fail("ticket-missing-reference-denies failed: registered executable accepted or misclassified the invalid candidate")
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--check", action="store_true", help="Validate source contract and both synthetic fixtures")
-    parser.add_argument("--probe", action="store_true", help="Run the native ticket allow/deny acceptance probes")
     parser.add_argument("--generated-root", type=Path, help="Validate generated manifest/settings/package agreement under this dist root")
     args = parser.parse_args(argv)
     try:
         root = args.root.resolve()
         contract = load_contract(root)
         fixtures = load_fixtures(root, contract)
-        if args.probe:
-            run_ticket_probe(root, contract)
         if args.generated_root:
             validate_generated(root, args.generated_root.resolve(), contract)
-        if not (args.check or args.probe or args.generated_root):
-            parser.error("one of --check, --probe, or --generated-root is required")
+        if not (args.check or args.generated_root):
+            parser.error("one of --check or --generated-root is required")
         print(
             f"Gate contract OK: {len(contract['policy_fields'])} policy fields, "
             f"{len(contract['capabilities'])} capabilities, {len(fixtures)} fixtures, "

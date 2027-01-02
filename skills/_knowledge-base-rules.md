@@ -6,7 +6,7 @@ description: Always-on. Knowledge-base consultation discipline. Projects declare
 
 These rules enforce knowledge-base consultation discipline. They complement the think/investigate pipeline (which governs _how_ to investigate) with requirements for _what to consult_ and _what to do with findings_.
 
-The enforcement model follows the established pattern: the skill educates (`[skill:knowledge-base]`), the rules define vocabulary (this file), and the think-gate-guard Level 3 warns mechanically.
+The enforcement model follows the established pattern:
 
 ## The rules
 
@@ -14,9 +14,9 @@ The enforcement model follows the established pattern: the skill educates (`[ski
 
 Do not write think Step 1 conclusions without having read the relevant KB pages. If the project declares `knowledge_base:` in PROJECT.md, the listed sources are the minimum consultation set for any investigation whose scope overlaps the source's declared scope.
 
-"I didn't check the wiki" is not an assumption tag -- it is an admission that the investigation skipped a documented source. The think-gate-guard Level 3 warns when the signal file lacks a `kb` section for projects that declare knowledge sources.
+"I didn't check the wiki" is not an assumption tag -- it is an admission that the investigation skipped a documented source.
 
-Enforcement: think-gate-guard.sh Level 3 warns when `kb.consulted` is missing or false. Judgment-enforced via `[skill:self-review]` peer review section.
+Enforcement: Judgment-enforced via `[skill:self-review]` peer review section.
 
 **knowledge-base:2. Tag every assumption.**
 
@@ -24,7 +24,7 @@ Every assumption in the design note's Step 2 gets a KB tag: `kb-confirmed`, `kb-
 
 The tag discipline serves two purposes: (a) it forces the agent to check each assumption against the KB explicitly, and (b) it makes the consultation auditable in the think-gate signal file.
 
-Enforcement: judgment-enforced via `[skill:self-review]` peer review section. The think-gate-guard Level 3 checks that `kb.tags` is non-empty when the signal file has a `kb` section.
+Enforcement: judgment-enforced via `[skill:self-review]` peer review section.
 
 **knowledge-base:3. Update on contradiction.**
 
@@ -48,9 +48,9 @@ Enforcement: judgment-enforced. No mechanical block for unresolved silence; trac
 
 | Rule | Enforcement |
 |---|---|
-| knowledge-base:1 (read before claiming) | think-gate-guard.sh Level 3 warns when `kb` section missing; self-review peer review |
-| knowledge-base:2 (tag every assumption) | think-gate-guard.sh Level 3 warns when `kb.tags` empty; self-review peer review |
-| knowledge-base:3 (update on contradiction) | think-gate-guard.sh Level 3 warns on unresolved contradictions; self-review peer review; definition-of-done criterion (f) |
+| knowledge-base:1 (read before claiming) | judgment ; self-review peer review |
+| knowledge-base:2 (tag every assumption) | judgment ; self-review peer review |
+| knowledge-base:3 (update on contradiction) | judgment ; self-review peer review; definition-of-done criterion (f) |
 | knowledge-base:4 (silence is a finding) | Self-review lead review; judgment-enforced |
 
 ## Cross-references
@@ -58,7 +58,6 @@ Enforcement: judgment-enforced. No mechanical block for unresolved silence; trac
 - `[skill:knowledge-base]` -- protocol details, platform access, signal file schema
 - `[rule:definition-of-done]` criterion (f) -- KB delta as done criterion (opt-in per project)
 - `[skill:think]` Step 1 -- investigation is where KB consultation happens
-- `hooks/resolver/think-gate-guard.sh` Level 3 -- mechanical warning enforcement
 
 ## Attribution
 

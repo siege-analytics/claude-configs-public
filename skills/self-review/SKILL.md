@@ -10,7 +10,7 @@ Inspect the actual diff, verify it meets the requested outcome, and fix material
 
 ## Proportional review tiers
 
-Use `python3 bin/review-risk.py --staged` where installed. The classifier establishes a minimum; a declaration may raise it, never lower it.
+Choose the tier from what the change could break. Reviews advise; they do not block.
 
 - **Tier A:** prose or generated evidence without runtime behavior. A short `Self-Review:` record and relevant syntax/reference/diff checks are sufficient.
 - **Tier B:** standard code, skills and rules. Use one compact [review record](artifact-contract.md#artifact-format) with assumptions, actual validation and findings. Run relevant regression checks.
@@ -52,9 +52,7 @@ release restriction and required checks for `main`; queue eligibility
 does not replace them. Once the exact head has its required checks, an
 authorized agent can enqueue it through the verified merge queue. The queue
 request must be pinned to the full head SHA and must not use an admin or REST
-bypass. A non-queue merge, including the documented administrator override,
-keeps ordinary task scope and local publication evidence; the exact override
-shape is in `docs/pinned-merge-queue.md`.
+bypass. `hooks/README.md` describes the merge command.
 
 ## Promotion and delivery
 

@@ -7,12 +7,12 @@ This report describes committed source evidence. Missing references or tests do 
 ## Summary
 
 - Source items: **201**
-- Characters: **2,477,157**
-- Estimated tokens: **619,363** (character/4 estimate)
+- Characters: **2,471,968**
+- Estimated tokens: **618,068** (character/4 estimate)
 - Unknown owners: **197**
 - Unknown lifecycle states: **198**
 - Without tracked source references: **0**
-- Without heuristic test evidence: **100**
+- Without heuristic test evidence: **103**
 - Duplicate rule IDs: **0**
 - Current build-rubric D/F grades: **156**
 - Quality grades: C: 4, D: 22, F: 134, unknown: 41
@@ -35,7 +35,7 @@ This report describes committed source evidence. Missing references or tests do 
 | on-demand | 15 | 43,064 | 10,771 |
 | project | 4 | 56,054 | 14,015 |
 | reference | 69 | 1,296,327 | 324,109 |
-| unclassified | 113 | 1,081,712 | 270,468 |
+| unclassified | 113 | 1,076,523 | 269,173 |
 
 ## Largest source items
 
@@ -44,15 +44,15 @@ This report describes committed source evidence. Missing references or tests do 
 | `writing-code` | rule | 50,032 | 12,508 | `skills/_writing-code-rules.md` |
 | `stalled-session-recovery` | skill | 45,965 | 11,492 | `skills/stalled-session-recovery/SKILL.md` |
 | `shelves--top-design` | reference-shelf | 38,675 | 9,669 | `skills/shelves/design/top-design/SKILL.md` |
-| `writing-claims` | rule | 31,339 | 7,835 | `skills/_writing-claims-rules.md` |
+| `writing-claims` | rule | 31,125 | 7,782 | `skills/_writing-claims-rules.md` |
 | `shelves--one-page-marketing` | reference-shelf | 30,696 | 7,674 | `skills/shelves/marketing/one-page-marketing/SKILL.md` |
 | `shelves--two-scoops-django` | reference-shelf | 30,310 | 7,578 | `skills/shelves/django/two-scoops-django/SKILL.md` |
-| `detect-ai-fingerprints` | skill | 29,990 | 7,498 | `skills/detect-ai-fingerprints/SKILL.md` |
+| `detect-ai-fingerprints` | skill | 29,763 | 7,441 | `skills/detect-ai-fingerprints/SKILL.md` |
 | `shelves--hundred-million-offers` | reference-shelf | 29,309 | 7,328 | `skills/shelves/sales/hundred-million-offers/SKILL.md` |
-| `writing-rules` | rule | 28,859 | 7,215 | `skills/_writing-rules-rules.md` |
+| `writing-rules` | rule | 28,599 | 7,150 | `skills/_writing-rules-rules.md` |
 | `shelves--web-typography` | reference-shelf | 27,391 | 6,848 | `skills/shelves/design/web-typography/SKILL.md` |
 | `engagement-post-mortem` | skill | 26,713 | 6,679 | `skills/engagement-post-mortem/SKILL.md` |
-| `writing-tests` | rule | 26,384 | 6,596 | `skills/_writing-tests-rules.md` |
+| `writing-tests` | rule | 26,322 | 6,581 | `skills/_writing-tests-rules.md` |
 | `siege-utilities--hostile-review` | project-skill | 26,088 | 6,522 | `projects/siege-utilities/skills/hostile-review/SKILL.md` |
 | `shelves--high-performance-django` | reference-shelf | 25,890 | 6,473 | `skills/shelves/django/high-performance-django/SKILL.md` |
 | `shelves--contagious` | reference-shelf | 25,741 | 6,436 | `skills/shelves/marketing/contagious/SKILL.md` |
@@ -73,7 +73,7 @@ This report describes committed source evidence. Missing references or tests do 
 - Unknown owners: 197
 - Unknown lifecycle: 198
 - No tracked source references: 0
-- No heuristic test evidence: 100
+- No heuristic test evidence: 103
 
 These are Phase 1 inputs, not automatic retirement decisions.
 

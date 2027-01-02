@@ -56,7 +56,7 @@ jobs:
       - name: Gate contract and generated agreement
         run: |
           python3 bin/_test/gate_contract_test.py
-          python3 bin/gate_contract.py --check --probe --generated-root dist
+          python3 bin/gate_contract.py --check --generated-root dist
           python3 bin/_test/effective_policy_test.py
           python3 bin/effective_policy.py validate --generated-root dist
 
@@ -80,15 +80,6 @@ jobs:
     uses: ./.github/workflows/validation-group.yml
     with:
       group: composition
-    permissions:
-      contents: read
-      pull-requests: read
-
-  validate-review-risk:
-    name: Validate review-risk policy
-    uses: ./.github/workflows/validation-group.yml
-    with:
-      group: review-risk
     permissions:
       contents: read
       pull-requests: read
@@ -214,7 +205,7 @@ jobs:
 
   validation-complete:
     name: Validate references and build
-    needs: [validate, validate-composition, validate-review-risk, validate-progressive-loading, validate-package-compatibility, validate-integrations, hooks-0, hooks-1, hooks-2, hooks-3]
+    needs: [validate, validate-composition, validate-progressive-loading, validate-package-compatibility, validate-integrations, hooks-0, hooks-1, hooks-2, hooks-3]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:

@@ -27,8 +27,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 8 * 1024 * 1024
-CORE_HOOKS = {"UserPromptSubmit": "hooks/resolver/ca-enforcement-gate.sh",
-              "PreToolUse": "hooks/bash/task-mutation-guard.sh"}
+CORE_HOOKS = {"UserPromptSubmit": "hooks/resolver/inject-resolver.sh", "PreToolUse": "hooks/guard.py"}
 
 
 def physical_directory(path: Path) -> Path:
@@ -62,63 +61,53 @@ def document(saved: dict) -> dict:
     return data
 
 
-# Historical settings-snippet.json and exact installed Core hook at
-# 4d5c324c^ (the task-scoped replacement). Foreign paths, altered bytes,
-# wrapped commands and customized groups do not establish this ownership.
-LEGACY_MUTATION_GATE = Path("hooks/bash/universal-mutation-gate.sh")
-LEGACY_MUTATION_SHA256 = "848d754bb40bfa5aa83a5738431adf33f0b1ee2f09590766ec80f8cc8b14808a"
-LEGACY_MUTATION_MATCHERS = {"Bash", "Edit", "MultiEdit", "NotebookEdit", "Write"}
+# Hooks that earlier versions registered and hooks/guard.py replaced. An
+# installer removes these registrations and leaves every other hook alone.
+RETIRED_HOOKS = {"hooks/" + name for name in (
+    "agent-comms/hub-concurrency-gate.sh", "agent-comms/no-slug-form-outbound.sh", "agent-comms/spawn-guard.sh",
+    "bash/coordinator-status-guard.sh", "bash/destructive-guard.sh", "bash/task-mutation-guard.sh",
+    "bash/universal-mutation-gate.sh", "bash/workaround-tally.sh", "git/branch-guard.sh", "git/decomposition-guard.sh",
+    "git/detect-ai-fingerprints.sh", "git/fix-shape-guard.sh", "git/native-branch-source.py", "git/no-attribution.sh",
+    "git/no-broad-staging.sh", "git/no-sensitive-files.sh", "git/post-error-revision-required.sh", "git/pr-base-guard.sh",
+    "git/self-review.sh", "git/survey-context.sh", "git/test-guard.sh", "git/test-tracking-guard.sh",
+    "git/ticket-required.sh", "infrastructure/catalog-guard.sh", "resolver/block-classifier-guard.sh",
+    "resolver/branch-state-guard.sh", "resolver/ca-enforcement-gate.sh", "resolver/investigate-gate-guard.sh",
+    "resolver/pipeline-state-guard.sh", "resolver/pre-action-guard.sh", "resolver/review-gate-guard.sh",
+    "resolver/skill-enforcement-gate.sh", "resolver/standing-order-guard.sh", "resolver/think-gate-guard.sh",
+    "write/branch-guard.sh", "write/ticket-propagation-guard.sh", "write/workspace-backup-guard.sh", "write/write-guard.sh")}
 
 
-def retire_legacy_mutation_gate(settings, hooks_root, *, relative=False):
-    """Retire precisely the old generated gate; leave unrelated hooks intact."""
+def retire_old_hooks(settings, hooks_root, *, relative=False):
+    """Unregister the replaced hooks; return the settings and what was removed."""
     if not isinstance(settings, dict) or not isinstance(settings.get("hooks", {}), dict):
         raise ValueError("settings hooks must be an object")
     result = copy.deepcopy(settings)
-    groups = result.get("hooks", {}).get("PreToolUse", [])
-    if not isinstance(groups, list):
-        raise ValueError("settings PreToolUse hooks must be an array")
-    legacy = hooks_root / LEGACY_MUTATION_GATE
-    expected = {str(legacy)}
-    if relative:
-        expected.add(LEGACY_MUTATION_GATE.as_posix())
+    expected = {str(hooks_root / name) for name in RETIRED_HOOKS} | (RETIRED_HOOKS if relative else set())
     retired = []
-    retained_groups = []
-    for group in groups:
-        if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
-            raise ValueError("settings PreToolUse hook group is malformed")
-        kept = []
-        for hook in group["hooks"]:
-            command = hook.get("command") if isinstance(hook, dict) else None
-            if not isinstance(command, str) or hook.get("type") != "command":
-                kept.append(hook)
-                continue
-            try:
-                tokens = shlex.split(command)
-            except ValueError:
-                kept.append(hook)
-                continue
-            # Do not silently certify an exact managed path invoked via a
-            # customized wrapper or arguments. Preserve it and surface its
-            # conflict rather than deleting an operator command.
-            executable = tokens[1] if len(tokens) > 1 and tokens[0] in {"bash", "/bin/bash", "sh", "/bin/sh"} else tokens[0] if tokens else None
-            if executable not in expected:
-                kept.append(hook)
-                continue
-            if (len(tokens) != 1 or tokens[0] not in expected or set(group) != {"matcher", "hooks"}
-                    or group["matcher"] not in LEGACY_MUTATION_MATCHERS
-                    or set(hook) != {"type", "command", "timeout"} or hook["timeout"] != 10):
-                raise ValueError("custom obsolete mutation-gate registration requires explicit reconciliation")
-            # The exact historical command is obsolete even if its script was
-            # already removed. For a present file require reviewed bytes.
-            if legacy.exists() or legacy.is_symlink():
-                if snapshot(legacy)["fingerprint"][-1] != LEGACY_MUTATION_SHA256:
-                    raise ValueError("obsolete mutation-gate path contains operator-modified bytes")
-            retired.append(("PreToolUse", command))
-        if kept or not group["hooks"]:
-            retained_groups.append(dict(group, hooks=kept))
+    for event, groups in result.get("hooks", {}).items():
+        if not isinstance(groups, list):
+            raise ValueError("settings hook events must be arrays")
+        retained = []
+        for group in groups:
+            if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
+                raise ValueError("settings hook group is malformed")
+            kept = []
+            for hook in group["hooks"]:
+                try:
+                    tokens = shlex.split(hook.get("command") or "") if isinstance(hook, dict) else []
+                except ValueError:
+                    tokens = []  # Not a command that we wrote.
+                if expected & set(tokens[:2]):
+                    retired.append((event, hook["command"]))
+                else:
+                    kept.append(hook)
+            if kept or not group["hooks"]:
+                retained.append(dict(group, hooks=kept))
+        result["hooks"][event] = retained
     if retired:
-        result["hooks"]["PreToolUse"] = retained_groups
+        environment = result.get("env")
+        if isinstance(environment, dict) and environment.pop("CLAUDE_CA_ENFORCE", None) and not environment:
+            del result["env"]
     return result, retired
 
 

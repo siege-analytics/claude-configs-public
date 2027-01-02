@@ -73,7 +73,7 @@ Search paths for skills (in order):
 
 ### Step 5: Spawn the reviewer
 
-The spawn call must satisfy `spawn-guard.sh`: explicit permission, model,
+The spawn call states: explicit permission, model,
 reasoning level, source list, rule binding, and the `[rule:tandem-agent]` role contract. Review sessions use high or
 higher reasoning and the strongest suitable model available. Default reviewer role is `review-only`: no edits, commits, pushes, merges, reverts, implementation PRs, or spawned implementers.
 

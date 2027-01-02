@@ -20,7 +20,7 @@ The scanner runs as a sub-routine of these callers:
 
 1. `[skill:commit]` step 3 (pre-review gate): scan the full selected snapshot and proposed commit message before code-review starts, then apply the acceptance contract below.
 2. `[skill:code-review]` start: scan the diff under review (staged or PR). Surface violations as findings before the six-layer human review begins, so attention is not wasted on em-dash hunting.
-3. The `git push` hook (`hooks/git/detect-ai-fingerprints.sh`) scans the latest commit message, then runs `scan.sh --changed-tests <base>` against the closest of `origin/develop`, `origin/HEAD`, `origin/main` and `origin/master`. A finding blocks the push. `gh pr merge` skips this step, because it lands the remote head that CI scans. An incomplete changed-test scan is printed and does not block. This repository's CI runs the same command against the PR base, where an incomplete scan fails.
+3. A finding blocks the push. `gh pr merge` skips this step, because it lands the remote head that CI scans. An incomplete changed-test scan is printed and does not block. This repository's CI runs the same command against the PR base, where an incomplete scan fails.
 4. Direct invocation as `/detect-ai-fingerprints` for ad-hoc use (PR triage, post-merge spot checks, scanning your own draft before committing).
 
 ## Invocation

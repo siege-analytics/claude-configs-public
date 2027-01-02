@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REFRESH = [
     ['bin/skill-inventory.py'], ['bin/build.py'],
     ['bin/generated-source-authority.py'], ['bin/kernel-budget.py'],
-    ['bin/progressive-loading-metrics.py'], ['bin/review-risk-metrics.py'],
+    ['bin/progressive-loading-metrics.py'],
     ['bin/language-scope.py', '--write'], ['bin/data-scope.py', '--write'],
 ]
 
@@ -64,7 +64,7 @@ def workflow_steps():
     jobs = workflow.get('jobs')
     if not isinstance(jobs, dict) or not isinstance(jobs.get('validate'), dict):
         raise ValueError('CI workflow must define a validation job')
-    groups = ['composition', 'review-risk', 'progressive-loading',
+    groups = ['composition', 'progressive-loading',
               'package-compatibility', 'integrations']
     group_jobs = [f'validate-{group}' for group in groups]
     for name in ['validate', *group_jobs, 'validation-complete', *(f'hooks-{i}' for i in range(4))]:
@@ -99,7 +99,6 @@ def workflow_steps():
         for name, group in zip(group_jobs, groups):
             expected = {'name': {
                             'composition': 'Validate project composition and ontology',
-                            'review-risk': 'Validate review-risk policy',
                             'progressive-loading': 'Validate progressive loading and hooks',
                             'package-compatibility': 'Validate package compatibility',
                             'integrations': 'Validate integrations and release policies',
@@ -272,15 +271,12 @@ def full_prerequisites(command):
             entrypoints.add(tokens[1])
         hooks |= tokens[0] == 'files=(hooks/_test/*.test.sh)'
     hooks |= 'hooks/_test/*.test.sh' in entrypoints
-    ticket = hooks or 'hooks/_test/ticket_required.test.sh' in entrypoints
-    reader = hooks or any(path in entrypoints for path in (
-        'hooks/_test/reader_git_safety.test.sh', 'hooks/_test/reader_git_safety.py'))
     registration = any(path in entrypoints for path in (
         'bin/_test/selected_registration_test.py', 'examples/selected-registration/run.py'))
     # Build and registration consume the pinned frontmatter parser. Only the
     # registration fixtures compare the outer interpreter's literal command vector.
     python = registration or 'bin/build.py' in entrypoints
-    return python, registration, ticket, reader
+    return python, registration, hooks
 
 
 def full_environment(environment, bindings):
@@ -296,8 +292,8 @@ def preflight_full(commands, environment):
     seen = set()
     for name, command, bindings in commands:
         child = full_environment(environment, bindings)
-        python, registration, ticket, reader = full_prerequisites(command)
-        signature = (python, registration, ticket, reader, tuple(sorted(child.items())))
+        python, registration, hooks = full_prerequisites(command)
+        signature = (python, registration, hooks, tuple(sorted(child.items())))
         if signature in seen:
             continue
         seen.add(signature)
@@ -306,7 +302,7 @@ def preflight_full(commands, environment):
             # Every full step uses this dispatch shell.
             probe(['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c',
                    "if (false | true); then exit 1; fi"], child)
-            if ticket or reader:
+            if hooks:
                 # Actual hook suites need these Bash features, not a guessed version.
                 probe(['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c',
                        "a=(ok); [[ ${a[0]} == ok ]]; shopt -s nullglob; "
@@ -324,22 +320,6 @@ def preflight_full(commands, environment):
                                      '; adapter uses ' + sys.executable +
                                      '. Invoke the adapter with that exact python3 executable; '
                                      'symlink spellings are significant to command-vector fixtures.')
-            if ticket:
-                feature = 'Git multi-character core.commentString stripping'
-                output = probe(['git', '-c', 'core.commentString=;;', 'stripspace',
-                                '--strip-comments'], child, input=';; hidden\nkept\n')
-                if output != 'kept\n':
-                    raise ValueError('Git did not strip the multi-character comment prefix; '
-                                     'select a Git executable supporting core.commentString.')
-            if reader and sys.platform == 'darwin':
-                feature = 'Darwin base64 -D -i/-o behavior'
-                with tempfile.TemporaryDirectory(dir=child['RUNNER_TEMP']) as raw:
-                    source, target = Path(raw) / 'input', Path(raw) / 'output'
-                    source.write_text('YWJj\n')
-                    output = probe(['base64', '-D', '-i', str(source)], child)
-                    probe(['base64', '-D', '-i', str(source), '-o', str(target)], child)
-                    if output != 'abc' or target.read_bytes() != b'abc':
-                        raise ValueError('decode did not produce abc')
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             tool = {'Bash': 'bash', 'PATH': 'python3', 'Git': 'git', 'Darwin': 'base64'}[feature.split()[0]]
             resolved = shutil.which(tool, path=child.get('PATH')) or '(not found)'
