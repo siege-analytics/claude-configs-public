@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+### Fixed: a request after an opening "don't" sentence loads its skills (#1225)
+
+- "Don't worry about tests. Fix the spark bug." now loads the Spark skills. Before, the first sentence hid the request.
+
 ### Changed: teammates may merge each other's work, and unfinished work comes first
 
 - The guard allows merging a pull request opened by an owner, member or collaborator, or by an app that the repository's owner owns. It still refuses one from an outsider or another person's fork. Every other condition is unchanged.
