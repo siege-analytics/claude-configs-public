@@ -27,4 +27,6 @@ No critical findings.
 
 ## Independent review
 
-None. The operator decided on #1943 that a review is advice and not a precondition.
+The record is `plans/hostile-review-1943-1382.md`. A reviewer who did not write the change read all three commits at `f906119dba35393a08c7254e1b57b015dae6196e`, after the corrections from the earlier reviews. The verdict is PASS: no P1, one P2 that the base already has, and five P3. None of them is fixed in this branch; they go into the next one.
+
+One correction to the assumptions above: only the computed folder is independent of the environment. The resolver still reads `CLAUDE_SIGNAL_DIR` and `CLAUDE_SESSION_DIR` first, as it did before.
