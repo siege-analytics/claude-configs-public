@@ -157,7 +157,7 @@ def select(manifest:dict[str,Any],inventory:dict[str,Any],prompt:str,repo:str=""
             and re.search(r"(?i)\b(?:code|patch|sql|script|query|table|saveastable)\b",follow)
             and not re.search(r"(?i)\b(?:unrelated|readme|docs|documentation|title)\b",follow)):
             prompt=f"{follow.strip()} {question.group(1).rstrip('?')}"+(f"; {rest}" if separator else "")
-    text=" ".join(prompt.lower().replace("?","; ").replace("\n","; ").split()); matches=[];matched_routes=[]
+    text=" ".join(prompt.lower().replace("\u2019","'").replace("?","; ").replace("\n","; ").split()); matches=[];matched_routes=[]
     # Explicit tokens pass through scope/shelf checks, never through prose routes.
     route_text=re.sub(r"\[(?:skill|rule):[a-z0-9-]+\]", " ", text)
     route_text=re.sub(r"(?<!\S)/[a-z0-9-]+(?!\S)", " ", route_text)

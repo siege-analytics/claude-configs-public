@@ -464,6 +464,22 @@
       ]
     },
     {
+      "id": "stepping-away",
+      "priority": 92,
+      "split_sentences": true,
+      "terms": [
+        "drive while away",
+        "drive while i am away",
+        "drive while i'm away",
+        "keep things moving",
+        "keep work moving",
+        "make good decisions"
+      ],
+      "skills": [
+        "autonomy"
+      ]
+    },
+    {
       "id": "mission-continuity",
       "priority": 92,
       "split_sentences": true,
@@ -494,13 +510,7 @@
         "do not stop",
         "don't stop",
         "work remains",
-        "next authorized action",
-        "drive while away",
-        "drive while i am away",
-        "drive while i'm away",
-        "keep things moving",
-        "keep work moving",
-        "make good decisions"
+        "next authorized action"
       ],
       "skills": [
         "autonomy"
