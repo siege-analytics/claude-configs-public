@@ -12940,6 +12940,7 @@
         "hooks/lib/resolve-think-gate.py",
         "hooks/resolver/skill-enforcement-gate.sh",
         "hooks/resolver/think-gate-guard.sh",
+        "plans/hostile-review-1943-lockout.md",
         "plans/independent-review-goal-continuity-1328.md",
         "plans/investigate-615-session-scoped-signal-files.md",
         "plans/self-review-396.md",
