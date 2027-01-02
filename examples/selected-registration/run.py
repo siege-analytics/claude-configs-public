@@ -81,9 +81,13 @@ def operations(repo, remote, case):
         command(['git', 'push', '--', alias, 'HEAD:' + target], repo)
         selected.require(refs() == before, 'up-to-date push changed destination refs')
         probes.append({'remote': alias, 'allow_exit': allowed.returncode, 'allowed_head': head})
+    if case == 'siege':
+        # Creating a missing branch is allowed; only an existing one is protected.
+        command(['git', 'push', 'origin', 'HEAD:main'], repo)
+        command(['git', 'commit', '--allow-empty', '-qm', message], repo)
     for probe in probes:
         before = refs()
-        denied = command(['git', 'push', '--', probe['remote'], 'HEAD:release'], repo, ok=False)
+        denied = command(['git', 'push', '--', probe['remote'], 'HEAD:' + ('main' if case == 'siege' else 'release')], repo, ok=False)
         after = refs()
         selected.require(denied.returncode != 0 and after == before, 'denied push changed destination refs')
         probe.update(deny_exit=denied.returncode, refs_before=before, refs_after=after, stderr=denied.stderr)
