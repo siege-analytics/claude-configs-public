@@ -20,6 +20,11 @@ REPO = r'[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*'
 # separate local task gate only when a fresh read confirms the live merge-queue
 # rule. Without it, CLI merges retain the ordinary task path and GraphQL is denied.
 QUEUE_EXEMPT_BASES = ('develop', 'main')
+READY_QUERY = ('query($owner:String!,$name:String!,$pr:Int!){repository(owner:$owner,name:$name){nameWithOwner '
+               'pullRequest(number:$pr){number state isDraft viewerDidAuthor isCrossRepository baseRefName headRefName '
+               'headRefOid mergeStateStatus commits(last:1){nodes{commit{oid statusCheckRollup{'
+               'contexts(first:100){nodes{... on CheckRun{isRequired(pullRequestNumber:$pr)} '
+               '... on StatusContext{isRequired(pullRequestNumber:$pr)}}}}}}}}}}')
 NODE_QUERY = 'query($id:ID!){node(id:$id){... on PullRequest{id number baseRefName headRefOid repository{nameWithOwner}}}}'
 
 
@@ -335,7 +340,38 @@ def verify_admin_checkout(target, cwd):
     return bool(re.fullmatch(REPO, selected) and selected.casefold() == repo.casefold())
 
 
-def _verify(target, cwd):
+def ready_merge(target, cwd):
+    """Prove that this account's own pinned PR is ready on GitHub, or say why not (#1943).
+
+    GitHub's merge state covers required checks and every other branch rule
+    for the exact head. A review that GitHub does not require is not asked for.
+    """
+    require(target and target.get('form') == 'cli' and target.get('repo') and not target.get('task_cwd'),
+            'use one literal command with --repo, --merge and a full head pin')
+    owner, name = target['repo'].split('/')
+    repository = _reader(cwd)(['api', '--hostname', 'github.com', 'graphql', '-f', 'query=' + READY_QUERY, '-f', 'owner=' + owner,
+                               '-f', 'name=' + name, '-F', 'pr=' + str(target['number'])])['data']['repository']
+    repo, pr = repository['nameWithOwner'], repository['pullRequest']
+    commit = pr['commits']['nodes'][0]['commit']
+    require(repo.casefold() == target['repo'].casefold() and pr['number'] == target['number'], 'PR repository mismatch')
+    require(pr['headRefOid'] == commit['oid'] == target['head'],
+            'PR head is now ' + pr['headRefOid'] + '; check that commit before pinning it')
+    require(pr['state'] == 'OPEN' and pr['isDraft'] is False, 'PR must be open and not a draft')
+    require(pr['viewerDidAuthor'] is True, 'without a Task only your own PR can be merged')
+    if repo.casefold() == 'siege-analytics/claude-configs-public' and pr['baseRefName'] == 'main':
+        require(pr['headRefName'] == 'develop' and pr['isCrossRepository'] is False, 'only develop is promoted to main')
+    checks = ((commit['statusCheckRollup'] or {}).get('contexts') or {}).get('nodes') or []
+    require(checks, 'GitHub shows no checks for this head')
+    # UNSTABLE means that only checks which are not required are failing or
+    # pending. Without a required check, nothing says which failures matter.
+    states = {'CLEAN', 'HAS_HOOKS'} | ({'UNSTABLE'} if any(check.get('isRequired') is True for check in checks) else set())
+    require(pr['mergeStateStatus'] in states, 'GitHub merge state is ' + str(pr['mergeStateStatus'])
+            + '; required checks and branch rules must be satisfied first')
+    return dict(target, repository=repo, base=pr['baseRefName'])
+
+
+def _reader(cwd):
+    """Fixed GitHub reads that share one three-second execution budget."""
     require((os.environ.get('GH_HOST') or 'github.com') == 'github.com', 'ambient GitHub host override unsupported', ProofUnavailable)
     spec = importlib.util.spec_from_file_location('queue_runner', Path(__file__).with_name('craft-settings-router.py'))
     runner = importlib.util.module_from_spec(spec)
@@ -354,6 +390,11 @@ def _verify(target, cwd):
         except ValueError as exc:  # Runner timeout/output bound and undecodable JSON.
             raise ProofUnavailable('pinned merge queue: bounded GitHub proof failed') from exc
 
+    return read
+
+
+def _verify(target, cwd):
+    read = _reader(cwd)
     if target['form'] == 'graphql':
         answer = read(['api', '--hostname', 'github.com', 'graphql', '-f', 'query=' + NODE_QUERY, '-f', 'id=' + target['node']])
         data = answer.get('data') if isinstance(answer, dict) else None
@@ -470,7 +511,7 @@ if __name__ == '__main__':
         matched = target is not None and (
             len(sys.argv) == 3 and sys.argv[1] == '--classify'
             or len(sys.argv) == 4 and sys.argv[1] == '--queue-required'
-            and verify(target, sys.argv[3]) is not None)
-    except (OSError, ValueError, TypeError, KeyError, ImportError, SyntaxError):
+            and (verify(target, sys.argv[3]) is not None or bool(ready_merge(target, sys.argv[3]))))
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, ImportError, SyntaxError):
         matched = False
     sys.exit(0 if matched else 1)

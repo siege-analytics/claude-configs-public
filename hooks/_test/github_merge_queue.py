@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SHA = '8801a13290e9a8cb72e7a2a92fc4c4e7522f954e'
 CLI = 'gh pr merge 1794 --merge --match-head-commit ' + SHA
 QUERY = 'mutation($id:ID!,$oid:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$id,expectedHeadOid:$oid}){mergeQueueEntry{position state}}}'
+OWN = CLI + ' --repo siege-analytics/siege_utilities'
+GUARDS = ['git/self-review.sh', 'git/test-guard.sh', 'git/test-tracking-guard.sh', 'git/decomposition-guard.sh',
+          'git/fix-shape-guard.sh', 'git/detect-ai-fingerprints.sh', 'git/survey-context.sh', 'bash/destructive-guard.sh']
 GQL = "gh api graphql -f query='" + QUERY + "' -f id=PR_kwDOO94Kgc8AAAABJOmLuA -f oid=" + SHA
 
 
@@ -60,6 +63,8 @@ elif args[:4]==['api','--hostname','github.com','graphql'] and len(args)==8 and 
  print(json.dumps(dict(data=dict(node=dict(id=node,number=1794,baseRefName=base,headRefOid=head,repository=dict(nameWithOwner=repo),**fork)))))
 elif args[:3]==['api','--hostname','github.com'] and len(args)==4 and args[3].startswith('repos/') and '/rules/branches/' in args[3]:
  print(json.dumps([] if mode in ('noqueue','main-noqueue') else [{'type':'merge_queue'}]))
+elif args[3:4]==['graphql'] and args[-1]=='pr=1794' and Path(os.environ['QUEUE_MODE']+'.ready').exists():
+ print(Path(os.environ['QUEUE_MODE']+'.ready').read_text())
 else: sys.exit(99)
 ''')
         gh.chmod(0o755)
@@ -1025,6 +1030,94 @@ else: sys.exit(99)
             payload=fixture.craft_payload(tool_name='Bash',cwd=str(self.f.repo),tool_input={'command':'git push'})
             run=subprocess.run(['bash',str(self.install/'hooks'/guard)],input=json.dumps(payload),env=self.env,cwd=self.f.repo,text=True,capture_output=True,timeout=12)
             self.assertEqual(run.returncode,2,(guard,run.stdout,run.stderr))
+
+    def ready(self, repo='siege-analytics/siege_utilities', checks=(True,), **changes):
+        pr = dict(number=1794, state='OPEN', isDraft=False, viewerDidAuthor=True, isCrossRepository=False,
+                  baseRefName='develop', headRefName='feature/x', headRefOid=SHA, mergeStateStatus='CLEAN')
+        pr.update(changes)
+        rollup = dict(contexts=dict(nodes=[dict(isRequired=required) for required in checks])) if checks else None
+        pr['commits'] = dict(nodes=[dict(commit=dict(oid=pr['headRefOid'], statusCheckRollup=rollup))])
+        Path(str(self.mode)+'.ready').write_text(json.dumps(dict(data=dict(repository=dict(nameWithOwner=repo, pullRequest=pr)))))
+
+    def test_own_ready_pr_merges_with_one_command_and_no_task(self):
+        # The checkout is at another commit with no review record: neither is asked for.
+        subprocess.run(['git','-C',str(self.f.repo),'-c','core.hooksPath=/dev/null','-c','user.name=Fixture','-c',
+                        'user.email=fixture@example.invalid','commit','--allow-empty','-qm','Unrelated'],check=True,timeout=5)
+        self.mode.write_text('noqueue')
+        for changes in ({}, dict(mergeStateStatus='HAS_HOOKS'), dict(mergeStateStatus='UNSTABLE', checks=(False, True)),
+                        dict(checks=(False,)), dict(baseRefName='main', headRefName='develop')):
+            self.ready(**changes)
+            with self.subTest(changes=changes): self.hook(OWN)
+        payload = fixture.craft_payload(tool_name='Bash', cwd=str(self.f.repo), tool_input={'command': OWN})
+        for guard in GUARDS:
+            with self.subTest(guard=guard):
+                run = subprocess.run(['bash', str(self.install/'hooks'/guard)], input=json.dumps(payload), env=self.env,
+                                     cwd=self.f.repo, text=True, capture_output=True, timeout=12)
+                self.assertEqual(run.returncode, 0, (guard, run.stdout, run.stderr))
+
+    def test_merge_without_a_task_keeps_every_github_and_head_limit(self):
+        self.mode.write_text('noqueue')
+        usage = 'gh pr merge 1794 --repo OWNER/REPO --merge --match-head-commit FULL_HEAD_SHA'
+        for reason, changes in (
+            ('merge state is BLOCKED', dict(mergeStateStatus='BLOCKED')),
+            ('merge state is BEHIND', dict(mergeStateStatus='BEHIND')),
+            ('merge state is DIRTY', dict(mergeStateStatus='DIRTY')),
+            ('merge state is UNKNOWN', dict(mergeStateStatus='UNKNOWN')),
+            ('merge state is UNSTABLE', dict(mergeStateStatus='UNSTABLE', checks=(False,))),
+            ('shows no checks', dict(checks=())),
+            ('head is now', dict(headRefOid='0'*40)),
+            ('must be open', dict(isDraft=True)),
+            ('must be open', dict(state='MERGED')),
+            ('only your own PR', dict(viewerDidAuthor=False)),
+            ('repository mismatch', dict(repo='siege-analytics/other')),
+        ):
+            self.ready(**changes)
+            with self.subTest(reason=reason):
+                refusal = self.hook(OWN, 2).stderr
+                self.assertIn(reason, refusal)
+                self.assertIn(usage, refusal)
+                predicate = subprocess.run([sys.executable, str(self.install/'hooks/lib/github-merge-queue.py'),
+                                            '--queue-required', OWN, str(self.f.repo)], env=self.env, capture_output=True, timeout=10)
+                self.assertNotEqual(predicate.returncode, 0)
+        self.ready(headRefOid='0'*40)
+        self.mode.write_text('stale')  # Every GitHub read now shows the moved head.
+        refusal = self.hook(OWN, 2).stderr
+        self.assertIn('PR head changed', refusal)
+        self.assertIn('--merge --match-head-commit FULL_HEAD_SHA', refusal)
+        self.mode.write_text('noqueue')
+        self.ready()
+        bound = f'cd {shlex.quote(str(self.f.repo))} && CCP_TASK_ID=own ' + OWN
+        predicate = subprocess.run([sys.executable, str(self.install/'hooks/lib/github-merge-queue.py'),
+                                    '--queue-required', bound, str(self.f.repo)], env=self.env, capture_output=True, timeout=10)
+        self.assertNotEqual(predicate.returncode, 0)  # The Task worktree form keeps its local checks.
+        for command in (OWN+' --admin', OWN+' --auto', OWN+' --delete-branch', CLI, OWN.replace(SHA, SHA[:12]),
+                        OWN.replace(' --match-head-commit '+SHA, ''), OWN+' && touch '+str(self.f.repo/'x')):
+            with self.subTest(command=command): self.hook(command, 2)
+        self.mode.write_text('fail')
+        self.hook(OWN, 2)  # Unreadable GitHub state proves nothing.
+
+    def test_only_develop_is_promoted_to_main_here(self):
+        policy = self.helper()
+        repo = 'siege-analytics/claude-configs-public'
+        target = policy.parse(CLI + ' --repo ' + repo)
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            self.ready(repo, baseRefName='main', headRefName='develop')
+            self.assertEqual(policy.ready_merge(target, str(self.f.ws))['base'], 'main')
+            for changes in (dict(headRefName='feature/x'), dict(headRefName='develop', isCrossRepository=True)):
+                self.ready(repo, baseRefName='main', **changes)
+                with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, 'only develop'):
+                    policy.ready_merge(target, str(self.f.ws))
+
+    def test_restricted_task_cannot_borrow_the_ready_route(self):
+        self.mode.write_text('noqueue')
+        self.ready()
+        directory = self.f.task('review-only', self.f.repo)
+        gate = json.loads((directory/'think-gate.json').read_text())
+        gate['role'] = 'reviewer'
+        (directory/'think-gate.json').write_text(json.dumps(gate))
+        self.hook(OWN, 2)
+        del self.f.env['CCP_TASK_ID']  # An active Task still applies when it is not named.
+        self.hook(OWN, 2)
 
     def test_cli_proof_failure_modes(self):
         for mode in ['noqueue','stale','fail','bad','huge','hang']:

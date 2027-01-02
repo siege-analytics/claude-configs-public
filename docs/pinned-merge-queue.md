@@ -4,6 +4,23 @@ The queue lane recognizes a remote operation, rather than a local file write. It
 
 Use this lane only after the matching reviewed Core release is installed. Read the actual PR identity and current full head first, then supply literal values in one standalone command. The gate does not execute the mutation.
 
+## Merge your own ready pull request without a Task
+
+```sh
+gh pr merge 1794 --repo siege-analytics/siege_utilities --merge --match-head-commit FULL_40_HEX_HEAD
+```
+
+This works from any directory in a session that has no active Task. One fresh GitHub read must show all of these:
+- your account opened the pull request, and it is open and not a draft;
+- its head is the pinned commit;
+- GitHub reports the merge state as clean, so required checks and every branch protection rule are satisfied;
+- at least one check ran. A failing check that is not required is accepted only when another check is required;
+- in `siege-analytics/claude-configs-public`, a merge to `main` comes from `develop`.
+
+A review is not asked for unless branch protection on GitHub requires one. The same proof replaces the local publication checks, because the local checkout may be at another commit. Administrator flags, automatic merge, branch deletion, squash and rebase are not part of this route.
+
+A session with an active Task still needs that Task to cover the merge: its repository, state and role apply as described below. When GitHub shows the pinned head ready, the local publication checks are not repeated for it either. The `cd <worktree>` form keeps those checks.
+
 ## Exempt destination branches
 
 The no-task queue exemption applies only to a pull request whose destination branch is listed in `QUEUE_EXEMPT_BASES` in `hooks/lib/github-merge-queue.py`. The base is the server-reported `baseRefName`, compared exactly, and a fresh branch-rules read must confirm that GitHub requires a merge queue. If the branch has no queue, CLI merges fall back to the ordinary task path and full publication checks; GraphQL is denied. Other bases receive no exemption.
@@ -53,7 +70,7 @@ The command must remain standalone. Admin, unpinned merge, auto-merge, REST merg
 
 Pure `--classify` inspection recognizes grammar and carries no permission. Local publication guards use `--queue-required COMMAND CWD`: both forms perform fresh bounded lookups before skipping unrelated local HEAD/test checks. Only UMG writes the own-session admission audit.
 
-A CLI proof that confirms a non-exempt base or no required queue returns to the normal task/scope path and all local publication checks. For every non-queue merge, the local checkout's `HEAD` must equal the command's full PR head pin, so publication evidence is evaluated against the code being merged. This applies to `develop`, `main`, and production aliases such as `master`, `prod`, `production`, `trunk`, `stable`, and `release`. A failed or unavailable queue read grants no exemption; the pinned local head and ordinary checks still apply. Supported ordinary CLI options receive no queue exemption and keep those checks. These include:
+A CLI proof that confirms a non-exempt base or no required queue returns to the normal task/scope path. The local publication checks then apply unless the readiness proof above succeeds. For a non-queue merge that GitHub does not show as ready, and for the `cd <worktree>` form, the local checkout's `HEAD` must equal the command's full PR head pin, so publication evidence is evaluated against the code being merged. This applies to `develop`, `main`, and production aliases such as `master`, `prod`, `production`, `trunk`, `stable`, and `release`. A failed or unavailable queue read grants no exemption; the pinned local head and ordinary checks still apply. Supported ordinary CLI options receive no queue exemption and keep those checks. These include:
 - auto-merge;
 - squash or rebase;
 - branch deletion;
@@ -64,7 +81,7 @@ Literal option data is not treated as a bypass flag. Composed ordinary operation
 
 An administrator may use an override for a single PR only from the target repository's task-scoped checkout, as a standalone direct CLI command with an explicit merge strategy and full `--match-head-commit` pin. Do not supply `--repo`/`-R`; the working checkout and its own Task establish the target. The hook also compares GitHub CLI's resolved repository with the checkout's `origin`, and refuses ambient `GH_REPO` or non-GitHub `GH_HOST` overrides. This path receives no hook queue exemption, but `--admin` asks GitHub to bypass its configured queue or branch-protection requirements; GitHub verifies the authenticated actor's administrator status. The command still passes ordinary per-task authorization and the local pinned-head, review-evidence and publication checks. Use it when GitHub's protection route itself blocks delivery after the task's acceptance evidence is satisfied; unresolved task findings or failed checks still need repair unless standing operator authorization or the task grant covers that override. Unpinned, repository-overridden, wrapped, chained, or malformed admin commands remain denied. REST merge remains prohibited. This keeps the standing admin override available for solo projects without turning it into a general-purpose task or queue grant.
 
-Each queue proof has one three-second read budget. Guards prove it afresh rather than trusting an environment flag, task-written decision cache or a role claim. Multiple guards can therefore perform repeated reads; the workspace router's whole-event budget still applies.
+Each queue proof and each readiness proof has one three-second read budget. Guards prove it afresh rather than trusting an environment flag, task-written decision cache or a role claim. Multiple guards can therefore perform repeated reads; the workspace router's whole-event budget still applies.
 - A changed head or a repository mismatch denies the request.
 - A CLI proof that cannot be read gives no exemption, but the canonical pinned merge keeps its ordinary task path. A read cannot be done when it fails, times out, is oversized or undecodable, or when an ambient `GH_HOST` override is present.
 - A GraphQL lookup that cannot be read denies the request.

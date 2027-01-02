@@ -12975,6 +12975,7 @@
         "hooks/_test/gate_registry.test.sh",
         "hooks/_test/git_add_risk.py",
         "hooks/_test/git_bootstrap_targets.py",
+        "hooks/_test/github_merge_queue.py",
         "hooks/_test/github_project_scope.py",
         "hooks/_test/github_project_status.py",
         "hooks/_test/kb_consultation_advisory.test.sh",

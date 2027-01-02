@@ -130,7 +130,7 @@ if [[ "$HAS_GH_MERGE" == "yes" ]]; then
     PINNED_HEAD=$(python3 "$HOOK_DIR/../lib/github-merge-queue.py" --pinned-head "$COMMAND" 2>/dev/null || true)
     LOCAL_HEAD=$(git -C "$EFFECTIVE_CWD" rev-parse --verify HEAD 2>/dev/null || true)
     if [[ -z "$PINNED_HEAD" || "$LOCAL_HEAD" != "$PINNED_HEAD" ]]; then
-        echo "BLOCKED: this ordinary merge must run publication checks against its pinned PR head ($PINNED_HEAD). Check out that exact commit in this repository, then retry; task scope and all publication checks still apply." >&2
+        echo "BLOCKED: this ordinary merge must run publication checks against its pinned PR head ($PINNED_HEAD). Wait until GitHub reports your PR ready and name it with --repo, or check out that exact commit in this repository; then retry; task scope and all publication checks still apply." >&2
         exit 2
     fi
     # Freeze every later publication read to the commit verified above. The
