@@ -93,7 +93,6 @@ test ! -e "$WORKSPACE_ROOT/deploy-stamp.json"
 - `composition.json`, `KERNEL.md`, `RESOLVER.md`, and composition resolver/catalog support under `$WORKSPACE_ROOT`;
 - hook scripts under `$WORKSPACE_ROOT/hooks`;
 - merged prompt/tool hook assembly evidence in `$WORKSPACE_ROOT/.claude/settings.json`;
-- the blocking `ca-enforcement-gate.sh` wrapper merged by `wire-enforcement.py` after base hook settings;
 - one byte-identical Claude project registration at `$TEMP_ROOT/fixture/repo/.claude/settings.json`, the path resolved from the fresh ordinary session's fixture `sdkCwd`;
 - native `core.hooksPath` only in `$TEMP_ROOT/fixture/repo`.
 

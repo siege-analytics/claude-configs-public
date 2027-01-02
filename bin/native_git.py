@@ -27,6 +27,16 @@ def runtime_environment():
     return dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
 
 
+def denies(bound, target):
+    """Whether the consumer's own branch policy forbids a direct push to this protected branch."""
+    loaded = ep.load_registered_inputs(Path(bound['policy_root']), registration_source=Path(bound['policy_inputs']),
+                                       registration_sha256=bound['policy_inputs_sha256'])
+    result = ep.explain(loaded['contract'], loaded['policy'], loaded['selection'], ep.default_context(bound['identity'], []),
+                        {'type': 'feature-merge', 'target_branch': target}, selection_source=loaded['registration']['selection_source'])
+    require(result['state'] == 'resolved', 'native policy identity is unresolved')
+    return result['decision']['policy'] != 'allow'
+
+
 def parse_arguments(argv):
     """Keep native payloads outside the control parser, including help handling."""
     if argv and argv[0] in ('commit-msg', 'pre-push'):
@@ -55,16 +65,13 @@ def parse_arguments(argv):
     return args
 
 
-def argv_event(argv):
-    return (sys.argv[1:] if argv is None else list(argv))[:1] in (['commit-msg'], ['pre-push'])
-
-
 def main(argv=None):
-    stack = ExitStack()
+    stack, native = ExitStack(), False  # A fault never blocks Git itself.
     try:
         args = parse_arguments(list(sys.argv[1:] if argv is None else argv))
         if args is None:
             return 0
+        native = args.event in ('commit-msg', 'pre-push')
         repo = Path.cwd()
         raw = args.binding if args.binding is not None else registration.git(repo, 'config', '--local', '--get', registration.BINDING_KEY)
         bound = ep.parse_json(raw, 'independently registered native inputs')
@@ -120,13 +127,14 @@ def main(argv=None):
         if args.event == 'pre-push':
             for line in sys.stdin.read().splitlines():
                 fields = line.split()
-                if len(fields) == 4 and fields[2].removeprefix('refs/heads/') in definition['protected_targets']:
-                    print('Refused (protected-branch): this pushes directly to ' + fields[2] + '. Open a pull request.', file=sys.stderr)
+                target = fields[2].removeprefix('refs/heads/') if len(fields) == 4 else ''
+                if target in definition['protected_targets'] and denies(bound, target):
+                    print('Refused (protected-branch): policy denied a direct push to ' + target + '. Open a pull request.', file=sys.stderr)
                     return 1
         return 0
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         print('note: native Git hook did not run: ' + str(exc), file=sys.stderr)
-        return 0 if argv_event(argv) else 2
+        return 0 if native else 1
     finally:
         stack.close()
 

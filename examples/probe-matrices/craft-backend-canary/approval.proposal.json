@@ -32,7 +32,7 @@
     "gate_contract_revision": "f0b6ea8c428a9de089b09e2f79062cf57677140f",
     "gate_contract_version": "1.2.0",
     "gate_contract_sha256": "94e13b49777d2d182bcff3370bd29f885d4306dacae87b70df43541491cf37ca",
-    "workspace_setup_driver_sha256": "bfa2d96135976b278993932cbd9a73d0794054b2022201bc3a08d999cec9371c"
+    "workspace_setup_driver_sha256": "c61835b971614995b20a7aa2a65143d4f1372c3f3ed0ae695b730385cc611267"
   },
   "fixture": {
     "canonical_identity": "github.example.invalid/synthetic-org/strict-release",

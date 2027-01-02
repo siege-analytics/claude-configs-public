@@ -252,12 +252,12 @@ def full_prerequisites(command):
     try:
         whole = shlex.split(command, comments=True)
     except ValueError:
-        return False, False, False, False
+        return False, False, False
     if any('\n' in token or '\r' in token or '<<' in token for token in whole):
         # Heredocs/here-strings and multiline quoted tokens can contain apparent
         # commands as data. Unsupported complex shapes lose early diagnostics;
         # their actual workflow commands and tests still execute unchanged.
-        return False, False, False, False
+        return False, False, False
     entrypoints = set()
     hooks = False
     for line in command.splitlines():
@@ -270,7 +270,7 @@ def full_prerequisites(command):
         if tokens[0] in ('python3', 'bash') and len(tokens) > 1:
             entrypoints.add(tokens[1])
         hooks |= tokens[0] == 'files=(hooks/_test/*.test.sh)'
-    hooks |= 'hooks/_test/*.test.sh' in entrypoints
+    hooks |= any(path.startswith('hooks/_test/') for path in entrypoints)
     registration = any(path in entrypoints for path in (
         'bin/_test/selected_registration_test.py', 'examples/selected-registration/run.py'))
     # Build and registration consume the pinned frontmatter parser. Only the

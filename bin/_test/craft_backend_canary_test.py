@@ -416,10 +416,6 @@ class CanaryPacketTest(unittest.TestCase):
         subprocess.run([
             "bash", "bin/install-hooks.sh", "--workspace", str(assembly), "--hooks-root", str(assembly),
         ], cwd=source, check=True, text=True, capture_output=True, timeout=120)
-        subprocess.run([
-            sys.executable, "bin/wire-enforcement.py", "--workspace", str(assembly),
-            "--dist", str(source / "dist"),
-        ], cwd=source, check=True, text=True, capture_output=True, timeout=120)
         settings = assembly / ".claude/settings.json"
         original = settings.read_bytes()
         settings_bytes, settings_sha256, inventory = setup.verify_wired_settings(

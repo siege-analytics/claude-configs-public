@@ -37,10 +37,6 @@ The first-promotion exception does not disable lifecycle comparisons. After the 
 ```sh
 python3 bin/_test/skill_lifecycle_test.py
 python3 bin/skill-lifecycle.py --check
-python3 bin/review-risk.py --paths \
-  bin/skill-lifecycle.py \
-  bin/_test/skill_lifecycle_test.py \
-  .github/workflows/build-and-publish.yml
 ```
 
 The fixture suite creates an isolated Git graph and covers both GitHub event paths plus arbitrary baselines, fork/feature contexts, non-merge pushes, changed merge trees, missing develop lifecycle history, bootstrap digest changes, gap expansion, and completion deletion.

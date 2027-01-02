@@ -65,8 +65,7 @@ class SelectedGenerationTest(unittest.TestCase):
         args[args.index('--hooks-root') + 1] = str(package)
         args[args.index('--selection') + 1] = str(Path(resolved['payload']) / 'provenance/selected-build.json')
         entry = {'install': ['bash', str(self.case.source / 'bin/install-hooks.sh')],
-                 'wire': [sys.executable, '-B', str(self.case.source / 'bin/wire-enforcement.py')],
-                 'verify': ['bash', str(self.case.source / 'bin/verify-enforcement.sh')]}[action]
+                 'verify': [sys.executable, '-B', str(self.case.source / 'bin/selected_registration.py'), 'verify']}[action]
         return self.case.run_cmd([*entry, *args, '--generation-store', str(self.store)])
 
     def native_corpus(self):
@@ -120,8 +119,7 @@ class SelectedGenerationTest(unittest.TestCase):
         first = self.stage()
         first_pins = self.pins()
         first_state = self.activate(first)
-        for action in ('install', 'wire', 'verify'):
-            self.registered_entry(action)
+        self.registered_entry('install')
         settings = self.native_corpus()
         root = self.store / 'generations' / first / 'payload'
         original = fixture.selected.file_inventory({str(p.relative_to(root)): (p.read_bytes(), bool(p.stat().st_mode & 0o111))

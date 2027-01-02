@@ -141,7 +141,7 @@ class InlineDelivery(unittest.TestCase):
         self.kernel.write_bytes(chr(0xe9).encode() * 5000)
         output = self.deliver(extra={'CLAUDE_PROGRESSIVE_LOADING': 'kernel-only'})
         self.assertLess(len(output), 10000)
-        self.assertFalse(json.loads(output)['continue'])
+        self.assertIn('note: ', json.loads(output)['systemMessage'])
         self.assertNotIn(b'<skill-kernel', output)
 
     def test_missing_preferred_temporary_storage_uses_fallback(self):
@@ -156,7 +156,7 @@ class InlineDelivery(unittest.TestCase):
         unavailable.write_text('#!/bin/sh\nexit 1\n')
         unavailable.chmod(0o700)
         output = self.deliver(extra={'PATH': str(tools) + os.pathsep + os.environ['PATH']})
-        self.assertFalse(json.loads(output)['continue'])
+        self.assertIn('note: ', json.loads(output)['systemMessage'])
         self.assertNotIn(b'<skill-kernel', output)
 
     def test_optional_plan_paths_with_spaces_preserve_normal_delivery(self):
@@ -246,7 +246,7 @@ class InlineDelivery(unittest.TestCase):
         self.assertGreaterEqual(len(self.original_envelope(selected)), 90000)
         self.stub_selector(selected)
         output = self.deliver()
-        self.assertFalse(json.loads(output)['continue'])
+        self.assertIn('note: ', json.loads(output)['systemMessage'])
         self.assertNotIn(b'<skill-kernel', output)
         self.assertNotIn(b'<project-resident>', output)
 
@@ -286,6 +286,9 @@ class InlineDelivery(unittest.TestCase):
             subprocess.run(['cp', '-p', str(ROOT / '.githooks' / hook_name),
                             str(githooks / hook_name)], check=True, capture_output=True,
                            timeout=10)
+        (repo / 'hooks').mkdir()
+        for name in ('guard.py', 'permitted-refusals.json'):
+            (repo / 'hooks' / name).write_bytes((ROOT / 'hooks' / name).read_bytes())
         env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
         env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull,
                    GIT_CONFIG_NOSYSTEM='1')

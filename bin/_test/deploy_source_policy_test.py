@@ -161,7 +161,7 @@ def immutable_activation_checks(base: Path) -> None:
     # Change the original source after immutable bytes have reached the target.
     # Final validation must refuse certification and invalidate the old stamp.
     verify = BUILD._verify_deployed_generation
-    tracked = source / "hooks/resolver/standing-order-guard.sh"
+    tracked = source / "hooks/resolver/inject-resolver.sh"
     canonical = tracked.read_bytes()
 
     def mutate_after_copy(builder, target):
@@ -180,11 +180,11 @@ def immutable_activation_checks(base: Path) -> None:
     assert legacy.read_bytes() == modified_legacy
     assert custom.exists() and nested.exists() and unknown.exists()
     assert not (workspace / "deploy-stamp.json").exists()
-    assert (workspace / "hooks/resolver/standing-order-guard.sh").read_bytes() == canonical
+    assert (workspace / "hooks/resolver/inject-resolver.sh").read_bytes() == canonical
     tracked.write_bytes(canonical)
 
     def corrupt_after_copy(builder, target):
-        deployed = target / "hooks/resolver/standing-order-guard.sh"
+        deployed = target / "hooks/resolver/inject-resolver.sh"
         deployed.write_bytes(deployed.read_bytes() + b"\n# corrupted copy\n")
         return verify(builder, target)
 

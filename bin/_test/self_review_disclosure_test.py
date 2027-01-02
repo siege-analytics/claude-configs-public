@@ -192,32 +192,5 @@ class ReviewDisclosure(unittest.TestCase):
         path.write_text(message)
         return self.run_cmd(["bash", str(ROOT / ".githooks/commit-msg"), str(path)], expected)
 
-    def test_tier_b_native_parser_keeps_positive_and_missing_section_negative(self):
-        path = self.repo / "review.md"
-        path.write_text("## Assumptions\nFixture target.\n## Test plan\nFixture check.\n")
-        self.native_check(self.message("B"))
-        path.write_text("## Assumptions\nFixture target.\n")
-        denied = self.native_check(self.message("B"), 1)
-        self.assertIn("## Test plan", denied.stdout + denied.stderr)
-
-    def test_tier_c_extracted_template_keeps_required_sections_and_trailers(self):
-        contract = (SKILL / "artifact-contract.md").read_text()
-        template = re.search(r"```markdown\n(.*?)```", contract, re.S).group(1)
-        path = self.repo / "review.md"
-        # Placeholder values model structural input only; not a completed real review.
-        path.write_text(template)
-        trailers = "Hostile-Review: review.md\n"
-        self.native_check(self.message("C", trailers))
-        for heading in ("Assumptions", "Test plan", "Findings"):
-            with self.subTest(missing=heading):
-                path.write_text(template.replace("## " + heading, heading + " section removed"))
-                denied = self.native_check(self.message("C", trailers), 1)
-                self.assertIn("## " + heading, denied.stdout + denied.stderr)
-        # An absent independent review is a note, never a refusal (#1943).
-        path.write_text(template.split("## Independent review")[0])
-        passed = self.native_check(self.message("C", ""))
-        self.assertIn("note: no independent review is recorded", passed.stderr)
-
-
 if __name__ == "__main__":
     unittest.main()

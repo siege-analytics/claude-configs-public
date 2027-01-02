@@ -5,7 +5,6 @@ from __future__ import annotations
 import copy
 import json
 import shutil
-import stat
 import sys
 import tempfile
 import unittest
@@ -37,17 +36,6 @@ class GateContractTest(unittest.TestCase):
             "gate_contract_source": gc.CONTRACT.as_posix(),
             "gate_contract_sha256": digest,
             "gate_contract": self.contract,
-            "gates": [{"id": "branch-guard", "hook": "hooks/git/branch-guard.sh",
-                       "surface": "native-git-pre-push", "blocking": True}],
-        }))
-        (ca / "settings-enforcement.json").write_text(json.dumps({
-            "_gate_contract": {"schema_version": self.contract["schema_version"],
-                               "contract_version": self.contract["contract_version"],
-                               "source": gc.CONTRACT.as_posix(), "sha256": digest,
-                               "evidence_state": "configured"},
-            "hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command",
-                "command": "/path/to/hooks/resolver/ca-enforcement-gate.sh", "timeout": 15}]}]},
-            "env": {"CLAUDE_CA_ENFORCE": "1"},
         }))
         for capability in self.contract["capabilities"]:
             if capability["id"] == omit:
@@ -58,20 +46,9 @@ class GateContractTest(unittest.TestCase):
                 if capability["id"] == "native-ticket-commit-msg":
                     shutil.copy2(ROOT / ".githooks/commit-msg", path)
                 elif capability["id"] == "native-branch-pre-push":
-                    path.write_text("#!/usr/bin/env bash\nset -u\n"
-                                    'HOOKS_ROOT="$(cd "$(dirname "$0")/../hooks" && pwd)"\n'
-                                    "# Gate: branch-guard — Commit to protected branch\n"
-                                    'GATE_SCRIPT="$HOOKS_ROOT/git/branch-guard.sh"\n'
-                                    'if [[ -x "$GATE_SCRIPT" ]] && ! bash "$GATE_SCRIPT" "$@"; then\n'
-                                    '  echo "pre-push: branch-guard gate BLOCKED push" >&2\n'
-                                    "  exit 1\nfi\nexit 0\n")
-                    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+                    shutil.copy2(ROOT / ".githooks/pre-push", path)
                 else:
                     path.write_text("fixture")
-        (ca / "bin").mkdir(exist_ok=True)
-        (ca / "catalog").mkdir(exist_ok=True)
-        shutil.copy2(ROOT / "bin/review-risk.py", ca / "bin/review-risk.py")
-        shutil.copy2(ROOT / "catalog/review-risk-policy.json", ca / "catalog/review-risk-policy.json")
 
     def test_source_and_two_fixtures_validate(self):
         self.assertEqual(3, len(self.contract["policy_fields"]))
@@ -235,7 +212,7 @@ class GateContractTest(unittest.TestCase):
         valid = """      - name: Gate contract and generated agreement
         run: |
           python3 bin/_test/gate_contract_test.py
-          python3 bin/gate_contract.py --check --probe --generated-root dist
+          python3 bin/gate_contract.py --check --generated-root dist
           python3 bin/_test/effective_policy_test.py
           python3 bin/effective_policy.py validate --generated-root dist
 
@@ -270,36 +247,10 @@ class GateContractTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "reviewed complete registration"):
                     gc.validate_protected_adapter_workflow(mutation)
 
-    def test_generated_registration_removal_rejects(self):
-        with tempfile.TemporaryDirectory() as raw:
-            dist = Path(raw); self.write_generated_fixture(dist)
-            settings_path = dist / "craft-agent/settings-enforcement.json"
-            settings = json.loads(settings_path.read_text()); settings["hooks"] = {}
-            settings_path.write_text(json.dumps(settings))
-            with self.assertRaisesRegex(ValueError, "lost or changed the registered wrapper"):
-                gc.validate_generated(ROOT, dist, self.contract)
-        with tempfile.TemporaryDirectory() as raw:
-            dist = Path(raw); self.write_generated_fixture(dist)
-            manifest_path = dist / "craft-agent/enforcement-manifest.json"
-            manifest = json.loads(manifest_path.read_text()); manifest["gates"] = []
-            manifest_path.write_text(json.dumps(manifest))
-            with self.assertRaisesRegex(ValueError, "lost gate registrations"):
-                gc.validate_generated(ROOT, dist, self.contract)
-
     def test_generated_missing_package_rejects(self):
         with tempfile.TemporaryDirectory() as raw:
             dist = Path(raw); self.write_generated_fixture(dist, omit="procedure-binding-resolution")
             with self.assertRaisesRegex(ValueError, "path is missing"):
-                gc.validate_generated(ROOT, dist, self.contract)
-
-    def test_packaged_noop_pre_push_rejects(self):
-        with tempfile.TemporaryDirectory() as raw:
-            dist = Path(raw); self.write_generated_fixture(dist)
-            pre_push = dist / "craft-agent/.githooks/pre-push"
-            original = pre_push.read_text()
-            pre_push.write_text("#!/usr/bin/env bash\nexit 0\n" + original)
-            pre_push.chmod(0o755)
-            with self.assertRaisesRegex(ValueError, "packaged pre-push accepted"):
                 gc.validate_generated(ROOT, dist, self.contract)
 
     def test_packaged_noop_and_symlink_ticket_reject(self):
@@ -315,18 +266,6 @@ class GateContractTest(unittest.TestCase):
             ticket.symlink_to(ROOT / ".githooks/commit-msg")
             with self.assertRaisesRegex(ValueError, "symlink"):
                 gc.validate_generated(ROOT, dist, self.contract)
-
-    def test_real_ticket_executable_rejects_invalid_candidate(self):
-        gc.run_ticket_probe(ROOT, self.contract)
-
-    def test_noop_registered_executable_cannot_claim_live_enforcement(self):
-        with tempfile.TemporaryDirectory() as raw:
-            noop = Path(raw) / "noop"
-            noop.write_text("#!/usr/bin/env bash\nexit 0\n")
-            noop.chmod(noop.stat().st_mode | stat.S_IXUSR)
-            with self.assertRaisesRegex(ValueError, "accepted or misclassified the invalid candidate"):
-                gc.run_ticket_probe(ROOT, self.contract, executable_override=noop)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

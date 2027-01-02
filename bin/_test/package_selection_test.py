@@ -99,7 +99,7 @@ class PackageSelectionTest(fixtures.GeneratedOwnershipCases, unittest.TestCase):
     def test_normal_build_and_resolver_with_all_siege_input_locations_absent(self):
         for name in ('skills', 'bundles', 'hooks', '.githooks', 'examples', 'craft-agent',
                      'catalog/gate-contracts.json', 'catalog/effective-policy.json',
-                     'catalog/effective-policy-selection.json', 'catalog/review-risk-policy.json'):
+                     'catalog/effective-policy-selection.json'):
             self.assertFalse((self.source / name).exists(), name)
         result = self.build()
         self.assertEqual(result.returncode, 0, result.stderr)

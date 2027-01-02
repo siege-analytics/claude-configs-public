@@ -84,7 +84,7 @@ class PackageGenerationTest(unittest.TestCase):
         (local / 'SKILL.md').write_text('# Local checks\nRetained nested operator skill.\n')
         (self.consumer / 'settings.json').write_text(json.dumps({'theme': 'dark', 'customTool': {'timeout': 42}}))
         hook = self.consumer / 'compatibility/review.sh'; hook.parent.mkdir()
-        origin_path = 'hooks/git/self-review.sh'
+        origin_path = 'hooks/git/vergil-quote.sh'
         origin = m.git_files(self.parent, self.first['source'], origin_path)[origin_path]
         hook.write_bytes(origin[0]); hook.chmod(0o755 if origin[1] else 0o644)
         contract, _, _ = m.effective.load_inputs(self.parent)

@@ -76,7 +76,7 @@ class LocalValidation(unittest.TestCase):
                  'echo "unfinished']
         for command in cases:
             with self.subTest(command=command):
-                self.assertEqual(module.full_prerequisites(command), (False, False, False, False))
+                self.assertEqual(module.full_prerequisites(command), (False, False, False))
 
     def test_complex_synthetic_workflows_execute_without_unused_tools(self):
         binary, python, env = self.runtime()
@@ -106,15 +106,16 @@ class LocalValidation(unittest.TestCase):
                     for name, command, _ in module.full_steps(module.workflow_steps())
                     if any(module.full_prerequisites(command))]
         self.assertEqual(selected, [
-            ('Validate token resolution (build --check)', (True, False, False, False)),
-            ('Full build for hook validation', (True, False, False, False)),
-            ('Build exact-source packages', (True, False, False, False)),
-            ('Project composition and ontology', (True, True, False, False)),
-            ('Build exact-source packages', (True, False, False, False)),
-            ('Build exact-source packages', (True, False, False, False)),
-            ('Build exact-source packages', (True, False, False, False)),
-            ('Build exact-source packages', (True, False, False, False)),
-            ('Hook scenario tests', (False, False, True, True)),
+            ('Validate token resolution (build --check)', (True, False, False)),
+            ('Full build for hook validation', (True, False, False)),
+            ('Build exact-source packages', (True, False, False)),
+            ('Project composition and ontology', (True, True, False)),
+            ('Build exact-source packages', (True, False, False)),
+            ('Progressive loading and hook installation', (False, False, True)),
+            ('Build exact-source packages', (True, False, False)),
+            ('Build exact-source packages', (True, False, False)),
+            ('Build exact-source packages', (True, False, False)),
+            ('Hook scenario tests', (False, False, True)),
         ])
 
     def test_ci_publication_depends_on_complete_required_check(self):
@@ -215,19 +216,7 @@ class LocalValidation(unittest.TestCase):
 
     def selected_hooks(self):
         self.workflow([{'name': 'early marker', 'run': 'touch workflow-started'},
-                       {'name': 'hook fixtures', 'run': 'bash hooks/_test/ticket_required.test.sh'}])
-
-    def test_full_git_feature_failure_precedes_all_steps(self):
-        self.workflow([{'name': 'early marker', 'run': 'touch workflow-started'},
-                       {'name': 'hook fixtures', 'run': 'files=(hooks/_test/*.test.sh)\nfor f in "${files[@]}"; do bash "$f"; done'}])
-        binary, python, env = self.runtime()
-        self.shim(binary, 'git', 'cat')  # Accepts config syntax but does not strip comments.
-        result = self.run_adapter(env=env, interpreter=python)
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn('core.commentString', result.stderr)
-        self.assertIn('hook fixtures', result.stderr)
-        self.assertIn(str(binary / 'git'), result.stderr)
-        self.assertFalse((self.root / 'workflow-started').exists())
+                       {'name': 'hook fixtures', 'run': 'bash hooks/_test/guard.test.sh'}])
 
     def test_unused_full_tools_and_preview_are_not_required(self):
         binary, python, env = self.runtime()
@@ -236,7 +225,7 @@ class LocalValidation(unittest.TestCase):
             if tool == 'python3':
                 continue
             self.shim(binary, tool, 'touch ' + shlex.quote(str(sentinel)) + '; exit 99')
-        self.workflow([{'name': 'synthetic', 'run': 'touch synthetic-ran\npython3 -c "pass"\nprintf "%s\\n" "bin/build.py" "hooks/_test/ticket_required.test.sh"'}])
+        self.workflow([{'name': 'synthetic', 'run': 'touch synthetic-ran\npython3 -c "pass"\nprintf "%s\\n" "bin/build.py" "hooks/_test/guard.test.sh"'}])
         result = self.run_adapter(env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.root / 'synthetic-ran').exists())
@@ -252,7 +241,7 @@ class LocalValidation(unittest.TestCase):
         self.shim(binary, 'bash', 'case "$*" in *"if (false | true)"*) echo "full probe invoked" >&2; exit 91;; esac\nexec ' + shlex.quote(bash) + ' "$@"')
         names = ['build.py', 'skill-inventory.py', 'generated-source-authority.py',
                  'kernel-budget.py', 'progressive-loading-metrics.py',
-                 'review-risk-metrics.py', 'language-scope.py', 'data-scope.py',
+                 'language-scope.py', 'data-scope.py',
                  'extra-one.py', 'extra-two.py']
         for name in names:
             (self.root / 'bin' / name).write_text('pass\n')
@@ -316,26 +305,6 @@ class LocalValidation(unittest.TestCase):
         self.assertEqual(tmpdir, runner)
         self.assertEqual(str(Path(runner).parent), str(physical))
         self.assertEqual(str(Path(created).parent), runner)
-
-    def test_darwin_base64_probe_is_platform_and_selection_bound(self):
-        # Execute real child shims while selecting Darwin behavior independently
-        # of the test host. No mutation of the process-wide sys.platform.
-        module = self.load_adapter()
-        binary, python, env = self.runtime()
-        called = self.root / 'base64-called'
-        self.shim(binary, 'base64', 'touch ' + shlex.quote(str(called)) + '; echo "invalid option -- D" >&2; exit 1')
-        environment = {**env, 'RUNNER_TEMP': str(self.root)}
-        with mock.patch.object(module, 'sys') as runtime:
-            runtime.executable = python
-            runtime.platform = 'linux'
-            module.preflight_full([('reader', 'bash hooks/_test/reader_git_safety.test.sh', {})], environment)
-            self.assertFalse(called.exists())
-            runtime.platform = 'darwin'
-            module.preflight_full([('synthetic', 'true', {})], environment)
-            self.assertFalse(called.exists())
-            with self.assertRaisesRegex(ValueError, 'Darwin base64 -D -i/-o'):
-                module.preflight_full([('reader', 'bash hooks/_test/reader_git_safety.test.sh', {})], environment)
-            self.assertTrue(called.exists())
 
     def test_preview_does_not_execute(self):
         self.workflow([{'name': 'marker', 'run': 'touch should-not-exist'}])

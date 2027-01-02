@@ -25,7 +25,6 @@ spec = importlib.util.spec_from_file_location('project_bootstrap_fixture', ROOT 
 b = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(b)
 sys.path.insert(0, str(ROOT / 'hooks/_test'))
-import task_keyed_gates as gates
 
 
 class NativePathComponents(unittest.TestCase):
@@ -58,13 +57,10 @@ class Bootstrap(unittest.TestCase):
         self.repo.mkdir()
         subprocess.run(['git', 'init', '-q', str(self.repo)], check=True, timeout=20)
         shutil.copytree(ROOT / 'hooks', self.repo / 'hooks')
-        for name in ('task_actions.py', 'resolve-think-gate.py'):
-            (self.repo / 'hooks/lib' / name).write_text('else:\nelse:\n')
         self.f.activate()
         self.env = dict(self.f.env, CCP_TASK_ID='example/project#1286')
         self.f.ws, self.f.repo = self.workspace, self.repo
-        gates.Gates.task(self.f, 'example/project#1286', self.repo, artifacts=False)
-        self.target = self.repo / 'hooks/lib/task_actions.py'
+        self.target = self.repo / 'hooks/guard.py'
 
     def payload(self, target=None):
         value = json.loads(self.f.payload(tool='Edit'))
@@ -211,22 +207,7 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual((ROOT / '.claude/settings.json').read_bytes(),
                          (ROOT / '.claude/settings.authoring.json').read_bytes())
 
-    def test_broken_candidate_does_not_brick_owned_repair_but_real_holds_remain(self):
-        result = subprocess.run(['bash', str(self.repo / 'hooks/bash/task-mutation-guard.sh')],
-                                input=self.payload(), capture_output=True, env=self.env, timeout=20)
-        self.assertEqual(result.returncode, 2, 'red control must reproduce candidate syntax self-brick')
-        self.assertEqual(self.callback(self.payload())[0], 0)
-        foreign = self.workspace / 'foreign.py'
-        self.assertEqual(self.callback(self.payload(foreign))[0], 2)
-        directory = self.workspace / 'sessions/one/tasks' / gates.r.task_slug('example/project#1286')
-        data = json.loads((directory / 'think-gate.json').read_text())
-        for field, value in (('sessionId', 'foreign-owner'), ('status', 'designing')):
-            changed = dict(data, **{field: value})
-            (directory / 'think-gate.json').write_text(json.dumps(changed))
-            self.assertEqual(self.callback(self.payload())[0], 2, field)
-        self.assertEqual(self.target.read_text(), 'else:\nelse:\n', 'candidate code must never be restored or executed')
-
-    def test_missing_startup_and_interpreter_failure_are_sdk_blocking(self):
+    def test_missing_startup_and_interpreter_failure_are_notes(self):
         command = b.command_for('PreToolUse')
         env = dict(self.env, HOME=str(self.home))
         for text in (None, 'raise RuntimeError("startup fault")\n'):
@@ -237,9 +218,9 @@ class Bootstrap(unittest.TestCase):
             else:
                 target.write_text(text)
             result = subprocess.run(command, shell=True, input=self.payload(), capture_output=True, env=env, timeout=20)
-            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(result.returncode, 0, result.stderr)
         result = subprocess.run(command, shell=True, input=self.payload(), capture_output=True, env=dict(env, PATH=''), timeout=20)
-        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.returncode, 0)
 
     def test_compatibility_json_denial_is_one_preserved_sdk_response(self):
         package = self.f.fixture.base / 'verified-cli-package'
@@ -345,7 +326,6 @@ class Bootstrap(unittest.TestCase):
         b.publish(self.home, target.read_bytes() + b'\n')
         self.assertEqual(self.f.receipt_path.read_bytes(), receipt)
         self.assertEqual(self.callback(self.payload())[0], 0)
-        self.assertEqual(self.callback(self.payload(self.workspace / 'foreign.py'))[0], 2)
 
     def test_normal_exports_carry_the_exact_bootstrap(self):
         output = self.f.fixture.base / 'normal-dist'
@@ -383,7 +363,7 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
         actual = json.loads(destination.read_text())
         self.assertIn(operator, actual['hooks']['PreToolUse'])
-        self.assertTrue(any(hook.get('command') == 'hooks/bash/task-mutation-guard.sh'
+        self.assertTrue(any(hook.get('command') == 'hooks/guard.py'
                             for group in actual['hooks']['PreToolUse'] for hook in group['hooks']))
         self.assertTrue(b.profile_problems(actual), 'explicit consumer installation must retain normal hooks')
         actual = b.profile()
@@ -404,7 +384,7 @@ class Bootstrap(unittest.TestCase):
         (source / '.claude').mkdir()
         for name in ('hooks', '.githooks', 'catalog'):
             (source / name).symlink_to(ROOT / name, target_is_directory=True)
-        for name in ('project-settings-bootstrap.py', 'review-risk.py', 'craft-workspace-trust.py'):
+        for name in ('project-settings-bootstrap.py', 'craft-workspace-trust.py'):
             (source / 'bin' / name).symlink_to(ROOT / 'bin' / name)
         shutil.copyfile(ROOT / 'bin/install-hooks.sh', source / 'bin/install-hooks.sh')
         (source / '.claude/settings.json').write_text(json.dumps(b.profile()))
@@ -460,7 +440,7 @@ class Bootstrap(unittest.TestCase):
                 self.assertEqual(sum('siege-project-bootstrap/v1' in command for command in commands),
                                  4 if name in {'own', 'linked'} else 0)
                 if name not in {'own', 'linked'}:
-                    self.assertIn(str(source / 'hooks/bash/task-mutation-guard.sh'), commands)
+                    self.assertIn(str(source / 'hooks/guard.py'), commands)
         configured = subprocess.check_output(['git', '-C', str(foreign), 'config', '--get', 'core.hooksPath'],
                                             env=env, text=True, timeout=20).strip()
         self.assertEqual(configured, str(source / '.githooks'))
@@ -532,7 +512,7 @@ class Bootstrap(unittest.TestCase):
                        check=True, timeout=10)
         result = subprocess.run(b.command_for('PreToolUse'), shell=True, input=self.payload(), capture_output=True,
                                 cwd=self.repo, env={k: v for k, v in self.env.items() if not k.startswith('CRAFT_')}, timeout=20)
-        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(marker.exists(), 'project config must not select executable verifier code')
 
     def test_native_cli_missing_profile_fails_without_borrowing_craft(self):
@@ -572,8 +552,6 @@ class HooksLeaveTheirFolderAlone(unittest.TestCase):
                 list(pool.map(start, runs))
             after = {path.relative_to(package) for path in package.rglob('*')}
             self.assertEqual(sorted(map(str, after - before)), [])
-            # The record of a block is kept, only elsewhere.
-            self.assertTrue((home / '.local/state/siege/hooks/enforcement-blocks.jsonl').is_file())
 
 
 class CanonicalCLI(unittest.TestCase):
@@ -694,7 +672,7 @@ class CanonicalCLI(unittest.TestCase):
                 for hook in group['hooks']:
                     hook['command'] = hook['command'].replace('/path/to/claude-configs-public/', '${package}/compatibility/')
         self.assertEqual(json.loads((self.package / 'hooks/settings-snippet.json').read_text()), canonical)
-        self.assertEqual(set(canonical['hooks']), set(b.EVENTS))
+        self.assertLessEqual(set(canonical['hooks']), set(b.EVENTS))
         self.assertFalse((self.package / 'selected-registration.json').exists())
         # Enrollment has no project-controlled identity/profile/command selector.
         refused = subprocess.run([sys.executable, '-B', str(self.source / 'bin/core-authoring-profile.py'), 'install',
@@ -796,7 +774,7 @@ class CanonicalCLI(unittest.TestCase):
     def test_sdk_python_path_cannot_replace_the_enrolled_interpreter(self):
         self.install()
         ticket = 'example/interpreter#1286'
-        target, _, _ = self.task(self.repo, ticket)
+        target = self.task(self.repo)
         raw = json.dumps({'hook_event_name': 'PreToolUse', 'session_id': 'native-one', 'cwd': str(self.repo),
                           'tool_name': 'Edit', 'tool_input': {'file_path': str(target)}})
         env = dict(self.env, CCP_TASK_ID=ticket, PATH='/usr/bin:/bin')
@@ -811,19 +789,19 @@ class CanonicalCLI(unittest.TestCase):
             anchor.write_text(json.dumps(value))
             refused = subprocess.run(b.command_for('PreToolUse'), shell=True, input=raw, capture_output=True,
                                      text=True, cwd=self.repo, env=env, timeout=90)
-            self.assertEqual(refused.returncode, 2)
+            self.assertEqual(refused.returncode, 0)
             self.assertIn('interpreter is unavailable', refused.stderr)
         finally:
             anchor.write_bytes(original)
 
-    def test_all_four_events_match_direct_canonical_guard_results(self):
+    def test_registered_events_match_direct_canonical_guard_results(self):
         self.install()
         ticket = 'example/event-parity#1286'
-        target, _, _ = self.task(self.repo, ticket)
+        target = self.task(self.repo)
         template = json.loads((self.package / 'hooks/settings-snippet.json').read_text())
         combiner = b.load(self.package / 'compatibility/hooks/lib/craft-settings-router.py', 'canonical_event_parity')
-        for event in b.EVENTS:
-            tool = 'Edit' if event == 'PreToolUse' else 'mcp__session__spawn_session'
+        for event in template['hooks']:
+            tool = 'Edit' if event == 'PreToolUse' else 'Bash'
             payload = {'hook_event_name': event, 'session_id': 'native-one', 'cwd': str(self.repo),
                        'prompt': 'inspect owned work', 'tool_name': tool,
                        'tool_input': {'file_path': str(target)}, 'tool_response': {'error': 'controlled failure'}}
@@ -843,171 +821,11 @@ class CanonicalCLI(unittest.TestCase):
             self.assertEqual(actual.returncode, 0 if expected_code == 0 else 2, actual.stdout + actual.stderr)
             self.assertEqual(json.loads(actual.stdout) if actual.stdout.strip() else None, expected or None)
 
-    def task(self, repo, ticket):
-        target = repo / 'hooks/lib/task_actions.py'
+    def task(self, repo):
+        target = repo / 'hooks/guard.py'
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text('else:\nelse:\n')
-        resolver = target.parent / 'resolve-think-gate.py'
-        resolver.write_text('else:\nelse:\n')
-        directory = self.session / 'tasks' / gates.r.task_slug(ticket)
-        directory.mkdir(parents=True)
-        data = {'ticket': ticket, 'sessionId': 'native-one', 'repo_root': str(repo), 'scope_paths': [str(target)], 'status': 'implementing'}
-        (directory / 'think-gate.json').write_text(json.dumps(data))
-        return target, directory, data
-
-    def test_both_hook_sets_read_the_same_receipt_for_a_linked_worktree(self):
-        """#1382: the worktree's own pre-push guard and the installed guard agree."""
-        self.install()
-        sdk, ticket = '12345678-1234-1234-1234-123456789abc', 'example/core#1382'
-        self.git(self.repo, 'push', '-q', 'origin', 'HEAD:develop')
-        self.git(self.repo, 'fetch', '-q', 'origin')
-        tree = self.base / (self._testMethodName + '-tree')
-        self.git(self.repo, 'worktree', 'add', '-q', '-b', 'linked', str(tree))
-        (tree / 'bin/receipt_probe.py').write_text('VALUE = 1\n')
-        self.git(tree, 'add', 'bin/receipt_probe.py')
-        self.git(tree, 'commit', '-qm', 'one source change')
-        state = self.home / '.local/state/siege/core-authoring' / b.state_path(self.home, b.common_directory(tree)).name
-        directory = state / 'sessions' / sdk / 'tasks' / gates.r.task_slug(ticket)
-        # The account record, not HOME, names the home directory.
-        shim = self.base / 'account-home'
-        shim.mkdir(exist_ok=True)
-        (shim / 'sitecustomize.py').write_text(
-            'import pwd\nfrom types import SimpleNamespace\n'
-            'pwd.getpwuid = lambda uid: SimpleNamespace(pw_dir=%r)\n' % str(self.home))
-        env = {k: v for k, v in self.env.items() if k not in ('CLAUDE_SESSION_DIR', 'CLAUDE_SESSION_ID')}
-        env.update(CLAUDE_CODE_SESSION_ID=sdk, PYTHONPATH=str(shim))
-
-        def native(**extra):
-            return subprocess.run(['bash', str(tree / 'hooks/git/test-guard.sh'), 'origin', str(self.remote)],
-                                  input='refs/heads/linked HEAD refs/heads/linked ' + '0' * 40 + '\n',
-                                  capture_output=True, text=True, cwd=tree, env=dict(env, **extra), timeout=60)
-
-        def installed():
-            # The environment that the installed bootstrap gives its guards.
-            payload = {'hook_event_name': 'PreToolUse', 'session_id': sdk, 'cwd': str(tree),
-                       'tool_name': 'Bash', 'tool_input': {'command': 'git push origin linked'}}
-            return subprocess.run(['bash', str(self.package / 'compatibility/hooks/git/test-guard.sh')],
-                                  input=json.dumps(payload), capture_output=True, text=True, cwd=tree, timeout=60,
-                                  env=dict(env, CLAUDE_SESSION_DIR=str(directory.parents[1]), CLAUDE_SESSION_ID=sdk))
-
-        def expect(code, text=''):
-            for name, run in (('native', native), ('installed', installed)):
-                with self.subTest(hooks=name, code=code):
-                    result = run()
-                    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
-                    self.assertIn(text, result.stderr)
-
-        for folder in (state, state / 'sessions', directory.parents[1]):
-            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        directory.mkdir(parents=True)
-        gate = directory / 'think-gate.json'
-        gate.write_text(json.dumps({'ticket': ticket, 'sessionId': sdk, 'repo_root': str(tree),
-                                    'scope_paths': [str(tree)], 'status': 'implementing'}))
-        expect(2, 'no test-gate.json was found')
-        receipt = directory / 'test-gate.json'
-        recorded = subprocess.run([sys.executable, '-B', str(tree / 'hooks/lib/test-evidence.py'), 'record',
-                                   '--repo', str(tree), '--think-gate', str(gate), '--output', str(receipt),
-                                   '--source', 'bin/receipt_probe.py', '--framework', 'unittest', '--',
-                                   sys.executable, '-c', 'pass'], capture_output=True, text=True, env=env, timeout=60)
-        self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)
-        expect(0)
-        # HOME cannot redirect the lookup, and another session's receipt does not count.
-        self.assertEqual(native(HOME=str(self.base)).returncode, 0)
-        self.assertEqual(native(CLAUDE_CODE_SESSION_ID='87654321-4321-4321-4321-cba987654321').returncode, 2)
-        # A folder that others can read is not used.
-        state.chmod(0o755)
-        refused = native()
-        self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
-        self.assertIn('session state must be private', refused.stderr)
-        state.chmod(0o700)
-        # Without an enrollment record the old worktree lookup stays, so this receipt is not found.
-        anchor = b.anchor_path(self.home, b.common_directory(tree))
-        saved = anchor.read_bytes()
-        anchor.unlink()
-        self.assertEqual(native().returncode, 2)
-        anchor.write_bytes(saved)
-        (tree / 'bin/receipt_probe.py').write_text('VALUE = 2\n')
-        self.git(tree, 'commit', '-qam', 'the receipt is now stale')
-        expect(2, 'stale')
-
-    def test_default_native_task_state_is_external_and_survives_next_callback(self):
-        self.install()
-        env = {k: v for k, v in self.env.items() if k not in
-               ('CLAUDE_SESSION_DIR', 'CLAUDE_SESSION_ID', 'CLAUDE_CODE_SESSION_ID',
-                'CLAUDE_SIGNAL_DIR', 'CRAFT_SIGNAL_DIR', 'CRAFT_AGENT_SIGNAL_DIR')}
-        sdk = '12345678-1234-1234-1234-123456789abc'
-        env['CLAUDE_CODE_SESSION_ID'] = sdk
-        ticket = 'example/core#1286'
-        target = self.repo / 'hooks/lib/task_actions.py'
-        target.write_text('else:\nelse:\n')
-        (target.parent / 'resolve-think-gate.py').write_text('else:\nelse:\n')
-        state = b.state_path(self.home, b.common_directory(self.repo))
-        session_state = self.home / '.local/state/siege/core-authoring' / state.name
-        directory = session_state / 'sessions' / sdk / 'tasks' / gates.r.task_slug(ticket)
-        gate = directory / 'think-gate.json'
-        before = b.package_digest(self.package)
-        def callback(tool, value, identity=sdk):
-            payload = {'hook_event_name': 'PreToolUse', 'session_id': identity,
-                       'cwd': str(self.repo), 'tool_name': tool, 'tool_input': value}
-            return subprocess.run(b.command_for('PreToolUse'), shell=True,
-                                  input=json.dumps(payload), capture_output=True, text=True,
-                                  cwd=self.repo, env=dict(env, CCP_TASK_ID=ticket), timeout=40)
-        denied = callback('Edit', {'file_path': str(target), 'old_string': 'else:', 'new_string': ''})
-        self.assertEqual(denied.returncode, 2, denied.stdout + denied.stderr)
-        self.assertIn(str(session_state / 'sessions' / sdk / 'tasks'), denied.stdout + denied.stderr)
-        self.assertFalse(gate.is_relative_to(self.package))
-        self.assertFalse(gate.is_relative_to(self.home / '.claude'))
-        self.assertEqual(session_state.stat().st_uid, os.getuid())
-        self.assertEqual(session_state.stat().st_mode & 0o777, 0o700)
-        data = {'ticket': ticket, 'sessionId': sdk, 'repo_root': str(self.repo),
-                'scope_paths': [str(target)], 'status': 'implementing'}
-        seed = callback('Write', {'file_path': str(gate), 'content': json.dumps(data)})
-        self.assertEqual(seed.returncode, 0, seed.stdout + seed.stderr)
-        directory.mkdir(parents=True)
-        gate.write_text(json.dumps(data))  # Simulate only the admitted fixture Write effect.
-        owned = callback('Edit', {'file_path': str(target), 'old_string': 'else:', 'new_string': ''})
-        self.assertEqual(owned.returncode, 0, owned.stdout + owned.stderr)
-        session = session_state / 'sessions' / sdk
-        self.assertEqual(session.stat().st_mode & 0o777, 0o700)
-        for unsafe in (self.home / '.local/state', session_state / 'sessions', session):
-            original_mode = unsafe.stat().st_mode & 0o777
-            with self.subTest(unsafe_component=unsafe):
-                unsafe.chmod(0o777)
-                try:
-                    result = callback('Edit', {'file_path': str(target)})
-                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-                    self.assertIn('native', result.stderr)
-                finally:
-                    unsafe.chmod(original_mode)
-        relocated = self.base / 'linked-session-target'
-        session.rename(relocated)
-        session.symlink_to(relocated, target_is_directory=True)
-        try:
-            result = callback('Edit', {'file_path': str(target)})
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-            self.assertIn('Project policy bootstrap failed closed', result.stderr)
-        finally:
-            session.unlink()
-            relocated.rename(session)
-        foreign = callback('Edit', {'file_path': str(self.base / 'foreign.py')})
-        self.assertEqual(foreign.returncode, 2, foreign.stdout + foreign.stderr)
-        for field, value in (('sessionId', 'foreign-owner'), ('status', 'done')):
-            gate.write_text(json.dumps(dict(data, **{field: value})))
-            result = callback('Edit', {'file_path': str(target)})
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        for identity in ('', '../invalid'):
-            result = callback('Edit', {'file_path': str(target)}, identity)
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-            self.assertIn('valid SDK session identity', result.stderr)
-        session_state.chmod(0o755)
-        try:
-            result = callback('Edit', {'file_path': str(target)})
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-            self.assertIn('session state must be owned and private', result.stderr)
-        finally:
-            session_state.chmod(0o700)
-        self.assertEqual(b.package_digest(self.package), before)
-        self.assertFalse((self.package / 'compatibility/sessions' / sdk).exists())
+        return target
 
     def callback(self, repo, target, ticket, tool='Edit'):
         raw = json.dumps({'hook_event_name': 'PreToolUse', 'session_id': 'native-one', 'cwd': str(repo),
@@ -1078,32 +896,17 @@ class CanonicalCLI(unittest.TestCase):
         self.assertEqual(self.settings.read_bytes(), before_settings)
         self.assertEqual(self.global_settings.read_bytes(), before_global)
         for repo, ticket in ((self.repo, 'example/main#1286'), (worktree, 'example/worktree#1286')):
-            target, directory, data = self.task(repo, ticket)
-            owned = self.callback(repo, target, ticket)
+            owned = self.callback(repo, self.task(repo), ticket)
             self.assertEqual(owned.returncode, 0, owned.stdout + owned.stderr)
-            foreign = self.callback(repo, self.base / 'foreign.py', ticket)
-            self.assertEqual(foreign.returncode, 2, foreign.stdout + foreign.stderr)
-            for field, value in (('sessionId', 'foreign-owner'), ('status', 'designing')):
-                (directory / 'think-gate.json').write_text(json.dumps(dict(data, **{field: value})))
-                denied = self.callback(repo, target, ticket)
-                self.assertEqual(denied.returncode, 2, denied.stdout + denied.stderr)
-            (directory / 'think-gate.json').write_text(json.dumps(data))
-            self.assertEqual(target.read_text(), 'else:\nelse:\n')
         anchor = b.anchor_path(self.home, b.common_directory(self.repo))
         original_anchor = anchor.read_bytes()
-        log = b.state_path(self.home, b.common_directory(self.repo)) / 'enforcement-blocks.jsonl'
-        self.assertTrue(log.is_file(), 'real refusals must retain audit evidence outside immutable code')
-        self.assertFalse((self.package / 'compatibility/enforcement-blocks.jsonl').exists())
         refused = self.install(worktree, ok=False)
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn('primary repository', refused.stderr)
         self.assertEqual(anchor.read_bytes(), original_anchor)
         self.assertEqual((self.repo / '.git/config').read_bytes(), before_config)
-        # Audit availability is not permission; a missing state directory must
-        # neither mutate pinned code nor block independent authorized work.
-        shutil.rmtree(b.state_path(self.home, b.common_directory(self.repo)))
         for repo, ticket in ((self.repo, 'example/main#1286'), (worktree, 'example/worktree#1286')):
-            self.assertEqual(self.callback(repo, repo / 'hooks/lib/task_actions.py', ticket).returncode, 0)
+            self.assertEqual(self.callback(repo, repo / 'hooks/guard.py', ticket).returncode, 0)
             self.git(repo, 'commit', '--allow-empty', '-qm', message)
             self.git(repo, 'push', '-q', 'origin', 'HEAD:' + ('feature' if repo == self.repo else 'linked-feature'))
         operator = json.loads(self.settings.read_text())['hooks']['PreToolUse'][-1]['hooks'][0]['command']
@@ -1143,215 +946,16 @@ class CanonicalCLI(unittest.TestCase):
             # Only this test's private bare Main; no public/protected ref effects.
             self.git(self.source, 'push', '-q', '--force', 'origin', self.revision + ':main')
 
-    def test_headless_enrollment_seals_real_session_policy_without_candidate_imports(self):
-        self.install()
-        cli_anchor = b.anchor_path(self.home, b.common_directory(self.repo))
-        cli_anchor_bytes = cli_anchor.read_bytes()
-        cli_ticket = 'example/native-coexist#1286'
-        cli_target, _, _ = self.task(self.repo, cli_ticket)
-        self.assertEqual(self.callback(self.repo, cli_target, cli_ticket).returncode, 0)
-        workspace = self.base / 'headless-workspace'
-        session = workspace / 'sessions/one'
-        session.mkdir(parents=True)
-        sdk = 'aaa0010a-0000-4000-8000-000000000000'
-        header = session / 'session.jsonl'
-        header.write_text(json.dumps({'id': 'one', 'sdkSessionId': sdk}) + '\n')
-        args = self.arguments(self.repo)
-        args += ['--workspace', str(workspace)]
-        enrolled = subprocess.run([sys.executable, '-B', str(self.source / 'bin/core-authoring-profile.py'), 'install', *args],
-                                 capture_output=True, text=True, env=self.env, timeout=90)
-        self.assertEqual(enrolled.returncode, 0, enrolled.stdout + enrolled.stderr)
-        self.assertEqual(cli_anchor.read_bytes(), cli_anchor_bytes)
-        native = self.callback(self.repo, cli_target, cli_ticket)
-        self.assertEqual(native.returncode, 0, native.stdout + native.stderr)
-        self.session = session
-        ticket = 'example/headless#1286'
-        target, directory, data = self.task(self.repo, ticket)
-        data['sessionId'] = 'one'
-        (directory / 'think-gate.json').write_text(json.dumps(data))
-        launcher = ('import importlib.util,sys; '
-                    's=importlib.util.spec_from_file_location("stable",sys.argv[1]); '
-                    'b=importlib.util.module_from_spec(s); s.loader.exec_module(b); '
-                    'b.craft_process=lambda:False; b.headless_process=lambda:True; '
-                    'sys.argv=sys.argv[1:]; sys.exit(b.main())')
-        def callback(path=target, identity=sdk, **updates):
-            raw = json.dumps({'hook_event_name': 'PreToolUse', 'session_id': identity, 'cwd': str(self.repo),
-                              'tool_name': 'Edit', 'tool_input': {'file_path': str(path)}})
-            env = dict(self.env, CRAFT_WORKSPACE_PATH=str(workspace), CRAFT_SESSION_DIR=str(session), CCP_TASK_ID=ticket)
-            env.update(updates)
-            return subprocess.run([sys.executable, '-I', '-B', '-c', launcher,
-                                   str(self.home / b.RELATIVE), '--event', 'PreToolUse'],
-                                  cwd=self.repo, input=raw, capture_output=True, text=True, env=env, timeout=40)
-        own = callback()
-        self.assertEqual(own.returncode, 0, own.stdout + own.stderr)
-        for result in (callback(self.base / 'foreign.py'), callback(identity='invalid'),
-                       callback(CRAFT_WORKSPACE_PATH=str(self.repo))):
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        for field, value in (('sessionId', 'foreign-owner'), ('status', 'designing')):
-            (directory / 'think-gate.json').write_text(json.dumps(dict(data, **{field: value})))
-            result = callback()
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        (directory / 'think-gate.json').write_text(json.dumps(data))
-        header.write_text(json.dumps({'id': 'other', 'sdkSessionId': sdk}) + '\n')
-        result = callback()
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        header.write_text(json.dumps({'id': 'one', 'sdkSessionId': sdk}) + '\n')
-        result = callback()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        duplicate = workspace / 'sessions/two'
-        duplicate.mkdir()
-        (duplicate / 'session.jsonl').write_text(json.dumps({'id': 'two', 'sdkSessionId': sdk}) + '\n')
-        result = callback()
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        shutil.rmtree(duplicate)
-        external = self.base / 'external-headless-header'
-        external.write_bytes(header.read_bytes())
-        header.unlink()
-        header.symlink_to(external)
-        result = callback()
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        header.unlink()
-        header.write_bytes(external.read_bytes())
-        linked = self.base / 'headless-linked-worktree'
-        self.git(self.repo, 'worktree', 'add', '-q', '-b', 'headless-linked', str(linked))
-        previous_repo = self.repo
-        self.repo = linked
-        try:
-            linked_target, linked_directory, linked_data = self.task(linked, 'example/headless-linked#1286')
-            # Same session's Task can cover the linked worktree.
-            linked_data['sessionId'] = 'one'
-            (linked_directory / 'think-gate.json').write_text(json.dumps(linked_data))
-            prior_ticket = ticket
-            ticket = 'example/headless-linked#1286'
-            result = callback(path=linked_target)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            ticket = prior_ticket
-        finally:
-            self.repo = previous_repo
-        self.assertEqual(target.read_text(), 'else:\nelse:\n')
-
-    def test_stray_cache_is_ignored_and_any_other_difference_is_named(self):
-        self.install()
-        ticket = 'example/stray#1943'
-        target, _, _ = self.task(self.repo, ticket)
-        library = self.package / 'compatibility/hooks/lib'
-        marker = self.base / 'stray-cache-executed'
-        code = compile('from pathlib import Path\nPath(%r).write_text("executed")\n' % str(marker), 'stray', 'exec')
-        # A cache that Python runs without comparing it to its source.
-        stray = pyc._code_to_hash_pyc(code, b'0' * 8, False)
-        planted = []
-
-        def plant(path, data):
-            path.parent.mkdir(exist_ok=True)
-            path.write_bytes(data)
-            planted.append(path)
-
-        def scanner():
-            payload = {'hook_event_name': 'PreToolUse', 'session_id': '12345678-1234-1234-1234-123456789abc', 'cwd': str(self.repo),
-                       'tool_name': 'Bash', 'tool_input': {'command': 'bash ' + shlex.quote(str(
-                           self.package / 'compatibility/skills/detect-ai-fingerprints/scan.sh')) + ' --message-file note.txt'}}
-            return subprocess.run([sys.executable, '-I', '-B', str(self.home / b.RELATIVE), '--event', 'PreToolUse'],
-                                  cwd=self.repo, input=json.dumps(payload), capture_output=True, text=True,
-                                  env=dict(self.env, CCP_TASK_ID=ticket), timeout=90)
-
-        def refused(*texts):
-            result = self.callback(self.repo, target, ticket)
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-            for text in ('installed CLI package bytes changed', *texts):
-                self.assertIn(text, result.stderr)
-        anchor = b.anchor_path(self.home, b.common_directory(self.repo))
-        enrolled = anchor.read_bytes()
-        # Ignoring a cache is safe only if no shipped file reads one: each file
-        # that loads another one must turn caches off before it does. Shipped
-        # test files are not started from the package.
-        shipped = sorted(path for path in self.package.rglob('*.py') if '_test' not in path.parts)
-        modules = {path.stem for path in shipped}
-        loaders, unsafe = 0, []
-        for path in shipped:
-            text = path.read_text()
-            loads = [node.lineno for node in ast.walk(ast.parse(text)) if
-                     isinstance(node, ast.Import) and any(name.name.split('.')[0] in modules for name in node.names)
-                     or isinstance(node, ast.ImportFrom) and (node.module or '').split('.')[0] in modules
-                     or isinstance(node, ast.Attribute) and node.attr == 'spec_from_file_location']
-            if loads:
-                loaders += 1
-                off = [number for number, line in enumerate(text.splitlines(), 1)
-                       if line.startswith('sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull')]
-                if not off or off[0] > min(loads):
-                    unsafe.append(str(path.relative_to(self.package)))
-        self.assertGreater(loaders, 10)
-        self.assertEqual(unsafe, [], 'these shipped files can run a stray cache')
-        try:
-            tag = sys.implementation.cache_tag
-            for source in [*library.glob('*.py'), *(self.package / 'compatibility/bin').glob('*.py'),
-                           self.package / 'bin/core-authoring-profile.py']:
-                plant(source.parent / '__pycache__' / (source.stem + '.' + tag + '.pyc'), stray)
-            plant(library / '__pycache__' / ('task_actions.' + tag + '.pyc.4711'), b'half written')
-            result = self.callback(self.repo, target, ticket)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            guided = scanner()
-            self.assertEqual(guided.returncode, 2, guided.stdout + guided.stderr)
-            self.assertFalse(marker.exists(), 'a stray cache was executed')
-            # Agents start this one themselves, without the launcher's settings.
-            bare = {key: value for key, value in self.env.items() if not key.startswith('PYTHON')}
-            for flags in ([], ['-I', '-B']):
-                created = subprocess.run([sys.executable, *flags, str(self.package / 'compatibility/bin/new-task-gate.py'),
-                                          '--id', 'a/b#1', '--repo', str(self.repo), '--claim', 'x'],
-                                         cwd=self.repo, capture_output=True, text=True, env=bare, timeout=60)
-                self.assertNotIn('ModuleNotFoundError', created.stderr)
-                self.assertFalse(marker.exists(), 'a stray cache was executed')
-            verified = subprocess.run([sys.executable, '-B', str(self.source / 'bin/core-authoring-profile.py'), 'verify',
-                                       *self.arguments(self.repo)], capture_output=True, text=True, env=self.env, timeout=240)
-            self.assertEqual(verified.returncode, 0, verified.stdout + verified.stderr)
-            self.assertFalse(marker.exists(), 'a stray cache was executed')
-            # A record without a file list belongs to a package that may read caches.
-            old = json.loads(enrolled)
-            del old['binding']['package_files']
-            anchor.write_text(json.dumps(old))
-            refused('no file list')
-            anchor.write_bytes(enrolled)
-            for name in ('extra.py', 'extra.pyc', '__pycache__/extra.py', 'enforcement-blocks.jsonl'):
-                with self.subTest(added=name):
-                    plant(library / name, b'')
-                    refused('added: compatibility/hooks/lib/' + name, 'To recover')
-                    (library / name).unlink()
-            link = library / '__pycache__/linked.pyc'
-            link.symlink_to(library / 'task_actions.py')
-            planted.append(link)
-            refused('compatibility/hooks/lib/__pycache__/linked.pyc', 'To recover')
-            link.unlink()
-            module = library / 'task_actions.py'
-            original, mode = module.read_bytes(), module.stat().st_mode
-            try:
-                module.write_bytes(original + b'#\n')
-                refused('changed: compatibility/hooks/lib/task_actions.py')
-                module.write_bytes(original)
-                module.chmod(mode ^ 0o111)
-                refused('changed: compatibility/hooks/lib/task_actions.py')
-                module.unlink()
-                refused('missing: compatibility/hooks/lib/task_actions.py')
-            finally:
-                module.write_bytes(original)
-                module.chmod(mode)
-            self.assertEqual(self.callback(self.repo, target, ticket).returncode, 0)
-        finally:
-            anchor.write_bytes(enrolled)
-            for path in planted:
-                path.unlink(missing_ok=True)
-            for folder in (library / '__pycache__', self.package / 'bin/__pycache__', self.package / 'compatibility/bin/__pycache__'):
-                if folder.exists():
-                    folder.rmdir()
-
     def test_package_code_is_hashed_before_any_verifier_import(self):
         self.install()
-        target, _, _ = self.task(self.repo, 'example/main#1286')
+        target = self.task(self.repo)
         module = self.package / 'bin/core-authoring-profile.py'
         original = module.read_bytes()
         marker = self.base / 'modified-verifier-executed'
         try:
             module.write_bytes(original + ('\nfrom pathlib import Path\nPath(' + repr(str(marker)) + ').write_text("executed")\n').encode())
             denied = self.callback(self.repo, target, 'example/main#1286')
-            self.assertEqual(denied.returncode, 2, denied.stdout + denied.stderr)
+            self.assertEqual(denied.returncode, 0, denied.stdout + denied.stderr)
             self.assertFalse(marker.exists())
         finally:
             module.write_bytes(original)

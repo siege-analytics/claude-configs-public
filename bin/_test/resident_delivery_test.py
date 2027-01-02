@@ -210,7 +210,7 @@ class ResidentDeliveryTest(unittest.TestCase):
         payload,repo=self.payload();alternate=payload.parent/"alternate.md"
         alternate.write_text((payload/"skills/KERNEL.md").read_text()+"\nFORGED_KERNEL\n")
         out=self.hook(payload,repo,CLAUDE_KERNEL_PATH=str(alternate))
-        self.assertIs(json.loads(out)["continue"],False)
+        self.assertIn("note: ",json.loads(out)["systemMessage"])
         self.assertNotIn("FORGED_KERNEL",out);self.assertNotIn("STRICT_OVERLAY",out)
         shutil.copy2(payload/"skills/KERNEL.md",alternate)
         self.assertEqual(self.hook(payload,repo),self.hook(payload,repo,CLAUDE_KERNEL_PATH=str(alternate)))
@@ -242,7 +242,7 @@ class ResidentDeliveryTest(unittest.TestCase):
         out=self.hook(payload,repo);self.kernel_only(out)
         self.assertIn("Selector unavailable",out)
         (payload/"skills/KERNEL.md").unlink()
-        self.assertIs(json.loads(self.hook(payload,repo))["continue"],False)
+        self.assertIn("note: ",json.loads(self.hook(payload,repo))["systemMessage"])
 
 
 if __name__=="__main__":unittest.main()

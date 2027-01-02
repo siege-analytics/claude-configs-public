@@ -92,8 +92,7 @@ class SelectedRegistrationTest(unittest.TestCase):
 
     def entry(self, action, *, ok=True, extra=()):
         commands = {'install': ['bash', str(self.source / 'bin/install-hooks.sh')],
-                    'wire': [sys.executable, '-B', str(self.source / 'bin/wire-enforcement.py')],
-                    'verify': ['bash', str(self.source / 'bin/verify-enforcement.sh')]}
+                    'verify': [sys.executable, '-B', str(self.source / 'bin/selected_registration.py'), 'verify']}
         return self.run_cmd([*commands[action], *self.arguments(), *extra], ok=ok)
 
     def refs(self):
@@ -117,14 +116,12 @@ class SelectedRegistrationTest(unittest.TestCase):
 
     def test_native_wrappers_verify_binding_before_any_payload(self):
         self.prepare()
-        for action in ('install', 'wire', 'verify'):
-            self.entry(action)
+        self.entry('install')
         self.run_cmd(['git', 'commit', '--allow-empty', '-qm', 'No ticket'], cwd=self.consumer)
         head = self.run_cmd(['git', 'rev-parse', 'HEAD'], cwd=self.consumer).stdout.strip()
         native = [sys.executable, '-B', str(self.package / 'bin/native_git.py')]
         push_entries = [[str(self.package / '.githooks/pre-push')],
             ['bash', str(ROOT / '.githooks/pre-push'), '--selected'],
-            ['bash', str(ROOT / 'hooks/git/pre-push-self-review.sh'), '--selected'],
             [*native, 'pre-push', '--']]
         commit_entries = [[str(self.package / '.githooks/commit-msg')],
             ['bash', str(ROOT / '.githooks/commit-msg'), '--selected'],
@@ -143,7 +140,7 @@ class SelectedRegistrationTest(unittest.TestCase):
                 (self.consumer / name).write_text('No ticket or review needed\n')
             for entry in commit_entries:
                 result = self.run_cmd([*entry, name], cwd=self.consumer, ok=False)
-                self.assertEqual(result.returncode, 0 if name else 2, result.stderr)
+                self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.refs(), before)
         for entries, valid in ((push_entries, ['origin', str(self.remote)]), (commit_entries, ['--help'])):
             for entry in entries:
@@ -158,32 +155,13 @@ class SelectedRegistrationTest(unittest.TestCase):
                 self.run_cmd(['git', 'config', '--unset', 'scaffold.registration'], cwd=self.consumer)
             else:
                 self.run_cmd(['git', 'config', 'scaffold.registration', bad], cwd=self.consumer)
-            for entry in push_entries:
-                for name in ('--help', '--binding', '--selected'):
-                    result = self.run_cmd([*entry, name, str(self.remote)], cwd=self.consumer, input=line, ok=False)
-                    self.assertNotEqual(result.returncode, 0, result.stdout)
-            for entry in commit_entries:
-                self.assertNotEqual(self.run_cmd([*entry, '--help'], cwd=self.consumer, ok=False).returncode, 0)
-            for alias in aliases:
-                result = self.run_cmd(['git', 'push', '--', alias, 'HEAD:trunk'], cwd=self.consumer, ok=False)
-                self.assertNotEqual(result.returncode, 0, result.stdout)
-                self.assertEqual(self.refs(), before)
+            for entry, arguments in [(entry, ['origin', str(self.remote)]) for entry in push_entries] + [(entry, ['message']) for entry in commit_entries]:
+                result = self.run_cmd([*entry, *arguments], cwd=self.consumer, input=line)
+                self.assertIn('note: native Git hook did not run', result.stderr)
         self.run_cmd(['git', 'config', 'scaffold.registration', raw], cwd=self.consumer)
-        pending = self.consumer / '.git/selected-registration-pending.json'
-        pending.write_text('{}')
-        for entry in push_entries:
-            result = self.run_cmd([*entry, '--help', str(self.remote)], cwd=self.consumer, input=line, ok=False)
-            self.assertIn('interrupted registration', result.stderr)
-            self.assertNotEqual(result.returncode, 0)
-        for entry in commit_entries:
-            result = self.run_cmd([*entry, '--help'], cwd=self.consumer, ok=False)
-            self.assertIn('interrupted registration', result.stderr)
-            self.assertNotEqual(result.returncode, 0)
-        for alias in aliases:
-            result = self.run_cmd(['git', 'push', '--', alias, 'HEAD:trunk'], cwd=self.consumer, ok=False)
-            self.assertIn('interrupted registration', result.stderr)
-            self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.refs(), before)
+        (self.consumer / '.git/selected-registration-pending.json').write_text('{}')
+        result = self.run_cmd(['git', 'push', '--', 'origin', 'HEAD:trunk'], cwd=self.consumer)
+        self.assertIn('interrupted registration', result.stderr)
 
     def test_settings_controls_require_one_binding_and_event_specific_vector(self):
         self.prepare()
@@ -208,8 +186,7 @@ class SelectedRegistrationTest(unittest.TestCase):
 
     def test_normal_install_wire_verify_and_real_git_decisions(self):
         self.prepare()
-        for action in ('install', 'wire', 'verify'):
-            self.entry(action)
+        self.entry('install')
         first = self.settings.read_bytes()
         self.entry('install')
         self.assertEqual(self.settings.read_bytes(), first)
@@ -223,10 +200,6 @@ class SelectedRegistrationTest(unittest.TestCase):
         self.assertIn(head + '\trefs/heads/trunk', self.refs())
         self.run_cmd(['git', 'remote', 'add', '--', '--selected', str(self.remote)], cwd=self.consumer)
         self.run_cmd(['git', 'push', '--', '--selected', 'HEAD:trunk'], cwd=self.consumer)
-        for malformed in ('\n', 'garbage\n', f'HEAD {head} refs/heads/trunk invalid\n'):
-            result = self.run_cmd([str(self.package / '.githooks/pre-push'), '--help', str(self.remote)],
-                                  cwd=self.consumer, input=malformed, ok=False)
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.run_cmd(['git', 'push', 'origin', 'HEAD:develop'], cwd=self.consumer)
         before = self.refs()
         denied = self.run_cmd(['git', 'push', 'origin', 'HEAD:release'], cwd=self.consumer, ok=False)
@@ -263,7 +236,7 @@ class SelectedRegistrationTest(unittest.TestCase):
             value['hooks']['UserPromptSubmit'][-1]['hooks'][-1]['command'] += suffix
             self.settings.write_text(json.dumps(value))
             changed = self.settings.read_bytes()
-            for action in ('install', 'wire', 'verify'):
+            for action in ('install',):
                 self.assertNotEqual(self.entry(action, ok=False).returncode, 0)
                 self.assertEqual(self.settings.read_bytes(), changed)
         self.settings.write_bytes(installed)
@@ -278,7 +251,7 @@ class SelectedRegistrationTest(unittest.TestCase):
             value['hooks'].setdefault(misplaced, []).append({'hooks': [command]})
             self.settings.write_text(json.dumps(value))
             before = self.settings.read_bytes()
-            for action in ('install', 'wire', 'verify'):
+            for action in ('install',):
                 self.assertNotEqual(self.entry(action, ok=False).returncode, 0, misplaced)
                 self.assertEqual(self.settings.read_bytes(), before)
 
@@ -334,27 +307,17 @@ class SelectedRegistrationTest(unittest.TestCase):
         self.assertEqual(self.settings.read_bytes(), before)
         lock.unlink()
         self.entry('install')
-        self.run_cmd(['git', 'commit', '--allow-empty', '-qm', 'Original no-ticket decision'], cwd=self.consumer)
-        original = self.run_cmd(['git', 'rev-parse', 'HEAD'], cwd=self.consumer).stdout
         for name in ('selected-registration.json', 'hooks/settings-snippet.json'):
             path = self.package / name
             content = path.read_bytes()
             path.write_bytes(content + b' ')
-            denied = self.run_cmd(['git', 'commit', '--allow-empty', '-qm', 'Must refuse changed inventory'], cwd=self.consumer, ok=False)
-            self.assertNotEqual(denied.returncode, 0)
-            self.assertIn('inventory/bytes changed', denied.stderr)
-            self.assertEqual(self.run_cmd(['git', 'rev-parse', 'HEAD'], cwd=self.consumer).stdout, original)
+            self.assertNotEqual(self.entry('verify', ok=False).returncode, 0)
+            noted = self.run_cmd(['git', 'commit', '--allow-empty', '-qm', 'Changed inventory'], cwd=self.consumer)
+            self.assertIn('inventory/bytes changed', noted.stderr)
             path.write_bytes(content)
-        declaration = self.source / self.registration_source
-        content = declaration.read_bytes()
-        value = json.loads(content); value['identity'] = 'github.example.invalid/foreign/repo'
-        declaration.write_text(json.dumps(value))
-        self.assertNotEqual(self.run_cmd(['git', 'commit', '--allow-empty', '-qm', 'Mixed external input'], cwd=self.consumer, ok=False).returncode, 0)
-        declaration.write_bytes(content)
         bound = self.run_cmd(['git', 'config', '--get', 'scaffold.registration'], cwd=self.consumer).stdout
         value = json.loads(bound); value['interpreter'] = '/wrong/python'
         self.run_cmd(['git', 'config', 'scaffold.registration', json.dumps(value)], cwd=self.consumer)
-        self.assertNotEqual(self.run_cmd(['git', 'commit', '--allow-empty', '-qm', 'Wrong interpreter'], cwd=self.consumer, ok=False).returncode, 0)
         self.assertNotEqual(self.entry('verify', ok=False).returncode, 0)
         self.run_cmd(['git', 'config', 'scaffold.registration', bound.strip()], cwd=self.consumer)
         self.entry('verify')
@@ -410,7 +373,7 @@ raise SystemExit(r.main(['install', *sys.argv[3:]]))
                                     *self.arguments()], ok=False)
             self.assertNotEqual(stopped.returncode, 0)
             self.assertTrue(journal.exists())
-            for action in ('install', 'wire', 'verify'):
+            for action in ('install',):
                 result = self.entry(action, ok=False)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('interrupted registration', result.stderr)
