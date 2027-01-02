@@ -1,0 +1,83 @@
+#!/bin/bash
+# UserPromptSubmit hook: inject the compact kernel and a deterministic task/project load set.
+set -euo pipefail
+HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$HOOK_DIR/../.." && pwd)"
+CANONICAL_KERNEL="$REPO_ROOT/skills/KERNEL.md"
+KERNEL="${CLAUDE_KERNEL_PATH:-$CANONICAL_KERNEL}"
+SELECTOR="$REPO_ROOT/bin/resolve-load-set.py"
+note_invalid_kernel() {
+  printf '%s\n' '{"systemMessage":"note: mandatory compact safety kernel is unavailable or invalid; restore the canonical KERNEL.md before continuing."}'
+  exit 0
+}
+# A caller-controlled path may be useful for packaging tests, but it must not
+# change the invariant policy surface. Accept only byte-identical kernel
+# content within the source-bound budget; never treat arbitrary content as the
+# kernel merely because an environment variable points to it.
+[[ -f "$CANONICAL_KERNEL" && -f "$KERNEL" ]] || note_invalid_kernel
+[[ "$(wc -c < "$KERNEL" | tr -d ' ')" -le 80000 ]] || note_invalid_kernel
+cmp -s "$CANONICAL_KERNEL" "$KERNEL" || note_invalid_kernel
+PAYLOAD="$(cat || true)"
+# Buffer the complete delivery, including optional plan warnings, before stdout.
+# Keep the original descriptor available for a sole structured failure response.
+exec 8>&1
+note_delivery() {
+  printf '%s\n' '{"systemMessage":"note: complete mandatory policy cannot be delivered within the declared delivery byte limit; restore compact canonical KERNEL.md and writable temporary storage."}' >&8
+  exit 0
+}
+DELIVERY_FILE="$(mktemp "${TMPDIR:-/tmp}/craft-hook-output.XXXXXX" 2>/dev/null)" ||
+  DELIVERY_FILE="$(mktemp /tmp/craft-hook-output.XXXXXX 2>/dev/null)" || note_delivery
+trap 'rm -f -- "$DELIVERY_FILE"' EXIT
+trap 'note_delivery' ERR
+{
+MODE="${CLAUDE_PROGRESSIVE_LOADING:-on}"
+if [[ "$MODE" == "off" || "$MODE" == "kernel-only" ]]; then
+  cat <<EOF
+<skill-kernel mode="kernel-only">
+$(cat "$KERNEL")
+</skill-kernel>
+<progressive-load-set>
+state: disabled
+project: none
+diagnostic: selector disabled by canary control; kernel only
+</progressive-load-set>
+EOF
+elif [[ ! -x "$(command -v python3 || true)" || ! -f "$SELECTOR" ]]; then
+  cat <<EOF
+<skill-kernel mode="$MODE">
+$(cat "$KERNEL")
+</skill-kernel>
+<progressive-loading-warning>Selector unavailable; kernel-only mode. No broad fallback was loaded.</progressive-loading-warning>
+EOF
+else
+  RENDER_MODE="on"
+  [[ "$MODE" != "canary" ]] || RENDER_MODE="canary"
+  # One interpreter per prompt: the selector reads prompt and cwd from the
+  # payload itself. Interpreter startup dominates this hook's latency (#1064).
+  RESULT="$(printf '%s' "$PAYLOAD" | python3 "$SELECTOR" --payload-stdin --render-hook --mode "$RENDER_MODE" 2>/dev/null)" || RESULT=""
+  cat <<EOF
+<skill-kernel mode="$MODE">
+$(cat "$KERNEL")
+</skill-kernel>
+EOF
+  if [[ -n "$RESULT" ]]; then
+    printf '%s\n' "$RESULT"
+  else
+    printf '%s\n' '<progressive-load-set>' 'state: error' 'diagnostic: selector unavailable; kernel only' '</progressive-load-set>'
+  fi
+fi
+
+} > "$DELIVERY_FILE"
+DELIVERY_BYTES="$(LC_ALL=C wc -c < "$DELIVERY_FILE")"
+if [[ "$DELIVERY_BYTES" -ge 10000 ]]; then
+  {
+    printf '%s\n' '<skill-kernel mode="kernel-only">'
+    cat "$CANONICAL_KERNEL"
+    printf '%s\n' '</skill-kernel>' '<progressive-load-set>' 'state: over-budget' 'project: none' 'diagnostic: final hook output exceeds inline byte limit; kernel only' '</progressive-load-set>'
+  } > "$DELIVERY_FILE"
+  DELIVERY_BYTES="$(LC_ALL=C wc -c < "$DELIVERY_FILE")"
+  [[ "$DELIVERY_BYTES" -lt 10000 ]] || note_delivery
+fi
+# The decision is complete: never append structured failure output after publish.
+trap - ERR
+cat "$DELIVERY_FILE"

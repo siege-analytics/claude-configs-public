@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Native Git hook. The rules are in hooks/guard.py; the reasons it may refuse
+# are in hooks/permitted-refusals.json.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+exec python3 -B "$ROOT/hooks/guard.py" pre-push "$@"
