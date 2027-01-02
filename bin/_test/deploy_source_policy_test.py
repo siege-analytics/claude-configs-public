@@ -59,6 +59,12 @@ def immutable_activation_checks(base: Path) -> None:
     manifest["artifacts"][0]["sha256"] = hashlib.sha256(legacy_bytes).hexdigest()
     manifest["artifacts"][0]["size_bytes"] = len(legacy_bytes)
     manifest_path.write_text(json.dumps(manifest))
+    retired = ("skills/old-ceremony/SKILL.md", "skills/_old-ceremony-rules.md", "hooks/git/old-gate.sh",
+               "skills/edited-ceremony/SKILL.md")
+    for name in retired:
+        (source / name).parent.mkdir(parents=True, exist_ok=True)
+        header = "---\nname: " + Path(name).parent.name + "\ndescription: Retired.\n---\n" if name.endswith("SKILL.md") else ""
+        (source / name).write_text(header + "# Retired by the next release\n")
     revision = commit(source, "candidate deployment fixture")
     git(source, "tag", "v9.8.7", revision)
     remote = base / "complete-remote.git"
@@ -107,6 +113,25 @@ def immutable_activation_checks(base: Path) -> None:
     assert build_info["source_commit"] == revision, build_info
     assert not (workspace / "hooks/resolver/untracked-local.sh").exists()
     assert not (workspace / "local-output.txt").exists()
+
+    # An upgrade removes what the last one wrote and no longer ships. It keeps what an operator edited or added.
+    assert all((workspace / name).is_file() for name in retired), "the fixture did not deploy the files to retire"
+    for name in retired:
+        (source / name).unlink()
+    revision = commit(source, "retire the ceremony")
+    git(source, "tag", "v9.8.8", revision)
+    git(source, "push", "-q", "origin", "HEAD:refs/heads/main")
+    edited = workspace / retired[-1]
+    edited.write_text(edited.read_text() + "operator note\n")
+    result = subprocess.run(
+        [sys.executable, str(source / "bin/build.py"), "--layout", "flat", "--deploy",
+         "--craft-workspace", str(workspace)], cwd=source, capture_output=True, text=True, timeout=180,
+    )
+    assert result.returncode == 0, result.stdout[-1500:] + result.stderr[-1500:]
+    assert not any((workspace / name).exists() for name in retired[:-1]), result.stdout[-1500:]
+    assert not (workspace / "skills/old-ceremony").exists()
+    assert edited.read_text().endswith("operator note\n") and "kept because they were edited" in result.stdout
+    assert custom.exists() and nested.exists() and unknown.exists() and legacy.read_bytes() == modified_legacy
 
     # A push-button installer may start from a depth-1 checkout. Recover the
     # ancestry needed by the effective-policy proof from that exact origin/main

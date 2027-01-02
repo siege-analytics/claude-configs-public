@@ -33,11 +33,17 @@ SHELL = ('f="$HOME/.claude/hooks/siege-project-bootstrap.py"; if [ ! -f "$f" ]; 
          'echo "note: the guard is not installed; see docs/core-authoring-profile.md" >&2; exit 0; fi; '
          'python3 -I -B "$f" --event "$1"; if [ $? -eq 2 ]; then exit 2; fi; exit 0')
 
+# Installed up to v3.5.192. It turned every fault into a refusal; an upgrade replaces it.
+OLD_SHELL = ('if [ -L "$HOME/.claude" ] || [ -L "$HOME/.claude/hooks" ] || [ -L "$HOME/.claude/hooks/siege-project-bootstrap.py" ]; then exit 2; fi; if [ ! -f "$HOME/.claude/hooks/siege-project-bootstrap.py" ]; then '
+             'printf "%s\\n" "Project policy bootstrap missing; install the reviewed stable profile." >&2; exit 2; fi; '
+             'python3 -I -B "$HOME/.claude/hooks/siege-project-bootstrap.py" --event "$1"; '
+             'status=$?; if [ "$status" -ne 0 ]; then exit 2; fi; exit 0')
 
-def command_for(event):
+
+def command_for(event, shell=SHELL):
     if event not in EVENTS:
         raise ValueError('unsupported project bootstrap event')
-    return shlex.join(['/bin/sh', '-c', SHELL, 'siege-project-bootstrap/v1', event])
+    return shlex.join(['/bin/sh', '-c', shell, 'siege-project-bootstrap/v1', event])
 
 
 def profile():
@@ -103,6 +109,8 @@ def retire_source(settings, legacy):
                 tokens = shlex.split(command) if hook.get('type') == 'command' else []
                 candidate = tokens[0] if tokens else ''
                 if tokens[:2] == ['/bin/sh', '-c'] and len(tokens) >= 4 and tokens[3] == 'siege-project-bootstrap/v1':
+                    if event in EVENTS and command == command_for(event, OLD_SHELL):
+                        continue
                     metadata = {k: v for k, v in group.items() if k != 'hooks'}
                     approved = profile()['hooks'].get(event, [])
                     if not any(metadata == {k: v for k, v in entry.items() if k != 'hooks'} and hook in entry['hooks'] for entry in approved):
@@ -330,12 +338,17 @@ def anchor_path(home, common, workspace=None):
 STRAY = re.compile(r'(^|/)(__pycache__/|\.DS_Store$|\._)|\.(pyc|log)$')
 
 
-def package_listing(package):
+def reference_text(name):
+    """Skills are only read, never run by the guard. The kernel is injected, so it is not in this group."""
+    return name.startswith('compatibility/skills/') and name != 'compatibility/skills/KERNEL.md'
+
+
+def package_listing(package, skip=STRAY.search):
     """Every installed file with its hash. Caches, logs and Finder files are not code."""
     if not package.is_absolute() or package.resolve(strict=True) != package:
         raise ValueError('CLI package must be a physical absolute directory')
     return {path.relative_to(package).as_posix(): hashlib.sha256(regular(path)).hexdigest() + ('x' if path.stat().st_mode & 0o111 else '')
-            for path in sorted(package.rglob('*')) if path.is_file() and not STRAY.search(path.relative_to(package).as_posix())}
+            for path in sorted(package.rglob('*')) if path.is_file() and not skip(path.relative_to(package).as_posix())}
 
 
 def package_digest(package):
@@ -343,14 +356,19 @@ def package_digest(package):
     return hashlib.sha256(json.dumps(inventory, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
 
 
-def verify_package(package, bound):
-    """Installed files must be what was installed. Added files are ignored when the enrollment lists its own."""
-    known, actual = bound.get('package_files'), package_listing(package)
+def verify_package(package, bound, *, every_call=False):
+    """Installed files must be what was installed. Added files are ignored when the enrollment lists its own.
+
+    Each tool call checks what can run; an install or a health check reads everything."""
+    def skip(name):
+        return STRAY.search(name) or (every_call and reference_text(name))
+    known = bound.get('package_files')
     if known is None:
         if package_digest(package) != bound['package_sha256']:
             raise ValueError('installed guard package changed in ' + str(package))
         return
-    changed = sorted(name for name in known if not STRAY.search(name) and actual.get(name) != known[name])
+    actual = package_listing(package, skip)
+    changed = sorted(name for name in known if not skip(name) and actual.get(name) != known[name])
     if changed:
         raise ValueError('installed guard package changed in ' + str(package) + ': ' + ', '.join(changed[:5]))
 
@@ -412,12 +430,12 @@ def cli_binding(repo, workspace=None):
     bound = installed['binding']
     registered = Path(bound['git_repo'])
     roots = authoring_worktrees(repo)
-    if repo not in roots or registered not in roots or common_directory(registered) != common:
+    if repo not in roots or registered not in roots or (registered != repo and common_directory(registered) != common):
         raise ValueError('callback is not a registered worktree of the installed CLI project')
     package = Path(bound['hooks_root'])
     if any(package.is_relative_to(root) for root in roots):
         raise ValueError('Core enforcement must be installed outside its authoring worktrees')
-    verify_package(package, bound)
+    verify_package(package, bound, every_call=True)
     return bound, package, installed['scope']
 
 

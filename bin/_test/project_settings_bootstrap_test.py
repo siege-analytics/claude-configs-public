@@ -345,6 +345,35 @@ class Bootstrap(unittest.TestCase):
                                  '--event', 'PreToolUse', '--command', 'true'], input=self.payload(), capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 2)
 
+    def test_upgrade_replaces_the_old_launcher(self):
+        operator = {'matcher': 'Edit', 'hooks': [{'type': 'command', 'command': '/bin/sh -c "exit 2"'}]}
+        old = b.profile()
+        for event, groups in old['hooks'].items():
+            groups[0]['hooks'][0]['command'] = b.command_for(event, b.OLD_SHELL)
+        old['hooks']['PreToolUse'].append(operator)
+        cleaned = b.retire_source(old, {'hooks': {}})
+        self.assertEqual({event: groups for event, groups in cleaned['hooks'].items() if groups}, {'PreToolUse': [operator]})
+
+    def test_every_call_checks_what_can_run_and_health_checks_everything(self):
+        with tempfile.TemporaryDirectory() as raw:
+            package = Path(raw).resolve()
+            names = ('compatibility/hooks/guard.py', 'compatibility/skills/KERNEL.md', 'compatibility/skills/think/SKILL.md')
+            for name in names:
+                (package / name).parent.mkdir(parents=True, exist_ok=True)
+                (package / name).write_text('installed')
+            bound = {'package_files': b.package_listing(package)}
+            b.verify_package(package, bound, every_call=True)
+            for name in names:
+                (package / name).write_text('changed')
+                with self.assertRaisesRegex(ValueError, name):
+                    b.verify_package(package, bound)
+                if 'think' not in name:
+                    with self.assertRaisesRegex(ValueError, name):
+                        b.verify_package(package, bound, every_call=True)
+                (package / name).write_text('installed')
+            (package / names[2]).write_text('changed')
+            b.verify_package(package, bound, every_call=True)
+
     def test_installer_migration_preserves_operator_deny_and_rejects_wrong_managed_event(self):
         legacy = json.loads((ROOT / 'hooks/settings-snippet.json').read_text())
         for groups in legacy['hooks'].values():

@@ -508,6 +508,51 @@ def frozen_deploy_build(repo_root: Path, revision: str, layout: str):
         yield source, output
 
 
+def _previous_commit(target: Path) -> str | None:
+    """The commit the last deployment wrote. Read it before the stamp is replaced."""
+    try:
+        return json.loads((target / "deploy-stamp.json").read_text())["commit"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _retire_previous(repo_root: Path, commit: str | None, target: Path, shipped) -> None:
+    """Delete unchanged files that the last deployment wrote and this one no longer ships."""
+    if commit is None:
+        if (target / "skills").is_dir():
+            print("  note: no record of the last deployment, so files it left behind were kept")
+        return
+    try:
+        with frozen_deploy_build(repo_root, commit, "flat") as (source, output):
+            builder = _deploy_module(source / "bin/build.py", "previous_deploy_builder")
+            builder.DIST = output
+            written = {name: data for name, (data, _) in _deployed_generation_files(builder).items()}
+            for folder in ("bin", "catalog"):
+                for path in (output / "craft-agent" / folder).rglob("*"):
+                    if path.is_file():
+                        written[path.relative_to(output / "craft-agent").as_posix()] = path.read_bytes()
+    except (OSError, ValueError, AttributeError, ImportError, subprocess.SubprocessError, BuildError) as exc:
+        print(f"  note: cannot rebuild the last deployment ({commit}), so files it left behind were kept: {exc}")
+        return
+    removed, kept = 0, []
+    for name in sorted(set(written) - set(shipped)):
+        path = target / name
+        if path.resolve() != target.resolve() / name or not path.is_file():
+            continue
+        if path.read_bytes() != written[name]:
+            kept.append(name)
+            continue
+        path.unlink()
+        removed += 1
+        for folder in path.parents:
+            if folder == target or any(folder.iterdir()):
+                break
+            folder.rmdir()
+    print(f"  Removed {removed} file(s) that no longer ship")
+    if kept:
+        print("  note: no longer shipped, kept because they were edited: " + ", ".join(kept))
+
+
 def deploy_exact_revision(repo_root: Path, revision: str, target: Path, layout: str,
                           *, output_root: Path | None = None) -> None:
     """Build/activate a private accepted snapshot, then verify before stamping."""
@@ -530,13 +575,16 @@ def deploy_exact_revision(repo_root: Path, revision: str, target: Path, layout: 
             builder = _deploy_module(source / "bin/build.py", "immutable_deploy_builder")
             builder.DIST = output
             _validate_deploy_target(repo_root, destination)
-            _validate_deploy_paths(destination, _deployed_generation_files(builder))
+            shipped = _deployed_generation_files(builder)
+            _validate_deploy_paths(destination, shipped)
+            previous = _previous_commit(destination)
             attempted = True
             # Invalidate authority before the first write: even an interrupted
             # compatibility copy must not leave an old stamp over mixed bytes.
             stamp_path.unlink(missing_ok=True)
             builder.deploy_to_workspace(destination, write_stamp=False)
             verified = _verify_deployed_generation(builder, destination)
+            _retire_previous(repo_root, previous, destination, shipped)
             if validate_deploy_source(repo_root) != revision:
                 raise BuildError("accepted main revision changed during activation")
             stamp = {"commit": revision, "timestamp": builder.build_time().isoformat(),
@@ -1883,24 +1931,6 @@ def _retire_legacy_owned_artifacts(workspace: Path, artifacts: list[dict]) -> No
             path.unlink()
 
 
-def _remove_retired_hooks(workspace: Path, shipped: Path) -> None:
-    """Delete hook files that the last deployment wrote, that are unchanged, and that no longer ship."""
-    try:
-        commit = json.loads((workspace / "deploy-stamp.json").read_text())["commit"]
-        listing = subprocess.check_output(["git", "-C", str(REPO_ROOT), "ls-tree", "-r", commit, "--", "hooks"],
-                                          text=True, timeout=30, stderr=subprocess.DEVNULL)
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-        return  # No readable record of what we wrote, so nothing here is ours to delete.
-    for line in listing.splitlines():
-        details, name = line.split("\t", 1)
-        path = workspace / name
-        if path.is_symlink() or not path.is_file() or (shipped.parent / name).exists():
-            continue
-        data = path.read_bytes()
-        if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() == details.split()[2]:
-            path.unlink()
-
-
 def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp: bool = True) -> None:
     """Sync flat layout to the Craft Agent workspace.
 
@@ -1918,8 +1948,7 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
         return
     legacy_artifacts = _legacy_owned_artifacts()
     # Refresh exact incoming managed files; preserve all unclaimed paths,
-    # including operator files inside a managed skill directory. Obsolete paths
-    # remain unless their exact bytes have explicit legacy ownership evidence.
+    # including operator files inside a managed skill directory.
     src_hooks = DIST / "flat" / "hooks"
     _validate_deploy_paths(craft_workspace, [
         *(
@@ -1958,10 +1987,7 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
         )
 
     # Overlay shipped hooks without deleting operator-owned workspace files.
-    # Removed package files remain until an exact-ownership retirement entry is
-    # approved; the install path must never treat the whole directory as ours.
     ws_hooks = craft_workspace / "hooks"
-    _remove_retired_hooks(craft_workspace, src_hooks)
     if src_hooks.exists():
         ws_hooks.mkdir(parents=True, exist_ok=True)
         for src_path in src_hooks.rglob("*"):
@@ -2234,7 +2260,10 @@ def main() -> int:
             print(f"BUILD ERROR: {e}", file=sys.stderr)
             return 1
         craft_workspace = args.craft_workspace.expanduser()
+        previous = _previous_commit(craft_workspace)
         deploy_to_workspace(craft_workspace)
+        if craft_workspace.is_dir():
+            _retire_previous(REPO_ROOT, previous, craft_workspace, _deployed_generation_files(sys.modules[__name__]))
         try:
             validate_deploy_source(REPO_ROOT)
         except BuildError as e:
