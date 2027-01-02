@@ -34,3 +34,5 @@ The next commit answers the findings:
 - The message for a linked or special file now names it and says how to recover.
 
 Not changed: a folder that can be entered but not listed is skipped by the check (older than this work), a `.DS_Store` file still refuses, and old logs are not moved.
+
+The same reviewer then checked `8303f505a67825367057425cc95662d5a5f8120e`: PASS, with four minor findings open.
