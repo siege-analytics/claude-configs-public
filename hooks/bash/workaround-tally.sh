@@ -24,7 +24,9 @@ if [[ -z "$COMMAND" ]]; then
     exit 0
 fi
 
-WORKSPACE_ROOT="$(cd "$HOOK_DIR/../.." && pwd)"
+# Never beside the hooks: an installed package is checked byte by byte (#1943).
+WORKSPACE_ROOT="${CRAFT_AGENT_WORKSPACE:-${CCP_HOOK_STATE_DIR:-${CLAUDE_SESSION_DIR:-${HOME:-/dev/null}/.local/state/siege/hooks}}}"
+(umask 077; mkdir -p "$WORKSPACE_ROOT") 2>/dev/null || true
 TALLY_FILE="${WORKSPACE_ROOT}/workaround-tally.json"
 THRESHOLD=3
 

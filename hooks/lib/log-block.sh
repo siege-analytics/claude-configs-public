@@ -22,13 +22,9 @@ log_block_event() {
     local gate_id="${1:-unknown}"
     local invariant="${2:-unknown}"
     local command="${3:-}"
-    local workspace="${CRAFT_AGENT_WORKSPACE:-${CCP_HOOK_STATE_DIR:-${CLAUDE_SESSION_DIR:-}}}"
-
-    if [[ -z "$workspace" ]]; then
-        local script_dir
-        script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-        workspace="$(cd "$script_dir/../.." && pwd)"
-    fi
+    # Never beside the hooks: an installed package is checked byte by byte (#1943).
+    local workspace="${CRAFT_AGENT_WORKSPACE:-${CCP_HOOK_STATE_DIR:-${CLAUDE_SESSION_DIR:-${HOME:-/dev/null}/.local/state/siege/hooks}}}"
+    (umask 077; mkdir -p "$workspace") 2>/dev/null || true
 
     # Data routing only: this path never selects Task or publication authority.
     local logfile="$workspace/enforcement-blocks.jsonl"

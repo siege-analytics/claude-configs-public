@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 import os
+import sys
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull  # Installed package bytes are checked (#1943).
 
 from task_actions import UnknownShape
 

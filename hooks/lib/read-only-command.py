@@ -21,6 +21,7 @@ import shlex
 import stat
 import subprocess
 import sys
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull  # Installed package bytes are checked (#1943).
 import time
 from urllib.parse import urlsplit
 sys.dont_write_bytecode = True

@@ -8,6 +8,8 @@ this same recognizer; UMG owns the actual selected Task and remote target.
 import os
 from pathlib import Path
 import re
+import sys
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull  # Installed package bytes are checked (#1943).
 import task_actions
 
 def redirects_metadata(command):

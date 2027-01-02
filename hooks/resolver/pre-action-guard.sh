@@ -82,7 +82,7 @@ fi
 # hooks/bash/workaround-tally.sh and warns when patterns exceed threshold.
 # Covers Craft Agent sessions where PreToolUse doesn't fire.
 WORKSPACE_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-TALLY_FILE="${WORKSPACE_ROOT}/workaround-tally.json"
+TALLY_FILE="${CRAFT_AGENT_WORKSPACE:-${CCP_HOOK_STATE_DIR:-${CLAUDE_SESSION_DIR:-${HOME:-/dev/null}/.local/state/siege/hooks}}}"/workaround-tally.json
 THRESHOLD=3
 
 if [ -f "$TALLY_FILE" ]; then

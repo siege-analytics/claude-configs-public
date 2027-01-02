@@ -117,7 +117,8 @@ if [[ -z "$THINK_GATE" ]]; then
 import os
 import sys
 from pathlib import Path
-sys.dont_write_bytecode = True
+# Isolated mode ignores the cache settings of the environment (#1943).
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull
 sys.path.insert(0, os.environ['CCP_HOOK_LIB'])
 from task_actions import canonical, shell_tokens
 from session_anchor import payload_from_env, verified_session_dir

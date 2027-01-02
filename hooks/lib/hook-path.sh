@@ -18,4 +18,8 @@ ccp_hook_path() {
     export PATH
 }
 
+# The installed package is checked byte by byte, so Python must neither write
+# a cache there nor run one that something else left behind (#1943).
+export PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/dev/null
+
 ccp_hook_path

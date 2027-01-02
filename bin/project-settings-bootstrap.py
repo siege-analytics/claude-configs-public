@@ -18,7 +18,8 @@ import subprocess
 import sys
 import time
 
-sys.dont_write_bytecode = True
+# Never write a cache into the checked package, and never run one found there.
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull
 EVENTS = ('UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure')
 RELATIVE = Path('.claude/hooks/siege-project-bootstrap.py')
 RECEIPT = Path('.claude/hooks/siege-project-bootstrap.json')
@@ -328,21 +329,59 @@ def anchor_path(home, common, workspace=None):
     return home / '.claude/hooks/siege-authoring-profiles' / (hashlib.sha256(key.encode()).hexdigest() + '.json')
 
 
-def package_digest(package):
+def package_files(package, *, ignore_caches=True):
+    """Every file with its hash; stray Python caches count only on request.
+
+    A cache may be ignored because this launcher, the hooks and their helpers
+    all turn off reading caches from the package. A cache outside __pycache__
+    can be imported directly, so it always counts.
+    """
     # The expected digest comes from the external installed anchor. No package
     # Python, generated receipt or candidate-provided verifier executes here.
     if not package.is_absolute() or package.resolve(strict=True) != package:
         raise ValueError('CLI package must be a physical absolute directory')
     inventory = {}
     for path in sorted(package.rglob('*')):
-        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+        if path.is_symlink():
+            raise ValueError('CLI package contains a symlink or non-regular input')
+        if ignore_caches and path.parent.name == '__pycache__' and re.search(r'\.pyc(\.\d+)?$', path.name) and not path.is_dir():
+            continue
+        if not (path.is_dir() or path.is_file()):
             raise ValueError('CLI package contains a symlink or non-regular input')
         if path.is_file():
             data = regular(path)
             inventory[path.relative_to(package).as_posix()] = {
                 'sha256': hashlib.sha256(data).hexdigest(), 'executable': bool(path.stat().st_mode & 0o111)}
+    return inventory
+
+
+def package_digest(package, *, ignore_caches=True):
+    inventory = package_files(package, ignore_caches=ignore_caches)
     return hashlib.sha256(json.dumps(inventory, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
 
+
+def package_listing(package):
+    """Compact file list for the enrollment record; it only explains a refusal."""
+    return {name: value['sha256'] + ('x' if value['executable'] else '') for name, value in package_files(package).items()}
+
+
+def verify_package(package, bound):
+    """Refuse any changed, added or missing file, and say which one it is."""
+    known = bound.get('package_files')
+    if package_digest(package, ignore_caches=known is not None) == bound['package_sha256']:
+        return
+    message = 'independently installed CLI package bytes changed in ' + str(package)
+    if known is None:
+        message += '; this older enrollment has no file list to name them'
+    else:
+        actual = package_listing(package)
+        for label, names in (('added', actual.keys() - known.keys()), ('missing', known.keys() - actual.keys()),
+                             ('changed', {name for name in actual.keys() & known.keys() if actual[name] != known[name]})):
+            if names:
+                shown = sorted(names)
+                message += '; ' + label + ': ' + ', '.join(shown[:5]) + (f' and {len(shown) - 5} more' if len(shown) > 5 else '')
+    raise ValueError(message + '. To recover, use an ordinary terminal: move added files out of the package, '
+                     'or reinstall to a new --package path')
 
 
 def authoring_worktrees(repo):
@@ -407,8 +446,7 @@ def cli_binding(repo, workspace=None):
     package = Path(bound['hooks_root'])
     if any(package.is_relative_to(root) for root in roots):
         raise ValueError('Core enforcement must be installed outside its authoring worktrees')
-    if package_digest(package) != bound['package_sha256']:
-        raise ValueError('independently installed CLI package bytes changed')
+    verify_package(package, bound)
     return bound, package, installed['scope']
 
 
@@ -457,7 +495,7 @@ def cli(raw, event, payload, *, mode='native-cli'):
         craft_keys = {'CRAFT_SESSION_DIR', 'CRAFT_AGENT_SESSION_DIR', 'CRAFT_SESSION_ID',
                       'CRAFT_AGENT_SESSION_ID', 'CRAFT_AGENT_WORKSPACE', 'CRAFT_IS_PACKAGED'}
         environment = {k: v for k, v in os.environ.items() if k not in craft_keys and not k.startswith('CCP_CRAFT_ROUTER_')}
-        environment.update(PYTHONDONTWRITEBYTECODE='1', CCP_HOOK_STATE_DIR=str(state))
+        environment.update(PYTHONDONTWRITEBYTECODE='1', PYTHONPYCACHEPREFIX=os.devnull, CCP_HOOK_STATE_DIR=str(state))
         environment['PATH'] = str(interpreter.parent) + os.pathsep + environment.get('PATH', '')
         if mode == 'native-cli' and not any(environment.get(key, '').strip() for key in
                 ('CLAUDE_SIGNAL_DIR', 'CRAFT_SIGNAL_DIR', 'CRAFT_AGENT_SIGNAL_DIR', 'CLAUDE_SESSION_DIR')):

@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 
-sys.dont_write_bytecode = True
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull
 ROOT = Path(__file__).resolve().parents[1]
 IDENTITY = 'github.com/siege-analytics/claude-configs-public'
 PURPOSE = 'canonical-core-authoring/v1'
@@ -205,7 +205,7 @@ def main():
             bound = anchor['binding']
             require(bound['git_repo'] == str(primary) and bound['hooks_root'] == str(package),
                     'Core authoring enrollment target differs')
-            require(bootstrap.package_digest(package) == bound['package_sha256'], 'installed package bytes changed')
+            bootstrap.verify_package(package, bound)
             bootstrap.verify_published(home)
             verifier = load(package / 'bin/core-authoring-profile.py', 'verified_installed_core_profile')
             verifier.verify_runtime(bound)
@@ -223,7 +223,8 @@ def main():
             else:
                 fresh()
                 publish_package(package, files)
-            bound.update(git_repo=str(primary), hooks_root=str(package), package_sha256=bootstrap.package_digest(package))
+            bound.update(git_repo=str(primary), hooks_root=str(package), package_sha256=bootstrap.package_digest(package),
+                         package_files=bootstrap.package_listing(package))
             fresh()
             bootstrap.publish(home, helper, before_publish=fresh)
             bootstrap.publish_anchor(home, bound, workspace)

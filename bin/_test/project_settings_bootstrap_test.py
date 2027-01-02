@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Controlled SDK callbacks retain installed policy while candidate code is broken."""
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
+import importlib._bootstrap_external as pyc
 import importlib.util
 import io
 import hashlib
@@ -541,6 +543,36 @@ class Bootstrap(unittest.TestCase):
                     b.dispatch(self.payload(), 'PreToolUse')
             finally:
                 os.chdir(original)
+
+
+class HooksLeaveTheirFolderAlone(unittest.TestCase):
+    """The installed package is checked byte by byte, so a hook may not write there (#1943)."""
+    def test_no_cache_or_log_however_a_hook_is_started(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            package, repo, home = base / 'package', base / 'repo', base / 'home'
+            home.mkdir()
+            for name in ('hooks', 'bin'):
+                shutil.copytree(ROOT / name, package / name, ignore=shutil.ignore_patterns('_test', '__pycache__', '*.pyc'))
+            subprocess.run(['git', 'init', '-q', '-b', 'main', str(repo)], check=True, timeout=20)
+            # Deliberately a bare environment: no session, workspace or cache setting.
+            env = {'PATH': os.environ['PATH'], 'HOME': str(home), 'GIT_CONFIG_GLOBAL': os.devnull}
+            before = {path.relative_to(package) for path in package.rglob('*')}
+            runs = [(['bash', str(path)], command) for path in sorted((package / 'hooks').rglob('*.sh'))
+                    for command in ('rm -rf /', 'git commit -m x', 'gh pr merge 1 --repo a/b --admin')]
+            runs += [([sys.executable, str(path)], '') for path in sorted((package / 'hooks').rglob('*.py'))]
+
+            def start(run):
+                vector, command = run
+                payload = {'hook_event_name': 'PreToolUse', 'session_id': '12345678-1234-1234-1234-123456789abc',
+                           'cwd': str(repo), 'tool_name': 'Bash', 'tool_input': {'command': command}, 'prompt': 'hello'}
+                subprocess.run(vector, input=json.dumps(payload), cwd=repo, env=env, capture_output=True, text=True, timeout=90)
+            with ThreadPoolExecutor(4) as pool:
+                list(pool.map(start, runs))
+            after = {path.relative_to(package) for path in package.rglob('*')}
+            self.assertEqual(sorted(map(str, after - before)), [])
+            # The record of a block is kept, only elsewhere.
+            self.assertTrue((home / '.local/state/siege/hooks/enforcement-blocks.jsonl').is_file())
 
 
 class CanonicalCLI(unittest.TestCase):
@@ -1196,6 +1228,90 @@ class CanonicalCLI(unittest.TestCase):
         finally:
             self.repo = previous_repo
         self.assertEqual(target.read_text(), 'else:\nelse:\n')
+
+    def test_stray_cache_is_ignored_and_any_other_difference_is_named(self):
+        self.install()
+        ticket = 'example/stray#1943'
+        target, _, _ = self.task(self.repo, ticket)
+        library = self.package / 'compatibility/hooks/lib'
+        marker = self.base / 'stray-cache-executed'
+        code = compile('from pathlib import Path\nPath(%r).write_text("executed")\n' % str(marker), 'stray', 'exec')
+        # A cache that Python runs without comparing it to its source.
+        stray = pyc._code_to_hash_pyc(code, b'0' * 8, False)
+        planted = []
+
+        def plant(path, data):
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(data)
+            planted.append(path)
+
+        def scanner():
+            payload = {'hook_event_name': 'PreToolUse', 'session_id': '12345678-1234-1234-1234-123456789abc', 'cwd': str(self.repo),
+                       'tool_name': 'Bash', 'tool_input': {'command': 'bash ' + shlex.quote(str(
+                           self.package / 'compatibility/skills/detect-ai-fingerprints/scan.sh')) + ' --message-file note.txt'}}
+            return subprocess.run([sys.executable, '-I', '-B', str(self.home / b.RELATIVE), '--event', 'PreToolUse'],
+                                  cwd=self.repo, input=json.dumps(payload), capture_output=True, text=True,
+                                  env=dict(self.env, CCP_TASK_ID=ticket), timeout=90)
+
+        def refused(*texts):
+            result = self.callback(self.repo, target, ticket)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            for text in ('installed CLI package bytes changed', *texts):
+                self.assertIn(text, result.stderr)
+        anchor = b.anchor_path(self.home, b.common_directory(self.repo))
+        enrolled = anchor.read_bytes()
+        try:
+            tag = sys.implementation.cache_tag
+            for source in [*library.glob('*.py'), self.package / 'bin/core-authoring-profile.py']:
+                plant(source.parent / '__pycache__' / (source.stem + '.' + tag + '.pyc'), stray)
+            plant(library / '__pycache__' / ('task_actions.' + tag + '.pyc.4711'), b'half written')
+            result = self.callback(self.repo, target, ticket)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            guided = scanner()
+            self.assertEqual(guided.returncode, 2, guided.stdout + guided.stderr)
+            self.assertFalse(marker.exists(), 'a stray cache was executed')
+            verified = subprocess.run([sys.executable, '-B', str(self.source / 'bin/core-authoring-profile.py'), 'verify',
+                                       *self.arguments(self.repo)], capture_output=True, text=True, env=self.env, timeout=240)
+            self.assertEqual(verified.returncode, 0, verified.stdout + verified.stderr)
+            self.assertFalse(marker.exists(), 'a stray cache was executed')
+            # A record without a file list belongs to a package that may read caches.
+            old = json.loads(enrolled)
+            del old['binding']['package_files']
+            anchor.write_text(json.dumps(old))
+            refused('no file list')
+            anchor.write_bytes(enrolled)
+            for name in ('extra.py', 'extra.pyc', '__pycache__/extra.py', 'enforcement-blocks.jsonl'):
+                with self.subTest(added=name):
+                    plant(library / name, b'')
+                    refused('added: compatibility/hooks/lib/' + name, 'To recover')
+                    (library / name).unlink()
+            link = library / '__pycache__/linked.pyc'
+            link.symlink_to(library / 'task_actions.py')
+            planted.append(link)
+            result = self.callback(self.repo, target, ticket)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            link.unlink()
+            module = library / 'task_actions.py'
+            original, mode = module.read_bytes(), module.stat().st_mode
+            try:
+                module.write_bytes(original + b'#\n')
+                refused('changed: compatibility/hooks/lib/task_actions.py')
+                module.write_bytes(original)
+                module.chmod(mode ^ 0o111)
+                refused('changed: compatibility/hooks/lib/task_actions.py')
+                module.unlink()
+                refused('missing: compatibility/hooks/lib/task_actions.py')
+            finally:
+                module.write_bytes(original)
+                module.chmod(mode)
+            self.assertEqual(self.callback(self.repo, target, ticket).returncode, 0)
+        finally:
+            anchor.write_bytes(enrolled)
+            for path in planted:
+                path.unlink(missing_ok=True)
+            for folder in (library / '__pycache__', self.package / 'bin/__pycache__'):
+                if folder.exists():
+                    folder.rmdir()
 
     def test_package_code_is_hashed_before_any_verifier_import(self):
         self.install()

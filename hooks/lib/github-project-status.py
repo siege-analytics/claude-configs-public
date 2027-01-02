@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shlex
 import sys
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull  # Installed package bytes are checked (#1943).
 
 # GitHub's official Projects schema: ProjectV2Item.project/content and
 # ProjectV2SingleSelectField.project/options, not caller-supplied attestations.

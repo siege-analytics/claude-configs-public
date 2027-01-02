@@ -13,6 +13,7 @@ import re
 import shlex
 import subprocess
 import sys
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull  # Installed package bytes are checked (#1943).
 
 # Read-only guards must not mutate their installed package when importing.
 sys.dont_write_bytecode = True

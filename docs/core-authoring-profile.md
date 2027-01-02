@@ -61,6 +61,17 @@ It preserves global CLI settings, project/operator hooks, local Git config and
 selected consumers keep their existing installer and registration contracts;
 they are not required to enroll this authoring profile.
 
+Every callback compares the installed package with the enrolled hash. Python
+cache files in a `__pycache__` folder are ignored, because the launcher, hooks
+and helpers never read a cache from the package. Any other added, missing or
+changed file refuses every tool call, and the message names it. To recover, use
+an ordinary terminal: move added files out of the package, or reinstall to a new
+`--package` path. Hooks keep their logs in the session workspace, or in
+`HOME/.local/state/siege/hooks` when there is none.
+
+Do not start installed hooks by hand. To try one, copy the package to a
+temporary folder first.
+
 After successful enrollment on each authoring host, use a normal Stage B PR to
 activate the exact prepared template. That PR changes the tracked active profile
 and its phase-specific regression assertion. Preserve unrelated project/operator
