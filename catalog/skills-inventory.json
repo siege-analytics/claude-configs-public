@@ -3987,10 +3987,10 @@
     },
     {
       "canonical_source": "skills/_writing-tests-rules.md",
-      "characters": 2387,
-      "content_sha256": "50cd7c3a1477ad5d28c5ad973ea95b2c36cd78ee7584d7a4f4bf5c6e8f81a2f3",
+      "characters": 2384,
+      "content_sha256": "f5e798043a33f0ed2a5a5cbd0c4c80787e3c0955f6b34f2adcbf270382b35bf7",
       "description": "How tests are written - they fail when the code breaks, use the project's framework, keep mocks honest and say how to unskip.",
-      "estimated_tokens": 597,
+      "estimated_tokens": 596,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_writing-tests-rules.md",
@@ -5305,10 +5305,10 @@
     },
     {
       "canonical_source": "skills/pipeline-jobs/SKILL.md",
-      "characters": 2427,
-      "content_sha256": "5d4aa48ecfdaa4297dbc0e996e22169513f391efbe78213159ba5e373f9ba876",
+      "characters": 2409,
+      "content_sha256": "fed4ed28bcbea7a021a357ea3b2925c689b3998cfd9265d71c3363ad669d583a",
       "description": "Pipeline job pattern. TRIGGER: writing data pipeline scripts, Rundeck jobs, Airflow DAGs, or scheduled data processing. Python first, scheduler second.",
-      "estimated_tokens": 607,
+      "estimated_tokens": 603,
       "frontmatter_name": "pipeline-jobs",
       "generated_outputs": [
         "dist/nested/skills/pipeline-jobs",
@@ -5325,7 +5325,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 22,
+      "lines": 21,
       "owner": [
         "unknown"
       ],
@@ -6190,9 +6190,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 1685471,
+    "characters": 1685450,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 421422,
+    "estimated_tokens": 421417,
     "item_count": 155,
     "kind_counts": {
       "project-rule": 1,
@@ -6206,7 +6206,7 @@
       "on-demand": 42960,
       "project": 48096,
       "reference": 1296305,
-      "unclassified": 298110
+      "unclassified": 298089
     },
     "tier_counts": {
       "on-demand": 15,
@@ -6218,7 +6218,7 @@
       "on-demand": 10745,
       "project": 12026,
       "reference": 324103,
-      "unclassified": 74548
+      "unclassified": 74543
     },
     "unknown_lifecycle_count": 154,
     "unknown_owner_count": 151,

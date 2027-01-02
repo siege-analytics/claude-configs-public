@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+### Fixed: valid tests reported as hollow, and hollow ones missed (#1947)
+
+- The scanner no longer calls `value == value` (false for NaN) or `result.value == result.value` (a property may change) always true. `value is value`, constants, `len(value)` and `[value]` compared with themselves are still reported.
+- It now checks tests named without an underscore, such as `testvalue`, and every always-true assertion in a changed test, not only on edited lines.
+- The pipeline skill asks for a stop-and-retry test and a bad-input test, and for long jobs that can resume (#1941).
+
 ### Changed: one guard that refuses only what cannot be undone (#1943)
 
 - `hooks/guard.py` replaces the separate hooks. It refuses the eleven reasons in `hooks/permitted-refusals.json`; unknown commands are allowed.

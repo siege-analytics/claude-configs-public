@@ -25,9 +25,9 @@ git -C "$REPO" config user.name "test"
 git -C "$REPO" config core.excludesFile /dev/null  # a global ignore can hide tests/
 NUMBER=0
 
-# expect <rule or none> <name>, with the test source on stdin
+# expect <rule or none> <name> [the only line reported], with the test source on stdin
 expect() {
-    local wanted="$1" name="$2" file out rc found
+    local wanted="$1" name="$2" only="${3:-}" file out rc found
     NUMBER=$((NUMBER + 1))
     file="$REPO/tests/test_case_$NUMBER.py"
     cat > "$file"
@@ -38,6 +38,10 @@ expect() {
     elif [[ "$wanted" != none && "$rc" -eq 1 && "$found" == "writing-tests-1-$wanted " ]]; then
         if [[ $(grep -cE '^(async )?def test_' "$file") -gt 1 && $(grep -c . <<< "$out") -ne $(grep -cE '^(async )?def test_' "$file") ]]; then
             bad "$wanted: $name" "not every test was reported: $out"
+            return
+        fi
+        if [[ -n "$only" && "$(cut -d: -f2 <<< "$out")" != "$only" ]]; then
+            bad "$wanted: $name" "expected only line $only: $out"
             return
         fi
         ok "$wanted: $name"
@@ -59,6 +63,12 @@ expect no-assertion "method of a TestCase" <<'EOF'
 import unittest
 class Totals(unittest.TestCase):
     def test_total(self):
+        total([1, 2])
+EOF
+expect no-assertion "method named without an underscore" 3 <<'EOF'
+import unittest
+class Totals(unittest.TestCase):
+    def testvalue(self):
         total([1, 2])
 EOF
 expect no-assertion "comparison whose result is dropped" <<'EOF'
@@ -255,7 +265,7 @@ def no_leaks():
 def test_total():
     total([1])
 EOF
-expect no-assertion "autouse fixture of another class" <<'EOF'
+expect no-assertion "autouse fixture of another class" 10 <<'EOF'
 import pytest
 class TestA:
     @pytest.fixture(autouse=True)
@@ -337,17 +347,16 @@ always_true 'assert True'
 always_true 'assert "total works"'
 always_true 'assert (result == 1, "message")'
 always_true 'assert not False'
-always_true 'assert result == result'
 always_true 'assert result is result'
-always_true 'assert result <= result'
-always_true 'assert result >= result'
-always_true 'assert result.value == result.value'
 always_true 'assert len(result) == len(result)'
+always_true 'assert [result] == [result]'
 always_true 'assert 1 == 1'
+always_true 'assert 1 <= 1'
+always_true 'assert 1 >= 1'
+always_true 'self.assertEqual(1, 1)'
 always_true 'assert result is None or True'
 always_true 'self.assertTrue(True)'
-always_true 'self.assertEqual(result, result)'
-always_true 'assert result == result  # noqa: writing-tests-1'
+always_true 'assert result is result  # noqa: writing-tests-1'
 expect none "assertions that only look always true" <<'EOF'
 def test_total(rows):
     assert total([1]) == total([1])
@@ -360,6 +369,22 @@ def test_total(rows):
     assert rows[0] == rows[1]
     assert rows.ready and True
     assert 0 <= rows.size
+EOF
+expect none "a value that may be NaN compared with itself" <<'EOF'
+def test_total(self):
+    result = total([1])
+    assert result == result
+    assert result <= result
+    assert -result == -result
+    assert (-result,) == (-result,)
+    self.assertEqual(result, result)
+EOF
+expect none "properties and items that may differ on each read" <<'EOF'
+def test_total(rows):
+    assert rows.value == rows.value
+    assert rows[0] == rows[0]
+    assert len(rows.values) == len(rows.values)
+    assert (rows.value,) == (rows.value,)
 EOF
 expect none "tests of a class's own equality and ordering" <<'EOF'
 def test_money_equality(money):
@@ -627,6 +652,10 @@ EOF
 git commit -qm property "$OLD"
 drop_lines '1,3d'
 wired 1 "$OLD:1:writing-tests-1-no-assertion" "removing the decorator that checks is reported" --working
+printf 'def test_first():\n    value = 1\n    assert True\n\n\ndef test_second():\n    assert True\n' > "$OLD"
+git commit -qm "old always-true assertions" "$OLD"
+drop_lines 's/value = 1/value = 2/'
+wired 1 "$OLD:3:writing-tests-1-always-true" "editing a test reports its old always-true assertion, and no other test's" --working
 printf 'def test_hollow():\n    total([1])' > "$OLD"
 git commit -qm "no final newline" "$OLD"
 printf '\n\n\ndef test_good():\n    assert total([2]) == 2\n' >> "$OLD"
