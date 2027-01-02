@@ -607,7 +607,7 @@ def python_code(shell, code):
     joined = re.sub(r'["\']\s*\+\s*["\']', '', code)
     if shell.in_cluster and re.search(r'\bwrite\s*\.\s*format\(', code) and 'saveAsTable' not in code:
         raise Refused('production-write', 'this writes files from inside the cluster instead of through the catalog')
-    if re.search(r's3a?://', joined) and re.search(r'\bwrite(?:To|Stream)?\b|\bsaveAsTextFile\b', code):
+    if re.search(r's3a?://', joined) and re.search(r'\.\s*write\b(?!\s*\()|["\']write["\']|\bwrite(To|Stream)\b|\bsaveAsTextFile\b|\b(s3fs|fsspec|smart_open)\b[\s\S]*\bwrite\b', code):
         raise Refused('production-write', 'this writes files straight to object storage instead of through the catalog')
     if re.search(r'spark|delta|trino|iceberg', code, re.I) and 'local[' not in code:
         check_lake(code)

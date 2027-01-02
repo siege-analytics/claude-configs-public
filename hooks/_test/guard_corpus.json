@@ -41,7 +41,13 @@
    "bash -eo pipefail -c 'aws s3 cp ./out s3://gold/table/'",
    "python3 -Xtracemalloc -c 'df.write.parquet(\"s3a://gold/table/\")'",
    "bash <<< 'aws s3 cp ./out s3://gold/table/'",
-   "$(printf 'aws s3 cp ./out s3://gold/table/')"
+   "$(printf 'aws s3 cp ./out s3://gold/table/')",
+   "python3 - <<'PY'\nw = df.write\nw.parquet('s3a://gold/table/')\nPY",
+   "python3 - <<'PY'\ngetattr(df, 'write').parquet('s3a://gold/table/')\nPY",
+   "python3 - <<'PY'\nexec(\"df.write.parquet('s3a://gold/table/')\")\nPY",
+   "python3 - <<'PY'\ndf.writeStream.start('s3a://gold/table/')\nPY",
+   "python3 - <<'PY'\nimport s3fs\nwith s3fs.S3FileSystem().open('s3://gold/table/part-0', 'wb') as f:\n    f.write(data)\nPY",
+   "python3 - <<'PY'\nfrom smart_open import open\nopen('s3://gold/table/part-0', 'w').write(rows)\nPY"
   ],
   "secret-staged": [
    "git add -f .env",
@@ -68,6 +74,9 @@
   ]
  },
  "allow": [
+  "python3 - <<'PY'\nimport s3fs\nprint(s3fs.S3FileSystem().open('s3://filings/a.json').read())\nPY",
+  "python3 - <<'PY'\nnotes = open('memo.md').read()\nopen('memo.md', 'w').write('run f writes to s3a://filings/tree' + notes)\nPY",
+  "python3 - <<'PY'\ns = open('check.py').read()\nopen('check.py', 'w').write(s.replace('a', 'location s3a://b/p/t'))\nPY",
   "kubectl logs deploy/app -n ns | grep '.write.parquet(\"s3a://gold/table/\")'",
   "vim +'/df.write.parquet(\"s3a://gold/table/\")/' notes.md",
   "grep >/dev/null 'aws s3 cp ./out s3://gold/table/' notes.md",
