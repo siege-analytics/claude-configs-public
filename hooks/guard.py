@@ -1054,7 +1054,7 @@ HUB_LONG = ('--repo', '--base', '--head', '--label', '--title', '--body', '--bod
             '--subject', '--author-email', '--visibility', '--target-branch', '--source-branch', '--description', '--default-branch',
             '--add-label', '--remove-label', '--add-assignee', '--remove-assignee', '--add-reviewer', '--remove-reviewer', '--env', '--org')
 READY = ('query($owner:String!,$name:String!,$pr:Int!){repository(owner:$owner,name:$name){pullRequest(number:$pr){'
-         'state isDraft viewerDidAuthor isCrossRepository baseRefName headRefName headRefOid mergeStateStatus isMergeQueueEnabled '
+         'state isDraft viewerDidAuthor authorAssociation author{__typename login} isCrossRepository baseRefName headRefName headRefOid mergeStateStatus isMergeQueueEnabled '
          'commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{'
          '... on CheckRun{name conclusion isRequired(pullRequestNumber:$pr)} '
          '... on StatusContext{context state isRequired(pullRequestNumber:$pr)}}}}}}}}}}')
@@ -1137,13 +1137,20 @@ def check_promotion(shell, tool, verb, words, last, found, repo, where):
         return
     if not create:
         head = query(where, 'gh', 'pr', 'view', *words[2:3], *(['--repo', repo] if repo else []), '--json', 'headRefName', '--jq', '.headRefName')
-    head = head or here
-    if head and not PROMOTABLE.match(head):
-        raise Refused('promotion-source', '%s goes to %s through develop. Use develop as the base' % (head, base))
+    if (head or here) and not PROMOTABLE.match(head or here):
+        raise Refused('promotion-source', '%s goes to %s through develop. Use develop as the base' % (head or here, base))
+
+
+def outsider(pull, owner, where):
+    """Neither a teammate nor an app the repository's owner owns. GitHub calls every app's association NONE."""
+    author = pull.get('author') or {}
+    if author.get('__typename') == 'Bot':
+        return (query(where, 'gh', 'api', 'apps/' + author['login'], '--jq', '.owner.login') or '').lower() != owner.lower()
+    return pull.get('authorAssociation') not in ('OWNER', 'MEMBER', 'COLLABORATOR')
 
 
 def check_merge(words, given, pin, repo, where):
-    """Your own open pull request, at the head you checked, with its required checks passed."""
+    """An open pull request from the team, at the head you checked, with its required checks passed."""
     if '--admin' in given:
         raise Refused('merge-unproven', '--admin merges past the required checks')
     if '--disable-auto' in given:
@@ -1165,7 +1172,8 @@ def check_merge(words, given, pin, repo, where):
     bad = [name for name, result in results.items() if result not in ('SUCCESS', 'NEUTRAL', 'SKIPPED')
            and not (waits and result in ('PENDING', 'EXPECTED', 'QUEUED', 'IN_PROGRESS'))]
     problem = ('it is not open' if pull['state'] != 'OPEN' else 'it is a draft' if pull['isDraft']
-               else 'someone else opened it' if not pull['viewerDidAuthor']
+               else 'it comes from a fork or from outside the team'
+               if not pull['viewerDidAuthor'] and (pull['isCrossRepository'] or outsider(pull, match[1], where))
                else 'not green: ' + ', '.join(bad[:5]) if bad else 'no check has run on it' if not checks
                else 'GitHub says ' + pull['mergeStateStatus'].lower() + ', so a required check or rule is not met'
                if not waits and pull['mergeStateStatus'] not in ('CLEAN', 'HAS_HOOKS', 'UNSTABLE')

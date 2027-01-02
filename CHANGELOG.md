@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+### Changed: teammates may merge each other's work, and unfinished work comes first
+
+- The guard allows merging a pull request opened by an owner, member or collaborator, or by an app that the repository's owner owns. It still refuses one from an outsider or another person's fork. Every other condition is unchanged.
+- `autonomy:1` and the kernel: work that is not merged, deployed and looked at is unfinished, and is finished before anything new.
+
 ### Fixed: valid tests reported as hollow, and hollow ones missed (#1947)
 
 - The scanner no longer calls `value == value` (false for NaN) or `result.value == result.value` (a property may change) always true. `value is value`, constants, `len(value)` and `[value]` compared with themselves are still reported.
@@ -13,7 +18,7 @@ All notable changes to this project are documented here. Versioning follows [Sem
 ### Changed: one guard that refuses only what cannot be undone (#1943)
 
 - `hooks/guard.py` replaces the separate hooks. It refuses the eleven reasons in `hooks/permitted-refusals.json`; unknown commands are allowed.
-- Agents can open, label, assign, merge (own pull request, required checks green) and deploy their work. Reviews advise.
+- Agents can open, label, assign, merge (required checks green) and deploy their work. Reviews advise.
 - Task gates, review receipts, ticket checks, test evidence and the enforcement wrapper are gone. Installers unregister them.
 - A test runs ordinary work and expects no refusal. The guard may only shrink unless the owner records a decision.
 

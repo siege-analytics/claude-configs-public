@@ -2874,10 +2874,10 @@
     },
     {
       "canonical_source": "skills/_autonomy-rules.md",
-      "characters": 2974,
-      "content_sha256": "11f8147d14cbeb934048d462cb171d5e6eae4efc7d243e3598de2d69eca11173",
+      "characters": 2972,
+      "content_sha256": "37f9bf1703d4a50a62ba25c52d5da5a1b39a096e5c13af483968b6743d2216b7",
       "description": "How work is carried from a goal to a delivered result - authority, when to stop, when to ask, tickets, and what to do when something is refused.",
-      "estimated_tokens": 744,
+      "estimated_tokens": 743,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_autonomy-rules.md",
@@ -5195,10 +5195,10 @@
     },
     {
       "canonical_source": "skills/merge/SKILL.md",
-      "characters": 1469,
-      "content_sha256": "a5376f48283adcef86cab17141389205b2180750277d5bcd381e4ab862582892",
+      "characters": 1483,
+      "content_sha256": "7d3b4a9db4768407f79f5cd5bf2aaac0c472da619cf2a15263c22854350db55b",
       "description": "Merge a pull request once its required checks are green, promote develop to main, then deploy and look at the result.",
-      "estimated_tokens": 368,
+      "estimated_tokens": 371,
       "frontmatter_name": "merge",
       "generated_outputs": [
         "dist/nested/skills/merge",
@@ -6190,9 +6190,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 1685450,
+    "characters": 1685462,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 421417,
+    "estimated_tokens": 421419,
     "item_count": 155,
     "kind_counts": {
       "project-rule": 1,
@@ -6206,7 +6206,7 @@
       "on-demand": 42960,
       "project": 48096,
       "reference": 1296305,
-      "unclassified": 298089
+      "unclassified": 298101
     },
     "tier_counts": {
       "on-demand": 15,
@@ -6218,7 +6218,7 @@
       "on-demand": 10745,
       "project": 12026,
       "reference": 324103,
-      "unclassified": 74543
+      "unclassified": 74545
     },
     "unknown_lifecycle_count": 154,
     "unknown_owner_count": 151,
