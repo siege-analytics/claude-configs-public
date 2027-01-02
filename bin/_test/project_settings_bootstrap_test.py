@@ -24,6 +24,9 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('project_bootstrap_fixture', ROOT / 'bin/project-settings-bootstrap.py')
 b = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(b)
+trust_spec = importlib.util.spec_from_file_location('installer_fixture', ROOT / 'bin/craft-workspace-trust.py')
+trust = importlib.util.module_from_spec(trust_spec)
+trust_spec.loader.exec_module(trust)
 sys.path.insert(0, str(ROOT / 'hooks/_test'))
 
 
@@ -349,9 +352,9 @@ class Bootstrap(unittest.TestCase):
         operator = {'matcher': 'Edit', 'hooks': [{'type': 'command', 'command': '/bin/sh -c "exit 2"'}]}
         old = b.profile()
         for event, groups in old['hooks'].items():
-            groups[0]['hooks'][0]['command'] = b.command_for(event, b.OLD_SHELL)
+            groups[0]['hooks'][0]['command'] = shlex.join(['/bin/sh', '-c', trust.OLD_SHELL, 'siege-project-bootstrap/v1', event])
         old['hooks']['PreToolUse'].append(operator)
-        cleaned = b.retire_source(old, {'hooks': {}})
+        cleaned = trust.retire_source(old, {'hooks': {}}, b)
         self.assertEqual({event: groups for event, groups in cleaned['hooks'].items() if groups}, {'PreToolUse': [operator]})
 
     def test_every_call_checks_what_can_run_and_health_checks_everything(self):
@@ -384,7 +387,7 @@ class Bootstrap(unittest.TestCase):
         legacy['hooks']['PreToolUse'].append(operator)
         managed = json.loads(json.dumps(legacy))
         managed['hooks']['PreToolUse'].pop()
-        result = b.retire_source(legacy, managed)
+        result = trust.retire_source(legacy, managed, b)
         self.assertEqual(result['hooks']['PreToolUse'], [operator])
         destination = self.f.fixture.base / 'project-settings.json'
         destination.write_text(json.dumps(legacy))
@@ -398,14 +401,14 @@ class Bootstrap(unittest.TestCase):
         actual = b.profile()
         actual['hooks']['PostToolUse'].append(actual['hooks']['PreToolUse'][0])
         with self.assertRaisesRegex(ValueError, 'conflicting event'):
-            b.retire_source(actual, managed)
+            trust.retire_source(actual, managed, b)
         self.assertEqual(self.callback(self.payload())[0], 0)
         denied = subprocess.run(operator['hooks'][0]['command'], shell=True, timeout=10)
         self.assertEqual(denied.returncode, 2)
         wrong = json.loads(json.dumps(managed))
         wrong['hooks']['PostToolUse'] = [wrong['hooks']['PreToolUse'][0]]
         with self.assertRaisesRegex(ValueError, 'conflicting event'):
-            b.retire_source(wrong, managed)
+            trust.retire_source(wrong, managed, b)
 
     def test_active_source_profile_does_not_enroll_foreign_installer_targets(self):
         source = self.f.fixture.base / 'installer-source'

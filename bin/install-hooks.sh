@@ -198,13 +198,13 @@ try:
     existing = json.loads(target.read_text()) if target.exists() else {}
     existing_before = copy.deepcopy(existing)
     if bootstrap is not None and snippet == bootstrap.profile():
-        existing = bootstrap.retire_source(existing, legacy_relative)
+        existing = trust.retire_source(existing, legacy_relative, bootstrap)
         legacy_absolute = copy.deepcopy(legacy_relative)
         for groups in legacy_absolute['hooks'].values():
             for group in groups:
                 for hook in group['hooks']:
                     hook['command'] = shlex.quote(str(hooks_root / shlex.split(hook['command'])[0]))
-        existing = bootstrap.retire_source(existing, legacy_absolute)
+        existing = trust.retire_source(existing, legacy_absolute, bootstrap)
     settings_relative = args.relative or target.parent.parent.resolve() == hooks_root
     existing, retired_legacy = trust.retire_old_hooks(existing, hooks_root, relative=settings_relative)
     merged, retired = merge_settings(existing, snippet, hooks_root)

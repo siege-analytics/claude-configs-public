@@ -33,17 +33,11 @@ SHELL = ('f="$HOME/.claude/hooks/siege-project-bootstrap.py"; if [ ! -f "$f" ]; 
          'echo "note: the guard is not installed; see docs/core-authoring-profile.md" >&2; exit 0; fi; '
          'python3 -I -B "$f" --event "$1"; if [ $? -eq 2 ]; then exit 2; fi; exit 0')
 
-# Installed up to v3.5.192. It turned every fault into a refusal; an upgrade replaces it.
-OLD_SHELL = ('if [ -L "$HOME/.claude" ] || [ -L "$HOME/.claude/hooks" ] || [ -L "$HOME/.claude/hooks/siege-project-bootstrap.py" ]; then exit 2; fi; if [ ! -f "$HOME/.claude/hooks/siege-project-bootstrap.py" ]; then '
-             'printf "%s\\n" "Project policy bootstrap missing; install the reviewed stable profile." >&2; exit 2; fi; '
-             'python3 -I -B "$HOME/.claude/hooks/siege-project-bootstrap.py" --event "$1"; '
-             'status=$?; if [ "$status" -ne 0 ]; then exit 2; fi; exit 0')
 
-
-def command_for(event, shell=SHELL):
+def command_for(event):
     if event not in EVENTS:
         raise ValueError('unsupported project bootstrap event')
-    return shlex.join(['/bin/sh', '-c', shell, 'siege-project-bootstrap/v1', event])
+    return shlex.join(['/bin/sh', '-c', SHELL, 'siege-project-bootstrap/v1', event])
 
 
 def profile():
@@ -89,42 +83,6 @@ def profile_problems(settings):
             problems.append('authoring profile requires one exact stable bootstrap registration for ' + event)
     return problems
 
-
-
-def retire_source(settings, legacy):
-    """Retire exact canonical relative registrations; preserve operator policy."""
-    value = copy.deepcopy(settings)
-    expected = {}
-    for event, groups in legacy['hooks'].items():
-        for group in groups:
-            for hook in group['hooks']:
-                command = hook['command']
-                expected.setdefault(command, []).append((event, {k: v for k, v in group.items() if k != 'hooks'}, hook))
-    for event, groups in value.get('hooks', {}).items():
-        retained = []
-        for group in groups:
-            kept = []
-            for hook in group['hooks']:
-                command = hook.get('command', '')
-                tokens = shlex.split(command) if hook.get('type') == 'command' else []
-                candidate = tokens[0] if tokens else ''
-                if tokens[:2] == ['/bin/sh', '-c'] and len(tokens) >= 4 and tokens[3] == 'siege-project-bootstrap/v1':
-                    if event in EVENTS and command == command_for(event, OLD_SHELL):
-                        continue
-                    metadata = {k: v for k, v in group.items() if k != 'hooks'}
-                    approved = profile()['hooks'].get(event, [])
-                    if not any(metadata == {k: v for k, v in entry.items() if k != 'hooks'} and hook in entry['hooks'] for entry in approved):
-                        raise ValueError('managed bootstrap has conflicting event, metadata or command vector')
-                if candidate in expected:
-                    metadata = {k: v for k, v in group.items() if k != 'hooks'}
-                    if (event, metadata, hook) not in expected[candidate]:
-                        raise ValueError('managed relative hook has conflicting event, metadata or command vector')
-                    continue
-                kept.append(hook)
-            if kept or set(group) - {'matcher', 'hooks'}:
-                retained.append({**group, 'hooks': kept})
-        value['hooks'][event] = retained
-    return value
 
 def regular(path):
     if not path.is_absolute() or any(p.is_symlink() for p in (path, *path.parents)):

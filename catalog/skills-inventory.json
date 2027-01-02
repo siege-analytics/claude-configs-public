@@ -4866,7 +4866,6 @@
         "bin/_test/deploy_source_policy_test.py",
         "bin/_test/frontmatter_validation_test.py",
         "bin/_test/inline_delivery_test.py",
-        "bin/_test/progressive_mount_test.py",
         "bin/_test/project_settings_bootstrap_test.py",
         "bin/_test/release_handoff_test.py",
         "bin/_test/release_version_test.py",

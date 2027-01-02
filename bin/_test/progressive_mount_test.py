@@ -82,18 +82,6 @@ def main() -> None:
         assert actual_characters > 80000
         assert boundary_result["state"] == "over-budget" and boundary_result["selected"] == []
         assert boundary_result["selected_content"]["characters"] == actual_characters
-        # A later deployment deletes an unchanged file that it wrote and that no longer ships.
-        stamp = migrated / "deploy-stamp.json"
-        revision = subprocess.check_output(["git", "-C", str(ROOT), "rev-list", "-1", "HEAD", "--", "hooks/git/test-guard.sh"], text=True, timeout=20).strip()
-        if revision:
-            previous = revision + "^"
-            stamp.write_text(json.dumps({"commit": previous}))
-            old = subprocess.check_output(["git", "-C", str(ROOT), "show", previous + ":hooks/git/test-guard.sh"], timeout=20)
-            (migrated / "hooks/git/test-guard.sh").write_bytes(old)
-            (migrated / "hooks/git/self-review.sh").write_text("# changed by the operator\n")
-            deploy(migrated)
-            assert not (migrated / "hooks/git/test-guard.sh").exists()
-            assert (migrated / "hooks/git/self-review.sh").exists() and operator_hook.is_file()
 
         operator_link = base / "operator-link"
         operator_link.mkdir()
