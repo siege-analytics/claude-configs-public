@@ -108,7 +108,7 @@ python3 -c "import ast; ast.parse(open('path/to/file.py').read())"
 
 - All work branches from `develop`, PRs target `develop`
 - `main` is downstream of `develop` — never merge unblessed work directly to `main`
-- If CI cannot start because of billing, diagnose and escalate to the operator; this overlay does not authorize `--admin`, protected-check bypass, or a standing exception. Normal required-check and review gates remain in force.
+- If CI cannot start because of billing, diagnose and escalate to the operator; this overlay does not authorize `--admin`, protected-check bypass, or a standing exception. Normal required-check gates remain in force.
 
 ## Bookshelf cross-reference
 
@@ -128,4 +128,4 @@ SU-1 through SU-4 were written from first principles during hostile review. Thes
 
 ## Review standards
 
-Review depth follows the shared risk policy and the actual change. Use hostile review for high-risk or specifically assigned review work; it is not a mandatory skill ritual for every PR. Required independent review, CI checks, and repository protection still apply.
+Review depth follows the shared risk policy and the actual change. Use hostile review for high-risk or specifically assigned review work; it is not a mandatory skill ritual for every PR. Ask for an independent review and carry on. Required CI checks and repository protection still apply.

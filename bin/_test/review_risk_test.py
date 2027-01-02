@@ -96,6 +96,7 @@ AUDITED_ENFORCEMENT_DEPENDENCIES = AUTHORITY_DEPENDENCY_FLOOR + [
  "hooks/lib/github-project-status.py",
  "hooks/lib/github-merge-queue.py",
  "hooks/lib/test-evidence.py",
+ "hooks/lib/enrolled-workspace.py",
  "hooks/lib/craft-settings-router.py",
  "bin/project-settings-bootstrap.py",
  "bin/core-authoring-profile.py",
@@ -279,6 +280,7 @@ hooks/git/survey-context.sh|hooks/lib/extract-json.py
 hooks/git/survey-context.sh|hooks/lib/scope-check.sh
 hooks/git/test-guard.sh|hooks/lib/extract-json.py
 hooks/git/test-guard.sh|hooks/lib/test-evidence.py
+hooks/git/test-guard.sh|hooks/lib/enrolled-workspace.py
 hooks/bash/destructive-guard.sh|hooks/lib/git_command.py
 hooks/git/branch-guard.sh|hooks/lib/git_command.py
 hooks/git/test-tracking-guard.sh|hooks/lib/extract-json.py
@@ -328,8 +330,8 @@ hooks/write/branch-guard.sh|hooks/lib/hook-path.sh
 hooks/write/write-guard.sh|hooks/lib/hook-path.sh
 """.strip().splitlines()
 }
-REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "44d806650c797c1c62352905a300553e94341d927debcbb96ca21d8ab375f511"
-REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "5aa1b553e208e9b8647ee7b3f047796d8b9bb777d84db1f8d46760b507b42d54"
+REQUIRED_HELPER_INVOCATION_SITES_SHA256 = "829794c7ff3c598cf2d02426e05af1c2dc4422863299cf2c422c19e9638d3a05"
+REQUIRED_HELPER_ASSIGNMENT_USE_SITES_SHA256 = "5137dbf30622511b6dd24b753a74f1a4e0bafd7217aea234fdb81555850d6fb6"
 REQUIRED_HELPER_USE_COUNTS = {
  (source,target):int(count) for source,target,count in (
   row.split("|") for row in """
@@ -352,6 +354,7 @@ hooks/git/self-review.sh|hooks/lib/read-only-command.py|1
 hooks/git/survey-context.sh|hooks/lib/extract-json.py|2
 hooks/git/test-guard.sh|hooks/lib/extract-json.py|2
 hooks/git/test-guard.sh|hooks/lib/test-evidence.py|2
+hooks/git/test-guard.sh|hooks/lib/enrolled-workspace.py|1
 hooks/bash/destructive-guard.sh|hooks/lib/git_command.py|1
 hooks/git/branch-guard.sh|hooks/lib/git_command.py|1
 hooks/git/test-guard.sh|hooks/lib/resolve-think-gate.py|2

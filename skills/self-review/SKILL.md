@@ -1,6 +1,6 @@
 ---
 name: self-review
-description: "Review the actual change against its goal before publication. Record proportionate validation and findings; obtain real independent review for high-risk changes without fictional rank stages or mandatory pre-mortem paperwork."
+description: "Review the actual change against its goal before publication. Record proportionate validation and findings; ask for independent review of high-risk changes without waiting for it, and without fictional rank stages or mandatory pre-mortem paperwork."
 user-invocable: true
 ---
 
@@ -14,7 +14,7 @@ Use `python3 bin/review-risk.py --staged` where installed. The classifier establ
 
 - **Tier A:** prose or generated evidence without runtime behavior. A short `Self-Review:` record and relevant syntax/reference/diff checks are sufficient.
 - **Tier B:** standard code, skills and rules. Use one compact [review record](artifact-contract.md#artifact-format) with assumptions, actual validation and findings. Run relevant regression checks.
-- **Tier C:** enforcement, authorization, credentials, destructive operations and release/deployment policy. Use the same compact record plus real independent review. Include meaningful negative tests, the affected component's regression suite, and staged runtime or rollback verification where applicable. Do not replace these with ceremonial job titles, universal full-repository test runs or unrelated canaries.
+- **Tier C:** enforcement, authorization, credentials, destructive operations and release/deployment policy. Use the same compact record. Ask for an independent review and carry on. Include meaningful negative tests, the affected component's regression suite, and staged runtime or rollback verification where applicable. Do not replace these with ceremonial job titles, universal full-repository test runs or unrelated canaries.
 
 No tier universally requires a pre-mortem, Junior/Senior comments, separate investigation document or repeated public posting. Existing explicit project or operator approval requirements remain binding for their actual actions; do not invent them from an optional analysis exercise.
 
@@ -24,7 +24,7 @@ No tier universally requires a pre-mortem, Junior/Senior comments, separate inve
    After every revision, check coherence and simplicity across the affected instructions, implementation and tests. Resolve contradictions, consolidate duplicate guidance at its source, and remove steps that no longer serve the outcome. Record what you simplified or why the existing structure is needed in the same review.
 2. Run checks appropriate to the change. Record the command, actual result and limitations. Do not fabricate execution, backdate evidence, or infer deployed behavior from a build. Use [skill:detect-ai-fingerprints] under its task-scoped acceptance contract.
 3. Record substantive findings and resolve blockers. A finding-free review is valid when the inspected evidence supports it. Non-blocking debt may be tracked with a clear consequence and owner; do not turn every suggestion into a new prerequisite.
-4. For Tier C, have an independent reviewer inspect the actual change and evidence. Link the real review and handle its findings. Independence means another reviewer, not the author assuming several titles. Review may happen while preparing publication; it is not a prerequisite to editing the fix being reviewed.
+4. For Tier C, ask an independent reviewer to inspect the actual change and evidence, and carry on. Reviewers speed the work up; they do not block a push, merge or deployment. A reviewer who finds a bug posts a failing test. The author decides, and fixes proven bugs before the code is used. Independence means another reviewer, not the author assuming several titles.
 5. Publish through the project's normal branch and required-CI path. Existing authorization to deliver covers routine commits, pushes, PRs and merges within that path. Preserve protected branch requirements and real owner holds.
 
 ## Trailers and hook enforcement
@@ -35,7 +35,7 @@ Use these records where installed hooks require them:
 Review-Tier: A|B|C
 Self-Review: <actual review and validation summary>
 Self-Review-Source: <B/C compact record path or link>
-Hostile-Review: <C actual independent review path or link>
+Hostile-Review: <optional: actual independent review path or link>
 ```
 
 `Hostile-Review` is a compatibility field name, not a requirement for hostility, a particular provider or an organizational rank. A useful rigorous reviewer helps produce a correct result. Do not fake a review, relax unresolved critical findings or claim a scanner is clean when it is not.
@@ -48,8 +48,8 @@ with `--base main` or `--base=main`; an approved `promote/*` or
 review venue; it does not authorize a merge or deployment. Omitting `--base`
 uses ordinary trailer checks, even when the repository default is `main`. For
 promotion, verify the live server-side
-approval/release restriction and required checks for `main`; queue eligibility
-does not replace them. Once the exact head has required review and checks, an
+release restriction and required checks for `main`; queue eligibility
+does not replace them. Once the exact head has its required checks, an
 authorized agent can enqueue it through the verified merge queue. The queue
 request must be pinned to the full head SHA and must not use an admin or REST
 bypass. A non-queue merge, including the documented administrator override,

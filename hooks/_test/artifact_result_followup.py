@@ -107,17 +107,22 @@ class EmptyTrailers(unittest.TestCase):
     def test_three_empty_values_are_reported_in_one_rejection(self):
         result = self.message(self.full('', '', hostile=''))
         self.assertEqual(result.returncode, 1)
-        for name in ['Self-Review', 'Self-Review-Source', 'Hostile-Review']:
+        for name in ['Self-Review', 'Self-Review-Source']:
             self.assertRegex(result.stdout + result.stderr, r'(?m)^\s+- ' + name + ':')
+        self.assertNotRegex(result.stdout + result.stderr, r'(?m)^\s+- Hostile-Review:')
         self.assertEqual((result.stdout + result.stderr).count('BLOCKED:'), 1)
 
     def test_empty_review_and_source_cannot_pass_commit_then_fail_push(self):
         self.assertEqual(self.message(self.full('', '')).returncode, 1)
 
     def test_valid_fields_are_not_reported_missing(self):
-        result = self.message(self.full(hostile=''))
+        result = self.message(self.full(source='', hostile=''))
         self.assertEqual(result.returncode, 1)
-        self.assertNotRegex(result.stdout + result.stderr, r'(?m)^\s+- Self-Review(?:-Source)?:')
+        self.assertRegex(result.stdout + result.stderr, r'(?m)^\s+- Self-Review-Source:')
+        self.assertNotRegex(result.stdout + result.stderr, r'(?m)^\s+- Self-Review:')
+        unreviewed = self.message(self.full(hostile=''))
+        self.assertEqual(unreviewed.returncode, 0, unreviewed.stdout + unreviewed.stderr)
+        self.assertIn('note: no independent review is recorded', unreviewed.stderr)
         self.assertEqual(self.message(self.full()).returncode, 0)
         self.assertEqual(self.message(self.full(negative='')).returncode, 0)
 

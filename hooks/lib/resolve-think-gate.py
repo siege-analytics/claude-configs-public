@@ -1232,7 +1232,9 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
         except (OSError, ValueError, TypeError, KeyError, ImportError, SyntaxError,
                 subprocess.SubprocessError) as exc:
             label = 'Queue enqueue denied: ' if re.match(r'^\s*gh\s+api\s', command) else 'Pinned merge denied: '
-            return {'read_only': False, 'paths': [], 'gate': None, 'error': label + str(exc)}
+            usage = ('. Check the current PR head, then use: gh pr merge NUMBER --repo OWNER/REPO --merge '
+                     '--match-head-commit FULL_HEAD_SHA' if label.startswith('Pinned') else '')
+            return {'read_only': False, 'paths': [], 'gate': None, 'error': label + str(exc) + usage}
     if command and ('GH_HOST' in command or 'GH_REPO' in command):
         from github_metadata_comment import redirects_metadata
         if redirects_metadata(command):
@@ -1270,7 +1272,9 @@ def _resolve_action(workspace: str, payload: dict) -> dict:
         return {**shape, 'gate': None, 'error': 'GitHub PR authority policy is operator-installed; ordinary Task writes cannot change it.'}
     if shape.get('unmodeled_github_mutations'):
         return {**shape, 'gate': None,
-                'error': 'GitHub mutation requires a supported Task-scoped route or an explicit direct-operator authorization marker.'}
+                'error': 'GitHub mutation requires a supported Task-scoped route or an explicit direct-operator authorization marker. '
+                         'To assign or label, use: gh issue|pr edit NUMBER --repo OWNER/REPO with only '
+                         '--add-assignee, --remove-assignee, --add-label or --remove-label and literal values.'}
     if not shape.get("metadata_posts") and (shape["read_only"] or shape.get('investigation') or shape.get("metadata_only") or shape.get("remote_contact_only")):
         return shape  # No gate lookup for recognized reads/approved diagnostics/allowlisted ssh (#1160).
     if shape.get('task_mutations'):
@@ -2440,6 +2444,19 @@ def select_pr_task_mutation(workspace: str, shape: dict, command: str = '', cwd:
         # keep the queue or head-pinned Task route: that proof binds the
         # reviewed head and refuses --admin outside a Task worktree.
         return {'gate': None, 'error': '', 'task_gate_absent': True}
+    if target['operation'] == 'merge' and not binding and session_task_unbound(workspace):
+        # No Task: fresh GitHub state for the pinned head is the authority (#1943).
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location('merge_queue_ready', os.path.join(os.path.dirname(__file__), 'github-merge-queue.py'))
+            queue = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(queue)
+            return {'gate': None, 'error': '', 'remote_only_authorized': True,
+                    'ready_merge': queue.ready_merge(queue.parse(command), cwd or os.getcwd())}
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, ImportError, SyntaxError,
+                subprocess.SubprocessError) as error:
+            return deny(str(error) + '. When that is resolved, use: gh pr merge ' + str(target['issue'])
+                        + ' --repo OWNER/REPO --merge --match-head-commit FULL_HEAD_SHA')
     if not binding:
         return deny('select the exact Task before changing a pull request.')
     owners = [gate for gate in _session_thinks(workspace)

@@ -1495,7 +1495,7 @@ def reader(args: list[str]) -> bool:
     if cmd == "gh" and rest:
         if rest[0] == "api":
             return _released_read_classifier().gh_ok(rest)
-        return len(rest) >= 2 and (rest[0], rest[1]) in {(x, y) for x in {"issue", "pr", "release", "run"} for y in {"view", "list", "checks", "diff", "status"}} | {("repo", "view")}
+        return len(rest) >= 2 and (rest[0], rest[1]) in {(x, y) for x in {"issue", "pr", "release", "run"} for y in {"view", "list", "checks", "diff", "status"}} | {("repo", "view"), ("run", "watch")}
     return False
 
 
@@ -2187,10 +2187,37 @@ def github_pr_proposal(args, cwd: str):
             'body_source': 'file', 'body_path': body, 'cwd': cwd}
 
 
+def github_assignment_target(args):
+    """Assign and label edits of one literal issue or PR; None for any other edit."""
+    if args[:1] != ['gh'] or args[1:2] not in (['issue'], ['pr']) or args[2:3] != ['edit']:
+        return None
+    values = {'--add-assignee': r'@me|@copilot|[A-Za-z0-9][A-Za-z0-9_-]*(?:\[bot\])?',
+              '--add-label': r'[^\s,$`\\-][^,$`\\\x00-\x1f\x7f]{0,49}'}
+    values.update({flag.replace('--add-', '--remove-'): value for flag, value in values.items()})
+    number, repo, changed, words = '', '', False, iter(args[3:])
+    for word in words:
+        if not number and re.fullmatch(r'[1-9][0-9]*', word):
+            number = word
+            continue
+        flag, equal, value = word.partition('=')
+        value = value if equal else next(words, '')
+        if flag in {'--repo', '-R'} and not repo and re.fullmatch(
+                r'[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9_.-]+', value):
+            repo = value
+        elif flag in values and all(re.fullmatch(values[flag], name) for name in value.split(',')):
+            changed = True
+        else:
+            return None
+    return repo.lower() if number and repo and changed else None
+
+
 def github_metadata_target(args, cwd: str):
     """Existing artifact text edits only; no authorship or task authority claim."""
     if args[:1] != ["gh"]:
         return None
+    assignment = github_assignment_target(args)
+    if assignment is not None:
+        return assignment
     fields, number, repo = {}, "", ""
     if args[1:2] == ["api"]:
         method, endpoint, i = "", "", 2

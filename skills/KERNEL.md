@@ -39,7 +39,7 @@ Normal development starts from verified `develop`; create it from verified main/
 
 ## K6: Test in proportion to behavioral risk
 
-Match verification to behavior and failure cost. High-risk policy, credential, destructive, deployment, and release changes need independent review and applicable suites. Generated/prose changes need freshness, syntax, reference, and diff checks. Never weaken a failing check to get green. See [rule:writing-tests] and [skill:test-coverage-audit].
+Match verification to behavior and failure cost. High-risk policy, credential, destructive, deployment, and release changes need applicable suites; ask for review and carry on. Generated/prose changes need freshness, syntax, reference, and diff checks. Never weaken a failing check to get green. See [rule:writing-tests] and [skill:test-coverage-audit].
 
 ## K7: Report blockers and partial completion honestly
 

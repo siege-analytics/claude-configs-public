@@ -185,18 +185,18 @@
       ],
       "measurements": {
         "source": {
-          "characters": 48865,
-          "estimated_tokens": 12218,
+          "characters": 48877,
+          "estimated_tokens": 12221,
           "items": 4
         },
         "claude-code": {
-          "characters": 49297,
-          "estimated_tokens": 12326,
+          "characters": 49309,
+          "estimated_tokens": 12329,
           "items": 4
         },
         "craft-agent": {
-          "characters": 49266,
-          "estimated_tokens": 12319,
+          "characters": 49278,
+          "estimated_tokens": 12322,
           "items": 4
         }
       },
@@ -645,18 +645,18 @@
       "slugs": [],
       "measurements": {
         "source": {
-          "characters": 155553,
-          "estimated_tokens": 38891,
+          "characters": 155799,
+          "estimated_tokens": 38954,
           "items": 13
         },
         "claude-code": {
-          "characters": 158130,
-          "estimated_tokens": 39537,
+          "characters": 158376,
+          "estimated_tokens": 39598,
           "items": 13
         },
         "craft-agent": {
-          "characters": 158130,
-          "estimated_tokens": 39537,
+          "characters": 158376,
+          "estimated_tokens": 39598,
           "items": 13
         }
       },
@@ -3126,18 +3126,18 @@
       },
       "measurements": {
         "source": {
-          "characters": 26696,
-          "estimated_tokens": 6676,
+          "characters": 26708,
+          "estimated_tokens": 6679,
           "items": 3
         },
         "claude-code": {
-          "characters": 26985,
-          "estimated_tokens": 6747,
+          "characters": 26997,
+          "estimated_tokens": 6750,
           "items": 3
         },
         "craft-agent": {
-          "characters": 26985,
-          "estimated_tokens": 6747,
+          "characters": 26997,
+          "estimated_tokens": 6750,
           "items": 3
         }
       }

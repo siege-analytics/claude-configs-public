@@ -634,10 +634,10 @@
   "items": [
     {
       "canonical_source": "projects/siege-utilities/_rules.md",
-      "characters": 11357,
-      "content_sha256": "5ede39af5eef9d0ad613044cfb74253ecad35ac4ff6e76e735afe01f434987c0",
+      "characters": 11369,
+      "content_sha256": "db40d1828876d4124e89d054d15de3c7536df60f774f7e407e405402d4845599",
       "description": "Project-specific rules for siege_utilities. These take precedence over general rules within the siege-utilities scope. Falls back to general rules for anything not described here.",
-      "estimated_tokens": 2840,
+      "estimated_tokens": 2843,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_siege-utilities--rules.md",
@@ -4324,10 +4324,10 @@
     },
     {
       "canonical_source": "skills/_definition-of-done-rules.md",
-      "characters": 3441,
-      "content_sha256": "ad19a71c05722551dfcf3b99559aca5749a39c83583f6e073b97c10080a7b143",
+      "characters": 3467,
+      "content_sha256": "f2ed3016ab23861b8716de4c4235095d1da8fc19d77d4c7dd5664683262b2aee",
       "description": "Verify the requested outcome, proportionate checks, useful review and honest delivery status. Avoid paperwork as a substitute for completion.",
-      "estimated_tokens": 861,
+      "estimated_tokens": 867,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_definition-of-done-rules.md",
@@ -6561,10 +6561,10 @@
     },
     {
       "canonical_source": "skills/_standing-approval-rules.md",
-      "characters": 13832,
-      "content_sha256": "321c130060181919974f10204faa7d4652fe6e46b4c7c266c411915240cb2e81",
+      "characters": 14002,
+      "content_sha256": "b32bb50e00860a11124ef2fb4b1d7dd830e6f7fd47f82602cbc049e9905382f1",
       "description": "Act on standing authorization when the applicable conditions are met; preserve real owner holds without inventing new approval ceremonies.",
-      "estimated_tokens": 3458,
+      "estimated_tokens": 3501,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_standing-approval-rules.md",
@@ -6786,10 +6786,10 @@
     },
     {
       "canonical_source": "skills/_tandem-agent-rules.md",
-      "characters": 7644,
-      "content_sha256": "e8a520fbf623b9b5de799759142768415f6e48846b9e31c45d38e7ddddfac430",
+      "characters": 7592,
+      "content_sha256": "ef6e4aaaca190994b6a495d14b407ecbc4384a15e66783fe10a9c9cfddc3f9e0",
       "description": "Always-on. Rules for coordinator, reviewer, and implementer agents working in tandem. Requires explicit role contracts, active collaborator supervision, review-only boundaries, authorization gates before role changes, durable handoffs, and re-review after implementation. No override flag except explicit operator authorization recorded in the work item or coordinator message.",
-      "estimated_tokens": 1911,
+      "estimated_tokens": 1898,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_tandem-agent-rules.md",
@@ -9275,10 +9275,10 @@
     },
     {
       "canonical_source": "skills/code-review/SKILL.md",
-      "characters": 21842,
-      "content_sha256": "503552ae057ce4f09e2267198824fe96ee4ef6037ccd507760a555ea9bc4e8da",
+      "characters": 22058,
+      "content_sha256": "773f9cf53b3c02ac8f4d43ce0560d2973a64c8f35b106aa443623a91ad9259ef",
       "description": "Review the actual change against its requested outcome, relevant failure modes and validation. Produce useful actionable findings; use proportionate depth without mandatory ticket-format or rank ceremonies.",
-      "estimated_tokens": 5461,
+      "estimated_tokens": 5515,
       "frontmatter_name": "code-review",
       "generated_outputs": [
         "dist/nested/skills/code-review",
@@ -9476,10 +9476,10 @@
     },
     {
       "canonical_source": "skills/commit/SKILL.md",
-      "characters": 24372,
-      "content_sha256": "cf88c744fb4481cc2fc89547e4624255fb020ab98ab0b93677b9f4cc14742f8b",
+      "characters": 24458,
+      "content_sha256": "f70607e180824216145370d21a9aabd479a302033273c0f442a796b88407b86d",
       "description": "Create coherent reviewed commits that explain the change and reference the motivating task.",
-      "estimated_tokens": 6093,
+      "estimated_tokens": 6115,
       "frontmatter_name": "commit",
       "generated_outputs": [
         "dist/nested/skills/commit",
@@ -9738,10 +9738,10 @@
     },
     {
       "canonical_source": "skills/create-pr/SKILL.md",
-      "characters": 19024,
-      "content_sha256": "010e9de283bd133f94bbb75a37fe34f24b401ea74d09a7f8427c211e14412f3e",
+      "characters": 19055,
+      "content_sha256": "d7487362d4e43788f77cbd6d717bb4852aba4f96f4576b8786632d63fd5a9f3a",
       "description": "Create a pull request with structured description, linked tickets, and commit narrative. Enforces bidirectional linking.",
-      "estimated_tokens": 4756,
+      "estimated_tokens": 4764,
       "frontmatter_name": "create-pr",
       "generated_outputs": [
         "dist/nested/skills/create-pr",
@@ -9856,10 +9856,10 @@
     },
     {
       "canonical_source": "skills/cross-review/SKILL.md",
-      "characters": 11997,
-      "content_sha256": "a19d9f7222f07f6923ac616ec6ee8104b54c00d8bfa723ba6f9020a07fd6897d",
+      "characters": 12028,
+      "content_sha256": "a8b6f66716e84cddfa0f275cc060be24ec9bd04f1739e6c1d2f5a2b1f897bc21",
       "description": "Multi-provider code review dispatcher. Discovers available LLM connections, selects an alternate provider (Claude\u2194Codex, Codex\u2194Gemini, etc.), and spawns a review session on that provider using a portable review skill. Falls back to same-provider review or the MCP cross-review server when no alternate is available.",
-      "estimated_tokens": 3000,
+      "estimated_tokens": 3007,
       "frontmatter_name": "cross-review",
       "generated_outputs": [
         "dist/nested/skills/cross-review",
@@ -10072,10 +10072,10 @@
     },
     {
       "canonical_source": "skills/develop-guard/SKILL.md",
-      "characters": 9946,
-      "content_sha256": "e190c344537fca0b0f43d07ca05415d5c50524986c709c1d9e6296d6273c22ac",
+      "characters": 9924,
+      "content_sha256": "a5577a6c80417f821d3f659166775c07993f5d85e6862338be46b535a43f207f",
       "description": "Normal development starts at develop. Verify remote refs, bootstrap a missing develop safely, and preserve separately authorized release sources.",
-      "estimated_tokens": 2487,
+      "estimated_tokens": 2481,
       "frontmatter_name": "develop-guard",
       "generated_outputs": [
         "dist/nested/skills/develop-guard",
@@ -10841,10 +10841,10 @@
     },
     {
       "canonical_source": "skills/merge/SKILL.md",
-      "characters": 7548,
-      "content_sha256": "5d77e121b7acd6f215d2f522fff0b1553a26080837c8c7777044dfb99e1dabb8",
+      "characters": 7461,
+      "content_sha256": "21ce0e8a058bfcfc0e65e064ca6380782f2d78848030b1e483e99f847b6b91a4",
       "description": "Merge a reviewed branch or pull request using the target project's approved topology, method and readiness conditions. Use for integration, release or hotfix merges; project policy supplies the applicable route and authority.",
-      "estimated_tokens": 1887,
+      "estimated_tokens": 1866,
       "frontmatter_name": "merge",
       "generated_outputs": [
         "dist/nested/skills/merge",
@@ -10875,7 +10875,7 @@
       "kind": "skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 89,
+      "lines": 86,
       "owner": [
         "unknown"
       ],
@@ -12222,10 +12222,10 @@
     },
     {
       "canonical_source": "skills/self-review/SKILL.md",
-      "characters": 6284,
-      "content_sha256": "a179ecdb92d103d6483770c4770cefbc0534f7804428f6988a286c878d214741",
-      "description": "Review the actual change against its goal before publication. Record proportionate validation and findings; obtain real independent review for high-risk changes without fictional rank stages or mandatory pre-mortem paperwork.",
-      "estimated_tokens": 1571,
+      "characters": 6369,
+      "content_sha256": "f2172364d315f95a8efd9159276d76d18a9b9a9ff739697989e2ab19a09eea36",
+      "description": "Review the actual change against its goal before publication. Record proportionate validation and findings; ask for independent review of high-risk changes without waiting for it, and without fictional rank stages or mandatory pre-mortem paperwork.",
+      "estimated_tokens": 1593,
       "frontmatter_name": "self-review",
       "generated_outputs": [
         "dist/nested/skills/self-review",
@@ -12975,6 +12975,7 @@
         "hooks/_test/gate_registry.test.sh",
         "hooks/_test/git_add_risk.py",
         "hooks/_test/git_bootstrap_targets.py",
+        "hooks/_test/github_merge_queue.py",
         "hooks/_test/github_project_scope.py",
         "hooks/_test/github_project_status.py",
         "hooks/_test/kb_consultation_advisory.test.sh",
@@ -13412,9 +13413,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2476661,
+    "characters": 2477157,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 619238,
+    "estimated_tokens": 619363,
     "item_count": 201,
     "kind_counts": {
       "project-rule": 1,
@@ -13433,9 +13434,9 @@
     "quality_low_grade_count": 156,
     "tier_characters": {
       "on-demand": 43064,
-      "project": 56042,
+      "project": 56054,
       "reference": 1296327,
-      "unclassified": 1081228
+      "unclassified": 1081712
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13445,9 +13446,9 @@
     },
     "tier_estimated_tokens": {
       "on-demand": 10771,
-      "project": 14012,
+      "project": 14015,
       "reference": 324109,
-      "unclassified": 270346
+      "unclassified": 270468
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 197,

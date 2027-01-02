@@ -238,6 +238,36 @@ class Gates(unittest.TestCase):
         self.task('unrelated', self.ws, status='designing')
         self.assertGate(0, commands[0], cwd=self.ws)
 
+    def test_assign_and_label_need_no_task_and_keep_every_other_edit_refused(self):
+        options = ['--add-assignee octocat', '--remove-assignee @me', '--add-label "help wanted,type:bug,C++,P1 (urgent)"',
+                   '--add-assignee "dependabot[bot]"', '--remove-label=stale']
+        for kind in ('issue', 'pr'):
+            for change in [*options, ' '.join(options)]:
+                command = f'gh {kind} edit 123 --repo example/target {change}'
+                with self.subTest(command=command):
+                    self.assertTrue(r.action(command, str(self.ws)).get('metadata_only'))
+                    self.assertGate(0, command, cwd=self.ws)
+                    for guard in ('coordinator-status-guard.sh', 'destructive-guard.sh'):
+                        result = self.metadata_guard(guard, command)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+        good = 'gh pr edit 123 --repo example/target --add-label bug'
+        for command in (
+            good + ' --title text', good + ' --body text', good + ' --base main', good + ' --milestone one',
+            good + ' --add-reviewer octocat', good + ' --add-project Board', good + ' --repo example/other', good + ' 124',
+            good + ' --add-label', good + ' --add-assignee "$USER"', good + " --add-assignee '$USER'",
+            good.replace('bug', '$LABEL'), good.replace('bug', "''"), good.replace('bug', "'$LABEL'"), good.replace('bug', "'-x'"),
+            good.replace('123', '$NUMBER'),
+            good.replace('123', 'feature/x'), good.replace('123 ', ''), good.replace(' --repo example/target', ''),
+            good.replace('example/target', 'example/..'), good.replace('example/target', 'host.invalid/example/target'),
+            good.replace(' --add-label bug', ''), good.replace('pr edit', 'pr merge'),
+        ):
+            with self.subTest(command=command):
+                self.assertFalse(r.action(command, str(self.ws)).get('metadata_only'))
+                self.assertGate(2, command, cwd=self.ws)
+        refusal = self.hook(good + ' --base main', cwd=self.ws).stderr
+        for option in ('--add-assignee', '--remove-assignee', '--add-label', '--remove-label'):
+            self.assertIn(option, refusal)
+
     def test_remote_text_edits_preserve_mixed_write_and_unknown_controls(self):
         metadata = "gh pr edit 123 --repo example/target --body 'completed but blocked'"
         self.task('own-docs', self.a)
@@ -251,7 +281,7 @@ class Gates(unittest.TestCase):
             'gh pr comment //example.invalid/example/target/pull/123 --edit-last --body text',
             'gh pr edit 123 --repo example/target --base main',
             'gh pr edit 123 --repo example/target --add-reviewer operator',
-            'gh issue edit 123 --repo example/target --add-label done',
+            'gh issue edit 123 --repo example/target --add-label done --milestone one',
             'gh pr merge 123 --repo example/target',
             'gh pr close 123 --repo example/target',
             'gh pr ready 123 --repo example/target',
