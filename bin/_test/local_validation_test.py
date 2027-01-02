@@ -114,7 +114,6 @@ class LocalValidation(unittest.TestCase):
             ('Progressive loading and hook installation', (False, False, True)),
             ('Build exact-source packages', (True, False, False)),
             ('Build exact-source packages', (True, False, False)),
-            ('Build exact-source packages', (True, False, False)),
             ('Hook scenario tests', (False, False, True)),
         ])
 

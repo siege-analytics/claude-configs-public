@@ -3,7 +3,7 @@
 # are in hooks/permitted-refusals.json.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-if [[ "${1:-}" == "--selected" ]]; then
+if [[ "${1:-}" == "--selected" && -f "$ROOT/bin/native_git.py" ]]; then
     shift
     exec python3 -B "$ROOT/bin/native_git.py" pre-push -- "$@"
 fi
