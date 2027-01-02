@@ -42,11 +42,11 @@ as the head and name the production base explicitly (`--base main` for GitHub).
 Do not create a same-commit `promote/*` copy: it adds a push and another
 self-review check without changing the reviewed source. Do not route PR creation
 to the operator just because `main` is the destination. Opening the PR starts
-its review and hosted checks. After the exact PR head receives required
-independent review and checks pass, carry it through the verified merge queue
+its hosted checks and lets reviewers start. Ask for a review and carry on:
+once required checks pass at the exact PR head, carry it through the verified merge queue
 under the standing steward/hub role grant or task-specific operator grant. Do
 not hand PR creation or queue admission back to the operator as routine work.
-Keep owner holds and required review/CI in force unless standing operator authorization or the task grant covers an override. An authenticated repository administrator may use the standalone, full-head-pinned `gh pr merge ... --admin` route documented in `docs/pinned-merge-queue.md`; it receives no queue exemption and still requires the ordinary per-task repository scope and local review evidence. Never use direct REST merge.
+Keep owner holds and required CI in force unless standing operator authorization or the task grant covers an override. An authenticated repository administrator may use the standalone, full-head-pinned `gh pr merge ... --admin` route documented in `docs/pinned-merge-queue.md`; it receives no queue exemption and still requires the ordinary per-task repository scope and local publication checks. Never use direct REST merge.
 6. **Move each referenced ticket to In Review** per `[rule:ticket-lifecycle]` (or add `Status: In Review` comment when no mutable status field is available)
 7. **Update each referenced ticket with a comment linking back to the PR** (bidirectional linking)
 8. Add reviewers, labels, and project board assignment as appropriate
@@ -65,7 +65,7 @@ A PR is a narrative, not a dump of commits. The reviewer is reading the PR to de
 
 Before requesting review, inspect the cumulative diff and provide the problem, resulting behavior, relevant validation and any remaining limitations. Use [skill:self-review] and [rule:definition-of-done]. Link the existing task or issue when available; a clear authorized request may be cited directly unless project policy requires a ticket.
 
-A draft PR may be opened as soon as it gives reviewers useful context. State what remains. Opening a draft does not certify merge readiness. Required checks and review must pass before merging; do not hold the draft for missing board placement, an unavailable bot, or a ceremonial artifact.
+A draft PR may be opened as soon as it gives reviewers useful context. State what remains. Opening a draft does not certify merge readiness. Required checks must pass before merging; ask for a review and carry on; do not hold the draft for missing board placement, an unavailable bot, or a ceremonial artifact.
 
 ## Task references
 

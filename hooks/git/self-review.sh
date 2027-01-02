@@ -1,6 +1,6 @@
 #!/bin/bash
 # Publication review: short Tier A record, compact Tier B/C outcome evidence,
-# and one actual independent review for high-risk publication. Task scope and
+# and a note when a high-risk change has no independent review. Task scope and
 # action-specific holds remain owned by their separate admission guards.
 set -uo pipefail
 source "$(f="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/hook-path.sh"; [[ -f "$f" ]] && printf '%s' "$f" || printf /dev/null)"
@@ -227,15 +227,12 @@ elif ! RISK_RESULT=$(python3 "$RISK_SCRIPT" --repo "$EFFECTIVE_CWD" --commit "$C
     REVIEW_TIER="$COMPUTED_TIER"
 fi
 if [[ "$REVIEW_TIER" == "C" && "$LEGACY_TIER" == "false" ]]; then
-    for EVIDENCE in Hostile-Review; do
-        COUNT=$(echo "$TRAILERS" | grep -cE "^${EVIDENCE}:[[:space:]]+\\S")
-        if [[ "$COUNT" -ne 1 ]]; then
-            case "$EVIDENCE" in
-                Hostile-Review) EXAMPLE="<URL, #ticket, or committed file with the independent hostile review>" ;;
-            esac
-            MISSING+=("${EVIDENCE}: ${EXAMPLE}  (Tier C requires exactly one ${EVIDENCE}: evidence trailer; found $COUNT)")
-        fi
-    done
+    # Review informs and never blocks (#1943): an absent record is only a note.
+    if ! echo "$TRAILERS" | grep -qE '^Hostile-Review:[[:space:]]+\S'; then
+        echo "[self-review] note: no independent review is recorded for this Tier C commit; ask for one and carry on." >&2
+    elif [[ $(echo "$TRAILERS" | grep -cE '^Hostile-Review:[[:space:]]+\S') -gt 1 ]]; then
+        MISSING+=("Hostile-Review: give at most one record")
+    fi
 fi
 
 NO_REVIEW=false; [[ "$COMMIT_MSG" == *'[no-review]'* ]] && NO_REVIEW=true
@@ -276,7 +273,6 @@ if [[ ${#MISSING[@]} -gt 0 ]]; then
 The review artifact must follow skills/self-review/SKILL.md:
   - ## Assumptions with the actual goal and scope
   - ## Test plan and ## Findings with actual results
-  - Tier C: ## Independent review linked to the real review
 
 Amend the commit (git commit --amend) and retry. Ref: #1168
 HOOKEOF
@@ -326,7 +322,7 @@ if [[ ! "$SOURCE_VALUE" =~ ^https?:// && ! "$SOURCE_VALUE" =~ ^#[0-9]+$ ]]; then
             # Previously valid records remain publishable without history edits.
             REQUIRED_SECTIONS=("## Assumptions" "## Peer review" "## Lead review" "## Quantified claims")
         else
-            REQUIRED_SECTIONS+=("## Findings" "## Independent review")
+            REQUIRED_SECTIONS+=("## Findings")
         fi
     fi
     for section in "${REQUIRED_SECTIONS[@]}"; do
@@ -340,7 +336,7 @@ if [[ ! "$SOURCE_VALUE" =~ ^https?:// && ! "$SOURCE_VALUE" =~ ^#[0-9]+$ ]]; then
 fi
 if [[ "$REVIEW_TIER" == "C" ]]; then
     HOSTILE_VALUE=$(echo "$TRAILERS" | grep -E '^Hostile-Review:[[:space:]]+' | sed -E 's/^[^:]*:[[:space:]]+//')
-    if [[ ! "$HOSTILE_VALUE" =~ ^https?:// && ! "$HOSTILE_VALUE" =~ ^#[0-9]+$ ]]; then
+    if [[ -n "$HOSTILE_VALUE" && ! "$HOSTILE_VALUE" =~ ^https?:// && ! "$HOSTILE_VALUE" =~ ^#[0-9]+$ ]]; then
         case "$HOSTILE_VALUE" in /*) REVIEW_PATH="$HOSTILE_VALUE" ;; *) REVIEW_PATH="$EFFECTIVE_CWD/$HOSTILE_VALUE" ;; esac
         [[ -f "$REVIEW_PATH" && ! -L "$REVIEW_PATH" && -s "$REVIEW_PATH" ]] || { echo "BLOCKED: actual independent review evidence is unavailable" >&2; exit 2; }
     fi

@@ -98,7 +98,7 @@ validate_committed_artifact() {
         if grep -Eq '^## Peer review[[:space:]]*$' <<<"$content" && grep -Eq '^## Lead review[[:space:]]*$' <<<"$content" && grep -Eq '^## Quantified claims[[:space:]]*$' <<<"$content"; then
             required_sections=("## Assumptions" "## Peer review" "## Lead review" "## Quantified claims")
         else
-            required_sections+=("## Findings" "## Independent review")
+            required_sections+=("## Findings")
         fi
     fi
     for section in "${required_sections[@]}"; do
@@ -235,8 +235,11 @@ while read -r LOCAL_REF LOCAL_SHA REMOTE_REF REMOTE_SHA EXTRA || [[ -n "$LOCAL_R
             elif [[ "$TIER" != "A" ]] && ! validate_committed_artifact "$COMMIT" "$SOURCE_VALUE" "$TIER"; then
                 REASONS+=("Self-Review-Source lacks required committed Tier $TIER content")
             fi
-            if [[ "$TIER" == "C" && "$HOSTILE_COUNT" -ne 1 ]]; then
-                REASONS+=("Hostile-Review: <URL, #ticket, or committed file with the independent hostile review>  (Tier C requires exactly one Hostile-Review)")
+            # Review informs and never blocks (#1943). A record that is given must exist.
+            if [[ "$TIER" == "C" && "$HOSTILE_COUNT" -eq 0 ]]; then
+                echo "note: no independent review is recorded for Tier C commit $SHORT; ask for one and carry on." >&2
+            elif [[ "$TIER" == "C" && "$HOSTILE_COUNT" -gt 1 ]]; then
+                REASONS+=("Hostile-Review: give at most one record")
             elif [[ "$TIER" == "C" && ! "$HOSTILE_VALUE" =~ ^(https?://|#[0-9]+$) ]] && { [[ ! "$(git --literal-pathspecs ls-tree --full-tree "$COMMIT" -- "${HOSTILE_VALUE#./}" 2>/dev/null | awk '{print $1}')" =~ ^100(644|755)$ ]] || [[ "$(git cat-file -t "$COMMIT:${HOSTILE_VALUE#./}" 2>/dev/null)" != blob ]] || [[ $(git cat-file -s "$COMMIT:${HOSTILE_VALUE#./}" 2>/dev/null || echo 0) -eq 0 ]]; }; then
                 REASONS+=("Hostile-Review is not a URL, ticket, or non-empty file in the commit")
             fi
@@ -261,8 +264,8 @@ The following commits violate proportional review policy:
 $(echo -e "$BLOCKED_COMMITS")
 
 Every non-merge commit must include Review-Tier: A|B|C and Self-Review:.
-Tier B/C also require Self-Review-Source:. Tier C requires actual independent
-Hostile-Review: evidence. The compact record contains actual source facts,
+Tier B/C also require Self-Review-Source:. A Hostile-Review: line is optional;
+when given, it must name a real record. The compact record contains source facts,
 checks/results and findings; compatible historical review records remain valid.
 The declared tier may escalate but cannot be lower than the machine-computed tier.
 

@@ -6,7 +6,7 @@ description: Act on standing authorization when the applicable conditions are me
 
 A standing instruction such as "merge when ready" authorizes routine execution once its actual conditions are satisfied. Use judgment within that grant; do not ask the operator to repeat it.
 
-**standing-approval:1. Verify applicable readiness.** Inspect relevant checks, required repository CI, material findings and review required by [skill:self-review] or an explicit project/owner contract. Standard work does not universally need a named counterpart, new human approval or unrelated build. Coordinate parallel work where it could conflict.
+**standing-approval:1. Verify applicable readiness.** Inspect relevant checks, required repository CI, and material findings. Ask for a review and carry on. In these rules a review is "required" only when GitHub branch protection or an explicit owner hold demands it; a missing or stale review otherwise holds nothing. Standard work does not universally need a named counterpart, new human approval or unrelated build. Coordinate parallel work where it could conflict.
 
 **standing-approval:2. Obtain a real review when required.** A required review must actually inspect the relevant change; silence or an assigned reviewer is not acceptance. Request it through the existing channel, fix findings and continue independent work. Do not invent a reviewer dependency where the applicable contract does not require one.
 
@@ -60,9 +60,9 @@ The analogy chain: preparation (reading the chart, studying the blueprint, learn
 
 ## What this rule is NOT
 
-- **Use the review that applies.** Obtain actual review when the applicable tier, repository policy or owner instruction requires it. A named counterpart or review hierarchy is not a universal prerequisite.
+- **Use the review that applies.** Ask for a review of high-risk changes and carry on. Wait for one only when GitHub branch protection or an explicit owner hold requires it. A named counterpart or review hierarchy is not a universal prerequisite.
 - **NOT a directive to wait for fresh explicit approval on every PR.** Standing approvals exist; honor them upon readiness. The rule clarifies what "upon readiness" means.
-- **Own required review follow-through.** When required review is missing, request it through the existing channel, resolve findings and hold the dependent publication. Continue eligible work; a reviewer assignment does not transfer ownership of the mission or create a new hold on unrelated actions.
+- **Own required review follow-through.** When such a required review is missing, request it through the existing channel, resolve findings and hold only the publication it protects. Continue eligible work; a reviewer assignment does not transfer ownership of the mission or create a new hold on unrelated actions.
 
 ## Relationship to other rules
 

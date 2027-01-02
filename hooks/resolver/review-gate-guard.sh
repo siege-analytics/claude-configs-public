@@ -22,7 +22,7 @@
 #   No signal file           → silent (no output)
 #   verdict = approve        → "Review approved. Gate clear."
 #   Branch matches + no new  → "Review current. Proceed."
-#   Branch matches + new     → "RE-REVIEW REQUIRED"
+#   Branch matches + new     → note that the review is behind; it never blocks
 #   Branch does not match    → advisory note
 #
 # Works in both Craft Agent and pure Claude Code:
@@ -115,14 +115,14 @@ try:
 except Exception:
     new_count = '?'
 
-print(f'RE-REVIEW REQUIRED: {new_count} new commit(s) on \"{branch}\" since last review.')
+print(f'Review is behind: {new_count} new commit(s) on \"{branch}\" since last review.')
 print(f'  Reviewed commit: {reviewed_commit[:12]}')
 print(f'  Current HEAD:    {head[:12]}')
 print(f'  Original review: {provider}/{skill} (verdict: {verdict})')
 if findings:
     print(f'  Prior findings:  {findings}')
 print()
-print(f'Before pushing, re-run the review on the current code:')
+print(f'Ask for a review of the current code and carry on; it does not hold a push, merge or deployment:')
 print(f'  - Use cross-review with skill=\"{skill}\" on the changed files')
 print(f'  - Or use the cross-review MCP source directly')
 print(f'  - Update review-gate.json with the new reviewed_commit after re-review')

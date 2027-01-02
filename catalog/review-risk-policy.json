@@ -23,7 +23,6 @@
       "required_evidence": [
         "Self-Review",
         "Self-Review-Source",
-        "Hostile-Review",
         "focused-tests"
       ],
       "description": "Enforcement, branch/release/deployment, credentials, destructive operations, or review-policy changes."

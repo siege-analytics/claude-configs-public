@@ -208,15 +208,15 @@ class ReviewDisclosure(unittest.TestCase):
         path.write_text(template)
         trailers = "Hostile-Review: review.md\n"
         self.native_check(self.message("C", trailers))
-        for heading in ("Assumptions", "Test plan", "Findings", "Independent review"):
+        for heading in ("Assumptions", "Test plan", "Findings"):
             with self.subTest(missing=heading):
                 path.write_text(template.replace("## " + heading, heading + " section removed"))
                 denied = self.native_check(self.message("C", trailers), 1)
                 self.assertIn("## " + heading, denied.stdout + denied.stderr)
-        path.write_text(template)
-        # Baseline set-e behavior can deny a missing trailer before printing a
-        # diagnostic. This extraction preserves rejection, not new diagnostics.
-        self.native_check(self.message("C", trailers.replace("Hostile-Review: review.md\n", "")), 1)
+        # An absent independent review is a note, never a refusal (#1943).
+        path.write_text(template.split("## Independent review")[0])
+        passed = self.native_check(self.message("C", ""))
+        self.assertIn("note: no independent review is recorded", passed.stderr)
 
 
 if __name__ == "__main__":

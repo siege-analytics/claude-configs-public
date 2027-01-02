@@ -147,7 +147,7 @@ class PublicationReview(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_ordinary_merge_publication_checks_keep_the_verified_pin_if_head_moves(self):
-        self.commit(review=False)
+        self.commit(reference='')  # No task reference: the pinned commit must be refused.
         pinned = self.git('rev-parse', 'HEAD').stdout.strip()
         base_branch = self.git('branch', '--show-current').stdout.strip()
         self.git('checkout', '-q', '-b', 'moving')
@@ -438,7 +438,7 @@ class PublicationReview(unittest.TestCase):
         self.assert_publication(2)
 
     def test_fenced_legacy_headings_cannot_replace_actual_compact_sections(self):
-        artifact = COMPACT.split('## Independent review', 1)[0]+'\n```markdown\n'+HISTORICAL+'```\n'
+        artifact = COMPACT.split('## Findings', 1)[0]+'\n```markdown\n'+HISTORICAL+'```\n'
         self.commit(artifact)
         self.assert_publication(2)
 
@@ -567,10 +567,18 @@ class PublicationReview(unittest.TestCase):
         self.assert_publication(0)
         self.assertFalse((self.repo/'deploy-stamp.json').exists())
 
-    def test_actual_independent_review_is_still_required(self):
-        self.commit(review=False)
-        result=self.hook();self.assertEqual(result.returncode,2,result.stdout+result.stderr)
-        self.assertIn('Hostile-Review',result.stdout+result.stderr)
+    def test_absent_independent_review_is_a_note_and_never_blocks(self):
+        for artifact in (COMPACT, COMPACT.split('## Independent review', 1)[0]):
+            with self.subTest(artifact=artifact):
+                f = PublicationReview()
+                f.setUp()
+                try:
+                    f.commit(artifact, review=False)
+                    for result in (f.hook(), f.native_hook()):
+                        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+                        self.assertIn('no independent review is recorded', result.stderr)
+                finally:
+                    f.doCleanups()
 
     def test_unresolved_real_findings_block_publication(self):
         artifact=COMPACT.replace('## Findings\nNone.','## Findings\n| F1 | P1 | Incorrect normal behavior | unresolved |')

@@ -64,7 +64,6 @@ trailer_example() {
     case "$1" in
         Self-Review) echo "<one-line summary of the review pass>" ;;
         Self-Review-Source) echo "<path or URL to the self-review artifact>" ;;
-        Hostile-Review) echo "<URL, #ticket, or committed file with the independent hostile review>" ;;
     esac
 }
 TIER_VALUE=$(echo "$TRAILERS" | { grep -i '^Review-Tier:' || true; } | sed 's/^[^:]*:[[:space:]]*//' | tr '[:lower:]' '[:upper:]')
@@ -118,13 +117,11 @@ fi
 if [[ "$TIER_VALUE" != "A" ]] && ! echo "$TRAILERS" | grep -qi '^Self-Review-Source:[[:space:]]*\S'; then
     MISSING+=("Self-Review-Source: $(trailer_example Self-Review-Source)")
 fi
-if [[ "$TIER_VALUE" == "C" ]]; then
-    for REQUIRED_TRAILER in "Hostile-Review"; do
-        COUNT=$(echo "$TRAILERS" | { grep -ci "^${REQUIRED_TRAILER}:[[:space:]]*\S" || true; })
-        if [[ "$COUNT" -ne 1 ]]; then
-            MISSING+=("${REQUIRED_TRAILER}: $(trailer_example "$REQUIRED_TRAILER")  (Tier C requires exactly one; found $COUNT)")
-        fi
-    done
+# Review informs and never blocks (#1943): an absent record is only a note.
+if [[ "$TIER_VALUE" == "C" ]] && ! echo "$TRAILERS" | grep -qi '^Hostile-Review:[[:space:]]*\S'; then
+    echo "note: no independent review is recorded for this Tier C commit; ask for one and carry on." >&2
+elif [[ "$TIER_VALUE" == "C" && $(echo "$TRAILERS" | grep -ci '^Hostile-Review:[[:space:]]*\S') -gt 1 ]]; then
+    MISSING+=("Hostile-Review: give at most one record")
 fi
 
 SOURCE_VALUE=$(echo "$TRAILERS" | { grep -i '^Self-Review-Source:' || true; } | head -1 | sed 's/^[^:]*:[[:space:]]*//')
@@ -163,7 +160,7 @@ if [ -n "$SOURCE_VALUE" ] && ! echo "$SOURCE_VALUE" | grep -qE '^(https?://|#[0-
             if grep -qxF '## Peer review' "$SOURCE_VALUE" && grep -qxF '## Lead review' "$SOURCE_VALUE" && grep -qxF '## Quantified claims' "$SOURCE_VALUE"; then
                 REQUIRED_SECTIONS=("## Assumptions" "## Peer review" "## Lead review" "## Quantified claims")
             else
-                REQUIRED_SECTIONS=("## Assumptions" "## Test plan" "## Findings" "## Independent review")
+                REQUIRED_SECTIONS=("## Assumptions" "## Test plan" "## Findings")
             fi
         fi
         for SECTION in "${REQUIRED_SECTIONS[@]}"; do

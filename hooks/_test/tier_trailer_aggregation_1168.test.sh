@@ -6,7 +6,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; pass=0; fail=0
 ok(){ echo "  PASS: $1"; pass=$((pass+1)); }; bad(){ echo "  FAIL: $1" >&2; fail=$((fail+1)); }
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-TIER_C_ALL=(Review-Tier Self-Review Self-Review-Source Hostile-Review)
+TIER_C_ALL=(Review-Tier Self-Review Self-Review-Source)
 
 # lists NAME OUT: OUT has a list item naming trailer NAME (item lines start with "- ").
 lists(){ printf '%s\n' "$2" | grep -Eq "^[[:space:]]+- ${1}:"; }
@@ -54,16 +54,27 @@ fix: gate (#1168)
 
 Review-Tier: C
 Self-Review: partial evidence
+EOF
+cat > "$TMP/unreviewed.msg" <<'EOF'
+fix: gate (#1168)
+
+Review-Tier: C
+Self-Review: no independent review yet
 Self-Review-Source: https://example.com/review
 EOF
+NOTE='no independent review is recorded'
+out=$(run_msg "$TMP/unreviewed.msg"); rc=$?
+[[ $rc -eq 0 && "$out" == *"$NOTE"* ]] && ok "commit-msg: an absent independent review is a note (#1943)" || bad "commit-msg: absent review gave $rc :: $out"
+{ cat "$TMP/unreviewed.msg"; printf 'Hostile-Review: https://example.com/one\nHostile-Review: plans/missing.md\n'; } > "$TMP/two-reviews.msg"
+expect_all "commit-msg: two review records are refused" "$(run_msg "$TMP/two-reviews.msg")" Hostile-Review
 out=$(run_msg "$TMP/partial.msg"); rc=$?
 [[ $rc -ne 0 ]] && ok "commit-msg: partial Tier C trailers rejected" || bad "commit-msg accepted partial Tier C trailers"
-expect_all "AC2 commit-msg: lists the absent trailers" "$out" Hostile-Review
-expect_none "AC2 commit-msg: omits trailers already present" "$out" Review-Tier Self-Review Self-Review-Source "task reference"
-sed 's@https://example.com/review@plans/nonexistent.md@' "$TMP/partial.msg" > "$TMP/missing-source.msg"
+expect_all "AC2 commit-msg: lists the absent trailers" "$out" Self-Review-Source
+expect_none "AC2 commit-msg: omits trailers already present" "$out" Review-Tier Self-Review Hostile-Review "task reference"
+sed -e 's@https://example.com/review@plans/nonexistent.md@' -e '/^Self-Review:/d' "$TMP/unreviewed.msg" > "$TMP/missing-source.msg"
 out=$(run_msg "$TMP/missing-source.msg"); rc=$?
 [[ $rc -eq 1 ]] && ok "commit-msg: missing path with other absent trailers is rejected" || bad "commit-msg: missing path expected exit 1, got $rc"
-expect_all "commit-msg: reports missing file and absent trailers together" "$out" Self-Review-Source Hostile-Review
+expect_all "commit-msg: reports missing file and absent trailers together" "$out" Self-Review-Source Self-Review
 one_rejection "commit-msg: missing source has one aggregate rejection" "$out" '^BLOCKED:'
 printf '%s\n' "$out" | grep -q 'file not found: plans/nonexistent.md' && ok "commit-msg: aggregate names the actual absent file" || bad "commit-msg: absent file diagnostic missing"
 
@@ -74,7 +85,7 @@ Review-Tier: B
 Self-Review: downgraded
 EOF
 out=$(run_msg "$TMP/down.msg")
-expect_all "commit-msg: downgrade lists tier and every Tier C trailer" "$out" Review-Tier Self-Review-Source Hostile-Review
+expect_all "commit-msg: downgrade lists tier and every Tier C trailer" "$out" Review-Tier Self-Review-Source
 expect_none "commit-msg: downgrade omits present Self-Review" "$out" Self-Review
 
 cat > "$TMP/full.msg" <<'EOF'
@@ -94,7 +105,7 @@ REAL_PY="$(command -v python3)"; mkdir -p "$TMP/noisy"
 printf '#!/bin/bash\necho "warning: interpreter shim notice" >&2\nexec "%s" "$@"\n' "$REAL_PY" > "$TMP/noisy/python3"; chmod +x "$TMP/noisy/python3"
 (cd "$R" && PATH="$TMP/noisy:$PATH" bash .githooks/commit-msg "$TMP/full.msg" >/dev/null 2>&1) && ok "commit-msg: stderr noise from python3 does not block a valid commit" || bad "commit-msg: stderr noise blocked a valid commit"
 out=$(cd "$R" && PATH="$TMP/noisy:$PATH" bash .githooks/commit-msg "$TMP/partial.msg" 2>&1)
-expect_all "commit-msg: noisy interpreter still lists the absent trailers" "$out" Hostile-Review
+expect_all "commit-msg: noisy interpreter still lists the absent trailers" "$out" Self-Review-Source
 
 # Tier B: only B requirements are named.
 git -C "$R" reset -q hooks/git/x.sh
@@ -116,8 +127,13 @@ expect_all "AC1 pre-push: lists every Tier C trailer" "$out" "${TIER_C_ALL[@]}"
 expect_all "pre-push: lists the absent task reference too" "$out" "task reference"
 git -C "$R" commit --amend --no-verify -q -F "$TMP/partial.msg"
 out=$(push_hook)
-expect_all "AC2 pre-push: lists the absent trailers" "$out" Hostile-Review
-expect_none "AC2 pre-push: omits trailers already present" "$out" Review-Tier Self-Review Self-Review-Source
+expect_all "AC2 pre-push: lists the absent trailers" "$out" Self-Review-Source
+expect_none "AC2 pre-push: omits trailers already present" "$out" Review-Tier Self-Review Hostile-Review
+git -C "$R" commit --amend --no-verify -q -F "$TMP/unreviewed.msg"
+out=$(push_hook); rc=$?
+[[ $rc -eq 0 && "$out" == *"$NOTE"* ]] && ok "pre-push: an absent independent review is a note (#1943)" || bad "pre-push: absent review gave $rc :: $out"
+git -C "$R" commit --amend --no-verify -q -F "$TMP/two-reviews.msg"
+expect_all "pre-push: two review records are refused" "$(push_hook)" Hostile-Review
 cat > "$R/plans/full.md" <<'EOF'
 ## Assumptions
 Goal source: fixture
@@ -146,16 +162,21 @@ expect_all "self-review: lists the absent task reference too" "$out" "task refer
 git -C "$R" commit --amend --no-verify -q -F "$TMP/partial.msg"
 out=$(sr_hook); rc=$?
 [[ $rc -eq 2 ]] && ok "self-review: partial Tier C trailers rejected" || bad "self-review: partial expected exit 2, got $rc"
-expect_all "AC2 self-review: lists the absent trailers" "$out" Hostile-Review
-expect_none "AC2 self-review: omits trailers already present" "$out" Review-Tier Self-Review Self-Review-Source "task reference"
+expect_all "AC2 self-review: lists the absent trailers" "$out" Self-Review-Source
+expect_none "AC2 self-review: omits trailers already present" "$out" Review-Tier Self-Review Hostile-Review "task reference"
+git -C "$R" commit --amend --no-verify -q -F "$TMP/unreviewed.msg"
+out=$(sr_hook); rc=$?
+[[ $rc -eq 0 && "$out" == *"$NOTE"* ]] && ok "self-review: an absent independent review is a note (#1943)" || bad "self-review: absent review gave $rc :: $out"
+git -C "$R" commit --amend --no-verify -q -F "$TMP/two-reviews.msg"
+expect_all "self-review: two review records are refused" "$(sr_hook)" Hostile-Review
 git -C "$R" commit --amend --no-verify -q -F "$TMP/missing-source.msg"
 out=$(sr_hook); rc=$?
 [[ $rc -eq 2 ]] && ok "self-review: missing path with absent trailers is rejected" || bad "self-review: missing path expected exit 2, got $rc"
-expect_all "self-review: reports missing file and absent trailers together" "$out" Self-Review-Source Hostile-Review
+expect_all "self-review: reports missing file and absent trailers together" "$out" Self-Review-Source Self-Review
 one_rejection "self-review: missing source has one aggregate rejection" "$out" '^BLOCKED:'
 printf '%s\n' "$out" | grep -q 'file not found: plans/nonexistent.md' && ok "self-review: aggregate names the actual absent file" || bad "self-review: absent file diagnostic missing"
 git -C "$R" commit --amend --no-verify -q -F "$TMP/down.msg"
 out=$(sr_hook)
-expect_all "self-review: downgrade lists tier and every Tier C trailer" "$out" Review-Tier Self-Review-Source Hostile-Review
+expect_all "self-review: downgrade lists tier and every Tier C trailer" "$out" Review-Tier Self-Review-Source
 
 echo "tier_trailer_aggregation_1168: $pass passed, $fail failed"; [[ $fail -eq 0 ]]

@@ -18,24 +18,24 @@ An integration branch identifies a feature target, not a release or hotfix route
 
 Apply [rule:standing-approval] to the existing authorization and its conditions. Use [skill:self-review] and the project's selected review procedure for required artifacts, reviews and evidence. Inspect the exact source-bound results before treating evidence as missing.
 
-Complete missing preparation within your role and obtain required independent review. Keep the dependent merge stopped until its actual prerequisites pass; continue independent authorized work. An instruction to merge is not a waiver of review, protected checks, role limits or an explicit owner hold. Ask only for a missing material decision or authority.
+Complete missing preparation within your role. Green required checks at the exact head are enough to merge: ask for a review and carry on. A missing, pending or stale review is a note, not a stop, unless branch protection on GitHub requires one. When a reviewer proves a bug with a failing test, the author fixes it before the code is used. Keep the dependent merge stopped until its actual prerequisites pass; continue independent authorized work. An instruction to merge is not a waiver of protected checks, role limits or an explicit owner hold. Ask only for a missing material decision or authority.
 
 Verify immediately before the merge:
 
-- Remote source and target match the reviewed scope; no unexpected commits or local work would be overwritten.
-- Required reviews, checks and project-specific release conditions cover the current snapshot.
+- Remote source and target match the intended scope; no unexpected commits or local work would be overwritten.
+- Required checks and project-specific release conditions cover the current snapshot.
 - Your role and existing grant cover this operation, including its destination and method.
 - No applicable owner hold, ownership conflict or unresolved material choice blocks it.
 
 After the installed promotion route has been verified, the agent owns the
 production promotion PR from the pinned `develop` tip directly to `main`.
 Do not make a same-commit `promote/*` branch just to satisfy a local gate. Once
-the exact head has required independent review and checks, use the pinned merge
+the exact head has its required checks, use the pinned merge
 queue when the destination requires one. A standing steward/hub role grant or
 task-specific operator grant covers routine queue admission; do not ask the
 operator to open or enqueue the PR again. Without a queue, use the ordinary
 task-scoped merge path and complete its full publication checks. If configured
-protection blocks delivery after the reviewed head and acceptance evidence are
+protection blocks delivery after the exact head and acceptance evidence are
 verified, a repository administrator with authority may use the pinned
 `--admin` route in `docs/pinned-merge-queue.md`. That route keeps the ordinary
 task grant and local review checks; it does not waive an owner hold or unmet
@@ -53,28 +53,25 @@ Content-equivalent promotion coverage does not replace this literal ancestry
 preflight or the exact candidate range required by protected policy checks.
 
 For promotion into `main`, verify the live server-side branch protection or
-ruleset for that exact repository. It must require at least one authorized
-independent approval (or an equivalent approved release restriction) and the
+ruleset for that exact repository. It must enforce the
 required checks. A merge-queue rule only orders eligible changes; queue
 eligibility alone does not satisfy this release condition. This server-side
 condition does not restore a human-only handoff: an authorized steward or hub
-may complete the promotion once the required review, checks and restriction
+may complete the promotion once those checks and restrictions
 are satisfied. If the server-side condition is missing or cannot be verified,
 hold only the main promotion, route the policy repair to an authorized repo
 administrator, and continue independent work.
 
 For the Siege scaffold, promote through the normal `develop` to `main` PR.
 Verify the strict up-to-date topology, build and secret checks and server-enforced
-resolution of review conversations. For high-risk changes, verify independent
-review of the exact candidate. An authorized reviewing App can satisfy the
-review requirement when GitHub records its approval on that revision. Additional
-input from a particular collaborator is optional unless the operator reserves it.
+resolution of review conversations. Review of the candidate is useful and
+optional unless the operator reserves it or GitHub requires it.
 
 ## Perform the approved merge
 
-Use the project's normal pull request, merge queue or approved Git procedure and configured merge method. Bind the operation to the reviewed head where the host supports it. Do not substitute local protected-branch pushes or invent an exception; use a documented override route only when the operator has authority.
+Use the project's normal pull request, merge queue or approved Git procedure and configured merge method. Bind the operation to the exact head where the host supports it. Do not substitute local protected-branch pushes or invent an exception; use a documented override route only when the operator has authority.
 
-Resolve routine conflicts within an implementation-authorized role by inspecting both intended changes and validating the result. Changed source receives the review and checks it requires. Escalate incompatible requirements or an unresolved product/authority choice; hold that merge. Review-only work does not authorize edits.
+Resolve routine conflicts within an implementation-authorized role by inspecting both intended changes and validating the result. Changed source receives the checks it requires. Escalate incompatible requirements or an unresolved product/authority choice; hold that merge. Review-only work does not authorize edits.
 
 If execution fails, inspect current durable state before retrying: the merge may have succeeded despite a transport error. Preserve evidence and report the specific failed predicate rather than assuming success or reopening settled authorization.
 

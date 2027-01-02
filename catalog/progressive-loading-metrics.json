@@ -1,20 +1,20 @@
 {
   "characters": {
     "injected": {
-      "explicit_overflow": 6242,
-      "generic": 6161,
-      "multi_route": 7327,
-      "python_review": 6425
+      "explicit_overflow": 6248,
+      "generic": 6167,
+      "multi_route": 7333,
+      "python_review": 6431
     },
-    "kernel": 5663,
+    "kernel": 5669,
     "legacy_root_resolver": 33793,
-    "legacy_rules_bundle": 350706,
+    "legacy_rules_bundle": 350862,
     "skill_resolver": 18166
   },
   "fixture_selected_content": {
     "explicit_overflow": {
-      "characters": 155553,
-      "estimated_tokens": 38891,
+      "characters": 155713,
+      "estimated_tokens": 38932,
       "items": 13
     },
     "generic": {
@@ -33,8 +33,8 @@
       "items": 2
     },
     "siege_utilities_review": {
-      "characters": 59287,
-      "estimated_tokens": 14823,
+      "characters": 59515,
+      "estimated_tokens": 14880,
       "items": 3
     }
   },

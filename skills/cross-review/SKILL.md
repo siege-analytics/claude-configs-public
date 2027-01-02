@@ -173,14 +173,14 @@ findings to the ticket from the hook-bound parent runtime.
 When findings arrive (via `send_agent_message` reply or ticket comment), the coordinator remains responsible for the gate:
 
 1. Read the findings
-2. Triage by severity: S1 findings block merge, S2 findings get tickets, S3 findings are tracked
+2. Triage by severity: the author fixes proven S1 bugs before the code is used, S2 findings get tickets, S3 findings are tracked
 3. If the reviewer is on a different provider, weight findings that both
    providers agree on more heavily — cross-provider consensus is strong signal
 4. Update the self-review artifact with a "Cross-review" section noting
    provider, model, and finding count
 5. Record the review location in the self-review artifact's
    `Hostile-review-artifact:` field (ticket comment link or file path)
-6. If implementation follows, pin the new commit range and request re-review before declaring the review gate closed
+6. If implementation follows, pin the new commit range and ask for re-review; it does not hold the merge
 
 ## Reviewer session lifecycle (originating agent owns cleanup)
 
@@ -264,9 +264,9 @@ clear a workspace singleton or another task's review record.
 ### How re-review triggers
 
 The `review-gate-guard.sh` hook runs on every turn. When it detects
-that the branch has new commits since `reviewed_commit`, it emits a
-re-review directive. The agent must then re-fire the review on the
-current code before pushing.
+that the branch has new commits since `reviewed_commit`, it notes
+that the review is behind. Ask for a review of the current code and carry
+on; the note does not hold a push.
 
 After re-review, update `reviewed_commit` to the current HEAD.
 

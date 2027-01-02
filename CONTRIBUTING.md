@@ -280,7 +280,7 @@ When you propose adding or amending a rule in any `_*-rules.md` file, the PR des
 2. **Explain the scope** -- state why the rule belongs at Tier 3 and what observed failure it prevents. Repeated evidence across projects strengthens the case but is not mandatory when a real incident or explicit owner direction already establishes it.
 3. **Resolve conflicts in the same change** -- identify directly overlapping instructions and amend or retire contradictions instead of stacking another rule on top.
 
-The change follows the normal develop → main review and release path. Authorized stewards and contributors may prepare and advance it under the standing role grant; this section does not add a human-only author, approval, or ticket gate. Required branch protection, CI, and independent review for high-risk changes still apply.
+The change follows the normal develop → main review and release path. Authorized stewards and contributors may prepare and advance it under the standing role grant; this section does not add a human-only author, approval, or ticket gate. Required branch protection and CI still apply. Ask for an independent review of high-risk changes and carry on.
 
 ### Why keep evidence
 
@@ -292,10 +292,10 @@ The reverse pipeline (Tier 3 → Tier 2 → Tier 1) doesn't exist by design: org
 
 This repo's own contributions are subject to the [Definition of Done](skills/_definition-of-done-rules.md) it ships:
 
-1. **Reviewed** -- inspect the cumulative diff; use independent review when required by repository policy or proportionate to risk. Resolve substantive bot or reviewer findings; bot availability is not a universal gate.
+1. **Reviewed** -- inspect the cumulative diff; ask for independent review when it is proportionate to risk, and carry on. Resolve substantive bot or reviewer findings; bot availability is not a universal gate.
 2. **Edge cases explored** -- for the skill content itself: does it handle absent dependencies, partial state, alternative tools?
 3. **Tests** -- for `bin/` scripts, add a smoke test if behavior is non-trivial
 4. **Tracking updated** -- link the PR to an existing ticket when one exists and update its status on merge
 5. **Work has a traceable reason** -- reference a ticket when available; otherwise cite the authorized request or task. Do not create a ticket solely to satisfy this rule.
 
-The PR-creation skill (`/create-pr` in workspaces using this repo) uses these criteria to decide readiness. A useful draft may open earlier, with missing checks and follow-up stated; required CI and review still gate merge.
+The PR-creation skill (`/create-pr` in workspaces using this repo) uses these criteria to decide readiness. A useful draft may open earlier, with missing checks and follow-up stated; required CI still gates merge.

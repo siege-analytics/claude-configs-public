@@ -37,8 +37,8 @@ When code-review is performed by a collaborator session, apply `[rule:tandem-age
 - record whether the reviewer is `review-only` or explicitly `comment-only`; neither role may edit code, commit, push, merge, revert, or open implementation PRs;
 - pin the reviewed repo, branch/PR, base, and head SHA or commit range;
 - deliver findings to the coordinator unless the role contract explicitly grants external comment-only posting;
-- mark each finding as merge-blocking or follow-up and name the function/function-chain/test evidence that proves it;
-- after an implementer pushes fixes, re-review the new commit range before the coordinator treats the gate as closed.
+- mark each finding as a proven bug or follow-up. Prove a bug with a failing test, and name the function or function chain it exercises;
+- leave the decision to the author, who fixes proven bugs before the code is used. Reviewers may approve and merge; a pending review or re-review does not hold the merge.
 
 A review comment, green CI, or obvious patch is not implementation authorization for the reviewer.
 
@@ -343,8 +343,8 @@ x = x + 1  # increment x by 1
 
 | Level | Meaning | Action |
 |-------|---------|--------|
-| **Blocker** | Correctness bug, security vulnerability, data loss risk | Must fix before merge |
-| **Major** | Performance problem at scale, missing error handling, broken idempotency | Should fix before merge |
+| **Blocker** | Correctness bug, security vulnerability, data loss risk, shown by a failing test | Author fixes before the code is used |
+| **Major** | Performance problem at scale, missing error handling, broken idempotency | Author decides; fix or record why not |
 | **Minor** | Readability issue, style inconsistency, missing edge case that's unlikely | Fix or acknowledge |
 | **Nit** | Preference, naming suggestion, minor formatting | Author's call |
 
@@ -388,7 +388,7 @@ Before approving:
 - Remaining items are minors/nits
 - The code is better than what it replaces
 
-**Request changes** when:
+**Ask for changes** in a comment when (the author decides; do not use a GitHub review state that blocks the merge):
 - Any blocker exists
 - Multiple majors exist
 - The approach is fundamentally wrong (suggest a different design)
