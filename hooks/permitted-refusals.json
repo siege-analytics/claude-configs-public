@@ -1,0 +1,51 @@
+{
+  "about": "The only reasons a hook may refuse an action. Adding one, or raising max_guard_lines, needs the owner's own decision, recorded in owner_decisions in the same change.",
+  "refusals": {
+    "secret-staged": {
+      "category": "exposing credentials or sensitive data",
+      "harm": "A key or password enters Git history, a comment or a web request and is published."
+    },
+    "data-destroyed": {
+      "category": "destroying data, history or other people's work",
+      "harm": "Files, stored objects or table data are gone and cannot be brought back."
+    },
+    "work-destroyed": {
+      "category": "destroying data, history or other people's work",
+      "harm": "Changes or commits that exist nowhere else are lost."
+    },
+    "history-forced": {
+      "category": "destroying data, history or other people's work",
+      "harm": "A protected branch loses commits that others rely on."
+    },
+    "protected-branch": {
+      "category": "pushing or committing directly to a protected branch",
+      "harm": "Unchecked work lands on a branch that others build from."
+    },
+    "promotion-source": {
+      "category": "promoting to main from anything but develop",
+      "harm": "Work reaches main without having been integrated on develop."
+    },
+    "merge-unproven": {
+      "category": "merging with failed or missing required checks",
+      "harm": "Broken work, or an outsider's, is merged past the checks that would have caught it."
+    },
+    "checks-skipped": {
+      "category": "merging with failed or missing required checks",
+      "harm": "Git hooks or commit signing are silently turned off."
+    },
+    "access-changed": {
+      "category": "changing access, credentials or repository protection",
+      "harm": "Someone gains or loses access, or a repository loses its protection."
+    },
+    "production-write": {
+      "category": "production money or data switches",
+      "harm": "Live data or a public figure changes outside its normal route."
+    },
+    "guard-tampered": {
+      "category": "tampering with the installed guard's code files",
+      "harm": "The other refusals stop working without anyone noticing."
+    }
+  },
+  "max_guard_lines": 2492,
+  "owner_decisions": []
+}
