@@ -19,7 +19,7 @@ class Coherence(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         self.write('skills/KERNEL.md', 'The guard refuses this: [refusal:secret-staged].\n')
-        self.write('skills/_code-rules.md', 'Use [skill:merge].\n')
+        self.write('skills/_code-rules.md', 'Use [skill:merge]. It explains how a branch is merged and what to look at after.\n')
         self.write('skills/merge/SKILL.md', '---\nname: merge\ndescription: Merge.\n---\nSee [the rule](../_code-rules.md).\n')
         self.write(coherence.REFUSALS, json.dumps({'refusals': {'secret-staged': {}}}))
         self.write('hooks/guard.py', "raise Refused('secret-staged', 'a key')\n")
@@ -59,13 +59,18 @@ class Coherence(unittest.TestCase):
         for line in ('The flurb check blocks the merge.', 'Do not commit until the zeta form is complete.',
                      'You may not push without a completed readiness card.', 'A wombat is required before merging.',
                      'Nobody deploys before the council has met.', 'Pushing is denied by the wombat hook.',
-                     'No merge without a second pair of eyes.', 'Before merging, a signed card is required.'):
+                     'No merge without a second pair of eyes.', 'Before merging, a signed card is required.',
+                     'The readiness check must pass before you merge.',
+                     'Work needs a green light from the steward before it ships.',
+                     'A reviewer may hold a change until findings are resolved.'):
             with self.subTest(line):
                 self.assertIn('holds work without naming a refusal', self.problems(line))
 
     def test_known_ceremony_is_found(self):
         for line in ('Write a pre-mortem.', 'Add a Verified-by line.', 'This is a Tier B change.', 'Attach the design note.',
-                     'Keep the review record.', 'Wait for approval.'):
+                     'Keep the review record.', 'Wait for approval.',
+                     'Every pull request includes a completed readiness card.',
+                     'Fill in docs/intake.txt with risk, owner and rollback for each change.'):
             with self.subTest(line):
                 self.assertIn('asks for ceremony', self.problems(line))
 
@@ -76,7 +81,7 @@ class Coherence(unittest.TestCase):
                 self.assertIn(missing, self.problems(line))
 
     def test_growth_and_quiet_raises_are_found(self):
-        self.assertIn('over its ceiling', self.problems('one\ntwo\nthree'))
+        self.assertIn('over its ceiling', self.problems('One long line. ' * 1000))
         before = json.loads((self.root / coherence.LIMITS).read_text())
         sizes = before['ceilings']
         higher = {**before, 'ceilings': {**sizes, 'skills': 9}}

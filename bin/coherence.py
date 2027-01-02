@@ -24,7 +24,9 @@ ACT = r'(?:commit(?:ting|ted|s)?|push(?:ing|ed|es)?|merg(?:e|es|ed|ing)|edit(?:s
 HOLDS = re.compile(rf'\b(?:blocks?|holds?|stops?|gates?|prevents?|forbids?)\b (?:the |an? |any |every )?{ACT}\b'
                    rf"|\b(?:do not|don't|must not|may not|cannot|can't|never|no|nobody|nothing)\b (?:\w+ )?{ACT}\b[^.|;]{{0,60}}\b(?:until|unless|without|before)\b"
                    rf'|\b(?:required|mandatory|needed|approved|signed off) (?:before|prior to) (?:the |an? |any |every )?{ACT}\b'
-                   rf'|\bbefore (?:you (?:may|can) )?{ACT}\b[^.|;]{{0,40}}\b(?:must|requires?|is required|are required)\b', re.I)
+                   rf'|\bbefore (?:you (?:may|can) )?{ACT}\b[^.|;]{{0,40}}\b(?:must|requires?|is required|are required)\b'
+                   rf'|\b(?:must|needs?|has to|have to)\b[^.|;]{{0,60}}\bbefore (?:you |it |they |anyone )?(?:{ACT}|ships?)\b'
+                   r'|\b(?:may|can|must|should) (?:hold|block|stop|veto)\b[^.|;]{0,40}\buntil\b', re.I)
 BLOCKS = re.compile(r'\b(?:hooks?|guards?|gates?)\b[^.|]{0,60}\b(?:blocks?|refuses?|rejects?|denies|stops?)\b'
                     r'|\b(?:blocked|refused|rejected|denied|stopped|enforced) by (?:the |an? |this )?(?:\S+ )?(?:hook|guard|gate)\b', re.I)
 
@@ -44,9 +46,9 @@ def measure(root):
         'kernel_characters': len((skills / 'KERNEL.md').read_text()),
         'skill_description_characters': sum(len(m[1]) for m in described if m),
         'rule_files': len(rules),
-        'rule_lines': sum(len(p.read_text().splitlines()) for p in rules),
+        'rule_characters': sum(len(p.read_text()) for p in rules),
         'skills': len(own),
-        'skill_lines': sum(len(p.read_text().splitlines()) for p in own),
+        'skill_characters': sum(len(p.read_text()) for p in own),
     }
 
 

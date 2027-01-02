@@ -4,9 +4,9 @@
     "kernel_characters": 5544,
     "skill_description_characters": 8517,
     "rule_files": 22,
-    "rule_lines": 1038,
+    "rule_characters": 69651,
     "skills": 45,
-    "skill_lines": 4622
+    "skill_characters": 228468
   },
   "banned": [
     "pre-?mortem",
@@ -23,7 +23,9 @@
     "standing-conditional|falsifiable-by",
     "(?:reviewer|review|approval) (?:is|are) (?:required|mandatory) before",
     "wait for (?:the |an? )?(?:review|approval|sign-?off)",
-    "ask (?:the )?(?:operator|owner|user) for (?:permission|approval) (?:before|to)"
+    "ask (?:the )?(?:operator|owner|user) for (?:permission|approval) (?:before|to)",
+    "(?:completed|signed|filled[- ]in) (?:\\w+ )?(?:card|form|sheet|template|checklist)\\b",
+    "\\bfill (?:in|out) (?:the |an? )?\\S+ (?:with|for (?:each|every))\\b"
   ],
   "owner_decisions": []
 }

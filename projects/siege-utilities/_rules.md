@@ -92,7 +92,7 @@ Test names and counts are not coverage evidence by themselves. Use focused tests
 
 ### Rule SU-5: Parse verification for batch changes
 
-When a change touches more than 3 files (batch refactors, sweeps, linter-driven fixes), every modified `.py` file must be verified to parse before commit:
+When a change touches more than 3 files (batch refactors, sweeps, linter-driven fixes), check that every modified `.py` file parses:
 
 ```python
 python3 -c "import ast; ast.parse(open('path/to/file.py').read())"

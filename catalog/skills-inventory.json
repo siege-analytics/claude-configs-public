@@ -502,10 +502,10 @@
   "items": [
     {
       "canonical_source": "projects/siege-utilities/_rules.md",
-      "characters": 8551,
-      "content_sha256": "a72e7ad63a5040a1a870f03adaa7d590bfd5f6158a5caa76e706becb8e4546f4",
+      "characters": 8529,
+      "content_sha256": "c2fa37a557e99350eb0a180341f8fec1b2ef9606f90e7616bd8a741e428cb9c1",
       "description": "Project-specific rules for siege_utilities. These take precedence over general rules within the siege-utilities scope. Falls back to general rules for anything not described here.",
-      "estimated_tokens": 2138,
+      "estimated_tokens": 2133,
       "frontmatter_name": "unknown",
       "generated_outputs": [
         "dist/nested/skills/_siege-utilities--rules.md",
@@ -607,10 +607,10 @@
     },
     {
       "canonical_source": "projects/siege-utilities/skills/review/SKILL.md",
-      "characters": 21931,
-      "content_sha256": "a896d7985130bb1e5fe4ee49c8691575d8630975d992b4949fce51ec6da4af52",
+      "characters": 21310,
+      "content_sha256": "4d28ede1cd4e5a472c49b19e13aa20aa5bfec61532cc44e53349c55ca3edf571",
       "description": "What to check when reviewing siege_utilities: errors passed off as data, broken contracts, composition between modules, notebooks and geographic edge cases.",
-      "estimated_tokens": 5483,
+      "estimated_tokens": 5328,
       "frontmatter_name": "siege-utilities--review",
       "generated_outputs": [
         "dist/nested/skills/siege-utilities--review",
@@ -627,7 +627,7 @@
       "kind": "project-skill",
       "last_reviewed": "unknown",
       "lifecycle": "unknown",
-      "lines": 315,
+      "lines": 304,
       "owner": [
         "dheeraj@siegeanalytics.com"
       ],
@@ -4648,6 +4648,7 @@
       "slug": "branch",
       "source_path": "skills/branch/SKILL.md",
       "test_evidence": [
+        "bin/_test/coherence_test.py",
         "bin/_test/consumer_runtime_test.py",
         "bin/_test/craft_workspace_trust_test.py",
         "bin/_test/deploy_source_policy_test.py",
@@ -6171,9 +6172,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 1686123,
+    "characters": 1685480,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 421584,
+    "estimated_tokens": 421424,
     "item_count": 155,
     "kind_counts": {
       "project-rule": 1,
@@ -6185,7 +6186,7 @@
     },
     "tier_characters": {
       "on-demand": 42960,
-      "project": 48739,
+      "project": 48096,
       "reference": 1296305,
       "unclassified": 298119
     },
@@ -6197,7 +6198,7 @@
     },
     "tier_estimated_tokens": {
       "on-demand": 10745,
-      "project": 12186,
+      "project": 12026,
       "reference": 324103,
       "unclassified": 74550
     },

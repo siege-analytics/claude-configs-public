@@ -7,8 +7,8 @@ This report describes committed source evidence. Missing references or tests do 
 ## Summary
 
 - Source items: **155**
-- Characters: **1,686,123**
-- Estimated tokens: **421,584** (character/4 estimate)
+- Characters: **1,685,480**
+- Estimated tokens: **421,424** (character/4 estimate)
 - Unknown owners: **151**
 - Unknown lifecycle states: **154**
 - Without tracked source references: **13**
@@ -31,7 +31,7 @@ This report describes committed source evidence. Missing references or tests do 
 | Tier | Count | Characters | Est. tokens |
 |---|---:|---:|---:|
 | on-demand | 15 | 42,960 | 10,745 |
-| project | 4 | 48,739 | 12,186 |
+| project | 4 | 48,096 | 12,026 |
 | reference | 69 | 1,296,305 | 324,103 |
 | unclassified | 67 | 298,119 | 74,550 |
 
@@ -53,9 +53,9 @@ This report describes committed source evidence. Missing references or tests do 
 | `shelves--37signals-way` | reference-shelf | 24,449 | 6,113 | `skills/shelves/team/37signals-way/SKILL.md` |
 | `shelves--data-intensive` | reference-shelf | 23,688 | 5,922 | `skills/shelves/systems-architecture/data-intensive/SKILL.md` |
 | `shelves--cro-methodology` | reference-shelf | 22,720 | 5,680 | `skills/shelves/marketing/cro-methodology/SKILL.md` |
-| `siege-utilities--review` | project-skill | 21,931 | 5,483 | `projects/siege-utilities/skills/review/SKILL.md` |
 | `shelves--mom-test` | reference-shelf | 21,794 | 5,449 | `skills/shelves/product/mom-test/SKILL.md` |
 | `shelves--refactoring-patterns` | reference-shelf | 21,460 | 5,365 | `skills/shelves/engineering-principles/refactoring-patterns/SKILL.md` |
+| `siege-utilities--review` | project-skill | 21,310 | 5,328 | `projects/siege-utilities/skills/review/SKILL.md` |
 | `shelves--release-it` | reference-shelf | 21,091 | 5,273 | `skills/shelves/systems-architecture/release-it/SKILL.md` |
 | `shelves--software-design-philosophy` | reference-shelf | 21,036 | 5,259 | `skills/shelves/engineering-principles/software-design-philosophy/SKILL.md` |
 | `shelves--jobs-to-be-done` | reference-shelf | 20,770 | 5,193 | `skills/shelves/product/jobs-to-be-done/SKILL.md` |
