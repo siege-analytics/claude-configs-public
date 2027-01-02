@@ -91,9 +91,11 @@ def main():
   assert "session-coordination" not in [x["slug"] for x in result["selected"]],(prompt,result)
  mixed=M.select(manifest,inventory,"Respawn the foreman process and transfer child sessions to their owner.")
  assert "session-coordination" in [x["slug"] for x in mixed["selected"]],mixed
- for prompt in ("Update?", "Status?", "Continue.", "Resume.", "Where are you in the plan?", "Keep going.", "Resume the work.", "You stopped again.", "Why did you stop?", "Do not stop until deployment is verified.", "What is your next authorized action?"):
+ for prompt in ("Update?", "Status?", "Continue.", "Resume.", "Where are you in the plan?", "Keep going.", "Resume the work.", "You stopped again.", "Why did you stop?", "Do not stop until deployment is verified.", "What is your next authorized action?", "I need to go for a few hours. use the drive while away skill, keep things moving, make good decisions.", "I am going to sleep, make good decisions, don't ask for permission.", "Drive while I\u2019m away."):
   continuity=M.select(manifest,inventory,prompt)
   assert continuity["state"]=="matched" and [x["slug"] for x in continuity["selected"]]==["autonomy"],(prompt,continuity)
+ mixed=M.select(manifest,inventory,"Keep things moving while I am away, and update the docs.")
+ assert "autonomy" in [x["slug"] for x in mixed["selected"]],mixed
  for prompt in ("Update the docs with the status policy.", "The status code is 500.", "Add a status column to the table.", "Update settings.yaml", "Update the settings.yaml file.", "Update Button.vue", "Update the README.md."):
   unrelated=M.select(manifest,inventory,prompt)
   assert not any(x["slug"]=="autonomy" for x in unrelated["selected"]),(prompt,unrelated)
