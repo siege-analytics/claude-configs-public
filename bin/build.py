@@ -2,7 +2,6 @@
 """Build dist/nested/ and dist/flat/ from skills/ source.
 
 Resolves [skill:slug] and [rule:slug] tokens to layout-appropriate paths.
-Generates RESOLVER.md from RESOLVER.template.md for each layout.
 Generates dist/RULES_BUNDLE.md and dist/RULES_BUNDLE.json for non-hook runtimes.
 Validates that every token references an existing skill/rule.
 Validates project manifests: required frontmatter, repo uniqueness, status lifecycle.
@@ -1241,11 +1240,6 @@ def build_layout(
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(project_md, dst)
 
-    # Generate RESOLVER.md from RESOLVER.template.md
-    template = SOURCE_SKILLS / "RESOLVER.template.md"
-    if template.exists():
-        write_resolved(template, out_root / "RESOLVER.md", layout, skill_out_paths, rule_out_paths, Path("RESOLVER.md"))
-
     # Copy the candidate kernel, entry-point, and matrix files at skills/ root.
     for fname in ("KERNEL.md", "RULES.md", "_coverage.md"):
         src = SOURCE_SKILLS / fname
@@ -1935,8 +1929,7 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
     """Sync flat layout to the Craft Agent workspace.
 
     Copies dist/flat/skills/ → ~/.craft-agent/workspaces/my-workspace/skills/,
-    dist/flat/hooks/ → ~/.craft-agent/workspaces/my-workspace/hooks/,
-    and RESOLVER.md → ~/.craft-agent/workspaces/my-workspace/RESOLVER.md.
+    dist/flat/hooks/ → ~/.craft-agent/workspaces/my-workspace/hooks/.
     Strips Craft-incompatible frontmatter keys from .md files during copy.
     """
     ws_skills = craft_workspace / "skills"
@@ -1978,13 +1971,6 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
                 stripped_count += 1
         else:
             shutil.copy2(src_path, dst_path)
-
-    resolver_src = REPO_ROOT / "RESOLVER.md"
-    if resolver_src.exists():
-        original = resolver_src.read_text()
-        (craft_workspace / "RESOLVER.md").write_text(
-            strip_craft_incompatible_keys(original)
-        )
 
     # Overlay shipped hooks without deleting operator-owned workspace files.
     ws_hooks = craft_workspace / "hooks"

@@ -43,7 +43,7 @@ with open(os.environ["WIRING_LOG"], "a") as output:
     output.write(json.dumps([name, *sys.argv[1:]])+"\\n")
 if name=="build.py" and "--craft-workspace" in sys.argv:
     ws=Path(sys.argv[sys.argv.index("--craft-workspace")+1])
-    for relative in ("skills/think/SKILL.md", "RULES_BUNDLE.md", "KERNEL.md", "RESOLVER.md", "hooks/example.sh", "bin/resolve-load-set.py", "catalog/resolver-manifest.json", "hooks/guard.py", ".githooks/pre-push"):
+    for relative in ("skills/think/SKILL.md", "RULES_BUNDLE.md", "KERNEL.md", "hooks/example.sh", "bin/resolve-load-set.py", "catalog/resolver-manifest.json", "hooks/guard.py", ".githooks/pre-push"):
         path=ws/relative; path.parent.mkdir(parents=True,exist_ok=True); path.write_text("fixture\\n")
     (ws/"CLAUDE.md").symlink_to("KERNEL.md")
     (ws/"enforcement-manifest.json").write_text('{"gates": []}')

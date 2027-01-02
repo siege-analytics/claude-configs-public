@@ -321,13 +321,6 @@ install_craft_agent() {
         errors=$((errors + 1))
     fi
 
-    if [[ -f "$ws_path/RESOLVER.md" ]]; then
-        echo "  [ok] RESOLVER.md present"
-    else
-        echo "  [FAIL] RESOLVER.md not found" >&2
-        errors=$((errors + 1))
-    fi
-
     if [[ -f "$settings_file" ]]; then
         if python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$settings_file" 2>/dev/null; then
             echo "  [ok] .claude/craft-settings.json valid JSON"
