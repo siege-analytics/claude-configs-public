@@ -76,6 +76,8 @@ def route_matches(route:dict[str,Any],text:str)->list[str]:
         if any(re.search(pattern,clause) for pattern in route.get("exclude_patterns",[])):
             continue
         if route.get("verbs"):
+            # An opening "don't ..." sentence binds only itself; what follows it is still a request.
+            clause=re.sub(r"^(?:(?:do not|don't)\b[^.]*\.\s+)+","",clause)
             if re.match(r"^(?:what|why|which|explain|tell me|how does|how do i|how to|is it|do not|don't)\b",clause) or re.search(r"\bread.only\b|\b(?:do not|don't|never)\s+(?:write|save|load|insert|register)\b|\b(?:without modifying code|documentation about|readme mentions|docs discuss|docs say)\b|\b(?:write|edit|review|update)\s+(?:docs|documentation|readme|guide)\b",clause):
                 continue
             if not any(token_match(clause, verb) for verb in route["verbs"]):

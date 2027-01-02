@@ -250,6 +250,12 @@ def main():
  # request joined by "." form one clause that the verb guard skips. Quoted-payload exclusion is likewise
  # heuristic until #1225. This pins today's behaviour; when #1225 lands, move the prompt to the positive cases.
  assert not asks("Don't ask questions as a group. Ask your questions one at a time."),"#1225 landed: move this prompt to the positive cases"
+ # An opening "don't ..." sentence binds only itself; a request made only of prohibitions still loads nothing.
+ def loaded(prompt):return [x["slug"] for x in M.select(manifest,inventory,prompt,"other/repo")["selected"]]
+ assert loaded("Don't worry about tests. Fix the spark bug that writes to a delta table.")==loaded("Fix the spark bug that writes to a delta table.")!=[]
+ assert loaded("Do not guess. Don't rush. Fix the sql query.")==loaded("Fix the sql query.")!=[]
+ for prompt in ("Don't fix the pyspark job that writes to a delta table.","Don't edit the SQL. Leave it as is."):
+  assert loaded(prompt)==[],prompt
  for token in ("[skill:ask-questions]","/ask-questions"):
   explicit_ask=M.select(manifest,inventory,token,"other/repo")
   assert [x["slug"] for x in explicit_ask["selected"]]==["ask-questions"],(token,explicit_ask)
