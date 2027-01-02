@@ -287,7 +287,6 @@ def make_item(
         "inbound_source_references": [],
         "test_evidence": [],
         "rule_definitions": sorted(set(RULE_DEFINITION.findall(text))),
-        "quality": {"grade": "unknown", "reason": "not scored by current build rubric"},
     }
 
 
@@ -379,37 +378,6 @@ def apply_build_outputs(root: Path, items: list[dict[str, Any]]) -> dict[str, An
     return {"status": "derived-from-build.py", "source_count": len(outputs), "destination_collisions": []}
 
 
-def add_quality_scores(root: Path, items: list[dict[str, Any]]) -> None:
-    """Attach the existing build.py rubric without creating a second rubric."""
-    module = load_build_module(root)
-    if module is None:
-        return
-    general = {
-        item["slug"]: Path(item["source_path"]).parent.relative_to("skills")
-        for item in items
-        if item["kind"] in {"skill", "skill-router", "shelf-router", "reference-shelf"}
-    }
-    known_skills = {item["slug"] for item in items if "skill" in item["kind"] or item["kind"] in {"shelf-router", "reference-shelf"}}
-    known_rules = {item["slug"] for item in items if item["kind"] in {"rule", "project-rule"}}
-    scores = module.score_skill_quality(general, known_skills, known_rules, root / "skills")
-    by_slug = {score.slug: score for score in scores}
-    scoreable_kinds = {"skill", "skill-router", "shelf-router", "reference-shelf"}
-    for item in items:
-        if item["kind"] not in scoreable_kinds:
-            continue
-        score = by_slug.get(item["slug"])
-        if not score:
-            continue
-        item["quality"] = {
-            "grade": score.grade,
-            "total": round(score.total, 2),
-            "structure": round(score.structure, 2),
-            "cross_references": round(score.cross_refs, 2),
-            "provenance": round(score.provenance, 2),
-            "completeness": round(score.completeness, 2),
-        }
-
-
 def add_evidence(root: Path, items: list[dict[str, Any]], files: list[Path]) -> None:
     skill_kinds = {"skill", "skill-router", "shelf-router", "reference-shelf", "project-skill"}
     rule_kinds = {"rule", "project-rule"}
@@ -452,7 +420,6 @@ def build_inventory(root: Path, excluded_paths: set[str] | None = None) -> dict[
     parity = discovery_parity(root, items)
     output_plan = apply_build_outputs(root, items)
     add_evidence(root, items, files)
-    add_quality_scores(root, items)
     duplicate_rule_ids: dict[str, list[str]] = defaultdict(list)
     for item in items:
         for rule_id in item["rule_definitions"]:
@@ -469,7 +436,6 @@ def build_inventory(root: Path, excluded_paths: set[str] | None = None) -> dict[
     for item in items:
         tier_chars[item["tier"]] += item["characters"]
         tier_tokens[item["tier"]] += item["estimated_tokens"]
-    quality_grades = Counter(item["quality"]["grade"] for item in items)
     summary = {
         "item_count": len(items),
         "kind_counts": dict(sorted(kind_counts.items())),
@@ -483,8 +449,6 @@ def build_inventory(root: Path, excluded_paths: set[str] | None = None) -> dict[
         "without_source_references_count": sum(not item["inbound_source_references"] for item in items),
         "without_test_evidence_count": sum(not item["test_evidence"] for item in items),
         "duplicate_rule_id_count": len(duplicate_rule_ids),
-        "quality_grade_counts": dict(sorted(quality_grades.items())),
-        "quality_low_grade_count": sum(item["quality"]["grade"] in {"D", "F"} for item in items),
     }
     return {
         "schema_version": 1,
@@ -531,8 +495,6 @@ def render_report(inventory: dict[str, Any]) -> str:
         f"- Without tracked source references: **{summary['without_source_references_count']}**",
         f"- Without heuristic test evidence: **{summary['without_test_evidence_count']}**",
         f"- Duplicate rule IDs: **{summary['duplicate_rule_id_count']}**",
-        f"- Current build-rubric D/F grades: **{summary['quality_low_grade_count']}**",
-        "- Quality grades: " + ", ".join(f"{grade}: {count}" for grade, count in summary["quality_grade_counts"].items()),
         "",
         "### By kind",
         "",

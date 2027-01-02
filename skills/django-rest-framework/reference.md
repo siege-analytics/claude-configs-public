@@ -1,6 +1,6 @@
 # Django REST Framework Reference Recipes
 
-Load when the [SKILL.md](SKILL.md) decision tree points here for a specific recipe. Companion to `[rule:django-rest-framework]`, `[rule:django]`, and `[rule:python]`.
+Load when the [SKILL.md](SKILL.md) decision tree points here for a specific recipe. Companion to `[rule:django-rest-framework]`, `[skill:django]`, and `[rule:python]`.
 
 ## Serializers
 

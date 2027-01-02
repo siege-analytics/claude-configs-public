@@ -70,14 +70,14 @@ def main() -> None:
         fixture_inventory_path.write_text(json.dumps(fixture_inventory))
         boundary = subprocess.run(
             [sys.executable, str(oversized / "bin" / "resolve-load-set.py"),
-             "--prompt", "[skill:merge] [skill:self-review]", "--repo", "other/repo",
+             "--prompt", "[skill:merge] [skill:code-review]", "--repo", "other/repo",
              "--inventory", str(fixture_inventory_path)],
             text=True, capture_output=True, check=True, timeout=60,
         )
         boundary_result = json.loads(boundary.stdout)
         actual_characters = sum(
             len((oversized / "skills" / slug / "SKILL.md").read_text())
-            for slug in ("merge", "self-review")
+            for slug in ("merge", "code-review")
         )
         assert actual_characters > 80000
         assert boundary_result["state"] == "over-budget" and boundary_result["selected"] == []

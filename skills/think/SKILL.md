@@ -1,42 +1,19 @@
 ---
 name: think
-description: "Understand a requested change and choose a proportionate implementation approach. Use for features, fixes, refactors and architecture decisions; keep preparation brief when the approach is clear."
+description: Understand a change or a problem and choose the simplest way to do it. Use for features, fixes, refactors, investigations and architecture decisions.
 allowed-tools: Read Grep Glob
 ---
 
-# Think First
+# Think first
 
-Understand the outcome, relevant facts and consequences, then do the work. Preparation supports delivery; it is not a separate permission ceremony.
+Short for a clear change, longer for an unclear or costly one. Nothing here has to be written down or approved before work starts.
 
-## Procedure
+1. **What is wanted?** Say what will be different for the person who asked. Search old tickets and the project's documents; the answer may be there.
+2. **What is true now?** Read the code, the data and the tests involved. Check the facts your approach rests on ([rule:evidence]). For a fault, reproduce it, follow it to where it starts, and look for the same fault nearby.
+3. **What is the simplest thing that works?** Prefer deleting, then reusing, then the standard library, then new code. Compare options only where there is a real choice.
+4. **What could go wrong that cannot be undone?** Data, money, access, a public interface. For those, plan the way back and how you will notice. For the rest, go on.
+5. **Do it,** in the order that teaches you most soonest. Change course when the facts say so.
 
-1. Read the request and relevant existing code, tests and prior decisions. Verify premises that affect the approach against the actual target branch. For a bug, inspect related callers and siblings where the same failure could occur.
-For substantive changes, retain concrete evidence of preparation in the existing task or review: relevant documentation/source references, the facts they establish, and how those facts affect the approach. A claim that documentation was consulted, a role label or an artifact-present flag is not proof. Check current authoritative documentation when correctness depends on unfamiliar or changeable external behavior; do not invent citations or research. Reuse valid evidence rather than rereading unchanged material for ceremony.
+If you changed your mind about something others rely on, say so where they will see it.
 
-2. Choose the simplest approach that meets the goal. Record material assumptions, tradeoffs and how the result will be verified. A short note in the existing task or PR is sufficient; use [the design workflow](design-workflow.md) for larger changes. Do not invent alternatives or a formal document when the method is already clear.
-3. Use [task evidence and lifecycle](task-evidence.md) to bind actual session/task identity and target scope where the host requires it. Account for test and tool execution effects as well as edited files. Advance the same task to implementing when ready.
-4. Implement, run relevant checks, review and deliver under [skill:self-review]. Fix discovered prerequisites within the existing grant. Continue independent work if a particular action is unavailable.
-
-## Before an edit versus before a commit
-
-An edit requires the host's actual own-task scope and implementing status where enforced. Investigation files, pre-mortem files, junior/senior comments and proof of posting are not universal pre-edit prerequisites. Existing companions are historical evidence; their absence does not create a permission requirement.
-
-Review risk determines proportionate validation and publication review, not an organizational hierarchy before every edit. Use [skill:self-review] for that contract. [skill:investigate] and [skill:pre-mortem] are optional tools when uncertainty or consequences justify deeper work, or when the operator expressly requests them.
-
-## Task scope
-
-Use the actual target clone/worktree as `repo_root` and actual absolute `scope_paths`; the session cwd does not establish ownership. Scratch execution belongs to its physical target as explained in task evidence. Another task cannot authorize or block this one. Authorized operational work may use an explicit task ID without a GitHub issue. Do not dispose unfinished work or widen scope to conceal a refusal. Task scope checks modeled targets; it is not an operating-system sandbox. Before running project scripts or tools with indirect effects, inspect the relevant code/configuration and confirm those effects fit the actual grant. Repository ownership does not by itself authorize global installation, deployment or destructive operations.
-
-No Task record or gate file is needed to start work.
-
-The guard refuses only what cannot be undone. It does not read Task records.
-
-If a hook reports that the selected Task's `repo_root` or origin differs from the expected target repository, treat that as a misbound task record: inspect the diagnostic and the physical target, then correct that Task's own `repo_root` and `scope_paths` to the intended clone/worktree and exact owned paths before retrying. Do not point the gate at the session/workspace repository, broaden paths, switch to another Task's gate, or route the same mutation through another tool to make the refusal disappear. If the target cannot be resolved safely, hold only that mutation and continue independent work.
-
-Keep repository scope separate from host session identity. If the hook says `CRAFT_SESSION_DIR`/session identity is unresolved, points at another session, or fails its host binding check, changing `repo_root`, moving the Task file, or borrowing another session's gate cannot fix it. Use supported host controls to establish this session's literal identity and directory, then update only its own Task record. If the host binding cannot be repaired from the current role, report that exact runtime defect to the workspace steward while continuing unaffected tasks. When a pre-tool host error explicitly confirms the operation never ran, a single identical retry is reasonable for a transient failure; if it recurs, diagnose the host failure rather than changing the command or treating every task as blocked.
-
-## Authority and completion
-
-Existing task authorization covers ordinary implementation methods and repairs. Ask only for a material decision or authority that is actually missing; preserve explicit owner holds, protected operations and consequential external-action boundaries. A task-state file is not authority. Diagnose a refusal rather than retrying the same effect through another tool or actor. See [rule:strategic-agency], [rule:autonomy] and [rule:standing-approval].
-
-Do not stop at a plan, status report, review handoff or completed preparation unit while eligible work toward the assigned outcome remains. Verify delivery in the intended environment; distinguish source readiness from deployed behavior.
+If the owner asks for a plan, give the goal, the approach, the real choices with your recommendation, and how you will know it worked. One page.

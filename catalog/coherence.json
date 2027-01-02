@@ -1,0 +1,29 @@
+{
+  "about": "Limits read by bin/coherence.py. Ceilings only go down. Raising one, or removing a banned phrase, is the owner's own decision, recorded in owner_decisions in the same change.",
+  "ceilings": {
+    "kernel_characters": 5544,
+    "skill_description_characters": 8517,
+    "rule_files": 22,
+    "rule_lines": 1038,
+    "skills": 45,
+    "skill_lines": 4622
+  },
+  "banned": [
+    "pre-?mortem",
+    "design[- ]note",
+    "(?:review|plan|audit|investigation) (?:record|artifact|receipt)s?\\b",
+    "(?:hostile|self|peer|lead|junior|senior)[- ]review(?:er)?\\b",
+    "(?:review|risk|change)[- ]tiers?\\b|\\bTier [A-C]\\b",
+    "(?:Verified-by|Docs-checked|New-skip|Review-Tier|Self-Review|Hostile-Review|Review-Source)\\b",
+    "trailers? (?:is|are) (?:required|mandatory)|requires? (?:an? |the )?\\S+ trailer",
+    "class[- ]audit|fact sheet|\\bbaton\\b|\\breceipts?\\b",
+    "trivial-(?:change|investigation|against-state)",
+    "(?:think|test|review|investigate|task)[- ]gate",
+    "\\[[a-z]+-skip\\b",
+    "standing-conditional|falsifiable-by",
+    "(?:reviewer|review|approval) (?:is|are) (?:required|mandatory) before",
+    "wait for (?:the |an? )?(?:review|approval|sign-?off)",
+    "ask (?:the )?(?:operator|owner|user) for (?:permission|approval) (?:before|to)"
+  ],
+  "owner_decisions": []
+}

@@ -14,7 +14,7 @@ Parent skill: `[skill:django]` -- ORM, models, migrations, settings stratificati
 Complementary rule shelves:
 - `[rule:python]` -- always-on Python style.
 - `[rule:django-rest-framework]` -- the numbered principles this skill operationalizes.
-- `[rule:testing-frameworks]` -- test framework declaration in PROJECT.md; DRF tests declare `rest_framework.test.APITestCase` or `pytest-django` + `APIClient` fixtures.
+- `[rule:writing-tests]` -- test framework declaration in PROJECT.md; DRF tests declare `rest_framework.test.APITestCase` or `pytest-django` + `APIClient` fixtures.
 - `[rule:writing-releases]` -- deprecation and BREAKING discipline for versioned endpoints.
 - `[rule:data-trust]` -- serializer input is untrusted data; validate at the boundary.
 

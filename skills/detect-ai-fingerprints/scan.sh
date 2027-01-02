@@ -2,8 +2,7 @@
 # Mechanical scanner for AI-fingerprint rules across the per-act rule files.
 # Prose-side (this file, regex): writing-prose:1-4 (broader Unicode class),
 # writing-code:2 (history references in code comments), writing-tests:3
-# (skip messages must be actionable), writing-claims:2 (countable claims
-# need Verified-by trailer), rule-citation Rule-executed evidence (#282).
+# (skip messages must be actionable), and the code checks below.
 # Code-side (delegated to scan_ast.py, AST): writing-code:4 (Django ORM
 # kwargs, same-file), writing-code:7 (silent swallow), writing-code:8
 # (optional-import callsite guards), writing-code:9 (silently-dropped
@@ -14,7 +13,7 @@
 # exception handlers, cross-file, incl. except* PEP 654), writing-releases:3 (deprecation msg format).
 # Not mechanized (judgment-bound): writing-code:1/3/5/6, writing-tests:2/4, whether a
 # writing-tests:1 assertion is strong enough,
-# writing-claims:1/3, writing-releases:1/2.
+# writing-releases:1/2.
 # Selects index/PR objects or working-tree input based on flags.
 # Reports violations as <file>:<line>:<rule>:<excerpt>. Exit 0 clean, 1 findings,
 # 2 usage/input/configuration/process errors (incomplete scan).
@@ -24,7 +23,7 @@
 #   scan.sh --pr <number>         # scan a GitHub PR (requires gh)
 #   scan.sh --working             # scan working-tree diff (git diff)
 #   scan.sh --changed-tests <base> # only writing-tests:1, on tests HEAD changes since <base>
-#   scan.sh --message <text>      # scan a commit/PR message body for writing-prose / writing-claims violations
+#   scan.sh --message <text>      # scan a commit/PR message body for writing-prose violations
 #   scan.sh --message-file <path> # scan a commit/PR message body from a file
 #   scan.sh --commit-message-file <path> # scan full commit message; line 1 subject is exempt
 #
@@ -103,12 +102,6 @@ check_typographic() {
 ADVERBS_RE='\b(deliberately|intentionally|explicitly|fundamentally|essentially|crucially|notably)\b'
 HISTORY_RE='\b(PR #[0-9]+|Sprint [A-Za-z0-9]+|v[0-9]+\.[0-9]+\.[0-9]+ (hardening|follow-up|fix)|issue #[0-9]+|ticket [A-Z]+-[0-9]+)\b'
 WHY_BLOCK_RE='^[[:space:]]*(\*\*|##+ )?(Why|How to apply)[:\*]'
-# writing-claims:2 / :3: countable-claim and completeness trigger phrases. Conservative on first roll-out.
-COUNTABLE_RE='\b(all [0-9]+|all [a-z]+ engines?|all [a-z]+ connectors?|all call sites?|every (call site|engine|caller|connector)|no remaining|fully covers|completes the [a-z]+ surface)\b'
-# writing-claims:2 / :3: required Verified-by trailer when a countable claim is present.
-VERIFIED_BY_RE='^[[:space:]]*Verified-by:[[:space:]]+'
-RULE_ID_RE='\b(writing-(prose|code|tests|claims|releases|rules)|verify-before-execute|definition-of-done|ticket-lifecycle|environment-preflight|output|data-trust|siege-utilities|session-coordination|work-item-ownership|authoring-against-state):[0-9]+\b'
-RULE_EXECUTED_RE='^[[:space:]]*Rule-executed:[[:space:]]+((writing-(prose|code|tests|claims|releases|rules)|verify-before-execute|definition-of-done|ticket-lifecycle|environment-preflight|output|data-trust|siege-utilities|session-coordination|work-item-ownership|authoring-against-state):[0-9]+)[[:space:]]+[^[:space:]]+'
 # writing-tests:3: actionable-skip-message verbs. Heuristic; tune over time.
 SKIP_VERBS_RE='\b(install|set|configure|run|enable|start|provide|export)\b'
 # writing-tests:3: a skip message is matched against pytest.skip / pytest.xfail / unittest skip.
@@ -254,16 +247,6 @@ scan_diff_stdin() {
 # separator on line 2; hooks that pass `git log --pretty=%B` use that mode.
 scan_message_stdin() {
     local virtual_file="${1:-<message>}" message_shape="${2:-body}" line_no=0 line
-    # writing-claims:2 / :3 need a pass over the whole message: collect countable-claim lines,
-    # then check whether the message contains a Verified-by: trailer. If claims
-    # are present without the trailer, each claim line gets a writing-claims:2 / :3 violation.
-    local has_verified_by=0
-    local executed_rule_ids=" "
-    declare -a claim_lines=()
-    declare -a claim_excerpts=()
-    declare -a rule_citation_lines=()
-    declare -a rule_citation_excerpts=()
-    declare -a rule_citation_ids=()
     declare -a message_lines=()
 
     while IFS= read -r line || [[ -n "$line" ]]; do
@@ -282,32 +265,7 @@ scan_message_stdin() {
         line="${message_lines[$idx]}"
         line_no=$((idx + 1))
 
-        # writing-claims:2 / :3 trailer detection (any line in body counts).
-        if [[ "$line" =~ ^[[:space:]]*Verified-by:[[:space:]]+ ]]; then
-            has_verified_by=1
-        fi
-
-        # Rule-citation execution guard (#282): citation is not compliance.
-        if grep -qE "$RULE_EXECUTED_RE" <<< "$line"; then
-            executed_id=$(sed -E 's/^[[:space:]]*Rule-executed:[[:space:]]+([^[:space:]]+).*/\1/' <<< "$line")
-            [[ -n "$executed_id" ]] && executed_rule_ids+="$executed_id "
-        fi
         local matches
-        matches=$(match_lines -oE "$RULE_ID_RE" <<< "$line") || return 2
-        while IFS= read -r cited_id; do
-            if [[ -n "$cited_id" ]]; then
-                rule_citation_lines+=("$line_no")
-                rule_citation_excerpts+=("$line")
-                rule_citation_ids+=("$cited_id")
-            fi
-        done <<< "$matches"
-
-        # writing-claims:2 / :3 claim detection (collect for end-of-message decision).
-        if grep -qiE "$COUNTABLE_RE" <<< "$line"; then
-            claim_lines+=("$line_no")
-            claim_excerpts+=("$line")
-        fi
-
         # writing-prose:1: AI-typographic Unicode characters anywhere in the message.
         check_typographic "$virtual_file" "$line_no" "$line"
 
@@ -333,24 +291,6 @@ scan_message_stdin() {
         fi
     done
 
-    # Rule-citation execution guard (#282): each cited rule ID needs a matching executed-artifact pointer.
-    if (( ${#rule_citation_lines[@]} > 0 )); then
-        local j cited
-        for (( j = 0; j < ${#rule_citation_lines[@]}; j++ )); do
-            cited="${rule_citation_ids[$j]}"
-            if [[ "$executed_rule_ids" != *" $cited "* ]]; then
-                emit "$virtual_file" "${rule_citation_lines[$j]}" "writing-claims-rule-citation-no-rule-executed($cited)" "${rule_citation_excerpts[$j]}"
-            fi
-        done
-    fi
-
-    # writing-claims:2 / :3 end-of-message decision: claims present without a Verified-by trailer.
-    if (( ${#claim_lines[@]} > 0 && has_verified_by == 0 )); then
-        local i
-        for (( i = 0; i < ${#claim_lines[@]}; i++ )); do
-            emit "$virtual_file" "${claim_lines[$i]}" "writing-claims-2-countable-claim-no-verified-by" "${claim_excerpts[$i]}"
-        done
-    fi
 }
 
 # --- Argument dispatch.
@@ -468,7 +408,7 @@ case "$mode" in
         ;;
 esac
 
-COVERAGE_NOTE='scanned: writing-prose:1-4 (stylistic; broader Unicode class), writing-code:2 (history references in code comments), writing-code:4 (Django ORM kwarg validation, same-file models; AST), writing-code:7 (silent error swallowing; AST), writing-code:8 (optional-import callsite guards; AST), writing-code:9 (silently-dropped parameters; AST scoped visitor), writing-code:15 (unbounded blocking I/O; AST, incl. Popen chains, Session/Client instance methods, invalid literal timeouts), writing-tests:1 (changed Python tests that cannot fail: no assertion, always-true assertion, patched subject; AST), writing-tests:3 (skip messages must be actionable), writing-tests:5 (untested named exception handlers, cross-file; AST), writing-claims:2 (countable claims need Verified-by trailer), rule citations in messages require Rule-executed evidence (#282), writing-releases:3 (deprecation messages need version+removal-keyword anchors; AST). Not mechanized (judgment-bound): writing-code:1/3/5/6, writing-tests:2/4, writing-tests:1 assertion strength, writing-claims:1/3, writing-releases:1/2.'
+COVERAGE_NOTE='scanned: writing-prose:1-4 (stylistic; broader Unicode class), writing-code:2 (history references in code comments), writing-code:4 (Django ORM kwarg validation, same-file models; AST), writing-code:7 (silent error swallowing; AST), writing-code:8 (optional-import callsite guards; AST), writing-code:9 (silently-dropped parameters; AST scoped visitor), writing-code:15 (unbounded blocking I/O; AST, incl. Popen chains, Session/Client instance methods, invalid literal timeouts), writing-tests:1 (changed Python tests that cannot fail: no assertion, always-true assertion, patched subject; AST), writing-tests:3 (skip messages must be actionable), writing-tests:5 (untested named exception handlers, cross-file; AST), writing-releases:3 (deprecation messages need version+removal-keyword anchors; AST). Not mechanized (judgment-bound): writing-code:1/3/5/6, writing-tests:2/4, writing-tests:1 assertion strength, writing-releases:1/2.'
 
 if [[ "$mode" == "range" ]]; then
     COVERAGE_NOTE='scanned: writing-tests:1 only (changed Python tests that cannot fail: no assertion, always-true assertion, patched subject). No other rule ran.'

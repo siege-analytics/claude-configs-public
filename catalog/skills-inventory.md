@@ -6,16 +6,14 @@ This report describes committed source evidence. Missing references or tests do 
 
 ## Summary
 
-- Source items: **201**
-- Characters: **2,471,968**
-- Estimated tokens: **618,068** (character/4 estimate)
-- Unknown owners: **197**
-- Unknown lifecycle states: **198**
-- Without tracked source references: **0**
-- Without heuristic test evidence: **103**
+- Source items: **155**
+- Characters: **1,686,339**
+- Estimated tokens: **421,639** (character/4 estimate)
+- Unknown owners: **151**
+- Unknown lifecycle states: **154**
+- Without tracked source references: **13**
+- Without heuristic test evidence: **90**
 - Duplicate rule IDs: **0**
-- Current build-rubric D/F grades: **156**
-- Quality grades: C: 4, D: 22, F: 134, unknown: 41
 
 ### By kind
 
@@ -24,56 +22,56 @@ This report describes committed source evidence. Missing references or tests do 
 | project-rule | 1 |
 | project-skill | 3 |
 | reference-shelf | 69 |
-| rule | 37 |
+| rule | 22 |
 | shelf-router | 15 |
-| skill | 76 |
+| skill | 45 |
 
 ### By proposed tier
 
 | Tier | Count | Characters | Est. tokens |
 |---|---:|---:|---:|
-| on-demand | 15 | 43,064 | 10,771 |
-| project | 4 | 56,054 | 14,015 |
+| on-demand | 15 | 42,960 | 10,745 |
+| project | 4 | 48,739 | 12,186 |
 | reference | 69 | 1,296,327 | 324,109 |
-| unclassified | 113 | 1,076,523 | 269,173 |
+| unclassified | 67 | 298,313 | 74,599 |
 
 ## Largest source items
 
 | Slug | Kind | Characters | Est. tokens | Source |
 |---|---|---:|---:|---|
-| `writing-code` | rule | 50,032 | 12,508 | `skills/_writing-code-rules.md` |
-| `stalled-session-recovery` | skill | 45,965 | 11,492 | `skills/stalled-session-recovery/SKILL.md` |
 | `shelves--top-design` | reference-shelf | 38,675 | 9,669 | `skills/shelves/design/top-design/SKILL.md` |
-| `writing-claims` | rule | 31,125 | 7,782 | `skills/_writing-claims-rules.md` |
 | `shelves--one-page-marketing` | reference-shelf | 30,696 | 7,674 | `skills/shelves/marketing/one-page-marketing/SKILL.md` |
 | `shelves--two-scoops-django` | reference-shelf | 30,310 | 7,578 | `skills/shelves/django/two-scoops-django/SKILL.md` |
-| `detect-ai-fingerprints` | skill | 29,763 | 7,441 | `skills/detect-ai-fingerprints/SKILL.md` |
 | `shelves--hundred-million-offers` | reference-shelf | 29,309 | 7,328 | `skills/shelves/sales/hundred-million-offers/SKILL.md` |
-| `writing-rules` | rule | 28,599 | 7,150 | `skills/_writing-rules-rules.md` |
 | `shelves--web-typography` | reference-shelf | 27,391 | 6,848 | `skills/shelves/design/web-typography/SKILL.md` |
-| `engagement-post-mortem` | skill | 26,713 | 6,679 | `skills/engagement-post-mortem/SKILL.md` |
-| `writing-tests` | rule | 26,322 | 6,581 | `skills/_writing-tests-rules.md` |
-| `siege-utilities--hostile-review` | project-skill | 26,088 | 6,522 | `projects/siege-utilities/skills/hostile-review/SKILL.md` |
 | `shelves--high-performance-django` | reference-shelf | 25,890 | 6,473 | `skills/shelves/django/high-performance-django/SKILL.md` |
 | `shelves--contagious` | reference-shelf | 25,741 | 6,436 | `skills/shelves/marketing/contagious/SKILL.md` |
 | `shelves--django-design-patterns` | reference-shelf | 25,160 | 6,290 | `skills/shelves/django/django-design-patterns/SKILL.md` |
 | `shelves--obviously-awesome` | reference-shelf | 24,799 | 6,200 | `skills/shelves/strategy/obviously-awesome/SKILL.md` |
 | `shelves--negotiation` | reference-shelf | 24,710 | 6,178 | `skills/shelves/sales/negotiation/SKILL.md` |
 | `shelves--ios-hig-design` | reference-shelf | 24,657 | 6,165 | `skills/shelves/design/ios-hig-design/SKILL.md` |
-| `session-coordination` | rule | 24,466 | 6,117 | `skills/_session-coordination-rules.md` |
-| `commit` | skill | 24,458 | 6,115 | `skills/commit/SKILL.md` |
 | `shelves--37signals-way` | reference-shelf | 24,449 | 6,113 | `skills/shelves/team/37signals-way/SKILL.md` |
 | `shelves--data-intensive` | reference-shelf | 23,688 | 5,922 | `skills/shelves/systems-architecture/data-intensive/SKILL.md` |
-| `hostile-review` | skill | 23,661 | 5,916 | `skills/hostile-review/SKILL.md` |
 | `shelves--cro-methodology` | reference-shelf | 22,720 | 5,680 | `skills/shelves/marketing/cro-methodology/SKILL.md` |
+| `siege-utilities--review` | project-skill | 21,931 | 5,483 | `projects/siege-utilities/skills/review/SKILL.md` |
+| `shelves--mom-test` | reference-shelf | 21,794 | 5,449 | `skills/shelves/product/mom-test/SKILL.md` |
+| `shelves--refactoring-patterns` | reference-shelf | 21,460 | 5,365 | `skills/shelves/engineering-principles/refactoring-patterns/SKILL.md` |
+| `shelves--release-it` | reference-shelf | 21,091 | 5,273 | `skills/shelves/systems-architecture/release-it/SKILL.md` |
+| `shelves--software-design-philosophy` | reference-shelf | 21,036 | 5,259 | `skills/shelves/engineering-principles/software-design-philosophy/SKILL.md` |
+| `shelves--jobs-to-be-done` | reference-shelf | 20,770 | 5,193 | `skills/shelves/product/jobs-to-be-done/SKILL.md` |
+| `shelves--clean-architecture` | reference-shelf | 20,733 | 5,184 | `skills/shelves/engineering-principles/clean-architecture/SKILL.md` |
+| `shelves--tufte-data-viz` | reference-shelf | 20,678 | 5,170 | `skills/shelves/storytelling/tufte-data-viz/SKILL.md` |
+| `shelves--inspired-product` | reference-shelf | 20,428 | 5,107 | `skills/shelves/product/inspired-product/SKILL.md` |
+| `shelves--influence-psychology` | reference-shelf | 20,411 | 5,103 | `skills/shelves/sales/influence-psychology/SKILL.md` |
+| `shelves--storybrand-messaging` | reference-shelf | 20,125 | 5,032 | `skills/shelves/marketing/storybrand-messaging/SKILL.md` |
 
 ## Evidence gaps
 
-- Unclassified tier: 113
-- Unknown owners: 197
-- Unknown lifecycle: 198
-- No tracked source references: 0
-- No heuristic test evidence: 103
+- Unclassified tier: 67
+- Unknown owners: 151
+- Unknown lifecycle: 154
+- No tracked source references: 13
+- No heuristic test evidence: 90
 
 These are Phase 1 inputs, not automatic retirement decisions.
 

@@ -7,7 +7,7 @@ paths: "src/**/*.py,siege_utilities/**/*.py,pyproject.toml,setup.cfg,CHANGELOG.m
 
 # Python Library API Evolution
 
-Apply whenever changing anything a consumer could import, call, or depend on. See [reference.md](reference.md) for deprecation-warning templates, SemVer/CalVer comparison, and BC-break audit scripts.
+Apply whenever changing anything a consumer could import, call, or depend on.
 
 ## Step 1: What counts as "public"?
 

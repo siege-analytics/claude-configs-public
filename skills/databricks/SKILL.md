@@ -7,7 +7,7 @@ paths: "**/notebooks/**/*.py,**/*.ipynb,**/bundle.yml,**/databricks.yml,**/jobs/
 
 # Databricks
 
-Apply when working with the Databricks platform -- notebooks, jobs, DLT pipelines, Unity Catalog, clusters. See [reference.md](reference.md) for DAB (Databricks Asset Bundle) templates, DLT patterns, and cost recipes.
+Apply when working with the Databricks platform -- notebooks, jobs, DLT pipelines, Unity Catalog, clusters.
 
 Draws from:
 - **Databricks Well-Architected Framework** (databricks.com/blog -- 2024/25 refresh) -- current canonical guide

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Deterministically select task/project skills from the compact resolver manifest."""
 from __future__ import annotations
-import argparse, importlib.util, json, os, re, subprocess, sys
+import argparse,  json, os, re, subprocess, sys
 from pathlib import Path, PurePosixPath
 from typing import Any
 sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull  # Installed package bytes are checked (#1943).
 ROOT=Path(__file__).resolve().parents[1]
 SHELF_PREFIX="shelves"
-TICKET_ACTIONS={"create-ticket","update-ticket","close-ticket"}
 # This legacy slug is diagnostic-only until an exact project policy exists.
 DIAGNOSTIC_ONLY={"ci-billing-failure-merge"}
 MAX_SELECTED_ITEMS=12
@@ -145,11 +144,6 @@ def validate_manifest(manifest:dict[str,Any],known:dict[str,Any])->None:
 
 def select(manifest:dict[str,Any],inventory:dict[str,Any],prompt:str,repo:str="")->dict[str,Any]:
     known,typed=inventory_maps(inventory);validate_manifest(manifest,known)
-    composition=None
-    if "procedure_composition" in manifest:
-        spec=importlib.util.spec_from_file_location("procedure_composition",Path(__file__).with_name("procedure_composition.py"))
-        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-        composition=module.graph_from_manifest(manifest,inventory,norm_repo(repo))
     # An explicit task/code heading owns its next line; unrelated lines remain
     # separate clauses so README notes cannot borrow an earlier action verb.
     prompt=re.sub(r"(?im)^\s*(implement(?: the following)?|review this code|write the following|analyze the following)\s*:\s*\n",r"\1: ",prompt)
@@ -179,25 +173,17 @@ def select(manifest:dict[str,Any],inventory:dict[str,Any],prompt:str,repo:str=""
     # Slash commands are untyped: keep the deterministic route/default winner.
     explicit_refs.update(("untyped",slug) for slug in re.findall(r"(?<!\S)/([a-z0-9-]+)(?!\S)",text))
     rejected_explicit=[]
-    explicit_actions=set()
     for kind,slug in sorted(explicit_refs):
         item=known.get(slug) if kind=="untyped" else typed.get((kind,slug))
-        if composition and kind in ("untyped","skill") and slug in composition.aliases:
-            effective=composition.resolve([slug])["selected"][0]["slug"]
-            item={**known[effective],"slug":slug}
         is_shelf=item is not None and (slug.startswith(SHELF_PREFIX) or item["kind"].startswith("shelf"))
         is_wrong_project=item is not None and item["kind"].startswith("project") and slug not in permitted_project_slugs
-        if composition and item is not None and item.get("project")==composition.project:
-            is_wrong_project=False
         if item is not None and not is_shelf and not is_wrong_project:
             matches.append((1000,"explicit",item,["explicit-slug"]))
-            if slug in TICKET_ACTIONS:explicit_actions.add(slug)
             # Stacks are assigned to the concrete kind: a rule token with the
             # same slug as a skill must not inherit the skill's prerequisites.
-            if known.get(slug) is item and not (composition and typed_kind(item["kind"])=="skill"):
+            if known.get(slug) is item:
                 for dependency in manifest.get("explicit_stacks",{}).get(slug,[]):
                     matches.append((999,"explicit-prerequisite",known[dependency],[f"prerequisite:{slug}"]))
-            if slug in TICKET_ACTIONS:matches.append((999,"explicit-ticket-guard",known["ticket-guard"],["ticket-action-prerequisite"]))
         else:
             rejected_explicit.append(slug)
     for route in manifest["routes"]:
@@ -218,8 +204,6 @@ def select(manifest:dict[str,Any],inventory:dict[str,Any],prompt:str,repo:str=""
     for route in matched_routes:
         if route.get("exclusive_group"):groups.setdefault(route["exclusive_group"],[]).append(route["id"])
     conflicts={group:sorted(ids) for group,ids in groups.items() if len(ids)>1}
-    routed_actions={slug for route in matched_routes if route.get("exclusive_group")=="ticket-action" for slug in route["skills"] if slug in TICKET_ACTIONS}
-    if len(routed_actions|explicit_actions)>1:conflicts["ticket-action"]=sorted(routed_actions|explicit_actions)
     if conflicts:
         return {"schema_version":1,"state":"ambiguous","kernel":manifest["kernel"],"project":project_id,"selected":[],"diagnostic":f"ambiguous routes: {conflicts}"}
     selected={}
@@ -227,8 +211,6 @@ def select(manifest:dict[str,Any],inventory:dict[str,Any],prompt:str,repo:str=""
         slug=item["slug"]
         if item["kind"].startswith("shelf") or slug.startswith(SHELF_PREFIX): raise ValueError(f"shelf cannot auto-select: {slug}")
         source=item.get("source_path",f"{typed_kind(item['kind'])}:{slug}")
-        if composition and typed_kind(item['kind'])=="skill":
-            source=f"composition:{slug}"
         selected.setdefault(source,{
             "slug":slug,
             "source_path":item.get("source_path","unknown"),
@@ -239,17 +221,6 @@ def select(manifest:dict[str,Any],inventory:dict[str,Any],prompt:str,repo:str=""
             "_item":item,
         })
     selected_items=list(selected.values())
-    if composition:
-        skill_rows=[row for row in selected_items if typed_kind(row["_item"]["kind"])=="skill"]
-        # Resolve before the final content budget, and use the same graph as
-        # package links. All routes, aliases and prerequisite edges converge.
-        requests=[row["slug"] for row in skill_rows]
-        by_request={row["slug"]:row for row in skill_rows}
-        composed=[]
-        for entry in composition.resolve(requests)["selected"]:
-            first=by_request[entry["requested_by"][0]]
-            composed.append({**first,**entry,"_item":typed[("skill",entry["slug"])]})
-        selected_items=composed+[row for row in selected_items if typed_kind(row["_item"]["kind"])=="rule"]
     # Explicit selection is discovery, never permission to bypass protected CI.
     # The legacy billing skill is retained only as a non-authorizing diagnostic.
     diagnostic_only=sorted({item["slug"] for item in selected_items}&DIAGNOSTIC_ONLY)
@@ -272,7 +243,7 @@ def select(manifest:dict[str,Any],inventory:dict[str,Any],prompt:str,repo:str=""
             ),
         }
     state="matched" if selected_items else "unknown"
-    diagnostic=("no task route matched; matched project context only" if composition else "no route matched; kernel only") if state=="unknown" else f"{len(selected_items)} capability item(s) selected"
+    diagnostic="no route matched; kernel only" if state=="unknown" else f"{len(selected_items)} capability item(s) selected"
     if diagnostic_only:diagnostic+=f"; diagnostic-only (no merge authorization): {','.join(diagnostic_only)}"
     if rejected_explicit:diagnostic+=f"; rejected explicit slugs: {','.join(rejected_explicit)}"
     return {
@@ -296,36 +267,6 @@ def runtime_file(root:Path,relative:str)->Path:
     if not current.is_file():raise ValueError("unreadable runtime path: "+relative)
     return current
 
-def composed_resident(root:Path,manifest:dict[str,Any],result:dict[str,Any],repo:str)->str:
-    """Check installed composition consistency, never package authenticity.
-
-    Content comes from the already selected package. A receipt or matching
-    digest cannot authorize an operation or establish a live host capability.
-    The mandatory canonical kernel is emitted separately by the prompt hook.
-    """
-    if manifest.get("kernel")!="skills/RESIDENT.md" or "procedure_composition" not in manifest:
-        raise ValueError("unsupported composed resident path or missing composition")
-    config=manifest["procedure_composition"]
-    receipt=json.loads(runtime_file(root,"composition.json").read_bytes())
-    project=result.get("project")
-    if not project or project!=config["project"] or project!=receipt["project"]:
-        raise ValueError("resident project differs from selected composition")
-    if norm_repo(repo)!=config["identity"] or config["identity"]!=receipt["identity"]:
-        raise ValueError("resident repository identity differs from target")
-    resident=receipt["resident"]
-    if (receipt.get("authorization_effect")!="none" or receipt.get("evidence_state")!="configured"
-        or resident.get("authorization_effect")!="none" or resident.get("project")!=project):
-        raise ValueError("resident receipt is not non-authorizing configured content")
-    content=runtime_file(root,"skills/RESIDENT.md").read_bytes()
-    if len(content)>MAX_RESIDENT_BYTES:raise ValueError("composed resident exceeds runtime byte budget")
-    rendered=resident["rendered"]
-    if not isinstance(rendered,str) or not rendered or content!=rendered.encode("utf-8"):
-        raise ValueError("resident bytes differ from composition receipt")
-    if (type(resident["characters"]) is not int or resident["characters"]!=len(rendered)
-        or type(resident["estimated_tokens"]) is not int or resident["estimated_tokens"]!=(len(rendered)+3)//4):
-        raise ValueError("resident size differs from composition receipt")
-    return rendered
-
 def render_hook_result(root:Path,manifest:dict[str,Any],result:dict[str,Any],repo:str,mode:str)->str:
     """Render one fully checked load set; failures cannot emit partial content."""
     state=result["state"]
@@ -333,26 +274,14 @@ def render_hook_result(root:Path,manifest:dict[str,Any],result:dict[str,Any],rep
         raise ValueError("invalid selector state")
     selected=result.get("selected",[])
     resolved=[(item,runtime_file(root,item.get("load_path",item.get("source_path","unknown")))) for item in selected]
-    kernel=manifest.get("kernel")
-    if kernel not in {"skills/KERNEL.md","skills/RESIDENT.md"}:
-        raise ValueError("unsupported resident path")
-    if "procedure_composition" in manifest and kernel!="skills/RESIDENT.md":
-        raise ValueError("composed package is missing its resident binding")
-    resident=None
-    if kernel=="skills/RESIDENT.md" and state in {"matched","unknown"}:
-        resident=composed_resident(root,manifest,result,repo)
     label="candidate" if mode=="canary" else "load"
     action="Canary mode: report candidates but do not load them automatically." if mode=="canary" else "Read each selected skill before acting."
     lines=[]
-    if resident is not None and mode!="canary":
-        lines.extend(["<project-resident>",resident,"</project-resident>"])
     lines.extend(["<progressive-load-set>","state: "+state,"project: "+str(result.get("project") or "none")])
-    if resident is not None:
-        lines.append("resident-"+label+": skills/RESIDENT.md")
     for item,path in resolved:
         lines.append("%s: %s | path=%s | source=%s | route=%s | reasons=%s"%(label,item["slug"],path,item.get("source_path","unknown"),item["route"],",".join(item["reasons"])))
     lines.extend(["diagnostic: "+result["diagnostic"],action,
-                  "Unknown task routing loads no task skills; only an independently matched composed project may supply resident context. Ambiguous or invalid selection means kernel only; do not load the full library.",
+                  "Unknown task routing loads no task skills; ambiguous or invalid selection means kernel only; do not load the full library.",
                   "Reference shelves never self-select and may load only through an active skill's declared reference.","</progressive-load-set>"])
     return "\n".join(lines)
 
@@ -371,8 +300,6 @@ def main()->int:
             if a.inventory.exists() or a.inventory.is_symlink():
                 runtime_file(ROOT,a.inventory.relative_to(ROOT).as_posix())
         manifest=json.loads(a.manifest.read_text())
-        if a.render_hook and "procedure_composition" in manifest:
-            runtime_file(ROOT,a.inventory.relative_to(ROOT).as_posix())
         if a.inventory.is_file():
             inventory=json.loads(a.inventory.read_text())
         else:

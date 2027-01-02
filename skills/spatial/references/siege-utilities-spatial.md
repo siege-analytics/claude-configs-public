@@ -268,14 +268,12 @@ For any of these, write directly in the appropriate engine:
 
 For the engine-specific SU-interop maps:
 
-- [`coding/postgis/references/siege-utilities-postgis.md`](../../coding/postgis/references/siege-utilities-postgis.md)
-- [`coding/geopandas/references/siege-utilities-geopandas.md`](../../coding/geopandas/references/siege-utilities-geopandas.md)
-- [`coding/sedona/references/siege-utilities-sedona.md`](../../coding/sedona/references/siege-utilities-sedona.md)
-- [`coding/duckdb-spatial/references/siege-utilities-duckdb-spatial.md`](../../coding/duckdb-spatial/references/siege-utilities-duckdb-spatial.md)
+- [`coding/postgis/references/siege-utilities-postgis.md`](../../postgis/references/siege-utilities-postgis.md)
+- [`coding/geopandas/references/siege-utilities-geopandas.md`](../../geopandas/references/siege-utilities-geopandas.md)
+- [`coding/sedona/references/siege-utilities-sedona.md`](../../sedona/references/siege-utilities-sedona.md)
+- [`coding/duckdb-spatial/references/siege-utilities-duckdb-spatial.md`](../../duckdb-spatial/references/siege-utilities-duckdb-spatial.md)
 
 ## The check-before-write workflow
-
-Per [rule:siege-utilities]:
 
 1. **Reach for SU first.** Most spatial tasks have a SU function.
 2. **If SU almost does it but doesn't:** evaluate whether the gap is generic (every Siege project would benefit) or project-specific.

@@ -302,7 +302,7 @@ For ML training, **pull engineered features into a single-node Python frame**. D
 - [`spatial-weights.md`](spatial-weights.md) -- W matrix construction (foundation for neighbor aggregates)
 - [`spatial-statistics.md`](spatial-statistics.md) -- diagnostic tests (Moran's I on residuals)
 - [`siege-utilities-spatial.md`](siege-utilities-spatial.md) -- SU helpers for boundary / density data sourcing
-- [`coding/postgis/references/spatial-joins-performance.md`](../../../coding/postgis/references/spatial-joins-performance.md) -- PostGIS-side feature engineering with `ST_DWithin`
+- [`coding/postgis/references/spatial-joins-performance.md`](../../postgis/references/spatial-joins-performance.md) -- PostGIS-side feature engineering with `ST_DWithin`
 
 ## Citation
 

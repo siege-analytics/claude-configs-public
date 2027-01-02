@@ -74,8 +74,7 @@ def main():
         with patch.object(M, "gh", side_effect=fake_gh):
             assert M.main([owner, repo, "123"]) == 1 and not replies
     source = (ROOT / "skills/ci-billing-failure-merge/SKILL.md").read_text()
-    assert "gh pr merge --admin" in source and "Do not issue" in source
-    assert "standing" in source and "out-of-scope" in source and "specific PR" in source
+    assert "do not use `--admin`" in source and "not permission" in source
     implementation = (ROOT / "scripts/ci/verify-billing-block.py").read_text()
     assert '"gh", *args' in implementation
     assert "gh pr merge" not in implementation

@@ -20,7 +20,7 @@ RUNTIME_FILES = (
 EXACT_REPO = "git@github.com:siege-analytics/siege_utilities.git"
 PROJECT_SOURCES = {
     "projects/siege-utilities/_rules.md",
-    "projects/siege-utilities/skills/hostile-review/SKILL.md",
+    "projects/siege-utilities/skills/review/SKILL.md",
     "projects/siege-utilities/skills/notebook-impact/SKILL.md",
     "projects/siege-utilities/skills/error-path-tests/SKILL.md",
 }

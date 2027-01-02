@@ -1,27 +1,6 @@
 {
   "schema_version": 1,
   "source_to_tests": {
-    "bin/build.py": [
-      "bin/_test/package_generation_test.py",
-      "bin/_test/project_composition_test.py"
-    ],
-    "bin/kernel-budget.py": [
-      "bin/_test/kernel_budget_test.py",
-      "bin/_test/kernel_budget_handlers_test.py"
-    ],
-    "bin/validate-hooks.py": [
-      "bin/_test/gate_contract_test.py"
-    ],
-    "bin/validate-local.py": [
-      "bin/_test/local_validation_test.py"
-    ],
-    "scripts/canary/craft-backend-canary.py": [
-      "bin/_test/craft_backend_canary_test.py"
-    ],
-    "scripts/ci/protected-policy-range.py": [
-      "bin/_test/protected_policy_test.py",
-      "bin/_test/provider_event_test.py"
-    ],
     "bin/install-codex.py": [
       "bin/_test/codex_installer_test.py"
     ],
@@ -31,14 +10,8 @@
     "hooks/lib/craft-settings-router.py": [
       "bin/_test/craft_hook_router_test.py"
     ],
-    "bin/progressive-loading-metrics.py": [
-      "bin/_test/inline_delivery_test.py"
-    ],
     "skills/detect-ai-fingerprints/scan_ast.py": [
       "bin/_test/scanner_source_test.py"
-    ],
-    "hooks/guard.py": [
-      "hooks/_test/guard_test.py"
     ]
   }
 }

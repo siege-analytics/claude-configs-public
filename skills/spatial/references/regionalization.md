@@ -201,7 +201,7 @@ The algorithm doesn't tell you whether the output is *good*. Always:
 - [`spatial-weights.md`](spatial-weights.md) -- W matrix construction (regionalization needs contiguity W)
 - [`spatial-statistics.md`](spatial-statistics.md) §7 -- DBSCAN and other non-spatial clustering (the alternative when contiguity isn't required)
 - [`spatial-feature-engineering.md`](spatial-feature-engineering.md) -- building the similarity attributes that drive regionalization
-- [`coding/postgis/references/spatial-joins-performance.md`](../../../coding/postgis/references/spatial-joins-performance.md) -- `ST_Subdivide` for fast adjacency builds
+- [`coding/postgis/references/spatial-joins-performance.md`](../../postgis/references/spatial-joins-performance.md) -- `ST_Subdivide` for fast adjacency builds
 
 ## Citation
 

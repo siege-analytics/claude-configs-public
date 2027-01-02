@@ -19,7 +19,7 @@ LISTED = json.loads((ROOT / 'hooks/permitted-refusals.json').read_text())
 SNIPPET = json.loads((ROOT / 'hooks/settings-snippet.json').read_text())
 CORPUS = json.loads((ROOT / 'hooks/_test/guard_corpus.json').read_text())
 # Every file that can refuse: the guard, and the two launchers that start it.
-LAUNCHERS = ('hooks/lib/craft-settings-router.py', 'bin/project-settings-bootstrap.py', 'bin/native_git.py')
+LAUNCHERS = ('hooks/lib/craft-settings-router.py', 'bin/project-settings-bootstrap.py')
 HEAD = 'a' * 40
 FAKE_GH = '''#!/bin/sh
 case "$*" in
@@ -46,7 +46,7 @@ def refusal_lines():
                          r'|BLOCKED|raise Refused', re.I)
     for path in [*(ROOT / 'hooks').rglob('*'), *(ROOT / '.githooks').iterdir()]:
         name = path.relative_to(ROOT).as_posix()
-        if path.is_file() and '_test/' not in name and path.suffix in {'.sh', '.py', ''} and not name.startswith('hooks/create-ticket/'):
+        if path.is_file() and '_test/' not in name and path.suffix in {'.sh', '.py', ''}:
             for line in path.read_text().splitlines():
                 if pattern.search(line):
                     yield name, line

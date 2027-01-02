@@ -188,6 +188,6 @@ For point data, validation is essentially free.
 
 - [`crs-is-meaning.md`](crs-is-meaning.md) -- pairs: validate CRS *and* geometry at the boundary
 - [`bbox-pre-filter.md`](bbox-pre-filter.md) -- invalid geometries can have wrong bounding boxes; pre-filter results may be wrong
-- [`../../coding/postgis/references/pitfalls.md`](../../../coding/postgis/references/pitfalls.md) -- PostGIS-specific validity debugging
-- [`../../coding/geopandas/references/pitfalls.md`](../../../coding/geopandas/references/pitfalls.md) -- GeoPandas equivalent
-- [`../../coding/sedona/references/pitfalls.md`](../../../coding/sedona/references/pitfalls.md) -- Sedona equivalent
+- [`../../../postgis/references/pitfalls.md`](../../../postgis/references/pitfalls.md) -- PostGIS-specific validity debugging
+- [`../../../geopandas/references/pitfalls.md`](../../../geopandas/references/pitfalls.md) -- GeoPandas equivalent
+- [`../../../sedona/references/pitfalls.md`](../../../sedona/references/pitfalls.md) -- Sedona equivalent

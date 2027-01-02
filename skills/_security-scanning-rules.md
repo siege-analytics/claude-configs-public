@@ -8,9 +8,9 @@ Apply these standards when writing or reviewing Python code for security.
 
 ## Static analysis with Bandit
 
-- Run Bandit on every PR. A new high-severity finding blocks merge.
+- Run Bandit on every PR. Fix a new high-severity finding before merging.
 - Configure Bandit in `pyproject.toml` under `[tool.bandit]`. Exclude test files from high-severity enforcement but still scan them for credential leaks.
-- Maintain a baseline of known findings. New code must not introduce new findings. Existing findings are tracked as debt with tickets.
+- Maintain a baseline of known findings. New code must not introduce new findings. Fix old ones as you meet them.
 
 ## Injection prevention
 

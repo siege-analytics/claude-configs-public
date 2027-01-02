@@ -3,8 +3,6 @@
 # are in hooks/permitted-refusals.json.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-if [[ "${1:-}" == "--selected" && -f "$ROOT/bin/native_git.py" ]]; then
-    shift
-    exec python3 -B "$ROOT/bin/native_git.py" commit-msg -- "$@"
-fi
+# Repositories registered by an older installer still pass this word before the file.
+if [[ "${1:-}" == --selected && $# -gt 1 ]]; then shift; fi
 exec python3 -B "$ROOT/hooks/guard.py" commit-msg "$@"

@@ -29,7 +29,6 @@ DELIVERY_FILE="$(mktemp "${TMPDIR:-/tmp}/craft-hook-output.XXXXXX" 2>/dev/null)"
   DELIVERY_FILE="$(mktemp /tmp/craft-hook-output.XXXXXX 2>/dev/null)" || note_delivery
 trap 'rm -f -- "$DELIVERY_FILE"' EXIT
 trap 'note_delivery' ERR
-COMPOSED_ENVELOPE=0
 {
 MODE="${CLAUDE_PROGRESSIVE_LOADING:-on}"
 if [[ "$MODE" == "off" || "$MODE" == "kernel-only" ]]; then
@@ -55,12 +54,7 @@ else
   [[ "$MODE" != "canary" ]] || RENDER_MODE="canary"
   # One interpreter per prompt: the selector reads prompt and cwd from the
   # payload itself. Interpreter startup dominates this hook's latency (#1064).
-  if RESULT="$(printf '%s' "$PAYLOAD" | python3 "$SELECTOR" --payload-stdin --render-hook --mode "$RENDER_MODE" 2>/dev/null)"; then
-    # This leading envelope is emitted only after resident identity/bytes validate.
-    if [[ "$RESULT" == '<project-resident>'$'\n'* ]]; then COMPOSED_ENVELOPE=1; fi
-  else
-    RESULT=""
-  fi
+  RESULT="$(printf '%s' "$PAYLOAD" | python3 "$SELECTOR" --payload-stdin --render-hook --mode "$RENDER_MODE" 2>/dev/null)" || RESULT=""
   cat <<EOF
 <skill-kernel mode="$MODE">
 $(cat "$KERNEL")
@@ -73,16 +67,9 @@ EOF
   fi
 fi
 
-# Preparation notes are optional task context, not prompt-time edit prerequisites.
-
 } > "$DELIVERY_FILE"
 DELIVERY_BYTES="$(LC_ALL=C wc -c < "$DELIVERY_FILE")"
-DELIVERY_LIMIT=10000
-# The checked composed resident has an existing 80000-byte budget of its own.
-if [[ "$COMPOSED_ENVELOPE" == 1 ]]; then DELIVERY_LIMIT=$((10000 + 80000)); fi
-if [[ "$DELIVERY_BYTES" -ge "$DELIVERY_LIMIT" ]]; then
-  # Required composed context must never be silently replaced by generic policy.
-  if [[ "$COMPOSED_ENVELOPE" == 1 ]]; then note_delivery; fi
+if [[ "$DELIVERY_BYTES" -ge 10000 ]]; then
   {
     printf '%s\n' '<skill-kernel mode="kernel-only">'
     cat "$CANONICAL_KERNEL"

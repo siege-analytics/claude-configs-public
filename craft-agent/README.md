@@ -158,10 +158,6 @@ Temporary lookalike bundle paths are rejected. Standalone spoofed markers, unava
 and unrecognized mixed-marker hosts retain fail-closed blocking. Other host
 forms need equivalent observed ancestry support before claiming recovery parity.
 
-The registry manifest must be installed at `hooks/enforcement-manifest.json`.
-The root copy is retained for audit consumers, but does not satisfy runtime
-lookup. The verifier checks this deployment boundary explicitly.
-
 CA 0.15.9 does not execute agent-event automation actions such as `PreToolUse`
 or `Stop`; scripts/webhooks are available only on supported automation events.
 Push-time gates that need a hard block therefore run as native Git hooks.

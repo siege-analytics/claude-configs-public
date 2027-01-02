@@ -10,14 +10,10 @@ Generate focused tests for changed failure behavior in the `siege_utilities` pac
 
 ## When to use
 
-- After a hostile review flags missing error-path tests (SU-4b violation)
+- After a review flags missing error-path tests (SU-4b violation)
 - When adding or changing an `except` handler or public failure behavior
 - When backfilling error-path coverage for an existing module
 - When focused tests or relevant branch coverage show changed failure behavior is not exercised
-
-## Background
-
-Round 7 hostile review (2026-05-28) found 10 real bugs that survived 6 prior review rounds because 90% of the 380-test suite only exercised happy paths. The bugs lived in error paths that no test ever reached. This skill codifies the 8 test patterns identified during that round to prevent recurrence.
 
 ## Test file naming convention
 
@@ -258,6 +254,6 @@ The test induces the exact exception class (`ConnectionError`, a subclass of `Re
 
 - `[skill:test-coverage-audit]` — the audit procedure this skill builds on
 - `[rule:writing-tests]` writing-tests:5 — shared requirements for new or changed exception handlers
-- `[skill:hostile-review]` — Priority 4 (SU-4b) uses this skill's output
+- `[skill:siege-utilities--review]` lists the other checks
 - Project rule SU-4b in `_rules.md` — the project-specific error-path coverage requirement
 - Project rule SU-1 in `_rules.md` — errors are not data; the principle that motivates most of these tests

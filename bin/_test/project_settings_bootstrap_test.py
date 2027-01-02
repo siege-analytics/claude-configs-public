@@ -663,8 +663,7 @@ class CanonicalCLI(unittest.TestCase):
         anchor = json.loads(b.anchor_path(self.home, b.common_directory(self.repo)).read_text())
         self.assertEqual(anchor['binding']['identity'], 'github.com/siege-analytics/claude-configs-public')
         policy = json.loads((self.package / 'core-authoring-policy.json').read_text())
-        self.assertEqual(policy['resolved']['project'], 'claude-configs-public')
-        self.assertEqual(policy['resolved']['organization_profile'], 'strict-release')
+        self.assertEqual(policy['identity'], 'github.com/siege-analytics/claude-configs-public')
         canonical = json.loads((self.package / 'compatibility/hooks/settings-snippet.json').read_text())
         canonical.pop('_comment_', None)
         for groups in canonical['hooks'].values():
@@ -673,7 +672,6 @@ class CanonicalCLI(unittest.TestCase):
                     hook['command'] = hook['command'].replace('/path/to/claude-configs-public/', '${package}/compatibility/')
         self.assertEqual(json.loads((self.package / 'hooks/settings-snippet.json').read_text()), canonical)
         self.assertLessEqual(set(canonical['hooks']), set(b.EVENTS))
-        self.assertFalse((self.package / 'selected-registration.json').exists())
         # Enrollment has no project-controlled identity/profile/command selector.
         refused = subprocess.run([sys.executable, '-B', str(self.source / 'bin/core-authoring-profile.py'), 'install',
                                   *self.arguments(self.repo), '--identity', 'foreign/repository'],
@@ -695,8 +693,8 @@ class CanonicalCLI(unittest.TestCase):
         self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
         self.assertIn('no shared Core history', refused.stderr)
         # A real second-parent subtree import shares history but not root identity.
-        for name in ('bin/build.py', 'hooks/settings-snippet.json', 'catalog/effective-policy.json',
-                     'bundles/siege/policy-inputs.json'):
+        for name in ('bin/build.py', 'hooks/settings-snippet.json', 'hooks/guard.py',
+                     'hooks/permitted-refusals.json'):
             destination = foreign / 'vendor/siege' / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(self.source / name, destination)

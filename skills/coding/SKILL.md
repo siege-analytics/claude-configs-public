@@ -27,7 +27,7 @@ Use this as a navigation guide after identifying the language and framework. `ca
 | `*.go` | Go conventions | Go guide (not currently a published skill) |
 | `*.py` with pipeline/fetch/job/schedule context, Rundeck YAML, Airflow DAGs | Pipeline job pattern | [skill:pipeline-jobs] |
 
-A rule is not a skill: TypeScript and Rust have rule-only slugs, Vue has a skill-only slug, and Python, React and DRF each have both. `[rule:react]` selects `skills/_react-rules.md`; `[skill:react]` selects `skills/react/SKILL.md`. Typed tokens reject the wrong namespace (for example `[skill:rust]` or `[rule:vue]`). `/react` and prose routes use the deterministic default skill. Selections expose `source_path`, and both kinds count separately toward the budget when selected together. Do not infer a QML project from this navigation table.
+A rule is not a skill: TypeScript and Rust have rule-only slugs, Vue has a skill-only slug, and Python, React and DRF each have both. `[rule:react]` selects `skills/_react-rules.md`; `[skill:react]` selects `skills/react/SKILL.md`. `/react` and prose routes use the deterministic default skill. Selections expose `source_path`, and both kinds count separately toward the budget when selected together. Do not infer a QML project from this navigation table.
 
 ## Rules
 
@@ -36,7 +36,7 @@ A rule is not a skill: TypeScript and Rust have rule-only slugs, Vue has a skill
 3. **Specificity wins.** When a framework sub-skill and the general language sub-skill conflict, the framework sub-skill takes precedence.
 4. **Reference files load on demand.** Each sub-skill may have a `reference.md`. Load it only when the sub-skill directs you to consult it for the current task.
 5. **Conventions always apply.** Every skill that writes a commit reads `_output-rules.md` first (at skills root).
-6. **Tests and docs ship with code.** Regardless of language, every PR that changes code also ships tests for the change and updates user-facing documentation (README, docs tree, CHANGELOG, or module guide) when public behavior changes. No "tests coming later" and no "docs coming later" PRs. See the language-specific sub-skill for format conventions and [rule:definition-of-done] for the full done criteria.
+6. **Tests and docs ship with code.** Regardless of language, every PR that changes code also ships tests for the change and updates user-facing documentation (README, docs tree, CHANGELOG, or module guide) when public behavior changes. No "tests coming later" and no "docs coming later" PRs. See the language-specific sub-skill for format conventions.
 
 ## Gotchas
 

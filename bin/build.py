@@ -20,7 +20,6 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import shutil
 import stat
 import subprocess
@@ -37,49 +36,6 @@ from typing import Optional
 # import a deliberately isolated copy of build.py to inspect pure discovery
 # functions; that copy does not contain runtime siblings and must remain
 # importable until a contract-dependent build function is actually called.
-GATE_CONTRACT_SOURCE = Path("catalog/gate-contracts.json")
-_GATE_CONTRACT = None
-_EFFECTIVE_POLICY = None
-
-
-def _gate_contract_module():
-    global _GATE_CONTRACT
-    if _GATE_CONTRACT is None:
-        spec = importlib.util.spec_from_file_location(
-            "gate_contract", Path(__file__).resolve().with_name("gate_contract.py")
-        )
-        if spec is None or spec.loader is None:
-            raise ImportError("cannot load bin/gate_contract.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        _GATE_CONTRACT = module
-    return _GATE_CONTRACT
-
-
-def load_contract(*args, **kwargs):
-    return _gate_contract_module().load_contract(*args, **kwargs)
-
-
-def load_fixtures(*args, **kwargs):
-    return _gate_contract_module().load_fixtures(*args, **kwargs)
-
-
-def contract_digest(*args, **kwargs):
-    return _gate_contract_module().contract_digest(*args, **kwargs)
-
-
-def _effective_policy_module():
-    global _EFFECTIVE_POLICY
-    if _EFFECTIVE_POLICY is None:
-        spec = importlib.util.spec_from_file_location(
-            "effective_policy", Path(__file__).resolve().with_name("effective_policy.py")
-        )
-        if spec is None or spec.loader is None:
-            raise ImportError("cannot load bin/effective_policy.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        _EFFECTIVE_POLICY = module
-    return _EFFECTIVE_POLICY
 
 
 _FRONTMATTER_VALIDATION = None
@@ -99,18 +55,9 @@ def _frontmatter_validation_module():
     return _FRONTMATTER_VALIDATION
 
 
-def load_effective_policy_inputs(*args, **kwargs):
-    return _effective_policy_module().load_inputs(*args, **kwargs)
-
-
-def effective_policy_digest(*args, **kwargs):
-    return _effective_policy_module().digest(*args, **kwargs)
-
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SOURCE_SKILLS = REPO_ROOT / "skills"
 SOURCE_PROJECTS = REPO_ROOT / "projects"
-SOURCE_SOLUTIONS = REPO_ROOT / "solutions"
 
 
 def source_commit(repo_root: Path = REPO_ROOT) -> str:
@@ -131,7 +78,7 @@ CRAFT_INCOMPATIBLE_KEYS = {"disable-model-invocation", "argument-hint"}
 
 # Separator joining project slug and skill/rule slug in the prefix-flatten convention.
 # Project skill `hostile-review` in project `siege-utilities` becomes flat slug
-# `siege-utilities--hostile-review`. Project rules file becomes `<project>--rules`
+# `siege-utilities--review`. Project rules file becomes `<project>--rules`
 # (rendered to `_<project>--rules.md` at the flat skills root).
 PROJECT_SEP = "--"
 
@@ -330,9 +277,6 @@ def validate_deploy_source(repo_root: Path) -> str | None:
     # Recover full repository history before deciding whether the sticky
     # deployment marker exists. Otherwise a depth-1 tip after marker removal
     # could appear legacy and return before the exact-main ancestry check.
-    # This same history also lets the immutable builder prove that the selected
-    # effective-policy revision is an ancestor. Never infer absence or
-    # ancestry from a shallow boundary or from another remote.
     try:
         shallow = subprocess.check_output(
             ["git", "-C", str(repo_root), "rev-parse", "--is-shallow-repository"],
@@ -469,8 +413,7 @@ def _deployed_generation_files(builder) -> dict[str, tuple[bytes, bool | None]]:
     resolver = builder.REPO_ROOT / "RESOLVER.md"
     if resolver.is_file():
         expected["RESOLVER.md"] = (builder.strip_craft_incompatible_keys(resolver.read_text()).encode(), None)
-    for relative in ("bin/resolve-load-set.py", "catalog/resolver-manifest.json",
-                     "bin/prepare-task-branch.py",):
+    for relative in ("bin/resolve-load-set.py", "catalog/resolver-manifest.json"):
         source = builder.DIST / "craft-agent" / relative
         expected[relative] = (source.read_bytes(), bool(source.stat().st_mode & stat.S_IXUSR))
     for source in (builder.DIST / "craft-agent/.githooks").iterdir():
@@ -780,81 +723,6 @@ def validate_project_manifests(projects_root: Path) -> dict[str, ProjectManifest
 # ---------------------------------------------------------------------------
 # Solutions catalog validation (#421)
 # ---------------------------------------------------------------------------
-
-VALID_CATEGORIES = (
-    "conventions",
-    "data-integrity",
-    "packaging-truth",
-    "pipeline-operations",
-    "spatial-domain",
-    "architecture-patterns",
-    "security-issues",
-    "performance-issues",
-)
-
-VALID_SEVERITIES = ("S1", "S2", "S3", "enhancement")
-
-_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-
-
-def validate_solutions(solutions_root: Path) -> int:
-    """Validate YAML frontmatter of all solutions/*.md files (excluding README.md).
-
-    Returns the number of valid entries. Raises BuildError on validation failures.
-    """
-    if not solutions_root.exists():
-        return 0
-
-    errors: list[str] = []
-    count = 0
-
-    for entry in sorted(solutions_root.iterdir()):
-        if not entry.is_file() or entry.suffix.lower() != ".md":
-            continue
-        if entry.name.lower() == "readme.md":
-            continue
-
-        content = entry.read_text()
-        fm = _parse_yaml_frontmatter(content)
-        rel = entry.relative_to(REPO_ROOT)
-
-        if not fm:
-            errors.append(f"{rel}: missing or unparseable YAML frontmatter")
-            continue
-
-        for field in ("title", "category", "date", "severity"):
-            if field not in fm or not fm[field]:
-                errors.append(f"{rel}: missing required field '{field}'")
-
-        if "category" in fm:
-            cat = str(fm["category"])
-            if cat not in VALID_CATEGORIES:
-                errors.append(
-                    f"{rel}: invalid category '{cat}'. "
-                    f"Must be one of: {', '.join(VALID_CATEGORIES)}"
-                )
-
-        if "severity" in fm:
-            sev = str(fm["severity"])
-            if sev not in VALID_SEVERITIES:
-                errors.append(
-                    f"{rel}: invalid severity '{sev}'. "
-                    f"Must be one of: {', '.join(VALID_SEVERITIES)}"
-                )
-
-        if "date" in fm:
-            date_val = str(fm["date"])
-            if not _DATE_RE.match(date_val):
-                errors.append(f"{rel}: invalid date format '{date_val}'. Must be YYYY-MM-DD")
-
-        count += 1
-
-    if errors:
-        raise BuildError(
-            "Solutions catalog validation failed:\n  " + "\n  ".join(errors)
-        )
-
-    return count
 
 
 # ---------------------------------------------------------------------------
@@ -1606,10 +1474,6 @@ def build_ca_enforcement() -> None:
     ca_dist = DIST / "craft-agent"
     ca_dist.mkdir(parents=True, exist_ok=True)
 
-    contract = load_contract(REPO_ROOT)
-    contract_sha256 = contract_digest(contract)
-    _, effective_policy, effective_policy_selection = load_effective_policy_inputs(REPO_ROOT)
-    effective_policy_sha256 = effective_policy_digest(effective_policy)
     version = _get_version()
     commit = source_commit(REPO_ROOT)
 
@@ -1618,17 +1482,6 @@ def build_ca_enforcement() -> None:
         "version": version,
         "source_commit": commit,
         "built_at": build_time().isoformat(),
-        "gate_contract_source": GATE_CONTRACT_SOURCE.as_posix(),
-        "gate_contract_sha256": contract_sha256,
-        "gate_contract": contract,
-        "effective_policy_source": (
-            f"git:{effective_policy_selection['policy_revision']}:"
-            f"{effective_policy_selection['policy_path']}"
-        ),
-        "effective_policy_sha256": effective_policy_sha256,
-        "effective_policy": effective_policy,
-        "effective_policy_selection": effective_policy_selection,
-        "effective_policy_evidence_state": "configured",
         "refusals": json.loads((REPO_ROOT / "hooks/permitted-refusals.json").read_text())["refusals"],
     }
     manifest_text = json.dumps(manifest, indent=2) + "\n"
@@ -1650,7 +1503,7 @@ def build_ca_enforcement() -> None:
         hook_source = REPO_ROOT / ".githooks" / hook_name
         if not hook_source.is_file() or not hook_source.stat().st_mode & 0o111:
             raise BuildError(
-                f"gate contract registered .githooks/{hook_name} is missing or not executable"
+                f"registered .githooks/{hook_name} is missing or not executable"
             )
         shutil.copy2(hook_source, githooks_dir / hook_name)
 
@@ -1756,7 +1609,7 @@ def install_hook_runtime(pkg_dir: Path, layout: str, include_validator: bool = F
     """Install all scripts and catalogs required by shipped hooks."""
     bin_dir = pkg_dir / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
-    script_names = ["resolve-load-set.py", "prepare-task-branch.py", "project-settings-bootstrap.py"]
+    script_names = ["resolve-load-set.py", "project-settings-bootstrap.py"]
     if include_validator:
         script_names.insert(0, "validate-hooks.py")
     for script_name in script_names:
@@ -1773,7 +1626,7 @@ def write_package_documentation(pkg_dir: Path, form: str) -> None:
     metadata = 'build-info.json' if form in ('nested', 'flat') else 'package.json'
     paths = [metadata, 'skills/KERNEL.md', 'catalog/resolver-manifest.json',
              'bin/resolve-load-set.py',
-             'bin/prepare-task-branch.py', 'hooks/settings-snippet.json',
+             'hooks/settings-snippet.json',
              'hooks/resolver/inject-resolver.sh', 'CHANGELOG.md', 'LICENSE',
              'THIRD_PARTY_NOTICES.md']
     if form in ('claude-code', 'craft-agent'):
@@ -2172,7 +2025,6 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
         for rel in (
             Path("bin/resolve-load-set.py"),
             Path("catalog/resolver-manifest.json"),
-            Path("bin/prepare-task-branch.py"),
         ):
             src = ca_dist / rel
             if src.exists():
@@ -2230,13 +2082,6 @@ def main() -> int:
     parser.add_argument("--deploy", action="store_true", help="After building, sync flat layout to Craft Agent workspace")
     parser.add_argument("--craft-workspace", type=Path, default=CRAFT_WORKSPACE, help="Target Craft Agent workspace path for --deploy (default: %(default)s)")
     parser.add_argument("--dist", type=Path, help="Build into this isolated output root instead of repository dist/")
-    parser.add_argument("--selection", type=Path, help="versioned selected build input; registration requires independent pins")
-    parser.add_argument("--source", type=Path, default=REPO_ROOT, help="local Git source for selected components")
-    parser.add_argument("--policy-root", type=Path, help="independently registered policy repository")
-    parser.add_argument("--policy-inputs", type=Path, help="independent policy registration source")
-    parser.add_argument("--policy-inputs-sha256", help="independent host/repository policy pin")
-    parser.add_argument("--registration-inputs", type=Path, help="independent local registration definition")
-    parser.add_argument("--registration-inputs-sha256", help="independent registration pin")
     args = parser.parse_args()
     if args.resolved_release_version:
         if not re.fullmatch(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)", args.resolved_release_version):
@@ -2244,33 +2089,9 @@ def main() -> int:
         VERSION_OVERRIDE = args.resolved_release_version
 
     if args.source_date_epoch is not None:
-        if args.source_date_epoch < 0 or args.deploy or args.selection:
+        if args.source_date_epoch < 0 or args.deploy:
             parser.error("source-date-epoch requires a nonnegative local compatibility export")
         BUILD_EPOCH = args.source_date_epoch
-
-    if args.selection:
-        try:
-            if args.deploy or not args.dist or args.layout != "both":
-                raise BuildError("selected builds require --dist, both layouts and no deployment")
-            if args.policy_root is None or args.policy_inputs is None or args.policy_inputs_sha256 is None:
-                raise BuildError("selected builds require independent policy root, source and digest")
-            spec = importlib.util.spec_from_file_location("package_selection", REPO_ROOT / "bin/package_selection.py")
-            selected = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(selected)
-            receipt = selected.build(args.source, args.dist, selected.effective.read_json(args.selection),
-                                     policy_root=args.policy_root, policy_source=args.policy_inputs,
-                                     policy_sha256=args.policy_inputs_sha256, check=args.check,
-                                     registration_source=args.registration_inputs,
-                                     registration_sha256=args.registration_inputs_sha256)
-            print(json.dumps(receipt, sort_keys=True))
-            return 0
-        except (BuildError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-            print(json.dumps({"state": "error", "diagnostic": str(error), "authorization_effect": "none"}), file=sys.stderr)
-            return 1
-    if args.source != REPO_ROOT or any(value is not None for value in
-                                      (args.policy_root, args.policy_inputs, args.policy_inputs_sha256,
-                                       args.registration_inputs, args.registration_inputs_sha256)):
-        parser.error("explicit source/policy arguments require --selection")
 
     if args.dist:
         if args.deploy:
@@ -2298,25 +2119,6 @@ def main() -> int:
                 return 1
             return 0
 
-    # Phase 0: Validate the bounded gate/capability source and fixtures. This is
-    # structural/configured evidence only; live host proof is intentionally not
-    # inferred by the build.
-    print("Validating gate contracts...")
-    try:
-        gate_contract = load_contract(REPO_ROOT)
-        gate_fixtures = load_fixtures(REPO_ROOT, gate_contract)
-        _, effective_policy, effective_policy_selection = load_effective_policy_inputs(REPO_ROOT)
-    except ValueError as e:
-        print(f"BUILD ERROR: gate/effective policy: {e}", file=sys.stderr)
-        return 1
-    print(
-        f"  {len(gate_contract['policy_fields'])} policy field(s), "
-        f"{len(gate_contract['capabilities'])} capability declaration(s), "
-        f"{len(gate_fixtures)} synthetic fixture(s), "
-        f"{len(effective_policy['projects'])} effective project policy(s), "
-        f"selected at {effective_policy_selection['policy_revision'][:12]}"
-    )
-
     # Phase 1: Validate project manifests (repo uniqueness, required fields, status).
     print("Validating project manifests...")
     try:
@@ -2325,15 +2127,6 @@ def main() -> int:
         print(f"BUILD ERROR: {e}", file=sys.stderr)
         return 1
     print(f"  {len(active_projects)} active project(s)")
-
-    # Phase 1b: Validate solutions catalog (#421).
-    print("Validating solutions catalog...")
-    try:
-        solutions_count = validate_solutions(SOURCE_SOLUTIONS)
-    except BuildError as e:
-        print(f"BUILD ERROR: {e}", file=sys.stderr)
-        return 1
-    print(f"  {solutions_count} solution(s) validated")
 
     # Phase 2: Discover general skills and rules.
     print(f"Source: {SOURCE_SKILLS}")
@@ -2421,27 +2214,6 @@ def main() -> int:
     for form in (*layouts, "claude-code", "craft-agent"):
         write_package_documentation(DIST / form, form)
 
-    print("\nBuilding synthetic project compositions...")
-    spec = importlib.util.spec_from_file_location("compose_project", REPO_ROOT / "bin/compose-project.py")
-    composer = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(composer)
-    composition_root = DIST / "composition-examples"
-    if composition_root.exists():
-        shutil.rmtree(composition_root)
-    for project in ("strict-release", "synthetic-trunk"):
-        composer.package(
-            REPO_ROOT / "examples/composition", composition_root / project,
-            "github.example.invalid/synthetic-org/" + project,
-        )
-
-    print("\nScoring skill quality...")
-    all_skill_slugs = set(skills_src) | set(project_skills_src)
-    all_rule_slugs = set(rules_src) | set(project_rules_src)
-    quality_scores = score_skill_quality(skills_src, all_skill_slugs, all_rule_slugs, SOURCE_SKILLS)
-    low_count = report_skill_quality(quality_scores)
-    if low_count:
-        print(f"  WARNING: {low_count} skill(s) scored D or F")
-
     print(f"\nDone. Output: {DIST}/")
 
     if args.deploy:
@@ -2474,134 +2246,6 @@ def main() -> int:
             return 1
 
     return 0
-
-
-@dataclass
-class SkillScore:
-    slug: str
-    structure: float = 0.0
-    cross_refs: float = 0.0
-    provenance: float = 0.0
-    completeness: float = 0.0
-
-    @property
-    def total(self) -> float:
-        return (self.structure + self.cross_refs + self.provenance + self.completeness) / 4
-
-    @property
-    def grade(self) -> str:
-        t = self.total
-        if t >= 90:
-            return "A"
-        if t >= 80:
-            return "B"
-        if t >= 70:
-            return "C"
-        if t >= 60:
-            return "D"
-        return "F"
-
-
-def score_skill_quality(
-    skills_src: dict[str, Path],
-    known_skills: set[str],
-    known_rules: set[str],
-    source: Path,
-) -> list[SkillScore]:
-    """Score each skill on structure, cross-references, provenance, completeness."""
-    scores: list[SkillScore] = []
-    for slug, rel in sorted(skills_src.items()):
-        skill_path = source / rel / "SKILL.md"
-        if not skill_path.exists():
-            continue
-        text = skill_path.read_text(encoding="utf-8", errors="replace")
-        lines = text.splitlines()
-        sc = SkillScore(slug=slug)
-
-        # Structure (25%): frontmatter, sections, line count
-        has_frontmatter = text.startswith("---")
-        fm_fields = 0
-        if has_frontmatter:
-            fm_end = text.find("---", 3)
-            if fm_end > 0:
-                fm_block = text[3:fm_end]
-                for key in ("name:", "description:"):
-                    if key in fm_block:
-                        fm_fields += 1
-        section_count = sum(1 for ln in lines if ln.startswith("## "))
-        line_count = len(lines)
-        structure = 0.0
-        if has_frontmatter:
-            structure += 30
-        structure += min(fm_fields * 15, 30)
-        structure += min(section_count * 5, 20)
-        if 20 <= line_count <= 500:
-            structure += 20
-        elif line_count > 500:
-            structure += 10
-        sc.structure = min(structure, 100)
-
-        # Cross-references (25%): [skill:X] and [rule:X] tokens resolve
-        skill_refs = SKILL_TOKEN.findall(text)
-        rule_refs = RULE_TOKEN.findall(text)
-        total_refs = len(skill_refs) + len(rule_refs)
-        if total_refs == 0:
-            sc.cross_refs = 50
-        else:
-            resolved = sum(1 for s in skill_refs if s in known_skills)
-            resolved += sum(1 for r in rule_refs if r in known_rules)
-            sc.cross_refs = (resolved / total_refs) * 100
-
-        # Provenance (25%): citations of incidents, sessions, PRs, issues
-        provenance_patterns = [
-            r"#\d{2,}",
-            r"PR\s*#\d+",
-            r"session\s+\d{6}",
-            r"incident",
-            r"Ref:",
-        ]
-        prov_hits = sum(
-            1 for pat in provenance_patterns
-            if re.search(pat, text, re.IGNORECASE)
-        )
-        sc.provenance = min(prov_hits * 20, 100)
-
-        # Completeness (25%): enforcement, override, cross-references section
-        completeness_markers = [
-            "## Override",
-            "## Cross-reference",
-            "Enforcement:",
-            "Enforced-by:",
-            "## Attribution",
-        ]
-        comp_hits = sum(1 for m in completeness_markers if m in text)
-        sc.completeness = min(comp_hits * 20, 100)
-
-        scores.append(sc)
-    return scores
-
-
-def report_skill_quality(scores: list[SkillScore]) -> int:
-    """Print quality report and return count of D/F grades."""
-    if not scores:
-        return 0
-    low_grades = [s for s in scores if s.grade in ("D", "F")]
-    if low_grades:
-        print("\n--- Skill quality warnings ---")
-        for s in sorted(low_grades, key=lambda x: x.total):
-            print(
-                f"  {s.slug}: {s.grade} ({s.total:.0f}%) "
-                f"[struct={s.structure:.0f} xref={s.cross_refs:.0f} "
-                f"prov={s.provenance:.0f} comp={s.completeness:.0f}]"
-            )
-    graded = {}
-    for s in scores:
-        graded.setdefault(s.grade, []).append(s.slug)
-    grade_summary = ", ".join(
-        f"{g}: {len(slugs)}" for g, slugs in sorted(graded.items())
-    )
-    print(f"  Skill quality: {grade_summary}")
-    return len(low_grades)
 
 
 def warn_unknown() -> None:
