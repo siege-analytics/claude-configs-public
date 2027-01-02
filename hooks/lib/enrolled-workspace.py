@@ -13,12 +13,13 @@ import pwd
 import stat
 import sys
 
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull  # Installed package bytes are checked (#1943).
+
 
 def enrolled_workspace(repo):
     source = Path(__file__).resolve().parents[2] / 'bin/project-settings-bootstrap.py'
     if not source.is_file():
         return None  # Consumer packages without the authoring bootstrap have no enrollment.
-    sys.dont_write_bytecode = True  # Installed package bytes are hashed.
     spec = importlib.util.spec_from_file_location('enrolled_workspace_bootstrap', source)
     bootstrap = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bootstrap)

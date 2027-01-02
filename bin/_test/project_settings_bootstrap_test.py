@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Controlled SDK callbacks retain installed policy while candidate code is broken."""
+import ast
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import importlib._bootstrap_external as pyc
@@ -1260,9 +1261,30 @@ class CanonicalCLI(unittest.TestCase):
                 self.assertIn(text, result.stderr)
         anchor = b.anchor_path(self.home, b.common_directory(self.repo))
         enrolled = anchor.read_bytes()
+        # Ignoring a cache is safe only if no shipped file reads one: each file
+        # that loads another one must turn caches off before it does. Shipped
+        # test files are not started from the package.
+        shipped = sorted(path for path in self.package.rglob('*.py') if '_test' not in path.parts)
+        modules = {path.stem for path in shipped}
+        loaders, unsafe = 0, []
+        for path in shipped:
+            text = path.read_text()
+            loads = [node.lineno for node in ast.walk(ast.parse(text)) if
+                     isinstance(node, ast.Import) and any(name.name.split('.')[0] in modules for name in node.names)
+                     or isinstance(node, ast.ImportFrom) and (node.module or '').split('.')[0] in modules
+                     or isinstance(node, ast.Attribute) and node.attr == 'spec_from_file_location']
+            if loads:
+                loaders += 1
+                off = [number for number, line in enumerate(text.splitlines(), 1)
+                       if line.startswith('sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull')]
+                if not off or off[0] > min(loads):
+                    unsafe.append(str(path.relative_to(self.package)))
+        self.assertGreater(loaders, 10)
+        self.assertEqual(unsafe, [], 'these shipped files can run a stray cache')
         try:
             tag = sys.implementation.cache_tag
-            for source in [*library.glob('*.py'), self.package / 'bin/core-authoring-profile.py']:
+            for source in [*library.glob('*.py'), *(self.package / 'compatibility/bin').glob('*.py'),
+                           self.package / 'bin/core-authoring-profile.py']:
                 plant(source.parent / '__pycache__' / (source.stem + '.' + tag + '.pyc'), stray)
             plant(library / '__pycache__' / ('task_actions.' + tag + '.pyc.4711'), b'half written')
             result = self.callback(self.repo, target, ticket)
@@ -1270,6 +1292,14 @@ class CanonicalCLI(unittest.TestCase):
             guided = scanner()
             self.assertEqual(guided.returncode, 2, guided.stdout + guided.stderr)
             self.assertFalse(marker.exists(), 'a stray cache was executed')
+            # Agents start this one themselves, without the launcher's settings.
+            bare = {key: value for key, value in self.env.items() if not key.startswith('PYTHON')}
+            for flags in ([], ['-I', '-B']):
+                created = subprocess.run([sys.executable, *flags, str(self.package / 'compatibility/bin/new-task-gate.py'),
+                                          '--id', 'a/b#1', '--repo', str(self.repo), '--claim', 'x'],
+                                         cwd=self.repo, capture_output=True, text=True, env=bare, timeout=60)
+                self.assertNotIn('ModuleNotFoundError', created.stderr)
+                self.assertFalse(marker.exists(), 'a stray cache was executed')
             verified = subprocess.run([sys.executable, '-B', str(self.source / 'bin/core-authoring-profile.py'), 'verify',
                                        *self.arguments(self.repo)], capture_output=True, text=True, env=self.env, timeout=240)
             self.assertEqual(verified.returncode, 0, verified.stdout + verified.stderr)
@@ -1288,8 +1318,7 @@ class CanonicalCLI(unittest.TestCase):
             link = library / '__pycache__/linked.pyc'
             link.symlink_to(library / 'task_actions.py')
             planted.append(link)
-            result = self.callback(self.repo, target, ticket)
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            refused('compatibility/hooks/lib/__pycache__/linked.pyc', 'To recover')
             link.unlink()
             module = library / 'task_actions.py'
             original, mode = module.read_bytes(), module.stat().st_mode
@@ -1309,7 +1338,7 @@ class CanonicalCLI(unittest.TestCase):
             anchor.write_bytes(enrolled)
             for path in planted:
                 path.unlink(missing_ok=True)
-            for folder in (library / '__pycache__', self.package / 'bin/__pycache__'):
+            for folder in (library / '__pycache__', self.package / 'bin/__pycache__', self.package / 'compatibility/bin/__pycache__'):
                 if folder.exists():
                     folder.rmdir()
 

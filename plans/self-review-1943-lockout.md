@@ -25,4 +25,12 @@ No critical findings.
 
 ## Independent review
 
-None yet.
+The record is `plans/hostile-review-1943-lockout.md`. A reviewer who did not write the change read it at `da5ae0e9cacdf041d5d0e2251633edf513f57b0c`. The verdict was FAIL: `bin/new-task-gate.py`, which agents start themselves, could still run a stray cache.
+
+The next commit answers the findings:
+
+- All shipped Python files that load another one now turn caches off first. The test checks every shipped file for this and starts `new-task-gate.py` with harmful caches in place.
+- `enrolled-workspace.py` had the same gap and the same fix.
+- The message for a linked or special file now names it and says how to recover.
+
+Not changed: a folder that can be entered but not listed is skipped by the check (older than this work), a `.DS_Store` file still refuses, and old logs are not moved.

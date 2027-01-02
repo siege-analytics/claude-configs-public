@@ -30,6 +30,8 @@ ADVICE = ('Install reviewed exact-main bin/core-authoring-profile.py install --r
           '--package <external-versioned-package> --home <physical-home>; '
           'add --workspace <verified-headless-workspace> for qualified Linux Craft. '
           'See docs/core-authoring-profile.md.')
+RECOVERY = ('. To recover, use an ordinary terminal: move added files out of the package, '
+            'or reinstall to a new --package path')
 SHELL = ('if [ -L "$HOME/.claude" ] || [ -L "$HOME/.claude/hooks" ] || [ -L "$HOME/.claude/hooks/siege-project-bootstrap.py" ]; then exit 2; fi; if [ ! -f "$HOME/.claude/hooks/siege-project-bootstrap.py" ]; then '
          'printf "%s\\n" "Project policy bootstrap missing; install the reviewed stable profile." >&2; exit 2; fi; '
          'python3 -I -B "$HOME/.claude/hooks/siege-project-bootstrap.py" --event "$1"; '
@@ -343,11 +345,11 @@ def package_files(package, *, ignore_caches=True):
     inventory = {}
     for path in sorted(package.rglob('*')):
         if path.is_symlink():
-            raise ValueError('CLI package contains a symlink or non-regular input')
+            raise ValueError('installed CLI package bytes changed; link or special file: ' + str(path) + RECOVERY)
         if ignore_caches and path.parent.name == '__pycache__' and re.search(r'\.pyc(\.\d+)?$', path.name) and not path.is_dir():
             continue
         if not (path.is_dir() or path.is_file()):
-            raise ValueError('CLI package contains a symlink or non-regular input')
+            raise ValueError('installed CLI package bytes changed; link or special file: ' + str(path) + RECOVERY)
         if path.is_file():
             data = regular(path)
             inventory[path.relative_to(package).as_posix()] = {
@@ -380,8 +382,7 @@ def verify_package(package, bound):
             if names:
                 shown = sorted(names)
                 message += '; ' + label + ': ' + ', '.join(shown[:5]) + (f' and {len(shown) - 5} more' if len(shown) > 5 else '')
-    raise ValueError(message + '. To recover, use an ordinary terminal: move added files out of the package, '
-                     'or reinstall to a new --package path')
+    raise ValueError(message + RECOVERY)
 
 
 def authoring_worktrees(repo):

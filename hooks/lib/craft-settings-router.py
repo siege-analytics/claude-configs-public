@@ -22,6 +22,8 @@ import subprocess
 import sys
 import time
 
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull  # Installed package bytes are checked (#1943).
+
 EVENTS = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure")
 RUNNING_ROUTER_PATH = Path(__file__).resolve()
 LIMIT = 1024 * 1024

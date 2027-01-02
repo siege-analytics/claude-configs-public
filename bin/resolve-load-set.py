@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse, importlib.util, json, os, re, subprocess, sys
 from pathlib import Path, PurePosixPath
 from typing import Any
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull  # Installed package bytes are checked (#1943).
 ROOT=Path(__file__).resolve().parents[1]
 SHELF_PREFIX="shelves"
 TICKET_ACTIONS={"create-ticket","update-ticket","close-ticket"}

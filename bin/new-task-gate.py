@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 
-sys.dont_write_bytecode = True
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull  # Installed package bytes are checked (#1943).
 LIB = Path(__file__).resolve().parents[1] / 'hooks/lib'
 sys.path.insert(0, str(LIB))
 from task_gate_bootstrap import destination, parse_words
