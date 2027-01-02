@@ -27,7 +27,7 @@
     },
     "merge-unproven": {
       "category": "merging with failed or missing required checks",
-      "harm": "Broken work is merged past the checks that would have caught it."
+      "harm": "Broken work, or an outsider's, is merged past the checks that would have caught it."
     },
     "checks-skipped": {
       "category": "merging with failed or missing required checks",
@@ -46,6 +46,6 @@
       "harm": "The other refusals stop working without anyone noticing."
     }
   },
-  "max_guard_lines": 2494,
+  "max_guard_lines": 2492,
   "owner_decisions": []
 }

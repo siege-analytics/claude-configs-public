@@ -4,7 +4,7 @@ description: How tests are written - they fail when the code breaks, use the pro
 
 # Writing tests
 
-**writing-tests:1. A test fails when the behaviour breaks.** It imports the code it tests and asserts a result. If undoing the change would leave it green, rewrite it. The scanner reports Python tests with no assertion, an assertion that is always true, or a patch over the very function under test; a reason of three words or more after `# noqa: writing-tests-1` marks an intended exception.
+**writing-tests:1. A test fails when the behaviour breaks.** It imports the code it tests and asserts a result. If undoing the change leaves it green, rewrite it. The scanner reports Python tests with no assertion, one that cannot fail (`x is x`, not `x == x`: NaN fails it), or a patch over the function under test; three words of reason after `# noqa: writing-tests-1` mark an exception.
 
 **writing-tests:2. Test each thing for what it does.** Do not copy one test shape across modules that behave differently.
 

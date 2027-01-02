@@ -6,7 +6,7 @@ allowed-tools: Read Grep Glob Bash
 
 # Merge
 
-Agents merge their own work. Reviews inform; they never hold it.
+Agents merge their own and each other's work, but not an outsider's or from a fork. Reviews never hold it.
 
 1. Check the exact head: open, not a draft, no conflicts, required checks green.
 
@@ -14,14 +14,14 @@ Agents merge their own work. Reviews inform; they never hold it.
    gh pr view 123 --json state,isDraft,headRefOid,mergeStateStatus,statusCheckRollup
    ```
 
-2. Read any review comments. Fix proven faults first; answer the rest.
+2. Read review comments. Fix proven faults; answer the rest.
 3. Merge that head, with the repository's usual method:
 
    ```bash
    gh pr merge 123 --merge --match-head-commit FULL_HEAD_COMMIT
    ```
 
-   With a merge queue or checks still running, add `--auto`. Going around a required check is refused ([refusal:merge-unproven]); a broken check is fixed, not skipped. If jobs fail within seconds without running, see [skill:ci-billing-failure-merge].
+   With a merge queue or checks still running, add `--auto`. Going around a required check is refused ([refusal:merge-unproven]); fix a broken check. If jobs fail within seconds without running, see [skill:ci-billing-failure-merge].
 4. See that it is merged, deploy by the project's route, and look at the result where it is used ([skill:production-acceptance]).
 5. Delete the branch and close the ticket.
 

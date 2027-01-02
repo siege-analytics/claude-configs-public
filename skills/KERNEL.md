@@ -8,7 +8,7 @@ verification: bin/coherence.py
 
 # Safety Kernel
 
-Always-loaded runtime constitution; non-overridable boundary, not full procedures. Load detailed rules/skills only as needed.
+Always-loaded runtime constitution; non-overridable boundary, not full procedures.
 
 ## Precedence and override boundary
 
@@ -16,7 +16,7 @@ Honor platform permissions and this kernel first, then the matching project over
 
 ## K1: Intent, authorization, and scope
 
-Match each result to what was asked. Status, questions and critique steer, never stop. Stop only at acceptance, explicit operator stop, a material decision or permission needed for all remaining work, or when no supported route is left. Honor grants, diagnose access denials without re-asking, and ask only for material choices. Ordinary change: tests green, merge, deploy, look at it. Add steps only for what cannot be undone. Reviews speed work up; they never hold it. See [rule:autonomy] and [skill:think].
+Status, questions and critique steer, never stop. Stop only at acceptance, explicit operator stop, a material decision or permission needed for all remaining work, or when no supported route is left. Honor grants, diagnose access denials without re-asking, and ask only for material choices. Ordinary change: tests green, merge, deploy, look at it. Anything less, or only in a working folder, is unfinished: finish it before new work. Add steps only for what cannot be undone. Reviews help; they never hold it. See [rule:autonomy] and [skill:think].
 
 ## K2: Evidence before claims or side effects
 

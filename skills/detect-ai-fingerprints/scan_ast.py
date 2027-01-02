@@ -2039,7 +2039,6 @@ def _is_test_path(path):
 # ---------------------------------------------------------------------------
 
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
-_TEST_NAME_RE = re.compile(r"^test(?:_|[A-Z0-9]|$)")
 _TEST_CLASS_RE = re.compile(r"^Test|(?:Test|Tests|TestCase|TestMixin|TestBase)$")
 # `assert` anywhere in a name covers self.assertX, mock.assert_*, numpy and
 # pandas testing helpers, and project helpers such as _assert_round_trip.
@@ -2082,7 +2081,7 @@ def _collected_tests(tree, path):
     while pending:
         node, owner = pending.pop(0)
         if isinstance(node, _FUNCTION_TYPES):
-            if (_TEST_NAME_RE.search(node.name) and "fixture" not in _decorator_names(node)
+            if (node.name.startswith("test") and "fixture" not in _decorator_names(node)
                     and (owner is not None or collected_file)):
                 yield node, owner
         elif isinstance(node, ast.ClassDef):
@@ -2298,61 +2297,35 @@ def _always_skipped(function, owner, module):
                for node in function.body)
 
 
-def _same_pure_value(left, right, identity):
-    """Two spellings of one value that reading twice cannot change."""
+def _same_settled_value(left, right, identity):
+    """Two spellings of one value that cannot differ from itself.
+
+    Attributes and subscripts may run code that answers differently each time.
+    A plain name may hold NaN, which is not equal to itself."""
     if ast.dump(left) != ast.dump(right):
         return False
 
-    def pure(node):
-        if isinstance(node, (ast.Name, ast.Constant)):
+    def settled(node, name_allowed=False):
+        if isinstance(node, ast.Constant):
             return True
-        if identity:
-            return False  # `obj.cached is obj.cached` is a real caching test
-        if isinstance(node, ast.Attribute):
-            return pure(node.value)
-        if isinstance(node, ast.Subscript):
-            return pure(node.value) and pure(node.slice)
-        if isinstance(node, (ast.Tuple, ast.List)):
-            return all(pure(item) for item in node.elts)
+        if isinstance(node, ast.Name):
+            return name_allowed
+        if isinstance(node, (ast.Tuple, ast.List)):  # items are compared by identity first
+            return all(settled(item, True) for item in node.elts)
         if isinstance(node, ast.UnaryOp):
-            return pure(node.operand)
+            return settled(node.operand, isinstance(node.op, ast.Not))
         return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                 and node.func.id in {"len", "type"} and len(node.args) == 1
-                and not node.keywords and pure(node.args[0]))
-    return pure(left)
+                and not node.keywords and settled(node.args[0], True))
+    if identity:  # `obj.cached is obj.cached` is a real caching test
+        return isinstance(left, (ast.Name, ast.Constant))
+    return settled(left)
 
 
 _SELF_TRUE_OPERATORS = (ast.Eq, ast.Is, ast.LtE, ast.GtE)
-_EQUALITY_TEST_RE = re.compile(
-    r"(?:^|_)(?:eq|equals?|equality|compar[a-z]*|reflexiv[a-z]*|ordering|hash[a-z]*|nan)(?:_|$)", re.IGNORECASE)
 
 
-class _EqualityContext:
-    """Know when `x == x` exercises a class's own comparison methods.
-
-    `x is x` never runs code. `x == x` runs `__eq__`, which is the subject when
-    the test is named for it or also compares x with something else."""
-
-    def __init__(self, scope):
-        self.named = bool(_EQUALITY_TEST_RE.search(getattr(scope, "name", "")))
-        self.compared = set()
-        for node in ast.walk(scope):
-            if isinstance(node, ast.Compare):
-                operands = [node.left, *node.comparators]
-            elif isinstance(node, ast.Call) and _last_name(node.func) in _UNITTEST_PAIRS:
-                operands = node.args[:2]
-            else:
-                continue
-            dumps = {ast.dump(item) for item in operands}
-            if len(dumps) > 1:
-                self.compared |= dumps
-
-    def is_subject(self, operand):
-        return (any(isinstance(node, ast.Name) for node in ast.walk(operand))
-                and (self.named or ast.dump(operand) in self.compared))
-
-
-def _always_true(node, context):
+def _always_true(node):
     if isinstance(node, ast.Constant):
         return bool(node.value)
     if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
@@ -2360,51 +2333,47 @@ def _always_true(node, context):
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
         return isinstance(node.operand, ast.Constant) and not node.operand.value
     if isinstance(node, ast.BoolOp):
-        return (any if isinstance(node.op, ast.Or) else all)(_always_true(item, context) for item in node.values)
+        return (any if isinstance(node.op, ast.Or) else all)(_always_true(item) for item in node.values)
     if isinstance(node, ast.Compare):
         operands = [node.left, *node.comparators]
-        return all(_self_true(type(op), left, right, context)
+        return all(_self_true(type(op), left, right)
                    for left, op, right in zip(operands, node.ops, operands[1:]))
     return False
 
 
-def _self_true(operator, left, right, context):
-    return (operator in _SELF_TRUE_OPERATORS and _same_pure_value(left, right, operator is ast.Is)
-            and (operator is ast.Is or not context.is_subject(left)))
+def _self_true(operator, left, right):
+    return operator in _SELF_TRUE_OPERATORS and _same_settled_value(left, right, operator is ast.Is)
 
 
 _UNITTEST_TRUE = {"assertEqual": ast.Eq, "assertEquals": ast.Eq, "assertIs": ast.Is,
                   "assertLessEqual": ast.LtE, "assertGreaterEqual": ast.GtE}
-_UNITTEST_PAIRS = {*_UNITTEST_TRUE, "assertNotEqual", "assertLess", "assertGreater"}
 
 
-def _always_true_assertion(node, context):
+def _always_true_assertion(node):
     if isinstance(node, ast.Assert):
-        return _always_true(node.test, context)
+        return _always_true(node.test)
     if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
         return False
     name, args = node.func.attr, node.args
     if name == "assertTrue" and args:
-        return _always_true(args[0], context)
+        return _always_true(args[0])
     if name == "assertFalse" and args:
         return isinstance(args[0], ast.Constant) and not args[0].value
-    return name in _UNITTEST_TRUE and len(args) >= 2 and _self_true(_UNITTEST_TRUE[name], *args[:2], context)
+    return name in _UNITTEST_TRUE and len(args) >= 2 and _self_true(_UNITTEST_TRUE[name], *args[:2])
 
 
 def _always_true_assertions(tree):
-    """Yield assertions anywhere in a test file, each judged within its function."""
-    pending = [(tree, None)]
+    """Yield always-true assertions anywhere in a test file."""
+    pending = [tree]
     while pending:
-        node, context = pending.pop()
-        if isinstance(node, _FUNCTION_TYPES) and context is None:
-            context = _EqualityContext(node)
-        if isinstance(node, (ast.Assert, ast.Call)) and _always_true_assertion(node, context or _EqualityContext(node)):
+        node = pending.pop()
+        if _always_true_assertion(node):
             yield node
         if isinstance(node, (ast.With, ast.AsyncWith)) and any(
                 isinstance(item.context_expr, ast.Call) and _last_name(item.context_expr.func)
                 in {"raises", "assertRaises", "assertRaisesRegex"} for item in node.items):
             continue  # the comparison is expected to raise
-        pending.extend((child, context) for child in ast.iter_child_nodes(node))
+        pending.extend(ast.iter_child_nodes(node))
 
 
 def _dotted(node, names):
@@ -2692,11 +2661,13 @@ def check_writing_tests_1(tree, source, source_path, changed=None):
 
     finder = _AssertionFinder(tree, source_path)
     names = _imported_names(tree)
+    touched = []
     for function, owner in _collected_tests(tree, source_path):
         first = min([function.lineno, *(item.lineno for item in function.decorator_list)])
         last = function.end_lineno
         if changed is not None and not changed.touches(first, last, function.col_offset):
             continue
+        touched.append((first, last))
         marks = _mark_names([*_marks(function), *(_marks(owner) if owner else ())])
         if not (_always_skipped(function, owner, tree) or marks & _CHECKING_DECORATORS
                 or finder.test_can_fail(function, owner, tree)):
@@ -2708,7 +2679,8 @@ def check_writing_tests_1(tree, source, source_path, changed=None):
             report(function, first, last, "patched-subject",
                    f"{function.name} patches {target} and then calls only that, so the real code never runs")
     for node in _always_true_assertions(tree):
-        if changed is None or changed.touches(node.lineno, node.end_lineno):
+        if (changed is None or changed.touches(node.lineno, node.end_lineno)
+                or any(first <= node.lineno <= last for first, last in touched)):
             report(node, node.lineno, node.end_lineno, "always-true",
                    f"{ast.unparse(node)[:120]} is true whatever the code does")
     return sorted(violations)

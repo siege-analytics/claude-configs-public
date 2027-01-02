@@ -27,6 +27,8 @@ case "$*" in
   *"pr view"*headRefName*) echo feature/x ;;
   *"pr view"*) echo https://github.com/siege-analytics/demo/pull/7 ;;
   *"repo view"*) echo develop ;;
+  *"api apps/our-app "*) echo Siege-Analytics ;;
+  *"api apps/"*) echo github ;;
   *) exit 1 ;;
 esac
 '''
@@ -34,7 +36,8 @@ esac
 
 def pull(**changes):
     check = {'name': 'build', 'conclusion': changes.pop('check', 'SUCCESS'), 'isRequired': True}
-    value = {'state': 'OPEN', 'isDraft': False, 'viewerDidAuthor': True, 'isCrossRepository': False, 'baseRefName': 'develop',
+    value = {'state': 'OPEN', 'isDraft': False, 'viewerDidAuthor': True, 'authorAssociation': 'MEMBER',
+             'author': {'__typename': 'User', 'login': 'mate'}, 'isCrossRepository': False, 'baseRefName': 'develop',
              'headRefName': 'feature/x', 'headRefOid': HEAD, 'mergeStateStatus': 'CLEAN', 'isMergeQueueEnabled': False,
              'commits': {'nodes': [{'commit': {'statusCheckRollup': {'contexts': {'nodes': [check]}}}}]}, **changes}
     return json.dumps({'data': {'repository': {'pullRequest': value}}})
@@ -149,10 +152,10 @@ class GuardTest(unittest.TestCase):
                                    content='PUBLIC_MONEY_ENABLED: "true"'), 'production-write')
         self.assertIsNone(self.rule('', 'Write', file_path=str(self.repo / 'notes.md'), content='set PUBLIC_MONEY_ENABLED=true later; rm -rf /'))
 
-    def test_merge_needs_your_own_green_pull_request_at_the_head_you_checked(self):
+    def test_merge_needs_a_green_pull_request_at_the_head_you_checked(self):
         merge = 'gh pr merge 7 --squash --match-head-commit ' + HEAD
         self.assertIsNone(self.rule(merge))
-        for changes in ({'check': 'FAILURE'}, {'check': ''}, {'isDraft': True}, {'viewerDidAuthor': False}, {'state': 'CLOSED'},
+        for changes in ({'check': 'FAILURE'}, {'check': ''}, {'isDraft': True}, {'state': 'CLOSED'},
                         {'mergeStateStatus': 'BLOCKED'}, {'headRefOid': 'b' * 40}):
             (self.top / 'pull.json').write_text(pull(**changes))
             self.assertEqual(self.rule(merge), 'merge-unproven', changes)
@@ -160,6 +163,22 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(self.rule(merge), 'promotion-source')
         (self.top / 'pull.json').write_text(pull(check='', mergeStateStatus='BLOCKED'))
         self.assertIsNone(self.rule(merge + ' --auto'))
+
+    def test_merge_of_a_pull_request_someone_else_opened(self):
+        def opened(login, association, kind='User', **changes):
+            (self.top / 'pull.json').write_text(pull(viewerDidAuthor=False, authorAssociation=association,
+                                                     author={'__typename': kind, 'login': login}, **changes))
+            return self.rule('gh pr merge 7 --squash --match-head-commit ' + HEAD)
+        # GitHub gives a pull request opened by an app the association NONE.
+        for who in (('mate', 'MEMBER'), ('mate', 'OWNER'), ('mate', 'COLLABORATOR'), ('our-app', 'NONE', 'Bot')):
+            self.assertIsNone(opened(*who), who)
+            self.assertEqual(opened(*who, isCrossRepository=True), 'merge-unproven', who)
+            self.assertEqual(opened(*who, check='FAILURE'), 'merge-unproven', who)
+            self.assertEqual(opened(*who, isDraft=True), 'merge-unproven', who)
+            self.assertEqual(opened(*who, headRefOid='b' * 40), 'merge-unproven', who)
+            self.assertEqual(opened(*who, baseRefName='main'), 'promotion-source', who)
+        for who in (('stranger', 'NONE'), ('stranger', 'CONTRIBUTOR'), ('our-app', 'NONE'), ('other-app', 'NONE', 'Bot'), ('mate', None)):
+            self.assertEqual(opened(*who), 'merge-unproven', who)
 
     def test_kept_commands(self):
         for rule, commands in CORPUS['refuse'].items():
