@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+### Fixed: editing a local file refused as an object storage write
+
+- The guard no longer refuses inline Python that saves an ordinary file whose text mentions a storage address. Spark writers, and the libraries that open object storage directly, are still refused. The guard is no longer than before.
+
 ### Changed: teammates may merge each other's work, and unfinished work comes first
 
 - The guard allows merging a pull request opened by an owner, member or collaborator, or by an app that the repository's owner owns. It still refuses one from an outsider or another person's fork. Every other condition is unchanged.
