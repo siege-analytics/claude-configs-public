@@ -3,7 +3,6 @@
 """Installed project callbacks; candidate enforcement files are never imported."""
 from __future__ import annotations
 import argparse
-import copy
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -209,7 +208,6 @@ def craft_process():
     raise ValueError('callback ancestry exceeded its bound')
 
 
-
 def headless_process(proc=Path('/proc'), pid=None):
     """Qualified Linux server ancestry, matching the existing project bridge."""
     if sys.platform != 'linux':
@@ -267,7 +265,6 @@ def matching(settings, event, payload):
     return selected
 
 
-
 def git(repo, *arguments):
     environment = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
     environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
@@ -280,7 +277,6 @@ def git(repo, *arguments):
 
 def common_directory(repo):
     return Path(os.fsdecode(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')).strip()).resolve(strict=True)
-
 
 
 def state_path(home, common):
@@ -450,9 +446,8 @@ def cli(raw, event, payload, *, mode='native-cli'):
     try:
         registration = load(package / 'bin/core-authoring-profile.py', 'installed_core_authoring_profile')
         definition = registration.verify_runtime(bound)
-        template = json.loads(regular(package / 'hooks/settings-snippet.json'))
-        require_core_profile(definition, template, event, payload)
-        settings = template
+        settings = json.loads(regular(package / 'hooks/settings-snippet.json'))
+        require_core_profile(definition, settings, event, payload)
         deadline = time.monotonic() + 90
         outputs = []
         environment = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
@@ -479,8 +474,6 @@ def cli(raw, event, payload, *, mode='native-cli'):
         return emit(event, outputs, definition, package)
     finally:
         sys.path.pop(0)
-    return 0
-
 
 
 def emit(event, outputs, definition, package):
@@ -516,7 +509,6 @@ def dispatch(raw, event):
     if any(os.environ.get(key) for key in ('CRAFT_WORKSPACE_PATH', 'CRAFT_AGENT_WORKSPACE', 'CRAFT_SESSION_DIR')):
         raise ValueError('Craft context has no qualified host witness; refusing CLI fallback')
     return cli(raw, event, payload)
-
 
 
 def registration_bytes(data):
@@ -589,7 +581,6 @@ def publish(home, data, *, before_publish=None, expected=None):
         if (_bytes_at(directory, RELATIVE.name), _bytes_at(directory, RECEIPT.name)) != (data, desired_receipt):
             raise ValueError('shared bootstrap changed during publication')
     return target
-
 
 
 def main():
