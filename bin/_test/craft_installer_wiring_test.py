@@ -43,18 +43,18 @@ with open(os.environ["WIRING_LOG"], "a") as output:
     output.write(json.dumps([name, *sys.argv[1:]])+"\\n")
 if name=="build.py" and "--craft-workspace" in sys.argv:
     ws=Path(sys.argv[sys.argv.index("--craft-workspace")+1])
-    for relative in ("skills/think/SKILL.md", "RULES_BUNDLE.md", "KERNEL.md", "RESOLVER.md", "hooks/example.sh", "bin/resolve-load-set.py", "catalog/resolver-manifest.json", "bin/review-risk.py", "catalog/review-risk-policy.json", ".githooks/pre-push"):
+    for relative in ("skills/think/SKILL.md", "RULES_BUNDLE.md", "KERNEL.md", "hooks/example.sh", "bin/resolve-load-set.py", "catalog/resolver-manifest.json", "hooks/guard.py", ".githooks/pre-push"):
         path=ws/relative; path.parent.mkdir(parents=True,exist_ok=True); path.write_text("fixture\\n")
     (ws/"CLAUDE.md").symlink_to("KERNEL.md")
     (ws/"enforcement-manifest.json").write_text('{"gates": []}')
 if name=="install-hooks.py":
     path=Path(sys.argv[sys.argv.index("--target-file")+1]) if "--target-file" in sys.argv else Path(os.environ["HOME"])/".claude/settings.local.json"
     path.parent.mkdir(parents=True,exist_ok=True);path.write_text("{}")
-if name=="verify-enforcement.py" and os.environ.get("FAIL_VERIFY"):sys.exit(1)
+if name=="install-hooks.py" and os.environ.get("FAIL_VERIFY"):sys.exit(1)
 '''
-    for name in ("frontmatter_validation.py", "build.py", "wire-enforcement.py", "check-deploy-drift.py", "install-craft-hook-router.py", "install-hooks.py", "verify-enforcement.py", "install-codex.py"):
+    for name in ("frontmatter_validation.py", "build.py", "check-deploy-drift.py", "install-craft-hook-router.py", "install-hooks.py", "install-codex.py"):
         (scripts / name).write_text(driver)
-    for name in ("install-hooks", "verify-enforcement"):
+    for name in ("install-hooks",):
         (scripts / (name + ".sh")).write_text(
             '#!/bin/bash\nexec "' + sys.executable + '" "$(dirname "$0")/' + name + '.py" "$@"\n'
         )
@@ -81,7 +81,7 @@ def main() -> None:
             assert result.returncode == 0, result.stdout + result.stderr
             rows = records(env)
             policy = str(ws / ".claude/craft-settings.json")
-            for script, option in (("install-hooks.py", "--target-file"), ("wire-enforcement.py", "--settings-file"), ("verify-enforcement.py", "--settings-file")):
+            for script, option in (("install-hooks.py", "--target-file"),):
                 row = next(row for row in rows if row[0] == script)
                 assert row[row.index(option) + 1] == policy, row
             router = [row for row in rows if row[0] == "install-craft-hook-router.py"]
@@ -90,8 +90,8 @@ def main() -> None:
             assert (Path(env["HOME"]) / ".craft-agent/preferences.json").read_text() == env["PREFERENCE_BASELINE"]
             assert router == [["install-craft-hook-router.py", "--workspace", str(ws), "--apply"],
                               ["install-craft-hook-router.py", "--workspace", str(ws), "--verify-registration"]]
-            verify_index = next(i for i, row in enumerate(rows) if row[0] == "verify-enforcement.py")
-            assert rows.index(router[0]) > verify_index
+            hooks_index = next(i for i, row in enumerate(rows) if row[0] == "install-hooks.py")
+            assert rows.index(router[0]) > hooks_index
         with tempfile.TemporaryDirectory() as raw:
             repo, ws, env = fixture(Path(raw))
             (repo / "bin/install-craft-hook-router.py").unlink()

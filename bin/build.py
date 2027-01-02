@@ -2,7 +2,6 @@
 """Build dist/nested/ and dist/flat/ from skills/ source.
 
 Resolves [skill:slug] and [rule:slug] tokens to layout-appropriate paths.
-Generates RESOLVER.md from RESOLVER.template.md for each layout.
 Generates dist/RULES_BUNDLE.md and dist/RULES_BUNDLE.json for non-hook runtimes.
 Validates that every token references an existing skill/rule.
 Validates project manifests: required frontmatter, repo uniqueness, status lifecycle.
@@ -20,7 +19,6 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import shutil
 import stat
 import subprocess
@@ -37,49 +35,6 @@ from typing import Optional
 # import a deliberately isolated copy of build.py to inspect pure discovery
 # functions; that copy does not contain runtime siblings and must remain
 # importable until a contract-dependent build function is actually called.
-GATE_CONTRACT_SOURCE = Path("catalog/gate-contracts.json")
-_GATE_CONTRACT = None
-_EFFECTIVE_POLICY = None
-
-
-def _gate_contract_module():
-    global _GATE_CONTRACT
-    if _GATE_CONTRACT is None:
-        spec = importlib.util.spec_from_file_location(
-            "gate_contract", Path(__file__).resolve().with_name("gate_contract.py")
-        )
-        if spec is None or spec.loader is None:
-            raise ImportError("cannot load bin/gate_contract.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        _GATE_CONTRACT = module
-    return _GATE_CONTRACT
-
-
-def load_contract(*args, **kwargs):
-    return _gate_contract_module().load_contract(*args, **kwargs)
-
-
-def load_fixtures(*args, **kwargs):
-    return _gate_contract_module().load_fixtures(*args, **kwargs)
-
-
-def contract_digest(*args, **kwargs):
-    return _gate_contract_module().contract_digest(*args, **kwargs)
-
-
-def _effective_policy_module():
-    global _EFFECTIVE_POLICY
-    if _EFFECTIVE_POLICY is None:
-        spec = importlib.util.spec_from_file_location(
-            "effective_policy", Path(__file__).resolve().with_name("effective_policy.py")
-        )
-        if spec is None or spec.loader is None:
-            raise ImportError("cannot load bin/effective_policy.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        _EFFECTIVE_POLICY = module
-    return _EFFECTIVE_POLICY
 
 
 _FRONTMATTER_VALIDATION = None
@@ -99,18 +54,9 @@ def _frontmatter_validation_module():
     return _FRONTMATTER_VALIDATION
 
 
-def load_effective_policy_inputs(*args, **kwargs):
-    return _effective_policy_module().load_inputs(*args, **kwargs)
-
-
-def effective_policy_digest(*args, **kwargs):
-    return _effective_policy_module().digest(*args, **kwargs)
-
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SOURCE_SKILLS = REPO_ROOT / "skills"
 SOURCE_PROJECTS = REPO_ROOT / "projects"
-SOURCE_SOLUTIONS = REPO_ROOT / "solutions"
 
 
 def source_commit(repo_root: Path = REPO_ROOT) -> str:
@@ -131,7 +77,7 @@ CRAFT_INCOMPATIBLE_KEYS = {"disable-model-invocation", "argument-hint"}
 
 # Separator joining project slug and skill/rule slug in the prefix-flatten convention.
 # Project skill `hostile-review` in project `siege-utilities` becomes flat slug
-# `siege-utilities--hostile-review`. Project rules file becomes `<project>--rules`
+# `siege-utilities--review`. Project rules file becomes `<project>--rules`
 # (rendered to `_<project>--rules.md` at the flat skills root).
 PROJECT_SEP = "--"
 
@@ -330,9 +276,6 @@ def validate_deploy_source(repo_root: Path) -> str | None:
     # Recover full repository history before deciding whether the sticky
     # deployment marker exists. Otherwise a depth-1 tip after marker removal
     # could appear legacy and return before the exact-main ancestry check.
-    # This same history also lets the immutable builder prove that the selected
-    # effective-policy revision is an ancestor. Never infer absence or
-    # ancestry from a shallow boundary or from another remote.
     try:
         shallow = subprocess.check_output(
             ["git", "-C", str(repo_root), "rev-parse", "--is-shallow-repository"],
@@ -469,8 +412,7 @@ def _deployed_generation_files(builder) -> dict[str, tuple[bytes, bool | None]]:
     resolver = builder.REPO_ROOT / "RESOLVER.md"
     if resolver.is_file():
         expected["RESOLVER.md"] = (builder.strip_craft_incompatible_keys(resolver.read_text()).encode(), None)
-    for relative in ("bin/resolve-load-set.py", "catalog/resolver-manifest.json",
-                     "bin/review-risk.py", "bin/prepare-task-branch.py", "bin/new-task-gate.py", "catalog/review-risk-policy.json"):
+    for relative in ("bin/resolve-load-set.py", "catalog/resolver-manifest.json"):
         source = builder.DIST / "craft-agent" / relative
         expected[relative] = (source.read_bytes(), bool(source.stat().st_mode & stat.S_IXUSR))
     for source in (builder.DIST / "craft-agent/.githooks").iterdir():
@@ -565,6 +507,51 @@ def frozen_deploy_build(repo_root: Path, revision: str, layout: str):
         yield source, output
 
 
+def _previous_commit(target: Path) -> str | None:
+    """The commit the last deployment wrote. Read it before the stamp is replaced."""
+    try:
+        return json.loads((target / "deploy-stamp.json").read_text())["commit"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _retire_previous(repo_root: Path, commit: str | None, target: Path, shipped) -> None:
+    """Delete unchanged files that the last deployment wrote and this one no longer ships."""
+    if commit is None:
+        if (target / "skills").is_dir():
+            print("  note: no record of the last deployment, so files it left behind were kept")
+        return
+    try:
+        with frozen_deploy_build(repo_root, commit, "flat") as (source, output):
+            builder = _deploy_module(source / "bin/build.py", "previous_deploy_builder")
+            builder.DIST = output
+            written = {name: data for name, (data, _) in _deployed_generation_files(builder).items()}
+            for folder in ("bin", "catalog"):
+                for path in (output / "craft-agent" / folder).rglob("*"):
+                    if path.is_file():
+                        written[path.relative_to(output / "craft-agent").as_posix()] = path.read_bytes()
+    except (OSError, ValueError, AttributeError, ImportError, subprocess.SubprocessError, BuildError) as exc:
+        print(f"  note: cannot rebuild the last deployment ({commit}), so files it left behind were kept: {exc}")
+        return
+    removed, kept = 0, []
+    for name in sorted(set(written) - set(shipped)):
+        path = target / name
+        if path.resolve() != target.resolve() / name or not path.is_file():
+            continue
+        if path.read_bytes() != written[name]:
+            kept.append(name)
+            continue
+        path.unlink()
+        removed += 1
+        for folder in path.parents:
+            if folder == target or any(folder.iterdir()):
+                break
+            folder.rmdir()
+    print(f"  Removed {removed} file(s) that no longer ship")
+    if kept:
+        print("  note: no longer shipped, kept because they were edited: " + ", ".join(kept))
+
+
 def deploy_exact_revision(repo_root: Path, revision: str, target: Path, layout: str,
                           *, output_root: Path | None = None) -> None:
     """Build/activate a private accepted snapshot, then verify before stamping."""
@@ -587,13 +574,16 @@ def deploy_exact_revision(repo_root: Path, revision: str, target: Path, layout: 
             builder = _deploy_module(source / "bin/build.py", "immutable_deploy_builder")
             builder.DIST = output
             _validate_deploy_target(repo_root, destination)
-            _validate_deploy_paths(destination, _deployed_generation_files(builder))
+            shipped = _deployed_generation_files(builder)
+            _validate_deploy_paths(destination, shipped)
+            previous = _previous_commit(destination)
             attempted = True
             # Invalidate authority before the first write: even an interrupted
             # compatibility copy must not leave an old stamp over mixed bytes.
             stamp_path.unlink(missing_ok=True)
             builder.deploy_to_workspace(destination, write_stamp=False)
             verified = _verify_deployed_generation(builder, destination)
+            _retire_previous(repo_root, previous, destination, shipped)
             if validate_deploy_source(repo_root) != revision:
                 raise BuildError("accepted main revision changed during activation")
             stamp = {"commit": revision, "timestamp": builder.build_time().isoformat(),
@@ -780,81 +770,6 @@ def validate_project_manifests(projects_root: Path) -> dict[str, ProjectManifest
 # ---------------------------------------------------------------------------
 # Solutions catalog validation (#421)
 # ---------------------------------------------------------------------------
-
-VALID_CATEGORIES = (
-    "conventions",
-    "data-integrity",
-    "packaging-truth",
-    "pipeline-operations",
-    "spatial-domain",
-    "architecture-patterns",
-    "security-issues",
-    "performance-issues",
-)
-
-VALID_SEVERITIES = ("S1", "S2", "S3", "enhancement")
-
-_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-
-
-def validate_solutions(solutions_root: Path) -> int:
-    """Validate YAML frontmatter of all solutions/*.md files (excluding README.md).
-
-    Returns the number of valid entries. Raises BuildError on validation failures.
-    """
-    if not solutions_root.exists():
-        return 0
-
-    errors: list[str] = []
-    count = 0
-
-    for entry in sorted(solutions_root.iterdir()):
-        if not entry.is_file() or entry.suffix.lower() != ".md":
-            continue
-        if entry.name.lower() == "readme.md":
-            continue
-
-        content = entry.read_text()
-        fm = _parse_yaml_frontmatter(content)
-        rel = entry.relative_to(REPO_ROOT)
-
-        if not fm:
-            errors.append(f"{rel}: missing or unparseable YAML frontmatter")
-            continue
-
-        for field in ("title", "category", "date", "severity"):
-            if field not in fm or not fm[field]:
-                errors.append(f"{rel}: missing required field '{field}'")
-
-        if "category" in fm:
-            cat = str(fm["category"])
-            if cat not in VALID_CATEGORIES:
-                errors.append(
-                    f"{rel}: invalid category '{cat}'. "
-                    f"Must be one of: {', '.join(VALID_CATEGORIES)}"
-                )
-
-        if "severity" in fm:
-            sev = str(fm["severity"])
-            if sev not in VALID_SEVERITIES:
-                errors.append(
-                    f"{rel}: invalid severity '{sev}'. "
-                    f"Must be one of: {', '.join(VALID_SEVERITIES)}"
-                )
-
-        if "date" in fm:
-            date_val = str(fm["date"])
-            if not _DATE_RE.match(date_val):
-                errors.append(f"{rel}: invalid date format '{date_val}'. Must be YYYY-MM-DD")
-
-        count += 1
-
-    if errors:
-        raise BuildError(
-            "Solutions catalog validation failed:\n  " + "\n  ".join(errors)
-        )
-
-    return count
 
 
 # ---------------------------------------------------------------------------
@@ -1325,11 +1240,6 @@ def build_layout(
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(project_md, dst)
 
-    # Generate RESOLVER.md from RESOLVER.template.md
-    template = SOURCE_SKILLS / "RESOLVER.template.md"
-    if template.exists():
-        write_resolved(template, out_root / "RESOLVER.md", layout, skill_out_paths, rule_out_paths, Path("RESOLVER.md"))
-
     # Copy the candidate kernel, entry-point, and matrix files at skills/ root.
     for fname in ("KERNEL.md", "RULES.md", "_coverage.md"):
         src = SOURCE_SKILLS / fname
@@ -1596,112 +1506,16 @@ def build_rules_bundle(
 # Craft Agent enforcement artifact
 # ---------------------------------------------------------------------------
 
-# Gate definitions: maps gate ID → hook script, enforcement surface, blocking condition.
-# This is the single source of truth; the generated manifest + settings derive from it.
-#
-# Scoping fields (#873 P0, defect D6). These make gate identity data rather than
-# hardcoded strings, so later stages (P1 runtime policy, P4 task-relevance) read
-# the manifest instead of editing every script:
-#   action_class    -- what class of action the gate governs. Used by P4
-#                      gate_applies(); a gate is advisory for actions outside its
-#                      class. One of: design | investigation | mutation |
-#                      branch-state | skill-read | test-evidence.
-#   runtime_policy   -- per-runtime enforcement mode (#873 P1, defect D5). The
-#                      SAME hook is advisory in claude-code but fatal in craft
-#                      (continue:false honored as a hard halt). "advisory" = narrate
-#                      only; "block" = hard-stop. A gate must not be "block" in a
-#                      runtime that treats the block as terminal-without-recovery.
-#                      Keys: craft | claude-code | codex-cli | unknown.
-#   block_signals    -- the stdout patterns ca-enforcement-gate.sh treats as a
-#                      block, lifted out of that script's hardcoded BLOCK_PATTERNS
-#                      so the manifest is the single source of truth.
-# These fields are ADDITIVE in P0: the manifest carries them but no hook reads
-# them yet. P1/P4 wire them in. This keeps P0 a pure, inert infrastructure change.
-CA_ENFORCEMENT_GATES = [
-    {
-        "id": "think-gate",
-        "rule_source": "_definition-of-done-rules.md",
-        "hook": "hooks/resolver/think-gate-guard.sh",
-        "surface": "UserPromptSubmit",
-        "blocking": True,
-        "condition": "Stale, expired, or scope-mismatched design signal; missing design note is advisory until mutation gates",
-        "action_class": "design",
-        "runtime_policy": {"craft": "advisory", "claude-code": "block", "codex-cli": "block", "unknown": "block"},
-        "block_signals": ["STALE DESIGN", "SCOPE MISMATCH", "EXPIRED SIGNAL"],
-    },
-    {
-        "id": "investigate-gate",
-        "rule_source": "_definition-of-done-rules.md",
-        "hook": "hooks/resolver/investigate-gate-guard.sh",
-        "surface": "UserPromptSubmit",
-        "blocking": True,
-        "condition": "Think gate exists but no investigation artifact",
-        "action_class": "investigation",
-        "runtime_policy": {"craft": "advisory", "claude-code": "block", "codex-cli": "block", "unknown": "block"},
-        "block_signals": ["STALE INVESTIGATION"],
-    },
-    {
-        "id": "self-review",
-        "rule_source": "_definition-of-done-rules.md",
-        "hook": "hooks/git/pre-push-self-review.sh",
-        "surface": "native-git-pre-push",
-        "blocking": True,
-        "condition": "Any new non-merge commit lacks required review evidence",
-        "action_class": "mutation",
-        "runtime_policy": {"craft": "block", "claude-code": "block", "codex-cli": "block", "unknown": "block"},
-        "block_signals": [],
-    },
-    {
-        "id": "branch-guard",
-        "rule_source": "_writing-code-rules.md",
-        "hook": "hooks/git/branch-guard.sh",
-        "surface": "native-git-pre-push",
-        "blocking": True,
-        "condition": "Commit to protected branch",
-        "action_class": "branch-state",
-        "runtime_policy": {"craft": "block", "claude-code": "block", "codex-cli": "block", "unknown": "block"},
-        "block_signals": [],
-    },
-    {
-        "id": "test-guard",
-        "rule_source": "_testing-frameworks-rules.md",
-        "hook": "hooks/git/test-guard.sh",
-        "surface": "native-git-pre-push",
-        "blocking": True,
-        "condition": "Push without test evidence (opt-in via testing: in PROJECT.md)",
-        "action_class": "test-evidence",
-        "runtime_policy": {"craft": "block", "claude-code": "block", "codex-cli": "block", "unknown": "block"},
-        "block_signals": [],
-    },
-    {
-        "id": "skill-enforcement-gate",
-        "rule_source": "_definition-of-done-rules.md",
-        "hook": "hooks/resolver/skill-enforcement-gate.sh",
-        "surface": "UserPromptSubmit",
-        "blocking": True,
-        "condition": "SKILL.md not Read when think-gate status=implementing",
-        "action_class": "skill-read",
-        "runtime_policy": {"craft": "advisory", "claude-code": "block", "codex-cli": "block", "unknown": "block"},
-        "block_signals": ["BLOCKED: knowledge-base consultation required"],
-    },
-]
-
-
 def build_ca_enforcement() -> None:
     """Generate Craft Agent enforcement artifacts.
 
     Emits:
       dist/craft-agent/enforcement-manifest.json  -- gate definitions for auditability
-      dist/craft-agent/settings-enforcement.json   -- hook settings fragment for merge
       dist/craft-agent/.githooks/{commit-msg,pre-push} -- native git boundaries
     """
     ca_dist = DIST / "craft-agent"
     ca_dist.mkdir(parents=True, exist_ok=True)
 
-    contract = load_contract(REPO_ROOT)
-    contract_sha256 = contract_digest(contract)
-    _, effective_policy, effective_policy_selection = load_effective_policy_inputs(REPO_ROOT)
-    effective_policy_sha256 = effective_policy_digest(effective_policy)
     version = _get_version()
     commit = source_commit(REPO_ROOT)
 
@@ -1710,18 +1524,7 @@ def build_ca_enforcement() -> None:
         "version": version,
         "source_commit": commit,
         "built_at": build_time().isoformat(),
-        "gate_contract_source": GATE_CONTRACT_SOURCE.as_posix(),
-        "gate_contract_sha256": contract_sha256,
-        "gate_contract": contract,
-        "effective_policy_source": (
-            f"git:{effective_policy_selection['policy_revision']}:"
-            f"{effective_policy_selection['policy_path']}"
-        ),
-        "effective_policy_sha256": effective_policy_sha256,
-        "effective_policy": effective_policy,
-        "effective_policy_selection": effective_policy_selection,
-        "effective_policy_evidence_state": "configured",
-        "gates": CA_ENFORCEMENT_GATES,
+        "refusals": json.loads((REPO_ROOT / "hooks/permitted-refusals.json").read_text())["refusals"],
     }
     manifest_text = json.dumps(manifest, indent=2) + "\n"
     (ca_dist / "enforcement-manifest.json").write_text(manifest_text)
@@ -1731,44 +1534,6 @@ def build_ca_enforcement() -> None:
     # NOT written into the source hooks/ tree: that would commit a generated file
     # and the repo-dev resolver path (hooks/../../dist/craft-agent/) already
     # covers running from the checkout.
-
-    # 2. Settings enforcement fragment — the CA enforcement wrapper as a
-    #    UserPromptSubmit hook.  The installer merges this into the workspace's
-    #    .claude/settings.json.
-    settings_fragment = {
-        "_comment_": (
-            "Generated by build.py for Craft Agent enforcement (#409). "
-            "The ca-enforcement-gate.sh wrapper converts advisory gate output "
-            "into blocking continue:false signals.  Merge into workspace "
-            ".claude/settings.json — do not replace the full file."
-        ),
-        "_gate_contract": {
-            "schema_version": contract["schema_version"],
-            "contract_version": contract["contract_version"],
-            "source": GATE_CONTRACT_SOURCE.as_posix(),
-            "sha256": contract_sha256,
-            "evidence_state": "configured",
-        },
-        "hooks": {
-            "UserPromptSubmit": [
-                {
-                    "hooks": [
-                        {
-                            "type": "command",
-                            "command": "/path/to/hooks/resolver/ca-enforcement-gate.sh",
-                            "timeout": 15,
-                        }
-                    ]
-                }
-            ]
-        },
-        "env": {
-            "CLAUDE_CA_ENFORCE": "1"
-        },
-    }
-    (ca_dist / "settings-enforcement.json").write_text(
-        json.dumps(settings_fragment, indent=2) + "\n"
-    )
 
     # 3. Native git hooks. Both boundaries have canonical, reviewed source
     # files and are copied byte-for-byte. Range review uses the native protocol.
@@ -1780,23 +1545,11 @@ def build_ca_enforcement() -> None:
         hook_source = REPO_ROOT / ".githooks" / hook_name
         if not hook_source.is_file() or not hook_source.stat().st_mode & 0o111:
             raise BuildError(
-                f"gate contract registered .githooks/{hook_name} is missing or not executable"
+                f"registered .githooks/{hook_name} is missing or not executable"
             )
         shutil.copy2(hook_source, githooks_dir / hook_name)
 
-    push_gates = [g for g in CA_ENFORCEMENT_GATES if g["surface"] == "native-git-pre-push"]
-    if [g["hook"] for g in push_gates] != [
-        "hooks/git/pre-push-self-review.sh", "hooks/git/branch-guard.sh", "hooks/git/test-guard.sh",
-    ]:
-        raise BuildError("native pre-push dispatch disagrees with its reviewed registration")
-
-    print(f"  CA enforcement: {len(CA_ENFORCEMENT_GATES)} gates")
-    print(f"    {sum(1 for g in CA_ENFORCEMENT_GATES if g['surface'] == 'UserPromptSubmit')} UserPromptSubmit (continue:false)")
-    print(f"    {len(push_gates)} native git pre-push")
-    print(f"  -> dist/craft-agent/enforcement-manifest.json")
-    print(f"  -> dist/craft-agent/settings-enforcement.json")
-    print(f"  -> dist/craft-agent/.githooks/commit-msg")
-    print(f"  -> dist/craft-agent/.githooks/pre-push")
+    print("  -> dist/craft-agent/enforcement-manifest.json and .githooks/")
 
 
 # ---------------------------------------------------------------------------
@@ -1898,16 +1651,12 @@ def install_hook_runtime(pkg_dir: Path, layout: str, include_validator: bool = F
     """Install all scripts and catalogs required by shipped hooks."""
     bin_dir = pkg_dir / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
-    script_names = ["resolve-load-set.py", "review-risk.py", "prepare-task-branch.py", "new-task-gate.py", "project-settings-bootstrap.py"]
+    script_names = ["resolve-load-set.py", "project-settings-bootstrap.py"]
     if include_validator:
         script_names.insert(0, "validate-hooks.py")
     for script_name in script_names:
         shutil.copy2(REPO_ROOT / "bin" / script_name, bin_dir / script_name)
     write_package_resolver_manifest(pkg_dir, layout)
-    shutil.copy2(
-        REPO_ROOT / "catalog" / "review-risk-policy.json",
-        pkg_dir / "catalog" / "review-risk-policy.json",
-    )
 
 
 def write_package_documentation(pkg_dir: Path, form: str) -> None:
@@ -1918,14 +1667,14 @@ def write_package_documentation(pkg_dir: Path, form: str) -> None:
     upstream = f'https://github.com/siege-analytics/claude-configs-public/tree/{source_commit}'
     metadata = 'build-info.json' if form in ('nested', 'flat') else 'package.json'
     paths = [metadata, 'skills/KERNEL.md', 'catalog/resolver-manifest.json',
-             'catalog/review-risk-policy.json', 'bin/resolve-load-set.py',
-             'bin/review-risk.py', 'bin/prepare-task-branch.py', 'bin/new-task-gate.py', 'hooks/settings-snippet.json',
+             'bin/resolve-load-set.py',
+             'hooks/settings-snippet.json',
              'hooks/resolver/inject-resolver.sh', 'CHANGELOG.md', 'LICENSE',
              'THIRD_PARTY_NOTICES.md']
     if form in ('claude-code', 'craft-agent'):
         paths.append('bin/validate-hooks.py')
     if form == 'craft-agent':
-        paths.extend(['settings-enforcement.json', 'enforcement-manifest.json',
+        paths.extend(['enforcement-manifest.json',
                       '.githooks/commit-msg', '.githooks/pre-push',
                       'automations-snippet.json', 'standing-order-watchdog.json',
                       'mission-continuation.cjs'])
@@ -1944,13 +1693,11 @@ def write_package_documentation(pkg_dir: Path, form: str) -> None:
              'structure intact when extracting or copying it to a new consumer location.',
              'Each resolver result reports the actual package-relative load path.', '',
              '## Package-local diagnostics', '',
-             'From this package root, with Python 3, run these read-only diagnostics:', '',
+             'From this package root, with Python 3, run this read-only diagnostic:', '',
              '```sh',
              'python3 bin/resolve-load-set.py --prompt "review this Python diff" --repo other/repo',
-             'python3 bin/review-risk.py --paths README.md',
              '```', '',
-             'The first command reports selected content; the second classifies a sample',
-             'path. Neither command grants permission or proves host hook registration.']
+             'It reports selected content. It does not prove host hook registration.']
     if form in ('claude-code', 'craft-agent'):
         lines.extend(['', 'Validate the packaged hook configuration:', '', '```sh',
                       'python3 bin/validate-hooks.py .', '```', '',
@@ -2021,7 +1768,9 @@ def build_consumer_packages() -> None:
             shutil.rmtree(dst_hooks)
         dst_hooks.mkdir()
 
-        for subdir in ("bash", "git", "write", "resolver", "infrastructure", "agent-comms", "lib"):
+        for name in ("guard.py", "permitted-refusals.json"):
+            shutil.copy2(src_hooks / name, dst_hooks / name)
+        for subdir in ("git", "resolver", "lib"):
             src_sub = src_hooks / subdir
             if not src_sub.exists():
                 continue
@@ -2143,78 +1892,6 @@ def strip_craft_incompatible_keys(text: str) -> str:
     return "".join(result)
 
 
-def _merge_ca_enforcement_settings(src: Path, dst: Path) -> None:
-    """Merge CA enforcement hook into existing .claude/settings.json.
-
-    Adds the ca-enforcement-gate.sh UserPromptSubmit entry and the
-    CLAUDE_CA_ENFORCE env var.  Preserves all operator-owned settings.
-    If the enforcement hook is already present (by command path match),
-    it is replaced with the build-generated version.
-    """
-    try:
-        existing = json.loads(dst.read_text())
-    except FileNotFoundError:
-        existing = {}
-    except json.JSONDecodeError as exc:
-        raise BuildError(f"invalid existing enforcement settings; refusing to overwrite {dst}: {exc}") from exc
-
-    generated = json.loads(src.read_text())
-
-    if "hooks" not in existing:
-        existing["hooks"] = {}
-    if "UserPromptSubmit" not in existing["hooks"]:
-        existing["hooks"]["UserPromptSubmit"] = []
-
-    # The generated fragment has one UserPromptSubmit entry with the
-    # enforcement wrapper.  Resolve the path placeholder.
-    ws_root = dst.parent.parent  # .claude/settings.json → workspace root
-    gen_hooks = generated.get("hooks", {}).get("UserPromptSubmit", [])
-    for entry in gen_hooks:
-        for hook in entry.get("hooks", []):
-            if "command" in hook:
-                resolved = hook["command"].replace(
-                    "/path/to", str(ws_root)
-                )
-                if resolved.endswith("ca-enforcement-gate.sh"):
-                    resolved = shlex.quote(resolved)
-                hook["command"] = resolved
-
-    # Retirement requires the exact generated command identity, not a basename
-    # substring that could belong to an unrelated operator hook.
-    managed_commands = {
-        tuple(shlex.split(hook["command"]))
-        for group in gen_hooks for hook in group.get("hooks", [])
-        if hook.get("type") == "command" and isinstance(hook.get("command"), str)
-    }
-
-    def owned_wrapper(hook: object) -> bool:
-        if not isinstance(hook, dict) or hook.get("type") != "command" or not isinstance(hook.get("command"), str):
-            return False
-        try:
-            tokens = tuple(shlex.split(hook["command"]))
-        except ValueError:
-            tokens = ()  # An unparseable operator command establishes no ownership.
-        return tokens in managed_commands
-
-    retained = []
-    for group in existing["hooks"]["UserPromptSubmit"]:
-        if isinstance(group, dict) and isinstance(group.get("hooks"), list):
-            original = group["hooks"]
-            group["hooks"] = [hook for hook in original if not owned_wrapper(hook)]
-            if original and not group["hooks"]:
-                continue
-        retained.append(group)
-    existing["hooks"]["UserPromptSubmit"] = retained + gen_hooks
-
-    # Set the enforcement env var.
-    if "env" not in existing:
-        existing["env"] = {}
-    existing["env"]["CLAUDE_CA_ENFORCE"] = "1"
-
-    dst.write_text(json.dumps(existing, indent=2) + "\n")
-    print(f"  Merged CA enforcement into {dst}")
-
-
 def _legacy_owned_artifacts() -> list[dict]:
     """Bound retirement authority to observed legacy dispatcher bytes."""
     manifest = json.loads((REPO_ROOT / "catalog/legacy-owned-artifacts.json").read_text())
@@ -2252,8 +1929,7 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
     """Sync flat layout to the Craft Agent workspace.
 
     Copies dist/flat/skills/ → ~/.craft-agent/workspaces/my-workspace/skills/,
-    dist/flat/hooks/ → ~/.craft-agent/workspaces/my-workspace/hooks/,
-    and RESOLVER.md → ~/.craft-agent/workspaces/my-workspace/RESOLVER.md.
+    dist/flat/hooks/ → ~/.craft-agent/workspaces/my-workspace/hooks/.
     Strips Craft-incompatible frontmatter keys from .md files during copy.
     """
     ws_skills = craft_workspace / "skills"
@@ -2265,8 +1941,7 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
         return
     legacy_artifacts = _legacy_owned_artifacts()
     # Refresh exact incoming managed files; preserve all unclaimed paths,
-    # including operator files inside a managed skill directory. Obsolete paths
-    # remain unless their exact bytes have explicit legacy ownership evidence.
+    # including operator files inside a managed skill directory.
     src_hooks = DIST / "flat" / "hooks"
     _validate_deploy_paths(craft_workspace, [
         *(
@@ -2297,16 +1972,7 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
         else:
             shutil.copy2(src_path, dst_path)
 
-    resolver_src = REPO_ROOT / "RESOLVER.md"
-    if resolver_src.exists():
-        original = resolver_src.read_text()
-        (craft_workspace / "RESOLVER.md").write_text(
-            strip_craft_incompatible_keys(original)
-        )
-
     # Overlay shipped hooks without deleting operator-owned workspace files.
-    # Removed package files remain until an exact-ownership retirement entry is
-    # approved; the install path must never treat the whole directory as ours.
     ws_hooks = craft_workspace / "hooks"
     if src_hooks.exists():
         ws_hooks.mkdir(parents=True, exist_ok=True)
@@ -2371,10 +2037,6 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
         for rel in (
             Path("bin/resolve-load-set.py"),
             Path("catalog/resolver-manifest.json"),
-            Path("bin/review-risk.py"),
-            Path("bin/prepare-task-branch.py"),
-            Path("bin/new-task-gate.py"),
-            Path("catalog/review-risk-policy.json"),
         ):
             src = ca_dist / rel
             if src.exists():
@@ -2392,17 +2054,6 @@ def deploy_to_workspace(craft_workspace: Path = CRAFT_WORKSPACE, *, write_stamp:
                 shutil.copy2(hook_file, dst)
                 dst.chmod(0o755)
             print(f"  Installed {sum(1 for _ in githooks_src.iterdir())} native git hook(s) to {ws_githooks}/")
-
-        # A router receipt selects the non-autoload policy filename. Its
-        # presence is routing only; the bootstrap helper verifies its authority.
-        # Never re-add a managed wrapper to SDK-autoload project settings after
-        # scoped registration, even if the receipt itself needs repair.
-        settings_src = ca_dist / "settings-enforcement.json"
-        receipt = craft_workspace / ".claude" / "craft-hook-registration.json"
-        settings_name = "craft-settings.json" if receipt.exists() or receipt.is_symlink() else "settings.json"
-        settings_dst = craft_workspace / ".claude" / settings_name
-        if settings_src.exists() and settings_dst.exists():
-            _merge_ca_enforcement_settings(settings_src, settings_dst)
 
     # Write deploy-stamp.json so the pre-push hook can verify deployment
     # happened after the last commit touching hooks/skills/rules (#489).
@@ -2443,13 +2094,6 @@ def main() -> int:
     parser.add_argument("--deploy", action="store_true", help="After building, sync flat layout to Craft Agent workspace")
     parser.add_argument("--craft-workspace", type=Path, default=CRAFT_WORKSPACE, help="Target Craft Agent workspace path for --deploy (default: %(default)s)")
     parser.add_argument("--dist", type=Path, help="Build into this isolated output root instead of repository dist/")
-    parser.add_argument("--selection", type=Path, help="versioned selected build input; registration requires independent pins")
-    parser.add_argument("--source", type=Path, default=REPO_ROOT, help="local Git source for selected components")
-    parser.add_argument("--policy-root", type=Path, help="independently registered policy repository")
-    parser.add_argument("--policy-inputs", type=Path, help="independent policy registration source")
-    parser.add_argument("--policy-inputs-sha256", help="independent host/repository policy pin")
-    parser.add_argument("--registration-inputs", type=Path, help="independent local registration definition")
-    parser.add_argument("--registration-inputs-sha256", help="independent registration pin")
     args = parser.parse_args()
     if args.resolved_release_version:
         if not re.fullmatch(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)", args.resolved_release_version):
@@ -2457,33 +2101,9 @@ def main() -> int:
         VERSION_OVERRIDE = args.resolved_release_version
 
     if args.source_date_epoch is not None:
-        if args.source_date_epoch < 0 or args.deploy or args.selection:
+        if args.source_date_epoch < 0 or args.deploy:
             parser.error("source-date-epoch requires a nonnegative local compatibility export")
         BUILD_EPOCH = args.source_date_epoch
-
-    if args.selection:
-        try:
-            if args.deploy or not args.dist or args.layout != "both":
-                raise BuildError("selected builds require --dist, both layouts and no deployment")
-            if args.policy_root is None or args.policy_inputs is None or args.policy_inputs_sha256 is None:
-                raise BuildError("selected builds require independent policy root, source and digest")
-            spec = importlib.util.spec_from_file_location("package_selection", REPO_ROOT / "bin/package_selection.py")
-            selected = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(selected)
-            receipt = selected.build(args.source, args.dist, selected.effective.read_json(args.selection),
-                                     policy_root=args.policy_root, policy_source=args.policy_inputs,
-                                     policy_sha256=args.policy_inputs_sha256, check=args.check,
-                                     registration_source=args.registration_inputs,
-                                     registration_sha256=args.registration_inputs_sha256)
-            print(json.dumps(receipt, sort_keys=True))
-            return 0
-        except (BuildError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-            print(json.dumps({"state": "error", "diagnostic": str(error), "authorization_effect": "none"}), file=sys.stderr)
-            return 1
-    if args.source != REPO_ROOT or any(value is not None for value in
-                                      (args.policy_root, args.policy_inputs, args.policy_inputs_sha256,
-                                       args.registration_inputs, args.registration_inputs_sha256)):
-        parser.error("explicit source/policy arguments require --selection")
 
     if args.dist:
         if args.deploy:
@@ -2511,25 +2131,6 @@ def main() -> int:
                 return 1
             return 0
 
-    # Phase 0: Validate the bounded gate/capability source and fixtures. This is
-    # structural/configured evidence only; live host proof is intentionally not
-    # inferred by the build.
-    print("Validating gate contracts...")
-    try:
-        gate_contract = load_contract(REPO_ROOT)
-        gate_fixtures = load_fixtures(REPO_ROOT, gate_contract)
-        _, effective_policy, effective_policy_selection = load_effective_policy_inputs(REPO_ROOT)
-    except ValueError as e:
-        print(f"BUILD ERROR: gate/effective policy: {e}", file=sys.stderr)
-        return 1
-    print(
-        f"  {len(gate_contract['policy_fields'])} policy field(s), "
-        f"{len(gate_contract['capabilities'])} capability declaration(s), "
-        f"{len(gate_fixtures)} synthetic fixture(s), "
-        f"{len(effective_policy['projects'])} effective project policy(s), "
-        f"selected at {effective_policy_selection['policy_revision'][:12]}"
-    )
-
     # Phase 1: Validate project manifests (repo uniqueness, required fields, status).
     print("Validating project manifests...")
     try:
@@ -2538,15 +2139,6 @@ def main() -> int:
         print(f"BUILD ERROR: {e}", file=sys.stderr)
         return 1
     print(f"  {len(active_projects)} active project(s)")
-
-    # Phase 1b: Validate solutions catalog (#421).
-    print("Validating solutions catalog...")
-    try:
-        solutions_count = validate_solutions(SOURCE_SOLUTIONS)
-    except BuildError as e:
-        print(f"BUILD ERROR: {e}", file=sys.stderr)
-        return 1
-    print(f"  {solutions_count} solution(s) validated")
 
     # Phase 2: Discover general skills and rules.
     print(f"Source: {SOURCE_SKILLS}")
@@ -2634,27 +2226,6 @@ def main() -> int:
     for form in (*layouts, "claude-code", "craft-agent"):
         write_package_documentation(DIST / form, form)
 
-    print("\nBuilding synthetic project compositions...")
-    spec = importlib.util.spec_from_file_location("compose_project", REPO_ROOT / "bin/compose-project.py")
-    composer = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(composer)
-    composition_root = DIST / "composition-examples"
-    if composition_root.exists():
-        shutil.rmtree(composition_root)
-    for project in ("strict-release", "synthetic-trunk"):
-        composer.package(
-            REPO_ROOT / "examples/composition", composition_root / project,
-            "github.example.invalid/synthetic-org/" + project,
-        )
-
-    print("\nScoring skill quality...")
-    all_skill_slugs = set(skills_src) | set(project_skills_src)
-    all_rule_slugs = set(rules_src) | set(project_rules_src)
-    quality_scores = score_skill_quality(skills_src, all_skill_slugs, all_rule_slugs, SOURCE_SKILLS)
-    low_count = report_skill_quality(quality_scores)
-    if low_count:
-        print(f"  WARNING: {low_count} skill(s) scored D or F")
-
     print(f"\nDone. Output: {DIST}/")
 
     if args.deploy:
@@ -2675,7 +2246,10 @@ def main() -> int:
             print(f"BUILD ERROR: {e}", file=sys.stderr)
             return 1
         craft_workspace = args.craft_workspace.expanduser()
+        previous = _previous_commit(craft_workspace)
         deploy_to_workspace(craft_workspace)
+        if craft_workspace.is_dir():
+            _retire_previous(REPO_ROOT, previous, craft_workspace, _deployed_generation_files(sys.modules[__name__]))
         try:
             validate_deploy_source(REPO_ROOT)
         except BuildError as e:
@@ -2687,134 +2261,6 @@ def main() -> int:
             return 1
 
     return 0
-
-
-@dataclass
-class SkillScore:
-    slug: str
-    structure: float = 0.0
-    cross_refs: float = 0.0
-    provenance: float = 0.0
-    completeness: float = 0.0
-
-    @property
-    def total(self) -> float:
-        return (self.structure + self.cross_refs + self.provenance + self.completeness) / 4
-
-    @property
-    def grade(self) -> str:
-        t = self.total
-        if t >= 90:
-            return "A"
-        if t >= 80:
-            return "B"
-        if t >= 70:
-            return "C"
-        if t >= 60:
-            return "D"
-        return "F"
-
-
-def score_skill_quality(
-    skills_src: dict[str, Path],
-    known_skills: set[str],
-    known_rules: set[str],
-    source: Path,
-) -> list[SkillScore]:
-    """Score each skill on structure, cross-references, provenance, completeness."""
-    scores: list[SkillScore] = []
-    for slug, rel in sorted(skills_src.items()):
-        skill_path = source / rel / "SKILL.md"
-        if not skill_path.exists():
-            continue
-        text = skill_path.read_text(encoding="utf-8", errors="replace")
-        lines = text.splitlines()
-        sc = SkillScore(slug=slug)
-
-        # Structure (25%): frontmatter, sections, line count
-        has_frontmatter = text.startswith("---")
-        fm_fields = 0
-        if has_frontmatter:
-            fm_end = text.find("---", 3)
-            if fm_end > 0:
-                fm_block = text[3:fm_end]
-                for key in ("name:", "description:"):
-                    if key in fm_block:
-                        fm_fields += 1
-        section_count = sum(1 for ln in lines if ln.startswith("## "))
-        line_count = len(lines)
-        structure = 0.0
-        if has_frontmatter:
-            structure += 30
-        structure += min(fm_fields * 15, 30)
-        structure += min(section_count * 5, 20)
-        if 20 <= line_count <= 500:
-            structure += 20
-        elif line_count > 500:
-            structure += 10
-        sc.structure = min(structure, 100)
-
-        # Cross-references (25%): [skill:X] and [rule:X] tokens resolve
-        skill_refs = SKILL_TOKEN.findall(text)
-        rule_refs = RULE_TOKEN.findall(text)
-        total_refs = len(skill_refs) + len(rule_refs)
-        if total_refs == 0:
-            sc.cross_refs = 50
-        else:
-            resolved = sum(1 for s in skill_refs if s in known_skills)
-            resolved += sum(1 for r in rule_refs if r in known_rules)
-            sc.cross_refs = (resolved / total_refs) * 100
-
-        # Provenance (25%): citations of incidents, sessions, PRs, issues
-        provenance_patterns = [
-            r"#\d{2,}",
-            r"PR\s*#\d+",
-            r"session\s+\d{6}",
-            r"incident",
-            r"Ref:",
-        ]
-        prov_hits = sum(
-            1 for pat in provenance_patterns
-            if re.search(pat, text, re.IGNORECASE)
-        )
-        sc.provenance = min(prov_hits * 20, 100)
-
-        # Completeness (25%): enforcement, override, cross-references section
-        completeness_markers = [
-            "## Override",
-            "## Cross-reference",
-            "Enforcement:",
-            "Enforced-by:",
-            "## Attribution",
-        ]
-        comp_hits = sum(1 for m in completeness_markers if m in text)
-        sc.completeness = min(comp_hits * 20, 100)
-
-        scores.append(sc)
-    return scores
-
-
-def report_skill_quality(scores: list[SkillScore]) -> int:
-    """Print quality report and return count of D/F grades."""
-    if not scores:
-        return 0
-    low_grades = [s for s in scores if s.grade in ("D", "F")]
-    if low_grades:
-        print("\n--- Skill quality warnings ---")
-        for s in sorted(low_grades, key=lambda x: x.total):
-            print(
-                f"  {s.slug}: {s.grade} ({s.total:.0f}%) "
-                f"[struct={s.structure:.0f} xref={s.cross_refs:.0f} "
-                f"prov={s.provenance:.0f} comp={s.completeness:.0f}]"
-            )
-    graded = {}
-    for s in scores:
-        graded.setdefault(s.grade, []).append(s.slug)
-    grade_summary = ", ".join(
-        f"{g}: {len(slugs)}" for g, slugs in sorted(graded.items())
-    )
-    print(f"  Skill quality: {grade_summary}")
-    return len(low_grades)
 
 
 def warn_unknown() -> None:

@@ -4,24 +4,28 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
-python3 bin/build.py --layout flat >/tmp/ccp-flat-layout-test.log
+# Its own output: other tests read dist/ at the same time.
+OUT="$(mktemp -d)"
+trap 'rm -rf -- "$OUT"' EXIT
+python3 -B bin/build.py --layout flat --dist "$OUT" >/dev/null
 
 for slug in code-review qml-component-review; do
-  if [[ ! -f "dist/flat/skills/$slug/SKILL.md" ]]; then
+  if [[ ! -f "$OUT/flat/skills/$slug/SKILL.md" ]]; then
     printf 'missing flat top-level skill: %s\n' "$slug" >&2
     exit 1
   fi
 done
 
-if [[ -e dist/flat/skills/coding/code-review/SKILL.md ]]; then
+if [[ -e "$OUT/flat/skills/coding/code-review/SKILL.md" ]]; then
   printf 'code-review remained nested in flat layout\n' >&2
   exit 1
 fi
 
-python3 - <<'PY'
+python3 - "$OUT" <<'PY'
+import sys
 from pathlib import Path
 
-root = Path('dist/flat/skills')
+root = Path(sys.argv[1]) / 'flat/skills'
 missing = []
 for skill_md in Path('skills').rglob('SKILL.md'):
     rel = skill_md.parent.relative_to('skills')

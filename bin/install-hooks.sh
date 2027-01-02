@@ -3,11 +3,6 @@
 # Git hooks only for a no-option direct clone or an explicit --git-repo root.
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-for argument in "$@"; do
-    if [[ "$argument" == "--selected" ]]; then
-        exec python3 -B "$REPO_ROOT/bin/selected_registration.py" install "$@"
-    fi
-done
 exec python3 - "$REPO_ROOT" "$@" <<'PY'
 import argparse
 import copy
@@ -203,18 +198,18 @@ try:
     existing = json.loads(target.read_text()) if target.exists() else {}
     existing_before = copy.deepcopy(existing)
     if bootstrap is not None and snippet == bootstrap.profile():
-        existing = bootstrap.retire_source(existing, legacy_relative)
+        existing = trust.retire_source(existing, legacy_relative, bootstrap)
         legacy_absolute = copy.deepcopy(legacy_relative)
         for groups in legacy_absolute['hooks'].values():
             for group in groups:
                 for hook in group['hooks']:
                     hook['command'] = shlex.quote(str(hooks_root / shlex.split(hook['command'])[0]))
-        existing = bootstrap.retire_source(existing, legacy_absolute)
+        existing = trust.retire_source(existing, legacy_absolute, bootstrap)
     settings_relative = args.relative or target.parent.parent.resolve() == hooks_root
-    existing, retired_legacy = trust.retire_legacy_mutation_gate(existing, hooks_root, relative=settings_relative)
+    existing, retired_legacy = trust.retire_old_hooks(existing, hooks_root, relative=settings_relative)
     merged, retired = merge_settings(existing, snippet, hooks_root)
-    if trust.retire_legacy_mutation_gate(merged, hooks_root, relative=settings_relative)[1]:
-        raise ValueError('obsolete managed mutation-gate registration remains after install')
+    if trust.retire_old_hooks(merged, hooks_root, relative=settings_relative)[1]:
+        raise ValueError('replaced hook registration remains after install')
     repo = args.git_repo or (root if not sys.argv[2:] else None)
     hooks_value = None
     previous_local = None
@@ -224,7 +219,7 @@ try:
         if Path(top).resolve() != repo:
             raise ValueError('--git-repo must name an exact Git worktree root')
         native = hooks_root / '.githooks'
-        for relative in ('.githooks/commit-msg', '.githooks/pre-push', 'hooks/git/pre-push-self-review.sh', 'hooks/git/branch-guard.sh', 'hooks/git/test-guard.sh', 'bin/review-risk.py', 'catalog/review-risk-policy.json'):
+        for relative in ('.githooks/commit-msg', '.githooks/pre-push', 'hooks/guard.py'):
             path = hooks_root / relative
             if not path.is_file() or (relative.endswith('.sh') or relative.startswith('.githooks/')) and not os.access(path, os.X_OK):
                 raise ValueError(f'native dependency missing or not executable: {path}')
@@ -263,7 +258,7 @@ try:
     for event, command in retired:
         print(f'Retired native Git hook from Claude {event}: {command}')
     for event, command in retired_legacy:
-        print(f'Retired obsolete mutation gate from Claude {event}: {command}')
+        print(f'Retired replaced hook from Claude {event}: {command}')
     if repo is not None:
         print(f'Configured native Git hooks in {repo}: {hooks_value}')
         print('Local hooks are bypassable feedback; protected acceptance is separate.')

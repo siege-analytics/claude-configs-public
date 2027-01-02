@@ -64,8 +64,6 @@ echo
 
 python3 "$REPO_ROOT/bin/build.py" --layout flat --deploy --craft-workspace "$WORKSPACE"
 bash "$REPO_ROOT/bin/install-hooks.sh" --workspace "$WORKSPACE" --hooks-root "$WORKSPACE" --target-file "$SETTINGS_FILE"
-python3 "$REPO_ROOT/bin/wire-enforcement.py" --workspace "$WORKSPACE" --settings-file "$SETTINGS_FILE"
-bash "$REPO_ROOT/bin/verify-enforcement.sh" --target "$WORKSPACE" --mode craft-agent --settings-file "$SETTINGS_FILE"
 python3 "$REPO_ROOT/bin/check-deploy-drift.py" --repo-root "$REPO_ROOT" --workspace "$WORKSPACE" --scope hooks --verbose
 
 # Craft preferences are user-wide and shared by workspaces. Do not mutate them

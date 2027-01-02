@@ -158,5 +158,5 @@ All three trace back to the [`validate-on-ingest`](validate-on-ingest.md) and [`
 
 - [`spatial-indexing-discipline.md`](spatial-indexing-discipline.md) -- bbox pre-filter requires the index; this principle is what indices enable
 - [`subdivide-complex-polygons.md`](subdivide-complex-polygons.md) -- large polygons make the exact predicate expensive even with pre-filter; subdivision is the further optimization
-- [`../../coding/postgis/references/spatial-joins-performance.md`](../../../coding/postgis/references/spatial-joins-performance.md) -- PostGIS-specific deep dive on join performance
-- [`../../coding/sedona/references/spatial-joins-at-scale.md`](../../../coding/sedona/references/spatial-joins-at-scale.md) -- Sedona equivalent
+- [`../../../postgis/references/spatial-joins-performance.md`](../../../postgis/references/spatial-joins-performance.md) -- PostGIS-specific deep dive on join performance
+- [`../../../sedona/references/spatial-joins-at-scale.md`](../../../sedona/references/spatial-joins-at-scale.md) -- Sedona equivalent

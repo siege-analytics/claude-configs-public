@@ -1,10 +1,10 @@
 ---
-description: Always-on Django REST Framework standards. Apply when writing or reviewing Python code that imports from rest_framework.*. Stacks on top of [rule:python] and [rule:django].
+description: Always-on Django REST Framework standards. Apply when writing or reviewing Python code that imports from rest_framework.*. Stacks on top of [rule:python] and [skill:django].
 ---
 
 # Django REST Framework Standards
 
-Apply these principles to all code that imports from `rest_framework.*`. Layers on top of `[rule:python]` for Python style and `[rule:django]` for ORM, model, and settings conventions. This shelf covers the DRF-specific surface: serializers, viewsets, permissions, pagination, throttling, testing, versioning, and schema documentation.
+Apply these principles to all code that imports from `rest_framework.*`. Layers on top of `[rule:python]` for Python style and `[skill:django]` for ORM, model, and settings conventions. This shelf covers the DRF-specific surface: serializers, viewsets, permissions, pagination, throttling, testing, versioning, and schema documentation.
 
 ## Serializers
 

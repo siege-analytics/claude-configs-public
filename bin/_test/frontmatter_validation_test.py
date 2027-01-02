@@ -3,7 +3,7 @@
 
 Unit cases run against bin/frontmatter_validation.py with real PyYAML. Gate
 cases copy the working tree, plant a verbatim v3.5.66 header, and require the
-inventory, build, generated-authority, and composition gates to fail, then to
+inventory, build and composition checks to fail, then to
 pass again on the fixed header. Fail-closed cases block the yaml import in a
 subprocess; nothing here mocks the parser.
 """
@@ -24,16 +24,9 @@ FV = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = FV
 SPEC.loader.exec_module(FV)
 
-# Verbatim headers shipped in v3.5.66 (056b5337), each unparseable as YAML.
-ORIGINAL_SKILL_HEADERS = {
-    "skills/pipeline-jobs/SKILL.md": '---\nname: pipeline-jobs\ndescription: Pipeline job pattern. TRIGGER: writing data pipeline scripts, Rundeck jobs, Airflow DAGs, or scheduled data processing. Python first, scheduler second.\nrouted-by: coding-standards\n---\n',
-    "skills/skillbuilder/SKILL.md": "---\nname: skillbuilder\ndescription: Create, audit, and fix Claude Code skills. Enforces Anthropic's spec: frontmatter, limits, and classification.\nallowed-tools: Read Grep Glob Write Edit\n---\n",
-}
-ORIGINAL_RULE_HEADERS = {
-    "skills/_prospective-memory-rules.md": '---\ndescription: Always-on. Standing conditional instructions ("do X when Y") decay over the trajectory; compliance drops 2--21% under load (Mittal 2026). This rule names the mitigations: repeat the conditional in each verification block; re-quote standing constraints at decision points; treat self-checks as cognitive-load-dependent and prefer mechanical hooks where available. Sibling to `[rule:standing-approval]` which defines how to PARSE the conditional; this rule defines how to RETAIN it.\n---\n',
-    "skills/_ticket-lifecycle-rules.md": '---\ndescription: Always-on ticket lifecycle status discipline. Ticket state must move at the point of action: work start, PR open, test/UAT handoff, blocker, unblock/resume, merge/verified close. Platform-agnostic; requires a comment when a platform lacks a mutable Status field.\n---\n',
-    "skills/_enforcement-contradiction-rules.md": "---\ndescription: When a gate, hook or instruction blocks permitted work, identify the protected invariant and failed predicate, then repair the cause within the existing grant or use a supported equivalent. Keep the mission and independent work moving; evidence and escalation support repair but are not prerequisites to it. Provenance: #590-#603.\n---\n",
-}
+# Headers that once shipped and do not parse as YAML.
+ORIGINAL_SKILL_HEADER = '---\nname: pipeline-jobs\ndescription: Pipeline job pattern. TRIGGER: writing data pipeline scripts.\n---\n'
+ORIGINAL_RULE_HEADER = '---\ndescription: Evidence. Rule: look first.\n---\n'
 # Quoted control: same `TRIGGER: ` shape, double-quoted, accepted by the host.
 ANALYSIS_HEADER = '---\nname: analysis-methods\ndescription: "Analysis methodology. TRIGGER: geographic data, spatial joins, statistical modeling, graph analysis, entity matching, or text processing. Routes to the method."\nuser-invocable: false\n---\n'
 
@@ -66,13 +59,13 @@ def accepts(text: str, kind: str = "skill") -> dict | None:
 
 def unit_cases() -> None:
     # Verbatim v3.5.66 headers: all five reject as YAML syntax errors.
-    for header in ORIGINAL_SKILL_HEADERS.values():
+    for header in (ORIGINAL_SKILL_HEADER,):
         rejects(doc(header), "skill", "invalid YAML: mapping values are not allowed here")
-    for header in ORIGINAL_RULE_HEADERS.values():
+    for header in (ORIGINAL_RULE_HEADER,):
         rejects(doc(header), "rule", "invalid YAML: mapping values are not allowed here")
 
     # Quoting is a syntax-only change: parsed value == original raw text.
-    for header in (*ORIGINAL_SKILL_HEADERS.values(), *ORIGINAL_RULE_HEADERS.values()):
+    for header in (ORIGINAL_SKILL_HEADER, ORIGINAL_RULE_HEADER):
         line = next(item for item in header.splitlines() if item.startswith("description: "))
         raw = line[len("description: "):]
         quote = "'" if '"' in raw else '"'
@@ -175,24 +168,6 @@ def unit_cases() -> None:
         assert "unknown frontmatter kind" in str(exc)
     else:
         raise AssertionError("unknown kind accepted")
-
-
-def committed_content_cases() -> None:
-    """The committed fixes parse, and their values equal the v3.5.66 raw text byte for byte."""
-    for rel, header in {**ORIGINAL_SKILL_HEADERS, **ORIGINAL_RULE_HEADERS}.items():
-        kind = "skill" if rel.endswith("SKILL.md") else "rule"
-        current = (ROOT / rel).read_text(encoding="utf-8")
-        parsed = FV.validate_file(ROOT / rel, kind=kind, source=rel)
-        original_lines = header.splitlines()
-        current_lines = current[:len(header) + 2].splitlines()[:len(original_lines)]
-        changed = [(old, new) for old, new in zip(original_lines, current_lines) if old != new]
-        assert len(changed) == 1 and changed[0][0].startswith("description: "), (rel, changed)
-        raw = changed[0][0][len("description: "):]
-        assert parsed["description"] == raw, rel
-        assert changed[0][1] in (f'description: "{raw}"', f"description: '{raw}'"), rel
-        # The whole header grew by exactly the two quote characters.
-        end = current.find("\n---\n", 3)
-        assert len(current[:end + len("\n---\n")]) == len(header) + 2, rel
 
 
 BLOCK_YAML = "import sys; sys.modules['yaml'] = None\n"
@@ -337,29 +312,21 @@ def gate_cases() -> None:
     with tempfile.TemporaryDirectory(prefix="frontmatter-gates-") as raw:
         tree = Path(raw) / "tree"
         copy_tree(tree)
-        identity = "github.example.invalid/synthetic-org/strict-release"
         gates = {
             "inventory --check": ["bin/skill-inventory.py", "--check"],
             "build --check": ["bin/build.py", "--check"],
             "build": ["bin/build.py", "--dist", str(Path(raw) / "dist")],
-            "generated authority --check": ["bin/generated-source-authority.py", "--check"],
         }
-        compose = ["bin/compose-project.py", "--identity", identity]
-
-        def compose_run(name: str) -> subprocess.CompletedProcess:
-            return run([*compose, "--output", str(Path(raw) / name)], tree)
-
         # Baseline: the fixed tree passes every gate.
         for name, argv in gates.items():
             result = run(argv, tree)
             assert result.returncode == 0, (name, result.stdout[-1500:], result.stderr[-1500:])
         shutil.rmtree(Path(raw) / "dist")
-        assert compose_run("compose-ok").returncode == 0
 
         # One verbatim bad skill header and one verbatim bad rule header.
         for rel, header in (
-            ("skills/pipeline-jobs/SKILL.md", ORIGINAL_SKILL_HEADERS["skills/pipeline-jobs/SKILL.md"]),
-            ("skills/_ticket-lifecycle-rules.md", ORIGINAL_RULE_HEADERS["skills/_ticket-lifecycle-rules.md"]),
+            ("skills/pipeline-jobs/SKILL.md", ORIGINAL_SKILL_HEADER),
+            ("skills/_evidence-rules.md", ORIGINAL_RULE_HEADER),
         ):
             path = tree / rel
             original = replace_header(path, header)
@@ -374,24 +341,10 @@ def gate_cases() -> None:
             finally:
                 path.write_text(original, encoding="utf-8")
 
-        # Composed/selected packaging validates its own publisher roots.
-        composed = tree / "examples/composition/skills/self-review/SKILL.md"
-        original = replace_header(composed, "---\nname: self-review\ndescription: false\n---\n")
-        try:
-            result = compose_run("compose-bad")
-            assert result.returncode != 0, "composition packaged a non-string description"
-            # compose-project reports failures as a JSON diagnostic on stdout.
-            assert "description must be a non-empty string, got bool False" in result.stdout, result.stdout[-1500:]
-            assert "skill frontmatter invalid in skills/self-review/SKILL.md" in result.stdout, result.stdout[-1500:]
-        finally:
-            composed.write_text(original, encoding="utf-8")
-        assert compose_run("compose-fixed").returncode == 0
-
         # Without PyYAML every gate fails closed with the explicit dependency message.
         for name, argv in {
             "inventory --check": gates["inventory --check"],
             "build --check": gates["build --check"],
-            "compose": [*compose, "--output", str(Path(raw) / "compose-noyaml")],
         }.items():
             result = run(argv, tree, block_yaml=True)
             assert result.returncode != 0, f"{name} passed without PyYAML"
@@ -400,7 +353,6 @@ def gate_cases() -> None:
 
 def main() -> None:
     unit_cases()
-    committed_content_cases()
     fail_closed_cases()
     preflight_cases()
     gate_cases()

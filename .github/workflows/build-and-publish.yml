@@ -18,222 +18,32 @@ concurrency:
 
 jobs:
   validate:
-    name: Validation preflight
-    outputs:
-      report: ${{ steps.source-report.outputs.report }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0  # lifecycle ratchets compare append-only state to the protected base
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install pinned frontmatter validation dependency
-        run: python3 -m pip install --require-hashes -r requirements-validation.txt
-
-      - name: Check for path-form references that should be tokens
-        run: python3 bin/sync-skill-references.py --check
-
-      - name: Shelf ownership and actionable path integrity
-        run: |
-          python3 bin/_test/check_shelf_owners_test.py
-          python3 bin/_test/check_shelf_paths_test.py
-          python3 bin/check-shelf-owners.py
-          python3 bin/check-shelf-paths.py
-
-      - name: Validate token resolution (build --check)
-        run: python3 bin/build.py --check
-
-      - name: Full build for hook validation
-        run: python3 bin/build.py
-
-      - name: Gate contract and generated agreement
-        run: |
-          python3 bin/_test/gate_contract_test.py
-          python3 bin/gate_contract.py --check --probe --generated-root dist
-          python3 bin/_test/effective_policy_test.py
-          python3 bin/effective_policy.py validate --generated-root dist
-
-      - name: Bounded work coordination and recovery
-        run: |
-          python3 bin/_test/work_cycle_test.py
-          python3 bin/ontology.py --validate-bindings examples/coordination/ontology-bindings.json
-          for pkg in claude-code craft-agent; do
-            python3 "dist/$pkg/skills/drive-while-away/scripts/work_cycle.py" examples/coordination/work-cycle.json
-          done
-
-      - name: CI hook shard controls
-        run: python3 scripts/ci/hook-shards-test.py
-
-      - name: Bind successful preflight to source
-        id: source-report
-        run: python3 scripts/ci/hook-shards.py preflight
-
-  validate-composition:
-    name: Validate project composition and ontology
-    uses: ./.github/workflows/validation-group.yml
-    with:
-      group: composition
-    permissions:
-      contents: read
-      pull-requests: read
-
-  validate-review-risk:
-    name: Validate review-risk policy
-    uses: ./.github/workflows/validation-group.yml
-    with:
-      group: review-risk
-    permissions:
-      contents: read
-      pull-requests: read
-
-  validate-progressive-loading:
-    name: Validate progressive loading and hooks
-    uses: ./.github/workflows/validation-group.yml
-    with:
-      group: progressive-loading
-    permissions:
-      contents: read
-      pull-requests: read
-
-  validate-package-compatibility:
-    name: Validate package compatibility
-    uses: ./.github/workflows/validation-group.yml
-    with:
-      group: package-compatibility
-    permissions:
-      contents: read
-      pull-requests: read
-
-  validate-integrations:
-    name: Validate integrations and release policies
-    uses: ./.github/workflows/validation-group.yml
-    with:
-      group: integrations
-    permissions:
-      contents: read
-      pull-requests: read
-
-  hooks-0:
-    name: Hook scenario partition 1/4
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      report: ${{ steps.source-report.outputs.report }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install pinned frontmatter validation dependency
-        run: python3 -m pip install --require-hashes -r requirements-validation.txt
-      - name: Full build for hook validation
-        run: python3 bin/build.py
-      - name: Hook scenario tests
-        id: source-report
-        run: python3 scripts/ci/hook-shards.py run --shard 0
-
-  hooks-1:
-    name: Hook scenario partition 2/4
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      report: ${{ steps.source-report.outputs.report }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install pinned frontmatter validation dependency
-        run: python3 -m pip install --require-hashes -r requirements-validation.txt
-      - name: Full build for hook validation
-        run: python3 bin/build.py
-      - name: Hook scenario tests
-        id: source-report
-        run: python3 scripts/ci/hook-shards.py run --shard 1
-
-  hooks-2:
-    name: Hook scenario partition 3/4
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      report: ${{ steps.source-report.outputs.report }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install pinned frontmatter validation dependency
-        run: python3 -m pip install --require-hashes -r requirements-validation.txt
-      - name: Full build for hook validation
-        run: python3 bin/build.py
-      - name: Hook scenario tests
-        id: source-report
-        run: python3 scripts/ci/hook-shards.py run --shard 2
-
-  hooks-3:
-    name: Hook scenario partition 4/4
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      report: ${{ steps.source-report.outputs.report }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install pinned frontmatter validation dependency
-        run: python3 -m pip install --require-hashes -r requirements-validation.txt
-      - name: Full build for hook validation
-        run: python3 bin/build.py
-      - name: Hook scenario tests
-        id: source-report
-        run: python3 scripts/ci/hook-shards.py run --shard 3
-
-  validation-complete:
+    # Branch protection requires this name.
     name: Validate references and build
-    needs: [validate, validate-composition, validate-review-risk, validate-progressive-loading, validate-package-compatibility, validate-integrations, hooks-0, hooks-1, hooks-2, hooks-3]
-    if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 0  # the coherence test reads the ceilings of the target branch
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify complete same-source validation
+
+      - name: Install pinned frontmatter validation dependency
+        run: python3 -m pip install --require-hashes -r requirements-validation.txt
+
+      - name: Coherence, build and every test
         env:
-          VALIDATION_NEEDS: ${{ toJSON(needs) }}
-        run: python3 scripts/ci/hook-shards.py aggregate
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: python3 -B bin/check.py --base "$BASE"
 
   publish:
     name: Build and publish to release branches
-    needs: validation-complete
+    needs: validate
     outputs:
       publication_status: ${{ steps.publication.outputs.status }}
     # `develop` is integration-only. Publishing, tagging, and releases are

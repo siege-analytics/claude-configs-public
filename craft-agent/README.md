@@ -8,10 +8,9 @@ skills sync gave you enforcement. It did not.
 
 **Syncing `skills/` is not enforcement.** Skills and rules are advisory: they
 tell a compliant agent what to do. A workspace that only copies `skills/` gets
-a complete, current skills pane and zero compellability. The gates that make
-`think`, `investigate`, pre-mortem, and self-review mandatory live in the hook
-and automation wiring, not in the markdown. A sync that stops at `cp skills/`
-leaves every gate dark while looking fully installed.
+a complete, current skills pane and no guard. The guard that refuses
+irreversible actions lives in the hook wiring, not in the markdown. A sync that
+stops at `cp skills/` leaves the guard off while looking fully installed.
 
 To wire enforcement into a CA workspace, run the installer, never a bare copy:
 
@@ -21,8 +20,7 @@ bash bin/harmonize.sh --workspace <slug>   # recurring / unattended (idempotent)
 ```
 
 The normal installer writes managed policy to workspace
-`.claude/craft-settings.json` and runs `bin/verify-enforcement.sh --settings-file`
-against that file. Only after local checks pass does it apply and verify the
+`.claude/craft-settings.json`. Only after local checks pass does it apply and verify the
 minimal user-level router registration with `bin/install-craft-hook-router.py`.
 That helper defaults to preview when invoked directly; `--apply` writes its
 registration, and `--verify-registration` checks registration without claiming a
@@ -66,46 +64,11 @@ Do not rewrite session storage or use undocumented endpoints.
 
 ### Retire completed children
 
-The accountable hub may retire its own completed children under the existing
-task grant after the checks in `skills/_session-coordination-rules.md`, including
-a check that their evidence is not still cited by an open PR. For each exact
-child session ID:
-
-1. Query `get_session_info` with that `sessionId` and verify the parent/child
-   relationship in host metadata or the session tree. Confirm acceptance,
-   terminal status, no live operation, and no unmerged local-only changes or
-   unresolved return. Check `list_background_tasks` for that child when exposed.
-2. Read the child's declared task, durable receipt and worktree/PR references.
-   Inspect the open PR bodies, comments and reviews in its assigned repositories
-   for that session ID and any paths inside its session directory. Include
-   open PRs named in the task even if a different repository owns them. Use
-   bounded read-only `gh pr list`, `gh pr view`, or `gh api` reads with explicit
-   repository and PR selectors, paginate results when necessary. If access fails,
-   ancestry is uncertain, evidence is missing, or an open PR still depends on
-   its files, retain the child until disposition. A prior deletion marker is
-   insufficient evidence.
-3. If required evidence belongs in a durable receipt or project location,
-   preserve it with the copy/verification procedure in
-   `skills/stalled-session-recovery/SKILL.md`. Update references to the durable
-   evidence before removing the session from the active tree.
-4. With `get_session_info`, read the child's current labels and preserve them
-   when adding the configured `delete-me` label. Call `set_session_labels` with
-   `{"sessionId":"<exact-child-id>","labels":["<existing-label>","delete-me"]}`.
-   `labels` replaces the complete array; supply every current label, including
-   valued labels. Read the labels back. If already marked, leave the marker
-   alone after verifying the retirement evidence. If a retained child is
-   already marked, clear only `delete-me` and preserve the other labels.
-5. For an unarchived completed child, call `archive_session` with
-   `{"sessionId":"<exact-child-id>","archived":true}` and read back the archive
-   state. An archived child only needs the marker update if eligible. The
-   marker is an operator-visible deletion candidate, not an instruction to
-   delete the session.
-
-These supported controls apply to workers and reviewers as well as bounded
-maintenance runs. The native label and archive operations take the selected
-session's stable ID. They require no role-name rewrite or direct change to
-`session.jsonl`. They are scoped to the hub's own children unless the operator
-has authorized wider retirement.
+Archive your own finished child session with `archive_session` and
+`{"sessionId":"<exact-child-id>","archived":true}`. First copy anything still
+needed out of its session folder, because an open PR may cite it. To mark it for
+deletion, add the `delete-me` label with `set_session_labels`. That call replaces
+the whole list, so send the current labels too.
 
 ### Send by stable session ID
 
@@ -150,17 +113,7 @@ emitting a single `{"continue": false, "systemMessage": "..."}` object as
 its sole stdout. Mixed human text plus a later JSON line does not parse and
 does not block (verified in #416); the JSON must be the only thing on stdout.
 
-`hooks/resolver/ca-enforcement-gate.sh` is wired only to `UserPromptSubmit` in
-Craft. It provides prompt-time diagnostics and does not gate tool events. It
-runs the advisory gates (`think-gate-guard`,
-`investigate-gate-guard`, `skill-enforcement-gate`), scans their output for
-blocking signals (STALE DESIGN, BLOCKED, missing investigation, and similar),
-and consults the manifest's per-runtime policy. These three prompt checks are
-advisory in Craft: hard-stopping the prompt would prevent the model from
-answering status questions or repairing missing artifacts. Craft 0.15.9 does
-not invoke the configured tool-event callbacks, so this wrapper supplies no
-tool-level enforcement in Craft. Native Git hooks and provider protections
-remain independently enforceable.
+`hooks/guard.py` is the only hook that can refuse a tool call.
 
 Craft's SDK child legitimately carries both Craft and Claude markers. When
 markers overlap, the wrapper corroborates a packaged macOS Craft ancestor using
@@ -168,10 +121,6 @@ OS process metadata for `/Applications/Craft Agents.app/Contents/MacOS/Craft Age
 Temporary lookalike bundle paths are rejected. Standalone spoofed markers, unavailable process metadata,
 and unrecognized mixed-marker hosts retain fail-closed blocking. Other host
 forms need equivalent observed ancestry support before claiming recovery parity.
-
-The registry manifest must be installed at `hooks/enforcement-manifest.json`.
-The root copy is retained for audit consumers, but does not satisfy runtime
-lookup. The verifier checks this deployment boundary explicitly.
 
 CA 0.15.9 does not execute agent-event automation actions such as `PreToolUse`
 or `Stop`; scripts/webhooks are available only on supported automation events.
@@ -232,7 +181,7 @@ The installer must not silently flatten or overwrite that content.
 | `standing-order-watchdog.json` | Historical design and deprecation note. Standing-order continuation uses the same-session resolver hook; no scheduled or workspace-wide prompt session is shipped. |
 | `mission-continuity-preference.txt` | Compact global preference note for Craft sessions whose working directory misses the workspace kernel. |
 
-Generated artifacts (`enforcement-manifest.json`, `settings-enforcement.json`,
+Generated artifacts (`enforcement-manifest.json`,
 `.githooks/pre-push`) are emitted under `dist/craft-agent/` by
 `build_ca_enforcement()` and deployed by `deploy_to_workspace()`.
 
@@ -375,13 +324,7 @@ retain the compatibility deployment path.
    cross-provider mission-continuity note in user-level Craft preferences.
 3. `bin/install-hooks.sh --target-file <ws>/.claude/craft-settings.json`
    merges the base managed hook registrations while preserving operator entries.
-4. `bin/wire-enforcement.py --workspace <ws> --settings-file <ws>/.claude/craft-settings.json`
-   merges the runtime-aware `ca-enforcement-gate.sh` wrapper and leaves workspace
-   automations untouched. Re-running the merge does not duplicate the wrapper.
-5. `bin/verify-enforcement.sh --target <ws> --mode craft-agent --settings-file <ws>/.claude/craft-settings.json`
-   checks local conversion behavior, registry recovery policy, wiring and native
-   Git probes. Non-zero means a failed local check.
-6. `bin/install-craft-hook-router.py --workspace <ws> --apply` installs the scoped
+4. `bin/install-craft-hook-router.py --workspace <ws> --apply` installs the scoped
    bootstrap, followed by `--verify-registration`. Then verify a bounded live
    backend turn; registration is not callback delivery evidence.
 

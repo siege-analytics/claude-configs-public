@@ -23,7 +23,7 @@ Apply these standards from the [Scientific Python SPECs](https://scientific-pyth
 
 - Top-level `__init__.py` should not eagerly import submodules with heavy dependencies. Use `__getattr__` with `_LAZY_IMPORTS` to defer until first access.
 - Lazy loading must be transparent: `from package import symbol` works the same whether the import is eager or lazy. The registry must stay in sync with the actual module paths.
-- Test the lazy registry (e.g., `scripts/check_lazy_imports.py`) in CI. A stale registry entry that maps to a renamed or removed module is a broken public API.
+- Test the lazy registry in CI. A stale registry entry that maps to a renamed or removed module is a broken public API.
 
 ## Version support matrix
 

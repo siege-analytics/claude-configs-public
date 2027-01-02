@@ -7,13 +7,7 @@
 
 set -uo pipefail
 
-HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
-EXTRACT="$HOOK_DIR/../lib/extract-json.py"
-
-INPUT=$(cat)
-COMMAND=$(printf '%s' "$INPUT" | python3 "$EXTRACT" tool_input.command 2>/dev/null || true)
-
-[[ -z "$COMMAND" ]] && exit 0
+COMMAND=$(cat)
 
 if ! [[ "$COMMAND" =~ gh\ pr\ (merge|review\ --approve) ]]; then
     exit 0

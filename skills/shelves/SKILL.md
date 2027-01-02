@@ -49,6 +49,5 @@ See [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md) for the per-book ma
 ## Status
 
 All 14 category routers are present in this repository. Navigation does not make
-shelves ambient or selectable by the task resolver; consult only through an
-explicit active-skill path and the ownership decisions in
-[`catalog/shelf-ownership.json`](../../catalog/shelf-ownership.json).
+shelves ambient or selectable by the task resolver; consult only through a
+link in an active skill.

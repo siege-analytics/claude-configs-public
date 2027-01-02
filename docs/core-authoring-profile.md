@@ -8,12 +8,9 @@ Missing enrollment or bootstrap execution failure blocks with exit2. Candidate
 guard files are never a failure-time fallback.
 
 Use a clean checkout of the reviewed, released Main containing this installer.
-The installer verifies actual remote Main and immutable tracked bytes, resolves
-the already adopted `github.com/siege-analytics/claude-configs-public`
-`strict-release` policy, and uses the existing canonical compatibility exporter.
-It retains all four source hook events, including failure callbacks omitted from
-the ordinary Claude Code consumer snippet. It does not compose another skill
-corpus or accept project-supplied policy, command or identity selectors.
+The installer verifies actual remote Main and immutable tracked bytes, then
+builds that exact revision and installs its hooks. It accepts no command or
+identity selectors from a project.
 
 Prepare a physical versioned package parent outside the authoring repository.
 For the actual authoring primary repository and host home, run:
@@ -60,6 +57,11 @@ It preserves global CLI settings, project/operator hooks, local Git config and
 `core.hooksPath`. Audit data is separate from immutable policy code. Existing
 selected consumers keep their existing installer and registration contracts;
 they are not required to enroll this authoring profile.
+
+Every callback compares the installed files with the enrolled list. Added files,
+caches and logs are ignored. When an installed file is changed or missing, the
+guard cannot run: work continues, except for actions that cannot be undone. The
+note names the file. Reinstall to a new `--package` path.
 
 After successful enrollment on each authoring host, use a normal Stage B PR to
 activate the exact prepared template. That PR changes the tracked active profile

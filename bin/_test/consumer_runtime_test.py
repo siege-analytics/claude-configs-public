@@ -15,13 +15,12 @@ FORMS = ("nested", "flat", "claude-code", "craft-agent")
 RUNTIME_FILES = (
     "bin/resolve-load-set.py",
     "catalog/resolver-manifest.json",
-    "bin/review-risk.py",
-    "catalog/review-risk-policy.json",
+    "hooks/guard.py",
 )
 EXACT_REPO = "git@github.com:siege-analytics/siege_utilities.git"
 PROJECT_SOURCES = {
     "projects/siege-utilities/_rules.md",
-    "projects/siege-utilities/skills/hostile-review/SKILL.md",
+    "projects/siege-utilities/skills/review/SKILL.md",
     "projects/siege-utilities/skills/notebook-impact/SKILL.md",
     "projects/siege-utilities/skills/error-path-tests/SKILL.md",
 }
@@ -218,13 +217,8 @@ def main() -> None:
                     assert emitted and all(Path(path).is_file() for path in emitted), (form, emitted)
                     assert all(Path(path).resolve().is_relative_to(long_package.resolve()) for path in emitted), (form, emitted)
 
-            push_payload = json.dumps(
-                {"tool_input": {"command": "git push origin HEAD"}, "cwd": str(repo)}
-            )
-            push = run(
-                ["bash", str(package / "hooks" / "git" / "self-review.sh")],
-                input_text=push_payload,
-            )
+            push = run([str(package / "hooks/guard.py")], input_text=json.dumps(
+                {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "git push origin feature/x"}, "cwd": str(repo)}))
             assert push.returncode == 0, (form, push.stdout, push.stderr)
 
     print("consumer_runtime_test: PASS (4 isolated layouts, prompt/path/push/parity/negative coverage)")

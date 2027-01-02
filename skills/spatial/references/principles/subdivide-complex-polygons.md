@@ -181,5 +181,5 @@ When porting code that uses subdivision across engines, the pattern transfers; o
 
 - [`bbox-pre-filter.md`](bbox-pre-filter.md) -- subdivision makes the bbox pre-filter much more selective
 - [`spatial-indexing-discipline.md`](spatial-indexing-discipline.md) -- the subdivided table needs its own spatial index
-- [`../../coding/postgis/references/spatial-joins-performance.md`](../../../coding/postgis/references/spatial-joins-performance.md) -- Paul Ramsey's worked PostGIS examples
-- [`../../coding/sedona/references/partitioning-strategies.md`](../../../coding/sedona/references/partitioning-strategies.md) -- for Sedona, subdivision pairs with partitioning
+- [`../../../postgis/references/spatial-joins-performance.md`](../../../postgis/references/spatial-joins-performance.md) -- Paul Ramsey's worked PostGIS examples
+- [`../../../sedona/references/partitioning-strategies.md`](../../../sedona/references/partitioning-strategies.md) -- for Sedona, subdivision pairs with partitioning

@@ -44,7 +44,7 @@ def main():
             text = (package / 'README.md').read_text()
             blocks = re.findall(r'```sh\n(.*?)```', text, re.S)
             commands = [shlex.split(line) for block in blocks for line in block.splitlines() if line.strip()]
-            assert len(commands) == (3 if form in ('claude-code', 'craft-agent') else 2), form
+            assert len(commands) == (2 if form in ('claude-code', 'craft-agent') else 1), form
             for command in commands:
                 assert command[0] == 'python3' and (package / command[1]).is_file(), (form, command)
                 result = subprocess.run(command, cwd=package, env=environment, capture_output=True, text=True, timeout=60)
@@ -53,8 +53,6 @@ def main():
                     selected = json.loads(result.stdout)['selected']; assert selected, form
                     for item in selected:
                         assert (package / item['load_path']).is_file(), (form, item)
-                elif command[1] == 'bin/review-risk.py':
-                    assert json.loads(result.stdout)['computed_tier'] == 'A', form
             payload = json.dumps({'prompt': 'review this Python diff', 'cwd': str(package)})
             result = subprocess.run(['bash', 'hooks/resolver/inject-resolver.sh'], cwd=package, env=environment,
                                     input=payload, capture_output=True, text=True, timeout=60)

@@ -177,7 +177,7 @@ The function names are mostly identical because Sedona and DuckDB-spatial both f
 - [`../geometry-vs-geography.md`](../geometry-vs-geography.md) -- measurement units by CRS
 - [`../pitfalls.md`](../pitfalls.md) -- validity, SRID mismatch, predicate confusion
 - [`../indexing-strategies.md`](../indexing-strategies.md) -- when GIST helps and when it doesn't
-- [`../../analysis/spatial/references/spatial-weights.md`](../../../../analysis/spatial/references/spatial-weights.md) -- vector predicates as the basis for W matrix construction
+- [`../../../spatial/references/spatial-weights.md`](../../../spatial/references/spatial-weights.md) -- vector predicates as the basis for W matrix construction
 
 ## Citation
 

@@ -119,7 +119,7 @@ When creating a new shelf:
    - Bump shelf count in description.
    - Add row to the Shelves trigger table referencing ``skills/shelves/<category>/<new>/SKILL.md``.
 
-## Self-review (per `[skill:self-review]`)
+## Self-review (see `[skill:code-review]`)
 
 Every shelf absorption is a substantive PR that requires the standard
 self-review artifact in `<session>/plans/review-shelf-<book-slug>.md`
@@ -207,15 +207,10 @@ starting point.
   `geospatial/geocomputation-with-r/SKILL.md` (FULL coverage with
   verification date).
 
-## Ownership and path integrity (issue #980)
+## Path integrity
 
-Every category/book `SKILL.md` must have exactly one catalog decision in
-`catalog/shelf-ownership.json`: a single active non-shelf `SKILL.md` with
-verbatim scoped consultation evidence and a positive same-section directive (real inbound path), or quarantine with
-a substantive reason (at least 20 non-whitespace characters). Names, scores, shelf self-links, and router mentions do not
-establish ownership. Quarantine is non-routable; never add shelves to resolver
-ambient routes. Regenerate `catalog/skills-inventory.json` and `.md` after
-changing source text; then run `bin/check-shelf-owners.py`.
+Never add shelves to the resolver's automatic routes. Regenerate
+`catalog/skills-inventory.json` and `.md` after changing source text.
 
 All actionable markdown/backtick local reading paths must resolve to shipped
 book-relative files or explicit repo-root targets. If only an upstream source

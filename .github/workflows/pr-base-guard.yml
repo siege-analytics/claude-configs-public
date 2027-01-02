@@ -25,7 +25,6 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: policy
-          fetch-depth: 0  # selected policy snapshot must be an available ancestor
           persist-credentials: false
 
       - name: Check out candidate as data
