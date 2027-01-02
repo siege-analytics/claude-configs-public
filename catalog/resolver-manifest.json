@@ -494,7 +494,13 @@
         "do not stop",
         "don't stop",
         "work remains",
-        "next authorized action"
+        "next authorized action",
+        "drive while away",
+        "drive while i am away",
+        "drive while i'm away",
+        "keep things moving",
+        "keep work moving",
+        "make good decisions"
       ],
       "skills": [
         "autonomy"
