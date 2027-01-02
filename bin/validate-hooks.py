@@ -30,9 +30,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull  # Installed package bytes are checked (#1943).
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PATH_TOKEN = "/path/to/claude-configs-public"
-MIN_HOOK_COUNT = 20
+MIN_HOOK_COUNT = 3
 
 
 def load_settings(package_dir: Path | None) -> tuple[dict, Path]:

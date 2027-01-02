@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
-"""AST scanner for writing-code:4 (Django ORM kwargs), :7, :8, :9, :15, writing-tests:5 and writing-releases:3.
+"""AST scanner for writing-code:4 (Django ORM kwargs), :7, :8, :9, :15, writing-tests:1, :5 and writing-releases:3.
 
 Invoked by scan.sh for .py files in the diff. Reports violations as
 <file>:<line>:<rule>: <excerpt>. Exit 0 if clean, 1 if violations,
 2 if input/configuration/parse errors make the scan incomplete.
 
 Usage:
-  scan_ast.py [--config <path>] [--exclude-tests] <file> [<file> ...]
+  scan_ast.py [--config <path>] [--exclude-tests] [--changed-diff <path>]
+              [--hollow-tests-only] <file> [<file> ...]
+
+writing-tests:1 detection covers Python tests that cannot fail: no
+assertion, an assertion that is always true, or a patch over the function
+the test then calls as its subject. --changed-diff names a unified diff and
+limits these three checks to tests the diff touches; the other rules still
+inspect whole files. --hollow-tests-only runs these three checks alone.
 
 writing-code:7 detection covers four base banned shapes (Pass, Return
 None/False, Continue, log.X + Return/Continue) plus carve-outs for
@@ -30,11 +37,14 @@ PendingDeprecationWarning message strings missing version+keyword.
 """
 
 import ast
+import builtins
+import io
 import json
 import os
 import re
 import sys
-from functools import lru_cache
+import tokenize
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 
@@ -2017,7 +2027,695 @@ def _is_test_path(path):
     return False
 
 
-def scan_file(path, allow_decorators, exclude_tests=False, import_index=_test_import_index):
+# ---------------------------------------------------------------------------
+# writing-tests:1 -- tests that cannot fail (#1939)
+#
+#   no-assertion     a collected test with nothing in it that can fail it
+#   always-true      an assertion whose truth does not depend on any code
+#   patched-subject  the only code the test calls is the function it patched
+#
+# Source is parsed, never executed. Whether an assertion is reached, or is
+# strong enough to notice a wrong result, needs execution and is not covered.
+# ---------------------------------------------------------------------------
+
+_FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
+_TEST_NAME_RE = re.compile(r"^test(?:_|[A-Z0-9]|$)")
+_TEST_CLASS_RE = re.compile(r"^Test|(?:Test|Tests|TestCase|TestMixin|TestBase)$")
+# `assert` anywhere in a name covers self.assertX, mock.assert_*, numpy and
+# pandas testing helpers, and project helpers such as _assert_round_trip.
+# validate_*/verify_* callables report failure by raising; one whose returned
+# verdict is ignored is a known miss.
+_ASSERTING_NAME_RE = re.compile(r"assert(?!ionerror)|(?:^|_)(?:validate|verify)(?:_|$)", re.IGNORECASE)
+_ASSERTING_NAMES = {"raises", "warns", "deprecated_call", "fail", "expect", "check_estimator", "check_returncode",
+                    "fnmatch_lines", "no_fnmatch_line", "raise_for_status", "re_match_lines", "should_receive",
+                    # pytest-regressions fixtures
+                    "data_regression", "dataframe_regression", "file_regression", "image_regression",
+                    "ndarrays_regression", "num_regression"}
+# The decorator supplies the check: properties, scenarios and image comparisons.
+_CHECKING_DECORATORS = {"given", "scenario", "mpl_image_compare", "image_comparison", "check_figures_equal"}
+_TEARDOWN_NAMES = {"tearDown", "asyncTearDown", "tearDownClass", "teardown_method", "teardown_class"}
+_SETUP_NAMES = {"setUp", "asyncSetUp", "setUpClass", "setup_method", "setup_class"}
+_NOQA_WT1_RE = re.compile(r"#\s*noqa:\s*(?:[\w:-]+\s*,\s*)*writing-tests[-:]1(?![0-9])(?:-[a-z][a-z-]*)?(.*)", re.IGNORECASE)
+
+
+def _is_test_code_path(path):
+    """Test paths, plus the `_test/` directories repository tooling uses."""
+    return _is_test_path(path) or "_test" in Path(path).parts
+
+
+def _last_name(node):
+    return node.id if isinstance(node, ast.Name) else node.attr if isinstance(node, ast.Attribute) else ""
+
+
+def _decorator_names(node):
+    return {decorator_name(item).rsplit(".", 1)[-1] for item in node.decorator_list}
+
+
+def _collected_tests(tree, path):
+    """Yield (test function, enclosing class or None) for tests a runner collects.
+
+    pytest collects functions and Test classes from test_*.py and *_test.py.
+    Other files, such as script-style suites, count only through TestCase."""
+    name = Path(path).name
+    collected_file = name.startswith("test_") or name.endswith("_test.py")
+    pending = [(node, None) for node in tree.body]
+    while pending:
+        node, owner = pending.pop(0)
+        if isinstance(node, _FUNCTION_TYPES):
+            if (_TEST_NAME_RE.search(node.name) and "fixture" not in _decorator_names(node)
+                    and (owner is not None or collected_file)):
+                yield node, owner
+        elif isinstance(node, ast.ClassDef):
+            bases = [_last_name(base) for base in node.bases]
+            names = [node.name, *bases] if collected_file else [base for base in bases if base.endswith("TestCase")]
+            if any(_TEST_CLASS_RE.search(name) for name in names):
+                pending.extend((child, node) for child in node.body)
+        elif isinstance(node, (ast.If, ast.Try)):
+            pending.extend((child, owner) for child in ast.iter_child_nodes(node)
+                           if isinstance(child, ast.stmt))
+
+
+def _marks(node):
+    """Return decorator and pytestmark expressions on a test, class or module."""
+    found = list(getattr(node, "decorator_list", ()))
+    if not isinstance(node, _FUNCTION_TYPES):
+        for item in node.body:
+            if isinstance(item, ast.Assign) and any(_last_name(target) == "pytestmark" for target in item.targets):
+                found.extend(item.value.elts if isinstance(item.value, (ast.List, ast.Tuple)) else [item.value])
+    return found
+
+
+def _mark_names(marks):
+    return {decorator_name(mark).rsplit(".", 1)[-1] for mark in marks}
+
+
+def _string_arguments(call):
+    return {item.value for item in call.args if isinstance(item, ast.Constant) and isinstance(item.value, str)}
+
+
+def _support_modules(tree, path):
+    """Return existing test-side files this test file loads helpers from.
+
+    Production modules are left out: a test that only calls production code
+    still has to say what it expects."""
+    path = Path(path).resolve()
+    root = _repository_root(path.parent)
+    if root is None:
+        return []
+    folders = [folder for folder in path.parents if folder == root or root in folder.parents]
+    found = [folder / "conftest.py" for folder in folders]
+
+    def add(parts, search=folders):
+        for folder in search:
+            found.extend([folder / ("/".join(parts) + ".py"), folder.joinpath(*parts, "__init__.py")])
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                add(alias.name.split("."))
+        elif isinstance(node, ast.ImportFrom):
+            parts = node.module.split(".") if node.module else []
+            search = folders[node.level - 1:node.level] if node.level else folders
+            for extra in [[], *([alias.name] for alias in node.names if alias.name != "*")]:
+                if parts + extra:
+                    add(parts + extra, search)
+        elif isinstance(node, ast.Call) and _last_name(node.func) == "spec_from_file_location":
+            for part in ast.walk(node):
+                if isinstance(part, ast.Constant) and str(part.value).endswith(".py"):
+                    add([str(part.value)[:-3].lstrip("/")])
+    return [item for item in dict.fromkeys(found) if item != path and item.is_file()
+            and (item.name == "conftest.py" or _is_test_code_path(item.relative_to(root)))]
+
+
+@lru_cache(maxsize=None)
+def _support_finder(path):
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except (OSError, UnicodeDecodeError, SyntaxError) as e:  # noqa: writing-tests-5 bootstrap broken helper CLI fixture in bin/_test/scanner_source_test.py
+        raise ScanInputError(f"{path}:0:scan-ast-error: test helper unusable: {e}") from e
+    return _AssertionFinder(tree, path)
+
+
+class _AssertionFinder:
+    """Decide whether a test, or test-side code it refers to, can fail it."""
+
+    def __init__(self, tree, path):
+        self.tree, self.path = tree, path
+        self.definitions = {}
+        for node in ast.walk(tree):
+            if isinstance(node, (*_FUNCTION_TYPES, ast.ClassDef)):
+                self.definitions.setdefault(node.name, []).append(node)
+                for item in node.decorator_list:
+                    if isinstance(item, ast.Call) and _last_name(item.func) == "fixture":
+                        for alias in (word.value for word in item.keywords if word.arg == "name"):
+                            self.definitions.setdefault(getattr(alias, "value", None), []).append(node)
+        self.facts = {}
+        self.cannot_fail = set()
+
+    @cached_property
+    def reachable(self):
+        """This file first, then every test-side file it loads helpers from."""
+        finders = [self]
+        for finder in finders:
+            for path in _support_modules(finder.tree, finder.path):
+                if all(path != Path(item.path).resolve() for item in finders):
+                    finders.append(_support_finder(path))
+        return finders
+
+    def _autouse_checks(self, scope):
+        """True when an autouse fixture of this class or file asserts after the test.
+
+        One in conftest.py does not count: it would excuse every test below it."""
+        for node in scope.body:
+            if not (isinstance(node, _FUNCTION_TYPES) and any(
+                    isinstance(item, ast.Call) and _last_name(item.func) == "fixture"
+                    and any(word.arg == "autouse" and getattr(word.value, "value", False) for word in item.keywords)
+                    for item in node.decorator_list)):
+                continue
+            resumed = [item.lineno for item in ast.walk(node) if isinstance(item, ast.Yield)]
+            after = [item for item in ast.walk(node) if resumed and getattr(item, "lineno", 0) > resumed[0]]
+            if any(isinstance(item, ast.Assert) or _ASSERTING_NAME_RE.search(_last_name(item))
+                   or any(self.can_fail(target) for target in self.definitions.get(_last_name(item), ()))
+                   for item in after):
+                return True
+        return False
+
+    def test_can_fail(self, function, owner, module):
+        """Include checks a test receives from its class, marks and fixtures."""
+        if self.can_fail(function) or self._autouse_checks(module):
+            return True
+        names, classes, seen = set(), [owner] if owner else [], set()
+        marks = [*_marks(function), *_marks(module)]
+        while classes:
+            current = classes.pop()
+            if id(current) in seen:
+                continue
+            seen.add(id(current))
+            marks.extend(_marks(current))
+            if self._autouse_checks(current):
+                return True
+            for item in current.body:
+                if isinstance(item, _FUNCTION_TYPES) and item.name in _TEARDOWN_NAMES and self.can_fail(item):
+                    return True
+                if isinstance(item, _FUNCTION_TYPES) and item.name in _SETUP_NAMES:
+                    names.update(_last_name(part) for call in ast.walk(item) if isinstance(call, ast.Call)
+                                 and _last_name(call.func) in {"addCleanup", "addClassCleanup"} for part in call.args)
+            for base in current.bases:
+                classes.extend(node for finder in self.reachable for node in
+                               finder.definitions.get(_last_name(base), ()) if isinstance(node, ast.ClassDef))
+        for mark in marks:
+            if isinstance(mark, ast.Call) and _last_name(mark.func) == "usefixtures":
+                names |= _string_arguments(mark)
+        return any(_ASSERTING_NAME_RE.search(name) for name in names) or any(
+            self.can_fail(node) for finder in self.reachable for name in names
+            for node in finder.definitions.get(name, ()))
+
+    def can_fail(self, node):
+        """Search everything the node refers to, in this file and its helpers."""
+        visited, queue = {id(node)}, [(self, node)]
+        while queue:
+            finder, current = queue.pop()
+            if id(current) in self.cannot_fail:
+                continue
+            if id(current) not in finder.facts:
+                finder.facts[id(current)] = finder._inspect(current)
+            direct, names = finder.facts[id(current)]
+            if direct:
+                return True
+            for source in finder.reachable:
+                for name in names & source.definitions.keys():
+                    for target in source.definitions[name]:
+                        if id(target) not in visited:
+                            visited.add(id(target))
+                            queue.append((source, target))
+        self.cannot_fail |= visited
+        return False
+
+    def _inspect(self, root):
+        """Return (can itself fail the test, every name it refers to)."""
+        names = set()
+        if isinstance(root, _FUNCTION_TYPES):
+            # Arguments name fixtures, which may assert in setup or teardown.
+            names.update(item.arg for item in [*root.args.posonlyargs, *root.args.args, *root.args.kwonlyargs])
+        pending = [(child, False) for child in ast.iter_child_nodes(root)]
+        while pending:
+            node, nested = pending.pop()
+            if isinstance(node, ast.Assert) or (isinstance(node, ast.Call) and self._escalates(node)):
+                return True, names
+            if isinstance(node, ast.Raise) and node.exc is not None:
+                raised = node.exc.func if isinstance(node.exc, ast.Call) else node.exc
+                if not nested or _last_name(raised) == "AssertionError":
+                    return True, names
+            if isinstance(node, ast.Expr) and isinstance(node.value, (ast.Name, ast.Attribute)):
+                continue  # `mock.assert_called_once` without () checks nothing
+            if isinstance(node, (ast.Name, ast.Attribute)) and isinstance(node.ctx, ast.Load):
+                names.add(_last_name(node))
+            if isinstance(node, ast.Call) and _last_name(node.func) == "getfixturevalue":
+                names |= _string_arguments(node)
+            nested = nested or isinstance(node, (*_FUNCTION_TYPES, ast.Lambda))
+            pending.extend((child, nested) for child in ast.iter_child_nodes(node))
+        return any(name in _ASSERTING_NAMES or _ASSERTING_NAME_RE.search(name) for name in names), names
+
+    @staticmethod
+    def _escalates(call):
+        """A child's failure status, or a warning, is turned into an exception."""
+        name = _last_name(call.func)
+        if name in {"check_call", "check_output"} or decorator_name(call.func) == "sys.exit":
+            return True
+        if name in {"simplefilter", "filterwarnings"} and call.args:
+            return isinstance(call.args[0], ast.Constant) and str(call.args[0].value).startswith("error")
+        return any(item.arg == "check" and isinstance(item.value, ast.Constant) and item.value.value is True
+                   for item in call.keywords)
+
+
+def _always_skipped(function, owner, module):
+    """A skipped test makes no pass claim; writing-tests:3 governs its message."""
+    marks = [mark for node in (function, owner, module) if node for mark in _marks(node)]
+    if _mark_names(marks) & {"skip", "xfail", "expectedFailure"}:
+        return True
+    return any(isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
+               and _last_name(node.value.func) in {"skip", "skipTest", "xfail"}
+               for node in function.body)
+
+
+def _same_pure_value(left, right, identity):
+    """Two spellings of one value that reading twice cannot change."""
+    if ast.dump(left) != ast.dump(right):
+        return False
+
+    def pure(node):
+        if isinstance(node, (ast.Name, ast.Constant)):
+            return True
+        if identity:
+            return False  # `obj.cached is obj.cached` is a real caching test
+        if isinstance(node, ast.Attribute):
+            return pure(node.value)
+        if isinstance(node, ast.Subscript):
+            return pure(node.value) and pure(node.slice)
+        if isinstance(node, (ast.Tuple, ast.List)):
+            return all(pure(item) for item in node.elts)
+        if isinstance(node, ast.UnaryOp):
+            return pure(node.operand)
+        return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in {"len", "type"} and len(node.args) == 1
+                and not node.keywords and pure(node.args[0]))
+    return pure(left)
+
+
+_SELF_TRUE_OPERATORS = (ast.Eq, ast.Is, ast.LtE, ast.GtE)
+_EQUALITY_TEST_RE = re.compile(
+    r"(?:^|_)(?:eq|equals?|equality|compar[a-z]*|reflexiv[a-z]*|ordering|hash[a-z]*|nan)(?:_|$)", re.IGNORECASE)
+
+
+class _EqualityContext:
+    """Know when `x == x` exercises a class's own comparison methods.
+
+    `x is x` never runs code. `x == x` runs `__eq__`, which is the subject when
+    the test is named for it or also compares x with something else."""
+
+    def __init__(self, scope):
+        self.named = bool(_EQUALITY_TEST_RE.search(getattr(scope, "name", "")))
+        self.compared = set()
+        for node in ast.walk(scope):
+            if isinstance(node, ast.Compare):
+                operands = [node.left, *node.comparators]
+            elif isinstance(node, ast.Call) and _last_name(node.func) in _UNITTEST_PAIRS:
+                operands = node.args[:2]
+            else:
+                continue
+            dumps = {ast.dump(item) for item in operands}
+            if len(dumps) > 1:
+                self.compared |= dumps
+
+    def is_subject(self, operand):
+        return (any(isinstance(node, ast.Name) for node in ast.walk(operand))
+                and (self.named or ast.dump(operand) in self.compared))
+
+
+def _always_true(node, context):
+    if isinstance(node, ast.Constant):
+        return bool(node.value)
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return any(not isinstance(item, ast.Starred) for item in node.elts)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return isinstance(node.operand, ast.Constant) and not node.operand.value
+    if isinstance(node, ast.BoolOp):
+        return (any if isinstance(node.op, ast.Or) else all)(_always_true(item, context) for item in node.values)
+    if isinstance(node, ast.Compare):
+        operands = [node.left, *node.comparators]
+        return all(_self_true(type(op), left, right, context)
+                   for left, op, right in zip(operands, node.ops, operands[1:]))
+    return False
+
+
+def _self_true(operator, left, right, context):
+    return (operator in _SELF_TRUE_OPERATORS and _same_pure_value(left, right, operator is ast.Is)
+            and (operator is ast.Is or not context.is_subject(left)))
+
+
+_UNITTEST_TRUE = {"assertEqual": ast.Eq, "assertEquals": ast.Eq, "assertIs": ast.Is,
+                  "assertLessEqual": ast.LtE, "assertGreaterEqual": ast.GtE}
+_UNITTEST_PAIRS = {*_UNITTEST_TRUE, "assertNotEqual", "assertLess", "assertGreater"}
+
+
+def _always_true_assertion(node, context):
+    if isinstance(node, ast.Assert):
+        return _always_true(node.test, context)
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+        return False
+    name, args = node.func.attr, node.args
+    if name == "assertTrue" and args:
+        return _always_true(args[0], context)
+    if name == "assertFalse" and args:
+        return isinstance(args[0], ast.Constant) and not args[0].value
+    return name in _UNITTEST_TRUE and len(args) >= 2 and _self_true(_UNITTEST_TRUE[name], *args[:2], context)
+
+
+def _always_true_assertions(tree):
+    """Yield assertions anywhere in a test file, each judged within its function."""
+    pending = [(tree, None)]
+    while pending:
+        node, context = pending.pop()
+        if isinstance(node, _FUNCTION_TYPES) and context is None:
+            context = _EqualityContext(node)
+        if isinstance(node, (ast.Assert, ast.Call)) and _always_true_assertion(node, context or _EqualityContext(node)):
+            yield node
+        if isinstance(node, (ast.With, ast.AsyncWith)) and any(
+                isinstance(item.context_expr, ast.Call) and _last_name(item.context_expr.func)
+                in {"raises", "assertRaises", "assertRaisesRegex"} for item in node.items):
+            continue  # the comparison is expected to raise
+        pending.extend((child, context) for child in ast.iter_child_nodes(node))
+
+
+def _dotted(node, names):
+    """Resolve an attribute chain through the file's imports, or return None."""
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return None
+    return ".".join([names.get(node.id, node.id), *reversed(parts)])
+
+
+def _imported_names(tree):
+    names = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    names[alias.asname] = alias.name
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                names[alias.asname or alias.name] = "." * node.level + (node.module or "") + "." + alias.name
+    return names
+
+
+def _patch_target(call, names):
+    """Return the dotted name a mock.patch / monkeypatch.setattr call replaces."""
+    callee, args = call.func, call.args
+    last = _last_name(callee)
+    by_object = last == "setattr" and isinstance(callee, ast.Attribute)
+    if last == "object" and isinstance(callee, ast.Attribute):
+        by_object = _last_name(callee.value) == "patch"
+    if not args or not (by_object or last == "patch"):
+        return None
+    if isinstance(args[0], ast.Constant):
+        return args[0].value if isinstance(args[0].value, str) else None
+    if by_object and len(args) >= 2 and isinstance(args[1], ast.Constant):
+        owner = _dotted(args[0], names)
+        return owner and f"{owner}.{args[1].value}"
+    return None
+
+
+def _patched_regions(function, names):
+    """Yield (target, patch call, nodes that run while the patch is active)."""
+    for item in function.decorator_list:
+        if isinstance(item, ast.Call):
+            yield _patch_target(item, names), item, function.body
+    for node in ast.walk(function):
+        if isinstance(node, (ast.With, ast.AsyncWith)):
+            for item in node.items:
+                if isinstance(item.context_expr, ast.Call):
+                    yield _patch_target(item.context_expr, names), item.context_expr, node.body
+    for position, node in enumerate(function.body):
+        call = node.value if isinstance(node, (ast.Expr, ast.Assign)) else None
+        if isinstance(call, ast.Call):
+            yield _patch_target(call, names), call, function.body[position + 1:]
+
+
+def _keeps_original(call, function):
+    """True when the replacement may still run the real function."""
+    for word in call.keywords:
+        if word.arg == "wraps":
+            return True
+        if word.arg in {"side_effect", "new", "new_callable"} and not _inert(word.value, function):
+            return True
+    position = 1 if isinstance(call.args[0], ast.Constant) else 2
+    return len(call.args) > position and not _inert(call.args[position], function)
+
+
+def _inert(node, function):
+    if isinstance(node, ast.Name):
+        fakes = [item for item in ast.walk(function) if isinstance(item, _FUNCTION_TYPES) and item.name == node.id]
+        node = fakes[0] if len(fakes) == 1 else node
+    if isinstance(node, (ast.Lambda, *_FUNCTION_TYPES)):
+        return not any(isinstance(item, ast.Call) for item in ast.walk(node))
+    if isinstance(node, ast.Call):
+        node = node.func
+    return isinstance(node, (ast.Constant, ast.List, ast.Tuple)) or bool(
+        re.search(r"(?:Mock|Error|Exception)$", _last_name(node)))
+
+
+def _literal(node):
+    return all(isinstance(item, (ast.Constant, ast.Dict, ast.List, ast.Tuple, ast.Set, ast.expr_context))
+               for item in ast.walk(node))
+
+
+def _patched_subject(function, module_names):
+    """Return the patched function when it is also the only thing under test.
+
+    Anything else the test does with real code means the patch is, or may be,
+    an ordinary collaborator. Those tests are never reported."""
+    names = dict(module_names)
+    for node in ast.walk(function):
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
+            created = _dotted(node.value.func, names)
+            if created and created.rsplit(".", 1)[-1][:1].isupper():
+                names.update((target.id, created) for target in node.targets if isinstance(target, ast.Name))
+    body = [node for statement in function.body for node in ast.walk(statement)]
+    calls = [node for node in body if isinstance(node, ast.Call)]
+    tools = {name for name, origin in names.items()
+             if origin.split(".", 1)[0] in {"unittest", "mock", "pytest", "asyncio"}}
+
+    arguments = [item.arg for item in function.args.args if item.arg not in {"self", "cls"}]
+    injected = [item for item in function.decorator_list if isinstance(item, ast.Call) and _patch_target(item, names)
+                and len(item.args) == (1 if isinstance(item.args[0], ast.Constant) else 2)
+                and not any(word.arg == "new" for word in item.keywords)]
+    fixed = {*arguments[:len(injected)], *(name for name in arguments if name.startswith("mock"))}
+    parameters = {name.strip() for item in function.decorator_list if isinstance(item, ast.Call)
+                  and _last_name(item.func) == "parametrize" for text in list(_string_arguments(item))[:1]
+                  for name in text.split(",")}
+
+    for target, patch_call, region in _patched_regions(function, names):
+        if not target or "." not in target or _keeps_original(patch_call, function):
+            continue
+        owner = target.rsplit(".", 1)[0]
+        inside = [node for statement in region for node in ast.walk(statement)]
+        # A name imported before the patch is bound to the real function.
+        rebound = {alias.asname or alias.name for node in inside
+                   if isinstance(node, ast.ImportFrom) for alias in node.names}
+
+        def callee(func):
+            if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Call):
+                created = _dotted(func.value.func, names)
+                return created and f"{created}.{func.attr}"
+            return func.id if isinstance(func, ast.Name) and func.id not in rebound else _dotted(func, names)
+
+        subject = [node for node in inside if isinstance(node, ast.Call) and callee(node.func) == target]
+        if not subject:
+            continue
+        results = {id(node) for node in subject}
+        machinery = tools | {"monkeypatch", "mocker", "mock", "patch", "pytest", "asyncio"}
+        machinery.update(fixed)
+        for node in body:
+            if isinstance(node, ast.withitem) and isinstance(node.optional_vars, ast.Name):
+                if node.context_expr is patch_call:
+                    machinery.add(node.optional_vars.id)
+            elif isinstance(node, ast.Assign) and any(id(part) in results or part is patch_call or "Mock" in _last_name(part)
+                                                      for part in ast.walk(node.value)):
+                machinery.update(item.id for item in node.targets if isinstance(item, ast.Name))
+
+        def incidental(call):
+            name = decorator_name(call.func) or _last_name(call.func)
+            root, last = name.split(".", 1)[0], name.rsplit(".", 1)[-1]
+            return (id(call) in results or call is patch_call or root in machinery or "Mock" in last
+                    or hasattr(builtins, name) or bool(_ASSERTING_NAME_RE.search(last))
+                    or _dotted(call.func, names) == owner)
+        # Real objects may also run code without a visible call: `with conn`,
+        # `store["a"]`, `list(store)` or a property. Allow only the uses above.
+        explained = {id(part) for node in subject for part in ast.walk(node.func)}
+        explained |= {id(part) for part in ast.walk(patch_call)}
+        explained |= {id(part) for call in calls if _dotted(call.func, names) == owner for part in ast.walk(call.func)}
+        real = (set(names) | {owner.split(".", 1)[0]}) - machinery
+        # An input may be any name, but `order.total` can run a real property.
+        inputs = {id(part) for call in subject for part in ast.walk(call)}
+        inputs -= {id(node.value) for node in body if isinstance(node, (ast.Attribute, ast.Subscript))}
+        plain = machinery | parameters | {item.id for node in body if isinstance(node, ast.Assign)
+                             and (_literal(node.value) or _dotted(getattr(node.value, "func", None), names)
+                                  == owner) for item in node.targets if isinstance(item, ast.Name)}
+        plain |= {node.name for node in body if isinstance(node, _FUNCTION_TYPES)} | {"self"} | set(dir(builtins))
+        if all(incidental(call) for call in calls) and not any(
+                isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+                and id(node) not in explained
+                and (node.id in real or (id(node) not in inputs and node.id not in plain)) for node in body):
+            return target
+    return None
+
+
+def _comments_by_line(source):
+    if "writing-tests" not in source:
+        return {}
+    return {token.start[0]: token.string for token in tokenize.generate_tokens(io.StringIO(source).readline)
+            if token.type == tokenize.COMMENT}
+
+
+def _accepted_reason(first, last, comments, source_lines):
+    """Return 'accepted', 'missing-reason' or '' for a noqa on or just above lines."""
+    while first > 1 and source_lines[first - 2].lstrip().startswith("#"):
+        first -= 1
+    found = ""
+    for line in range(first, last + 1):
+        match = _NOQA_WT1_RE.search(comments.get(line, ""))
+        if match:
+            if len(re.findall(r"[^\W\d_]+", match.group(1))) >= 3:
+                return "accepted"
+            found = "missing-reason"
+    return found
+
+
+class ChangedLines:
+    """New-side lines one file's diff adds, and what it removes between them."""
+
+    def __init__(self):
+        self.added = set()
+        self.removed = []  # (preceding new-side line, removed nonblank lines)
+
+    def touches(self, first, last, indent=None):
+        if any(first <= line <= last for line in self.added):
+            return True
+        return indent is not None and any(self._removed_from(first, last, indent, *item) for item in self.removed)
+
+    @staticmethod
+    def _removed_from(first, last, indent, line, lines):
+        """A removal leaves no new line behind, so place it by its neighbours."""
+        if first <= line < last:
+            return True
+        if line == last:  # part of this block until code at its own level starts
+            for text in lines:
+                if len(text) - len(text.lstrip()) > indent:
+                    return True
+                if not text.startswith("#"):
+                    return False
+        # A decorator removed from just above the test may have been its check.
+        rest = [text.lstrip() for text in lines]
+        while line + 1 == first and rest and not rest[0].startswith("@"):
+            rest.pop(0)
+        return line + 1 == first and bool(rest) and not any(
+            text.startswith(("def ", "async def ", "class ")) for text in rest)
+
+
+def parse_changed_lines(text):
+    """Map new-side paths in a unified diff (a/ and b/ prefixes) to ChangedLines."""
+    changes, current = {}, None
+    old_left = new_left = line = 0
+    removed, matched = [], 0
+
+    def flush():
+        # Equal lines differ only in their ending, as when a final newline is added.
+        rest = [item for item in removed[matched:] if item.strip()]
+        if current is not None and rest:
+            current.removed.append((line - 1, rest))
+
+    for raw in text.split("\n"):
+        if old_left > 0 or new_left > 0:
+            kind, content = raw[:1], raw[1:].rstrip("\r")
+            if kind == "-":
+                old_left -= 1
+                removed.append(content)
+            elif kind == "+":
+                if matched < len(removed) and removed[matched] == content:
+                    matched += 1
+                elif current is not None:
+                    if removed[matched:]:
+                        flush()
+                        removed, matched = [], 0
+                    current.added.add(line)
+                new_left -= 1
+                line += 1
+            elif kind != "\\":
+                flush()
+                removed, matched = [], 0
+                old_left -= 1
+                new_left -= 1
+                line += 1
+            if old_left <= 0 and new_left <= 0:
+                flush()
+                removed, matched = [], 0
+            continue
+        header = re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", raw)
+        if header:
+            old_left, new_left = (int(header.group(n)) if header.group(n) else 1 for n in (1, 3))
+            # A hunk with no new lines names the line before the removal.
+            line = int(header.group(2)) + (1 if new_left == 0 else 0)
+        elif raw.startswith("+++ "):
+            name = raw[4:].rstrip("\t")
+            if name.startswith('"'):
+                name = ast.literal_eval(name)
+            current = changes.setdefault(name[2:], ChangedLines()) if name.startswith("b/") else None
+    return changes
+
+
+def check_writing_tests_1(tree, source, source_path, changed=None):
+    """Report tests that cannot fail; `changed` limits them to touched tests."""
+    if not _is_test_code_path(source_path):
+        return []
+    source_lines = source.split("\n")  # splitlines() also splits at form feeds
+    comments = _comments_by_line(source)
+    violations = []
+
+    def report(node, first, last, rule, message):
+        accepted = _accepted_reason(first, last, comments, source_lines)
+        if accepted != "accepted":
+            hint = "; its noqa comment gives no reason" if accepted else ""
+            violations.append((node.lineno, f"writing-tests-1-{rule}", message + hint))
+
+    finder = _AssertionFinder(tree, source_path)
+    names = _imported_names(tree)
+    for function, owner in _collected_tests(tree, source_path):
+        first = min([function.lineno, *(item.lineno for item in function.decorator_list)])
+        last = function.end_lineno
+        if changed is not None and not changed.touches(first, last, function.col_offset):
+            continue
+        marks = _mark_names([*_marks(function), *(_marks(owner) if owner else ())])
+        if not (_always_skipped(function, owner, tree) or marks & _CHECKING_DECORATORS
+                or finder.test_can_fail(function, owner, tree)):
+            report(function, first, last, "no-assertion",
+                   f"{function.name} has no assertion, so it can fail only by raising; assert the result, "
+                   "or give the reason after '# noqa: writing-tests-1'")
+        target = _patched_subject(function, names)
+        if target:
+            report(function, first, last, "patched-subject",
+                   f"{function.name} patches {target} and then calls only that, so the real code never runs")
+    for node in _always_true_assertions(tree):
+        if changed is None or changed.touches(node.lineno, node.end_lineno):
+            report(node, node.lineno, node.end_lineno, "always-true",
+                   f"{ast.unparse(node)[:120]} is true whatever the code does")
+    return sorted(violations)
+
+
+def scan_file(path, allow_decorators, exclude_tests=False, import_index=_test_import_index,
+              changed=None, hollow_tests_only=False):
     try:
         source = Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:  # noqa: writing-tests-5 bootstrap missing/binary source fixtures in bin/_test/scanner_source_test.py
@@ -2026,6 +2724,9 @@ def scan_file(path, allow_decorators, exclude_tests=False, import_index=_test_im
         tree = ast.parse(source, filename=path)
     except SyntaxError as e:  # noqa: writing-tests-5 bootstrap selected-source syntax fixture in bin/_test/scanner_source_test.py
         raise ScanInputError(f"{path}:{e.lineno or 0}:scan-ast-syntax-error: {e.msg}") from e
+    hollow = check_writing_tests_1(tree, source, path, changed)
+    if hollow_tests_only:
+        return hollow
     # A declared map is required input even for sources without handlers.
     root = _repository_root(Path(path).resolve().parent)
     if root is not None:
@@ -2036,7 +2737,8 @@ def scan_file(path, allow_decorators, exclude_tests=False, import_index=_test_im
                + check_writing_code_4_django_orm(tree)
                + check_writing_releases_3(tree)
                + check_writing_code_8(tree)
-               + check_writing_tests_5(tree, source_lines, path, import_index))
+               + check_writing_tests_5(tree, source_lines, path, import_index)
+               + hollow)
     # writing-code:15 honors --exclude-tests for project-specific test fixtures.
     if not (exclude_tests and _is_test_path(path)):
         results = results + check_writing_code_15(tree, source_lines)
@@ -2046,11 +2748,13 @@ def scan_file(path, allow_decorators, exclude_tests=False, import_index=_test_im
 def main(argv):
     config_path = None
     exclude_tests = False
+    hollow_tests_only = False
+    changes = None
     files = []
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a in ('--config', '--files-from') and i + 1 >= len(argv):
+        if a in ('--config', '--files-from', '--changed-diff') and i + 1 >= len(argv):
             print(f'scan-ast-usage-error: {a} requires a path', file=sys.stderr)
             return 2
         if a == "--config":
@@ -2066,6 +2770,16 @@ def main(argv):
                 print(f'scan-ast-error: cannot read file list: {e}', file=sys.stderr)
                 return 2
             i += 2
+        elif a == '--hollow-tests-only':
+            hollow_tests_only = True
+            i += 1
+        elif a == '--changed-diff':
+            try:
+                changes = parse_changed_lines(Path(argv[i + 1]).read_bytes().decode(errors='replace'))
+            except OSError as e:  # noqa: writing-tests-5 bootstrap missing diff CLI fixture in bin/_test/scanner_source_test.py
+                print(f'scan-ast-error: cannot read changed diff: {e}', file=sys.stderr)
+                return 2
+            i += 2
         elif a in ("-h", "--help"):
             print(__doc__)
             return 0
@@ -2075,7 +2789,7 @@ def main(argv):
     try:
         allow_decorators = load_decorator_allowlist(config_path)
         root = _repository_root(Path.cwd())
-        if root is not None:
+        if root is not None and not hollow_tests_only:
             _mapped_test_files(root)
     except (OSError, ValueError) as e:  # noqa: writing-tests-5 bootstrap missing/malformed/config-type fixtures in bin/_test/scanner_source_test.py
         print(f'scan-ast-config-error: {e}', file=sys.stderr)
@@ -2084,10 +2798,12 @@ def main(argv):
     incomplete = False
     import_index = lru_cache(maxsize=1)(_test_import_index)
     for path in files:
-        if not path.endswith(".py"):
+        if not path.endswith(".py") or (hollow_tests_only and not _is_test_code_path(path)):
             continue
+        changed = None if changes is None else changes.get(path, ChangedLines())
         try:
-            findings = scan_file(path, allow_decorators, exclude_tests, import_index)
+            findings = scan_file(path, allow_decorators, exclude_tests, import_index,
+                                 changed, hollow_tests_only)
         except ScanInputError as e:  # noqa: writing-tests-5 bootstrap incomplete-result CLI fixtures in bin/_test/scanner_source_test.py
             print(str(e), file=sys.stderr)
             incomplete = True

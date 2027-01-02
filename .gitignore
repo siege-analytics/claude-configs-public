@@ -33,3 +33,4 @@ __pycache__/
 # gitignore, which commonly excludes test_*.py and *_test.py. A repo
 # .gitignore takes precedence over core.excludesFile, so this re-includes them.
 !bin/_test/*.py
+!hooks/_test/*.py

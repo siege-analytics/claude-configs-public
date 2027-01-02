@@ -9,7 +9,7 @@ user-invocable: false
 
 ## Companion shelves
 
-Tier A delegation. The deep rationale lives in:
+The deep rationale lives in:
 - `skills/shelves/languages/effective-python/SKILL.md` -- Pythonic structure.
 - `skills/shelves/languages/using-asyncio-python/SKILL.md` -- async patterns.
 - `skills/shelves/engineering-principles/clean-code/SKILL.md` -- DRY, function discipline.
@@ -17,7 +17,7 @@ Tier A delegation. The deep rationale lives in:
 
 Use the rules below for Siege-specific conventions; load the shelf books for principle-level reasoning.
 
-Apply these to library code -- things imported and called by other modules. See [reference.md](reference.md) for specific before/after refactors and the Geographic Data Science with Python ESDA patterns.
+Apply these to library code -- things imported and called by other modules.
 
 ## DRY -- extract when duplication is real
 

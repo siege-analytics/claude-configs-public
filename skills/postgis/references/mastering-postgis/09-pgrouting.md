@@ -119,7 +119,7 @@ SELECT * FROM pgr_dijkstraCost(
 );
 ```
 
-Returns an N×M cost matrix. Useful for accessibility analysis (2SFCA, gravity models -- see [`../../analysis/spatial/references/spatial-statistics.md`](../../../../analysis/spatial/references/spatial-statistics.md) §9).
+Returns an N×M cost matrix. Useful for accessibility analysis (2SFCA, gravity models -- see [`../../../spatial/references/spatial-statistics.md`](../../../spatial/references/spatial-statistics.md) §9).
 
 ## Cost models
 
@@ -182,7 +182,7 @@ See [`coding/geopandas/references/siege-utilities-geopandas.md`](../../../geopan
 
 ## Cross-links
 
-- [`../../analysis/spatial/references/spatial-statistics.md`](../../../../analysis/spatial/references/spatial-statistics.md) §9 -- 2SFCA accessibility uses routing costs
+- [`../../../spatial/references/spatial-statistics.md`](../../../spatial/references/spatial-statistics.md) §9 -- 2SFCA accessibility uses routing costs
 - [`coding/geopandas/references/siege-utilities-geopandas.md`](../../../geopandas/references/siege-utilities-geopandas.md) -- SU isochrone helpers (alternative path)
 - [`../indexing-strategies.md`](../indexing-strategies.md) -- index patterns for routing tables (source/target B-tree indexes)
 

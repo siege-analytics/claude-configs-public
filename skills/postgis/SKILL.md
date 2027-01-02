@@ -23,7 +23,7 @@ For *Mastering PostGIS* distillation, deep dives, and the SU-PostGIS interop map
 - [`references/pitfalls.md`](references/pitfalls.md) -- SRID mismatch, mixed geom types, 3D coords sneaking in
 - [`references/siege-utilities-postgis.md`](references/siege-utilities-postgis.md) -- historical SU interop example for the exact Siege Utilities repository only
 
-Apply when writing SQL against PostgreSQL with the PostGIS extension enabled. See [reference.md](reference.md) for full query templates, extension setup, and raster operations.
+Apply when writing SQL against PostgreSQL with the PostGIS extension enabled.
 
 Draws from:
 - **Paul Ramsey's blog (blog.cleverelephant.ca)** -- PostGIS co-founder; de facto canonical for modern patterns
@@ -222,7 +222,7 @@ Before running a spatial query in production:
 | `ST_Subdivide` in the query | Prep work repeated | Subdivide once into a table |
 | Mixing `geometry` and `geography` | Implicit casts per row | Pick one; cast once at boundary |
 | Computing area in degrees | Meaningless numbers | Project to equal-area CRS first |
-| `ST_Contains` when `ST_Intersects` is meant | Boundaries silently excluded | Know the difference; see reference.md |
+| `ST_Contains` when `ST_Intersects` is meant | Boundaries silently excluded | Know the difference |
 | Not running `VACUUM ANALYZE` after bulk load | Planner uses stale stats | `VACUUM (ANALYZE) features;` |
 
 ## References

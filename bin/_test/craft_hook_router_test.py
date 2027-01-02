@@ -75,43 +75,6 @@ class Router(unittest.TestCase):
         self.assertEqual(ast.dump(predicate(ROOT / install.ROUTER_SOURCE)),
                          ast.dump(predicate(ROOT / 'bin/project-settings-bootstrap.py')))
 
-    def test_linux_qualified_ancestry_routes_prompt_without_ps(self):
-        proc = self.fixture.base / 'proc'
-        child, server = proc / '42', proc / '1'
-        child.mkdir(parents=True)
-        server.mkdir()
-        (child / 'exe').symlink_to('/usr/bin/python3')
-        (child / 'status').write_text('PPid: 1\n')
-        (server / 'exe').symlink_to('/app/vendor/bun/bun')
-        (server / 'status').write_text('PPid: 0\n')
-        exact = b'/app/vendor/bun/bun\0run\0/app/packages/server/src/index.ts\0--allow-insecure-bind\0'
-        (server / 'cmdline').write_bytes(exact)
-        self.activate()
-        predicate = r.headless_process
-        with patch.object(r.sys, 'platform', 'linux'), \
-             patch.object(r, 'headless_process', side_effect=lambda: predicate(proc, 42)), \
-             patch.object(r.subprocess, 'run', side_effect=AssertionError('/bin/ps must not execute')), \
-             patch.object(r, 'RUNNING_ROUTER_PATH', self.target), \
-             patch.object(r, 'execute_hook', return_value=(0, '', '')) as execute:
-            self.assertTrue(r.craft_ancestry())
-            code, _, _ = r.route(self.payload('UserPromptSubmit'), 'UserPromptSubmit', self.workspace, self.env)
-            self.assertEqual(code, 0)
-            self.assertGreater(execute.call_count, 0)
-            self.assertEqual(len(self.events(self.session)), 1)
-            execute.reset_mock()
-            (server / 'cmdline').write_bytes(b'/app/vendor/bun/bun\0run\0other.ts\0')
-            self.assertFalse(r.craft_ancestry())
-            self.assertEqual(r.route(self.payload('UserPromptSubmit'), 'UserPromptSubmit', self.workspace, self.env),
-                             (0, None, ''))
-            execute.assert_not_called()
-            (server / 'cmdline').write_bytes(exact)
-            (server / 'exe').unlink()
-            (server / 'exe').symlink_to('/usr/bin/bun')
-            self.assertFalse(r.craft_ancestry())
-            (child / 'status').write_text('PPid: 1\nPPid: 42\n')
-            with self.assertRaisesRegex(ValueError, 'parent identity'):
-                r.craft_ancestry()
-
     def test_linux_unreadable_executable_retains_unresolved_denial(self):
         proc = self.fixture.base / 'denied-proc'
         process = proc / '42'
@@ -163,31 +126,6 @@ class Router(unittest.TestCase):
         cli = subprocess.run([sys.executable, str(ROOT / install.ROUTER_SOURCE), "--workspace", str(self.workspace), "--event", "PreToolUse"],
                              input="not JSON", text=True, capture_output=True, env={"PATH": os.environ["PATH"], "HOME": str(self.home)}, timeout=30)
         self.assertEqual((cli.returncode, cli.stdout, cli.stderr), (0, "", ""))
-
-    def test_native_bootstrap_skips_missing_router_and_enrolled_missing_denies(self):
-        missing = self.fixture.base / "missing router's $literal.py"
-        command = r.command_for(missing, self.workspace, "PreToolUse")
-        native = {"PATH": os.environ["PATH"], "HOME": str(self.home)}
-        result = subprocess.run(command, shell=True, input="not JSON", env=native,
-                                text=True, capture_output=True, timeout=10)
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
-        enrolled = {**native, "CRAFT_SESSION_DIR": str(self.session)}
-        result = subprocess.run(command, shell=True, input="not JSON", env=enrolled,
-                                text=True, capture_output=True, timeout=10)
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("router missing", result.stderr)
-        self.assertEqual(r.own_registration(command, missing, self.workspace), "PreToolUse")
-        self.assertIsNone(r.own_registration(command + " ; true", missing, self.workspace))
-        # Startup/import/interpreter failures happen before Python's guarded
-        # main; the outer SDK bootstrap must still return the blocking code.
-        missing.write_text('raise RuntimeError("synthetic startup failure")\n')
-        for environment in (enrolled, {**enrolled, "PATH": ""}):
-            result = subprocess.run(command, shell=True, input="not JSON", env=environment,
-                                    text=True, capture_output=True, timeout=10)
-            self.assertEqual(result.returncode, 2, result.stderr)
-        result = subprocess.run(command, shell=True, input="not JSON", env=native,
-                                text=True, capture_output=True, timeout=10)
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
 
     def test_known_legacy_bootstrap_migrates_but_is_never_valid_registration(self):
         global_settings = copy.deepcopy(self.original_global)
@@ -257,15 +195,6 @@ class Router(unittest.TestCase):
         self.assertEqual(value["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertNotIn("decision", value)
         self.assertNotIn("continue", value)
-
-    def test_enrollment_resolution_errors_fail_closed_inside_main(self):
-        with patch.object(r, "maybe_enrolled", side_effect=OSError("enrollment path unavailable")):
-            code, output, diagnostics = self.main(self.payload())
-        self.assertEqual(code, 2)
-        self.assertEqual(json.loads(output)["hookSpecificOutput"]["permissionDecision"], "deny")
-        self.assertIn("failed closed", diagnostics)
-        with patch.dict(self.env, {}, clear=True), patch.object(r, "maybe_enrolled", side_effect=AssertionError("native path resolution")):
-            self.assertEqual(self.main(b"not JSON"), (0, "", ""))
 
     def test_activation_migrates_only_owned_commands_and_is_idempotent(self):
         auth, cli_config = self.fixture.auth.read_bytes(), self.fixture.config.read_bytes()
@@ -534,72 +463,6 @@ class Router(unittest.TestCase):
         return {"matcher": matcher, "hooks": [
             {"type": "command", "command": str(path), "timeout": 10}]}
 
-    def test_obsolete_gate_migration_through_installer_and_router(self):
-        legacy_path = self.workspace / install.trust.LEGACY_MUTATION_GATE
-        # Main no longer ships the old script. An exact historical descriptor
-        # still needs retirement when an earlier operation removed the file.
-        legacy_groups = [self.legacy_gate_group(matcher, legacy_path)
-                         for matcher in sorted(install.trust.LEGACY_MUTATION_MATCHERS)]
-        foreign_group = self.legacy_gate_group(
-            "Bash", self.workspace.parent / "operator/hooks/bash/universal-mutation-gate.sh")
-        for path in (self.policy_path, self.fixture.settings):
-            settings = json.loads(path.read_text())
-            if path == self.policy_path:
-                # Reconstruct the pre-upgrade policy: old generated guards
-                # existed before task-mutation-guard replaced them.
-                settings["hooks"]["PreToolUse"] = []
-            settings["hooks"]["PreToolUse"].extend(legacy_groups + [foreign_group])
-            path.write_text(json.dumps(settings))
-        global_settings = json.loads(self.fixture.user_settings.read_text())
-        global_settings["hooks"]["PreToolUse"].extend(legacy_groups + [foreign_group])
-        self.fixture.user_settings.write_text(json.dumps(global_settings))
-
-        result = subprocess.run(
-            ["bash", str(ROOT / "bin/install-hooks.sh"), "--workspace", str(self.workspace),
-             "--hooks-root", str(self.workspace), "--target-file", str(self.policy_path)],
-            text=True, capture_output=True, timeout=30,
-        )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        policy = json.loads(self.policy_path.read_text())
-        self.assertEqual(install.trust.retire_legacy_mutation_gate(policy, self.workspace)[1], [])
-        self.assertIn(foreign_group["hooks"][0], [
-            h for g in policy["hooks"]["PreToolUse"] if g.get("matcher") == "Bash" for h in g["hooks"]])
-        self.activate()
-        for path in (self.fixture.settings, self.fixture.user_settings):
-            settings = json.loads(path.read_text())
-            self.assertEqual(install.trust.retire_legacy_mutation_gate(settings, self.workspace)[1], [])
-            self.assertIn(foreign_group, settings["hooks"]["PreToolUse"])
-        self.assertTrue(install.verify_registration(self.workspace, self.home)["local_registration_verified"])
-
-    def test_legacy_gate_preserves_modified_bytes_and_custom_registration(self):
-        legacy_path = self.workspace / install.trust.LEGACY_MUTATION_GATE
-        legacy_path.write_text("operator script")
-        settings = {"hooks": {"PreToolUse": [self.legacy_gate_group("Bash", legacy_path)]}}
-        with self.assertRaisesRegex(ValueError, "operator-modified"):
-            install.trust.retire_legacy_mutation_gate(settings, self.workspace)
-        self.assertEqual(legacy_path.read_text(), "operator script")
-        # Exact reviewed historical file hash is the only matching byte
-        # authority. A customized registration still requires reconciliation.
-        legacy_path.unlink()
-        settings["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"] = 99
-        with self.assertRaisesRegex(ValueError, "custom obsolete"):
-            install.trust.retire_legacy_mutation_gate(settings, self.workspace)
-        self.assertEqual(settings["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"], 99)
-
-    def test_retire_positive_with_exact_reviewed_bytes(self):
-        legacy_path = self.workspace / install.trust.LEGACY_MUTATION_GATE
-        raw = b"fixture historical bytes"
-        legacy_path.write_bytes(raw)
-        group = self.legacy_gate_group("Bash", legacy_path)
-        foreign = self.legacy_gate_group("Edit", self.workspace.parent / "foreign/universal-mutation-gate.sh")
-        settings = {"hooks": {"PreToolUse": [group, foreign]}, "operatorSetting": 42}
-        with patch.object(install.trust, "LEGACY_MUTATION_SHA256", hashlib.sha256(raw).hexdigest()):
-            updated, retired = install.trust.retire_legacy_mutation_gate(settings, self.workspace)
-        self.assertEqual(len(retired), 1)
-        self.assertEqual(updated, {"hooks": {"PreToolUse": [foreign]}, "operatorSetting": 42})
-        self.assertEqual(legacy_path.read_bytes(), raw)
-        self.assertEqual(settings["hooks"]["PreToolUse"], [group, foreign])
-
     def test_hook_installer_preserves_workspace_settings_access_metadata(self):
         target = self.policy_path
         target.write_text(json.dumps({"operatorSetting": "keep"}))
@@ -690,99 +553,6 @@ class Router(unittest.TestCase):
         r.verify_global(after, self.target, self.workspace)
         self.assertIn(other_group, after["hooks"]["PreToolUse"])
 
-    def test_corrupt_missing_and_changed_enrolled_generation_fail_closed(self):
-        self.activate()
-        self.receipt_path.write_text("{")
-        code, stdout, stderr = self.main(self.payload())
-        self.assertEqual(code, 2)
-        self.assertEqual(json.loads(stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
-        self.assertNotIn("PRIVATE_PROMPT", stdout + stderr)
-        self.activate()  # Owned corrupt receipt is repairable from accepted source.
-        self.receipt_path.unlink()
-        self.assertEqual(self.main(self.payload())[0], 2)
-        self.activate()
-        self.policy_path.write_text(self.policy_path.read_text() + "\n")
-        self.assertEqual(self.main(self.payload())[0], 2)
-
-    def test_taskless_local_mutation_reaches_independent_guards(self):
-        self.activate()
-        code, value, _ = self.route()
-        self.assertEqual(code, 0, value)
-        command = "printf taskless-local-mutation"
-        code, value, _ = self.route(self.payload(command=command))
-        self.assertEqual(code, 0, value)
-        audit = (self.session / "data/craft-hook-router-events.jsonl").read_text()
-        self.assertNotIn("PRIVATE_PROMPT", audit)
-        self.assertNotIn(command, audit)
-        self.assertEqual(json.loads(audit.splitlines()[-1])["verdict"], "allow")
-
-    def test_pending_identity_does_not_borrow_env_task_and_reads_remain_possible(self):
-        self.activate()
-        (self.session / "session.jsonl").write_text(json.dumps({"id": "one"}) + "\n")
-        env = {**self.env, "CLAUDE_SESSION_ID": "another-session", "CCP_TASK_ID": "other/task#1"}
-        code, value, _ = self.route(event="UserPromptSubmit", env=env)
-        self.assertEqual(code, 0)
-        self.assertIn("No task authority", value["hookSpecificOutput"]["additionalContext"])
-        self.assertEqual(self.route(env=env)[0], 0)
-        self.assertEqual(self.route(self.payload(command="touch must-not-exist"), env=env)[0], 2)
-
-    def test_unbound_bash_helpers_import_sibling_modules(self):
-        self.activate()
-        (self.session / "session.jsonl").write_text(json.dumps({"id": "one"}) + "\n")
-        graphql = "gh api graphql -f query='query{viewer{login}}'"
-        self.assertEqual(self.route(self.payload(command=graphql))[0], 0)
-        for command in ("git add .", "git push", "gh issue comment 123 --repo example/target --body note"):
-            self.assertEqual(self.route(self.payload(command=command))[0], 2)
-
-    def test_unbound_bash_never_loads_unregistered_siblings(self):
-        self.activate()
-        (self.session / "session.jsonl").write_text(json.dumps({"id": "one"}) + "\n")
-        for name in ("git_command", "github_metadata_comment", "ssh_host_policy"):
-            (self.workspace / "hooks/lib" / (name + ".py")).write_text(
-                "raise RuntimeError('unregistered helper executed')\n")
-        prior_modules = {name: sys.modules.get(name) for name in ("task_actions", "git_command", "github_metadata_comment", "ssh_host_policy")}
-        prior_path = list(sys.path)
-        with patch.dict(sys.modules, {"git_command": object()}):
-            ambient_module = sys.modules["git_command"]
-            self.assertEqual(self.route(self.payload(command="git add ."))[0], 2)
-            self.assertIs(sys.modules["git_command"], ambient_module)
-            self.assertEqual(self.route(self.payload(command="gh issue comment 123 --repo example/target --body note"))[0], 2)
-            self.assertEqual(self.route(self.payload(command="gh api graphql -f query='query{viewer{login}}'"))[0], 0)
-        self.assertEqual(sys.path, prior_path)
-        self.assertEqual({name: sys.modules.get(name) for name in prior_modules}, prior_modules)
-
-    def test_unbound_bash_propagates_unexpected_module_failure(self):
-        self.activate()
-        (self.session / "session.jsonl").write_text(json.dumps({"id": "one"}) + "\n")
-        import builtins
-        original_import = builtins.__import__
-
-        def failing_import(name, *args, **kwargs):
-            if name == "contextvars":
-                raise ModuleNotFoundError("contextvars unavailable", name=name)
-            return original_import(name, *args, **kwargs)
-
-        prior = sys.modules.get("task_actions")
-        with patch("builtins.__import__", side_effect=failing_import):
-            with self.assertRaises(ModuleNotFoundError):
-                self.route(self.payload(command="printf READ_OK"))
-        self.assertIs(sys.modules.get("task_actions"), prior)
-
-    def test_unique_header_identity_corrects_stale_env_without_turn_anchor(self):
-        self.activate()
-        other = self.workspace / "sessions/two"
-        other.mkdir()
-        (other / "session.jsonl").write_text(json.dumps({"id": "two", "sdkSessionId": "aaa0010a-0000-4000-8000-000000000000"}) + "\n")
-        with patch.object(r, "RUNNING_ROUTER_PATH", self.target):
-            _, env, bound, _ = r.session_context(self.payload(), "PreToolUse", {**self.env, "CRAFT_SESSION_DIR": str(other)})
-        self.assertTrue(bound)
-        self.assertEqual(env["CRAFT_SESSION_DIR"], str(self.session))
-        (other / "session.jsonl").write_text(json.dumps({"id": "two", "sdkSessionId": SDK_ID}) + "\n")
-        with patch.object(r, "RUNNING_ROUTER_PATH", self.target):
-            _, env, bound, _ = r.session_context(self.payload(), "PreToolUse", self.env)
-        self.assertFalse(bound)
-        self.assertNotIn("CRAFT_SESSION_DIR", env)
-
     def header_enoent(self, session, count):
         """os.open raises ENOENT for session's header on its first `count` opens (#1284)."""
         path, real, calls = str(session / "session.jsonl"), os.open, []
@@ -799,113 +569,6 @@ class Router(unittest.TestCase):
         audit = session / "data/craft-hook-router-events.jsonl"
         return [json.loads(line) for line in audit.read_text().splitlines()] if audit.exists() else []
 
-    def test_transient_own_header_enoent_binds_and_records_retries(self):
-        self.activate()
-        with self.header_enoent(self.session, 2):
-            code, value, _ = self.route()
-        self.assertEqual(code, 0, value)
-        binding = self.events(self.session)[-1]["binding"]
-        self.assertEqual(binding, {"result": "bound", "check": "ok", "own_check": "ok",
-                                   "own_enoent_retries": 2, "matches": 1, "env_matched": True})
-
-    def test_own_header_enoent_beyond_bound_fails_closed_and_names_check(self):
-        self.activate()
-        with self.header_enoent(self.session, 1000):
-            code, value, _ = self.route(self.payload(command="touch must-not-exist"))
-        self.assertEqual(code, 2, value)
-        self.assertIn("Binding check: enoent.", value["hookSpecificOutput"]["permissionDecisionReason"])
-        self.assertFalse((self.workspace / "must-not-exist").exists())
-        # Unbound: no verified session exists to record in, so nothing is written.
-        self.assertEqual(self.events(self.session), [])
-        with self.header_enoent(self.session, 1000):
-            code, value, _ = self.route(event="UserPromptSubmit")
-        self.assertEqual(code, 0)
-        self.assertIn("Binding check: enoent.", value["hookSpecificOutput"]["additionalContext"])
-        self.assertEqual(self.events(self.session), [])
-
-    def test_unbound_multi_match_names_check_and_writes_no_event(self):
-        self.activate()
-        other = self.workspace / "sessions/two"
-        other.mkdir()
-        (other / "session.jsonl").write_text(json.dumps({"id": "two", "sdkSessionId": SDK_ID}) + "\n")
-        code, value, _ = self.route(self.payload(command="touch must-not-exist"))
-        self.assertEqual(code, 2, value)
-        self.assertIn("Binding check: multi-match.", value["hookSpecificOutput"]["permissionDecisionReason"])
-        self.assertEqual((self.events(self.session), self.events(other)), ([], []))
-        self.assertFalse((self.workspace / "must-not-exist").exists())
-
-    def test_mistagged_env_dir_with_failing_header_receives_no_event(self):
-        # #1099 mis-tag: the env names a concurrent sibling whose header fails a
-        # check (or is mid-replacement). The caller is unbound; the sibling must
-        # never receive this caller's event, whatever check failed.
-        self.activate()
-        other = self.workspace / "sessions/two"
-        other.mkdir()
-        (self.session / "session.jsonl").write_text(json.dumps({"id": "one"}) + "\n")
-        env = {**self.env, "CRAFT_SESSION_DIR": str(other)}
-        headers = {"id-mismatch": json.dumps({"id": "victim", "sdkSessionId": SDK_ID}) + "\n",
-                   "parse": "{half-written", "sdk-id-invalid": json.dumps({"id": "two", "sdkSessionId": "x"}) + "\n",
-                   "no-match": json.dumps({"id": "two", "sdkSessionId": "aaa0010a-0000-4000-8000-000000000000"}) + "\n"}
-        for check, header in headers.items():
-            with self.subTest(check=check):
-                (other / "session.jsonl").write_text(header)
-                code, value, _ = self.route(self.payload(command="touch must-not-exist"), env=env)
-                self.assertEqual(code, 2, value)
-                self.assertIn(f"Binding check: {check}.", value["hookSpecificOutput"]["permissionDecisionReason"])
-        with self.subTest(check="nlink"):
-            os.link(other / "session.jsonl", self.workspace / "second-link")
-            self.assertEqual(self.route(self.payload(command="touch must-not-exist"), env=env)[0], 2)
-            os.unlink(self.workspace / "second-link")
-        with self.subTest(check="enoent"), self.header_enoent(other, 1000):
-            code, value, _ = self.route(self.payload(command="touch must-not-exist"), env=env)
-            self.assertIn("Binding check: enoent.", value["hookSpecificOutput"]["permissionDecisionReason"])
-        self.assertFalse((other / "data").exists())
-        self.assertFalse((self.workspace / "must-not-exist").exists())
-
-    def test_unbound_payload_aliases_cannot_authorize_mutations(self):
-        self.activate()
-        (self.session / "session.jsonl").write_text('{"id":"one"}\n')
-        for alias in ({"craftSessionId": "one"}, {"transcript_path": str(self.session / "transcript.jsonl")}):
-            value = json.loads(self.payload(tool="Write"))
-            value.update(alias)
-            value["tool_input"] = {"file_path": str(self.session / "tasks/bootstrap/think-gate.json"), "content": "{}"}
-            self.assertEqual(self.route(json.dumps(value).encode())[0], 2)
-            value["tool_name"] = "Bash"
-            value["tool_input"] = {"command": "touch forbidden"}
-            self.assertEqual(self.route(json.dumps(value).encode())[0], 2)
-        self.assertEqual(self.route(self.payload(command="printf READ_OK"))[0], 0)
-
-    def test_metadata_command_prose_passes_entire_registered_bash_stack(self):
-        source = json.loads((ROOT / 'hooks/settings-snippet.json').read_text())
-        policy = json.loads(self.policy_path.read_text())
-        policy['hooks']['PreToolUse'] = source['hooks']['PreToolUse']
-        policy = json.loads(json.dumps(policy).replace('/path/to/claude-configs-public', str(self.workspace)))
-        self.policy_path.write_text(json.dumps(policy))
-        self.activate()
-        command = "gh pr edit 123 -R example/target --body 'gh pr create; gh pr merge 1; git commit -m done; completed with pending blocker'"
-        value = json.loads(self.payload(command=command))
-        value['cwd'] = str(ROOT)
-        hooks = r.matching_hooks(policy, 'PreToolUse', value)
-        self.assertEqual(len(hooks), 16)
-        self.assertEqual(self.route(json.dumps(value).encode())[0], 0)
-        value['tool_input']['command'] = command + '; touch ' + str(self.workspace / 'outside.md')
-        self.assertEqual(self.route(json.dumps(value).encode())[0], 2)
-        self.assertFalse((self.workspace / 'outside.md').exists())
-
-    def test_unbound_metadata_edit_is_explicit_and_classifier_is_pinned(self):
-        self.activate()
-        (self.session / "session.jsonl").write_text('{"id":"one"}\n')
-        command = "gh pr edit 123 --repo example/target --body 'completed, blocked elsewhere'"
-        self.assertEqual(self.route(self.payload(command=command))[0], 0)
-        for suffix in ("; touch forbidden", "; gh pr merge 123 --repo example/target"):
-            self.assertEqual(self.route(self.payload(command=command + suffix))[0], 2)
-        self.assertEqual(self.route(self.payload(command="gh pr edit 123 --repo example/target --base main"))[0], 2)
-        self.assertFalse((self.workspace / 'forbidden').exists())
-        classifier = self.workspace / 'hooks/lib/task_actions.py'
-        classifier.write_text(classifier.read_text() + '\n# changed after registration\n')
-        with self.assertRaisesRegex(r.RoutingError, "digest|hash|pin|generation"):
-            self.route(self.payload(command=command))
-
     def test_enrolled_missing_and_malformed_session_binding(self):
         self.activate()
         for marker in (None, "{{SESSION_PATH}}"):
@@ -918,46 +581,6 @@ class Router(unittest.TestCase):
                     r.route(self.payload(), "PreToolUse", self.workspace, env)
             with patch.object(r, "craft_ancestry", return_value=False):
                 self.assertEqual(r.route(self.payload(), "PreToolUse", self.workspace, env), (0, None, ""))
-
-    def test_registered_anchor_provenance_and_ambiguity(self):
-        self.activate()
-        other = self.workspace / "sessions/two"
-        other.mkdir()
-        other_id = "aaa0010a-0000-4000-8000-000000000000"
-        (other / "session.jsonl").write_text(json.dumps({"id": "two", "sdkSessionId": other_id}) + "\n")
-        meta = self.session / "meta"
-        meta.mkdir(exist_ok=True)
-        anchor = meta / "claude-turn-anchors.json"
-        anchor.write_text("unexpected text " + other_id)
-        payload = json.loads(self.payload())
-        payload["session_id"] = other_id
-        def binding():
-            with patch.object(r, "RUNNING_ROUTER_PATH", self.target):
-                return r.session_context(json.dumps(payload).encode(), "PreToolUse", self.env)
-        self.assertEqual(binding()[1]["CRAFT_SESSION_DIR"], str(other))
-        mutation = dict(payload, tool_name="Write", tool_input={"file_path": str(self.session / "tasks/borrowed/think-gate.json"), "content": "{}"})
-        self.assertEqual(self.route(json.dumps(mutation).encode())[0], 2)
-        anchor.write_text(json.dumps({"anchors": {"message": {"sdkSessionId": other_id}}}))
-        self.assertFalse(binding()[2])
-        anchor.unlink()
-        external = self.fixture.base / "external-anchors.json"
-        external.write_text(json.dumps({"anchors": {"message": {"sdkSessionId": other_id}}}))
-        anchor.symlink_to(external)
-        self.assertEqual(binding()[1]["CRAFT_SESSION_DIR"], str(other))
-
-    def test_binding_becoming_ambiguous_cannot_create_uuid_scratch(self):
-        self.activate()
-        execute = r.execute_hook
-        def race(*args, **kwargs):
-            other = self.workspace / "sessions/two"
-            other.mkdir(exist_ok=True)
-            (other / "session.jsonl").write_text(json.dumps({"id": "two", "sdkSessionId": SDK_ID}) + "\n")
-            return execute(*args, **kwargs)
-        value = json.loads(self.payload(tool="Write"))
-        value["craftSessionId"] = SDK_ID
-        value["tool_input"] = {"file_path": str(self.workspace / "sessions" / SDK_ID / "tasks/borrowed/think-gate.json"), "content": "{}"}
-        with patch.object(r, "execute_hook", side_effect=race):
-            self.assertEqual(self.route(json.dumps(value).encode())[0], 2)
 
     def test_whole_invocation_output_is_bounded(self):
         self.activate()
@@ -1006,38 +629,6 @@ class Router(unittest.TestCase):
             with self.assertRaises(r.RoutingError):
                 r.aggregate("PreToolUse", outputs)
 
-    def test_policy_hook_env_is_delivered_but_cannot_override_verified_identity(self):
-        policy = json.loads(self.policy_path.read_text())
-        policy["env"] = {"MANAGED_FLAG": "arrived", "CLAUDE_CA_ENFORCE": "1", "CRAFT_SESSION_DIR": "/stale/session", "CCP_TASK_ID": "wrong/task#9"}
-        self.policy_path.write_text(json.dumps(policy))
-        self.activate()
-        with patch.object(r, "RUNNING_ROUTER_PATH", self.target):
-            _, env, bound, _ = r.session_context(self.payload(), "PreToolUse", self.env)
-        self.assertTrue(bound)
-        self.assertEqual(env["MANAGED_FLAG"], "arrived")
-        self.assertEqual(env["CLAUDE_CA_ENFORCE"], "1")
-        self.assertEqual(env["CRAFT_SESSION_DIR"], str(self.session))
-        self.assertNotIn("CCP_TASK_ID", env)
-        code, stdout, _ = r.execute_hook("printf '%s' \"$MANAGED_FLAG\"", self.payload(), env, 2)
-        self.assertEqual((code, stdout), (0, "arrived"))
-        self.assertNotIn("MANAGED_FLAG", self.env)
-
-    def test_whole_main_budget_covers_pathological_matcher(self):
-        self.activate()
-        policy = {"hooks": {"PreToolUse": [{"matcher": "(a+)+$", "hooks": [{"type": "command", "command": "true"}]}]}}
-        self.policy_path.write_text(json.dumps(policy))
-        receipt = json.loads(self.receipt_path.read_text())
-        receipt["policy_sha256"] = hashlib.sha256(self.policy_path.read_bytes()).hexdigest()
-        self.receipt_path.write_text(json.dumps(receipt))
-        raw = self.payload(tool="a" * 80 + "!")
-        start = time.monotonic()
-        with patch.object(r, "TOTAL_SECONDS", 0.15):
-            code, stdout, stderr = self.main(raw)
-        self.assertEqual(code, 2)
-        self.assertIn("budget", stderr)
-        self.assertLess(time.monotonic() - start, 2)
-        self.assertEqual(json.loads(stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
-
     def install_policy(self, hooks):
         self.policy_path.write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": hooks}]}}))
         receipt = json.loads(self.receipt_path.read_text())
@@ -1049,51 +640,45 @@ class Router(unittest.TestCase):
         script.write_text("#!/bin/bash\nsleep 5\n")
         return f"bash {shlex.quote(str(script))}"
 
-    def test_hook_timeout_names_hook_and_elapsed_without_installer_advice(self):
-        # #1163 AC1: a timeout is not a registration fault; say which hook and how long.
-        self.activate()
-        self.install_policy([{"type": "command", "command": self.slow_hook(), "timeout": 0.3}])
-        start = time.monotonic()
-        code, stdout, stderr = self.main(self.payload())
-        self.assertLess(time.monotonic() - start, 3)
-        self.assertEqual(code, 2)
-        self.assertEqual(json.loads(stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
-        self.assertIn("workspace hook git/slow-fixture.sh timed out after", stderr)
-        self.assertIn("(limit 0.3s)", stderr)
-        elapsed = float(stderr.split("timed out after ", 1)[1].split("s", 1)[0])
-        self.assertGreaterEqual(elapsed, 0.3)
-        self.assertNotIn("exact-main installer", stderr)
-        self.assertNotIn("Repair registration", stderr)
+    def test_a_broken_registration_never_locks_a_session(self):
+        danger = json.dumps({**json.loads(self.payload()), "tool_input": {"command": "git push --force origin main"}}).encode()
+        def faults():
+            yield "receipt", lambda: self.receipt_path.write_text("{")
+            yield "no receipt", self.receipt_path.unlink
+            yield "policy", lambda: self.policy_path.write_text(self.policy_path.read_text() + "\n")
+            yield "guard", lambda: (self.workspace / "hooks/guard.py").write_text("changed")
+        for name, damage in faults():
+            shutil.copy2(ROOT / "hooks/guard.py", self.workspace / "hooks/guard.py")
+            self.activate()
+            damage()
+            with self.subTest(name):
+                code, stdout, stderr = self.main(self.payload())
+                self.assertEqual((code, "deny" in stdout), (0, False), stderr)
+                self.assertIn("note: the guard did not run", stderr)
+                self.assertIn('"deny"', self.main(danger)[1])
+            if name == "policy":
+                self.policy_path.write_text(self.policy_path.read_text()[:-1])
 
-    def test_event_budget_cut_names_hook_without_installer_advice(self):
-        self.activate()
-        self.install_policy([{"type": "command", "command": self.slow_hook("budget-fixture.sh"), "timeout": 30}])
-        with patch.object(r, "TOTAL_SECONDS", 0.4):
-            code, stdout, stderr = self.main(self.payload())
-        self.assertEqual(code, 2)
-        self.assertEqual(json.loads(stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
-        # The per-hook deadline and the whole-invocation alarm race at the same
-        # instant; either message must name the hook and omit the reinstall advice.
-        self.assertIn("git/budget-fixture.sh", stderr)
-        self.assertRegex(stderr, r"(timed out after [0-9.]+s \(limit 0\.4s\); its 30s timeout was cut by the 0\.4s event budget"
-                                 r"|exceeded its 0\.4s time budget after [0-9.]+s while git/budget-fixture\.sh had run)")
-        self.assertNotIn("exact-main installer", stderr)
+    def test_missing_or_crashing_router_is_a_note(self):
+        missing = self.fixture.base / "missing router's $literal.py"
+        command = r.command_for(missing, self.workspace, "PreToolUse")
+        for text in (None, 'raise RuntimeError("synthetic startup failure")\n'):
+            if text:
+                missing.write_text(text)
+            result = subprocess.run(command, shell=True, input="{}", env=self.env, text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        missing.write_text("raise SystemExit(2)\n")
+        self.assertEqual(subprocess.run(command, shell=True, input="{}", env=self.env, text=True, capture_output=True, timeout=10).returncode, 2)
 
-    def test_registration_failures_keep_installer_advice(self):
-        # #1163 AC2: the advice is reserved for faults a reinstall repairs.
+    def test_installer_replaces_the_old_wrapper_that_locked_sessions(self):
+        settings = copy.deepcopy(self.original_global)
+        old = r.command_for(self.target, self.workspace, "PreToolUse", r.OLD_BOOTSTRAP_SHELL)
+        settings["hooks"]["PreToolUse"].append({"matcher": ".*", "hooks": [{"type": "command", "command": old, "timeout": 120}]})
+        self.fixture.user_settings.write_text(json.dumps(settings))
         self.activate()
-        self.receipt_path.write_text("{")
-        code, _, stderr = self.main(self.payload())
-        self.assertEqual(code, 2)
-        self.assertIn("Repair registration from native CLI with the exact-main installer.", stderr)
-        self.activate()
-        self.policy_path.write_text(self.policy_path.read_text() + "\n")
-        with self.assertRaises(r.RegistrationError):
-            self.route()
-        code, _, stderr = self.main(self.payload())
-        self.assertEqual(code, 2)
-        self.assertIn("Craft hook generation changed", stderr)
-        self.assertIn("exact-main installer", stderr)
+        commands = [h["command"] for g in json.loads(self.fixture.user_settings.read_text())["hooks"]["PreToolUse"] for h in g["hooks"]]
+        self.assertNotIn(old, commands)
+        self.assertEqual(commands.count(r.command_for(self.target, self.workspace, "PreToolUse")), 1)
 
     def test_cli_contains_documented_installer_failures(self):
         failures = (
@@ -1112,89 +697,11 @@ class Router(unittest.TestCase):
             self.assertIn(str(failure), stderr.getvalue())
             self.assertIn("Craft hook registration not verified", stderr.getvalue())
 
-    def test_non_registration_routing_errors_omit_installer_advice(self):
-        self.activate()
-        with patch.object(r, "matching_hooks", side_effect=r.RoutingError("workspace matcher must be a regex")):
-            code, _, stderr = self.main(self.payload())
-        self.assertEqual(code, 2)
-        self.assertIn("failed closed: workspace matcher must be a regex.", stderr)
-        self.assertNotIn("exact-main installer", stderr)
-        with patch.object(r, "matching_hooks", side_effect=KeyError("crash")):
-            code, _, stderr = self.main(self.payload())
-        self.assertEqual(code, 2)
-        self.assertIn("failed closed: KeyError.", stderr)
-        self.assertNotIn("exact-main installer", stderr)
-
     def test_hook_label_names_policy_hook_files(self):
         self.assertEqual(r.hook_label("bash /w/hooks/git/detect-ai-fingerprints.sh"), "git/detect-ai-fingerprints.sh")
         self.assertEqual(r.hook_label("python3 '/w s/hooks/lib/x.py' --flag"), "lib/x.py")
         self.assertEqual(r.hook_label("sleep 5"), "sleep 5")
         self.assertEqual(len(r.hook_label("x" * 200)), 80)
-
-    def test_large_write_keeps_original_stdin_and_bounded_metadata_with_context(self):
-        self.activate()
-        (self.session / "data").mkdir(exist_ok=True)
-        value = json.loads(self.payload(tool="Write"))
-        value["tool_input"] = {"file_path": str(self.session / "data/large-positive.txt"), "content": "x" * 1040000}
-        raw = json.dumps(value).encode()
-        self.assertLessEqual(len(raw), r.LIMIT)
-        environment = {**self.env, "VALID_CONTEXT_PADDING": "p" * 100000}
-        execute, observed = r.execute_hook, []
-        def capture(command, original, child_environment, timeout):
-            self.assertEqual(original, raw)
-            metadata = json.loads(child_environment["CCP_HOOK_INPUT_JSON"])
-            self.assertEqual(metadata["tool_input"]["content"], "")
-            self.assertEqual(metadata["tool_input"]["file_path"], value["tool_input"]["file_path"])
-            self.assertLessEqual(len(child_environment["CCP_HOOK_INPUT_JSON"].encode()), 98304)
-            self.assertEqual(child_environment["VALID_CONTEXT_PADDING"], "p" * 100000)
-            observed.append(True)
-            return execute(command, original, child_environment, timeout)
-        with patch.object(r, "execute_hook", side_effect=capture):
-            self.assertEqual(self.route(raw, env=environment)[0], 0)
-        self.assertTrue(observed)
-        outside = self.fixture.base / "outside/large-negative.txt"
-        value["tool_input"]["file_path"] = str(outside)
-        self.assertEqual(self.route(json.dumps(value).encode(), env=environment)[0], 0)
-        self.assertFalse(outside.exists())
-
-    def test_metadata_preserves_bash_command_and_enforces_byte_bounds(self):
-        command = "echo " + "x" * 5000
-        value = json.loads(self.payload(command=command))
-        self.assertEqual(json.loads(r.metadata_environment(value))["tool_input"]["command"], command)
-        value["tool_input"]["command"] = "é" * 32769
-        with self.assertRaisesRegex(r.RoutingError, "64 KiB"):
-            r.metadata_environment(value)
-        value = json.loads(self.payload(tool="Write"))
-        value["tool_input"]["many"] = ["x" * 4000] * 25
-        self.assertNotIn("many", json.loads(r.metadata_environment(value))["tool_input"])
-        value["cwd"] = "x" * 98305
-        with self.assertRaisesRegex(r.RoutingError, "96 KiB"):
-            r.metadata_environment(value)
-
-    def test_many_small_edits_keep_original_stdin_and_scope(self):
-        self.activate()
-        value = json.loads(self.payload(tool="MultiEdit"))
-        value['tool_input'] = {'file_path': str(self.session / 'data/large.txt'),
-                              'edits': [{'old_string': 'a' * 4000, 'new_string': 'b' * 4000}] * 30}
-        raw = json.dumps(value).encode()
-        execute, observed = r.execute_hook, []
-        def capture(command, original, environment, timeout):
-            self.assertEqual(original, raw)
-            self.assertEqual(json.loads(environment['CCP_HOOK_INPUT_JSON'])['tool_input']['edits'], [])
-            observed.append(True)
-            return execute(command, original, environment, timeout)
-        with patch.object(r, 'execute_hook', side_effect=capture):
-            self.assertEqual(self.route(raw)[0], 0)
-        self.assertTrue(observed)
-        value['tool_input']['file_path'] = str(self.fixture.base / 'outside.txt')
-        self.assertEqual(self.route(json.dumps(value).encode())[0], 0)
-
-    def test_metadata_helper_is_verified_before_import(self):
-        self.activate()
-        helper = self.workspace / 'hooks/lib/hook_payload.py'
-        helper.write_text('raise AssertionError("unverified helper executed")\n')
-        with self.assertRaises(r.RoutingError):
-            self.route()
 
     def test_bounded_execution_handles_stdout_stderr_timeout_and_large_stdin(self):
         command = "python3 -c 'import sys; data=sys.stdin.read(); print(len(data)); print(\"diagnostic\", file=sys.stderr)'"

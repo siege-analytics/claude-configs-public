@@ -157,5 +157,5 @@ These functions exist precisely because CRS errors are silent without them.
 - [`name-by-srid.md`](name-by-srid.md) -- naming convention to track CRS across stages where engines don't store it
 - [`../crs-decision-tree.md`](../crs-decision-tree.md) -- operational decision tree for picking the right CRS per task
 - [`validate-on-ingest.md`](validate-on-ingest.md) -- pairs with this principle: validate CRS *and* geometry at the boundary
-- [`../../coding/postgis/references/geometry-vs-geography.md`](../../../coding/postgis/references/geometry-vs-geography.md) -- PostGIS-specific deep dive on the `geometry` vs `geography` choice
+- [`../../../postgis/references/geometry-vs-geography.md`](../../../postgis/references/geometry-vs-geography.md) -- PostGIS-specific deep dive on the `geometry` vs `geography` choice
 - [`../siege-utilities-spatial.md`](../siege-utilities-spatial.md) -- `siege_utilities.geo.crs` helpers

@@ -13,7 +13,7 @@ Audit error-path test coverage for a Python module. This skill cross-references 
 
 Load this skill when:
 - Reviewing a module's test coverage after changes to error-handling code
-- A hostile review or code review flags missing error-path tests
+- A code review flags missing error-path tests
 - Preparing a module for promotion from "happy-path tested" to "fully tested"
 - A new `except` or `raise` is introduced in a PR
 
@@ -158,5 +158,4 @@ Both carve-outs require a one-line comment in the source code naming why no test
 ## Cross-references
 
 - `[rule:writing-tests]` writing-tests:5 -- the rule this skill enforces
-- ``hostile-review` (planned)` -- uses this audit as input for Priority 4 (SU-4b) findings
 - `[skill:code-review]` -- review checklist item for `except` block coverage

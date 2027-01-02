@@ -97,7 +97,7 @@ def head_or_empty(root):
     return git(root, 'hash-object', '-w', '-t', 'tree', '--stdin', input=b'').decode().strip()
 
 
-def snapshot(mode, destination, *, pr=None, cwd=None):
+def snapshot(mode, destination, *, pr=None, base_ref=None, cwd=None):
     cwd = Path.cwd() if cwd is None else Path(cwd)
     version = command(['git', '--version'], cwd=cwd).decode().strip()
     parsed = re.match(r'git version ([0-9]+)\.([0-9]+)(?:[.\s]|$)', version)
@@ -106,7 +106,8 @@ def snapshot(mode, destination, *, pr=None, cwd=None):
     root = Path(git(cwd, 'rev-parse', '--show-toplevel').decode().strip())
     require(not destination.exists(), 'snapshot destination already exists')
     identity = {'mode': mode}
-    diff_options = ['--no-ext-diff', '--no-textconv', '--no-renames', '--submodule=short']
+    diff_options = ['--no-ext-diff', '--no-color', '--no-textconv', '--no-renames', '--submodule=short',
+                    '--src-prefix=a/', '--dst-prefix=b/']
     if mode == 'staged':
         # write-tree names the index contents once. Both diff and AST use this
         # object; subsequent index/worktree edits cannot change the selection.
@@ -114,6 +115,14 @@ def snapshot(mode, destination, *, pr=None, cwd=None):
         base = head_or_empty(root)
         identity.update(base=base, tree=selected)
         comparison = [base, selected]
+        files = tree_files(root, selected)
+    elif mode == 'range':
+        require(isinstance(base_ref, str) and base_ref and not base_ref.startswith('-'), 'range needs a base revision')
+        base, selected = (git(root, 'rev-parse', '--verify', ref + '^{commit}').decode().strip()
+                          for ref in (base_ref, 'HEAD'))
+        merge_base = git(root, 'merge-base', base, selected).decode().strip()
+        identity.update(base=base, head=selected, merge_base=merge_base)
+        comparison = [merge_base, selected]
         files = tree_files(root, selected)
     elif mode == 'pr':
         require(isinstance(pr, str) and re.fullmatch(r'[1-9][0-9]*', pr), 'invalid PR number')
@@ -151,6 +160,9 @@ def snapshot(mode, destination, *, pr=None, cwd=None):
         raise ValueError('unknown source mode')
     filter_options = working_filter_options(root) if mode == 'working' else []
     diff = git(root, *filter_options, 'diff', *diff_options, '--unified=3', *comparison)
+    # Changed tests follow renames, so moving a file does not touch its tests.
+    python_diff = git(root, *filter_options, 'diff', *diff_options, '--find-renames', '--text', '--unified=3',
+                      *comparison, '--', ':(top)*.py')
     changed = git(root, *filter_options, 'diff', *diff_options, '--name-only', '-z', '--diff-filter=ACMRT', *comparison)
     python_paths = [path.decode() for path in changed.split(b'\0') if path.endswith(b'.py')]
     require(all(path in files for path in python_paths), 'selected Python input missing from snapshot')
@@ -174,6 +186,7 @@ def snapshot(mode, destination, *, pr=None, cwd=None):
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(content)
     (destination / 'diff').write_bytes(diff)
+    (destination / 'python-diff').write_bytes(python_diff)
     (destination / 'python-paths').write_bytes(b''.join(path.encode() + b'\0' for path in python_paths))
     identity['diff_sha256'] = hashlib.sha256(diff).hexdigest()
     identity['files_sha256'] = {path: hashlib.sha256(content).hexdigest() for path, content in sorted(files.items())}
@@ -183,11 +196,12 @@ def snapshot(mode, destination, *, pr=None, cwd=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mode', choices=('staged', 'working', 'pr'), required=True)
+    parser.add_argument('--mode', choices=('staged', 'working', 'pr', 'range'), required=True)
     parser.add_argument('--pr')
+    parser.add_argument('--base')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    snapshot(args.mode, args.output, pr=args.pr)
+    snapshot(args.mode, args.output, pr=args.pr, base_ref=args.base)
 
 
 if __name__ == '__main__':

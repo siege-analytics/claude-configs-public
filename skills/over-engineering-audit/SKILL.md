@@ -91,7 +91,7 @@ If N = 0 and M = 0: `Lean already. Ship.`
 
 ## Boundaries
 
-- **Complexity only.** Correctness bugs, security holes, and performance problems go to a normal review or hostile-review pass — not this one.
+- **Complexity only.** Correctness bugs, security holes, and performance problems go to a code review, not this one.
 - **One-shot report.** Lists findings, applies nothing. The user decides what to act on.
 - **No style opinions.** "I would have written it differently" is not a finding. A finding names what to cut and what replaces it. If nothing replaces it, the tag is `delete`.
 - **Tests are not bloat.** A test file, even a verbose one, is not an over-engineering finding. Test infrastructure (custom frameworks, fixture factories, mock hierarchies) can be, but the tests themselves are not.

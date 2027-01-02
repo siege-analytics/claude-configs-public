@@ -23,7 +23,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 ROUTER_SOURCE = "hooks/lib/craft-settings-router.py"
-ANCHOR_SOURCE = "hooks/lib/session_anchor.py"
+GUARD_SOURCE = "hooks/guard.py"
 PROJECT_SOURCE = "bin/project-settings-bootstrap.py"
 
 
@@ -162,15 +162,15 @@ def verify_registration(workspace: Path, home: Path):
     target = router.router_path(home, workspace)
     receipt, policy = router.registration(workspace, router_path_override=target)
     actual_global = trust.document(saved(home / ".claude/settings.json"))
-    if trust.retire_legacy_mutation_gate(actual_global, workspace)[1]:
-        raise ValueError("obsolete managed mutation gate remains in global direct registrations")
+    if trust.retire_old_hooks(actual_global, workspace)[1]:
+        raise ValueError("replaced hook remains in global direct registrations")
     owned = managed_commands(policy, workspace)
-    if trust.retire_legacy_mutation_gate(policy, workspace, relative=True)[1]:
-        raise ValueError("obsolete managed mutation gate remains in workspace policy; reinstall first")
+    if trust.retire_old_hooks(policy, workspace, relative=True)[1]:
+        raise ValueError("replaced hook remains in workspace policy; reinstall first")
     legacy = saved(workspace / ".claude/settings.json")
     if legacy["raw"] is not None:
         original = trust.document(legacy)
-        cleaned, _ = trust.retire_legacy_mutation_gate(original, workspace, relative=True)
+        cleaned, _ = trust.retire_old_hooks(original, workspace, relative=True)
         if retire_project(cleaned, owned) != original:
             raise ValueError("managed project registrations/environment remain in SDK auto-discovery")
     return {"local_registration_verified": True, "workspace": str(workspace), "router": str(target),
@@ -188,8 +188,8 @@ def install(workspace: Path, home: Path, *, apply=False):
     policy_snapshot = saved(policy_path)
     policy = trust.document(policy_snapshot)
     owned = managed_commands(policy, workspace)
-    if trust.retire_legacy_mutation_gate(policy, workspace, relative=True)[1]:
-        raise ValueError("obsolete managed mutation gate remains in workspace policy; reinstall first")
+    if trust.retire_old_hooks(policy, workspace, relative=True)[1]:
+        raise ValueError("replaced hook remains in workspace policy; reinstall first")
     target = router.router_path(home, workspace)
     global_path = home / ".claude/settings.json"
     legacy_path = workspace / ".claude/settings.json"
@@ -209,43 +209,23 @@ def install(workspace: Path, home: Path, *, apply=False):
     old_project_receipt = snapshots["project-bootstrap.json"][1]
     if old_project_receipt["raw"] is not None and trust.document(old_project_receipt).get("purpose") != project.BOOTSTRAP_ABI:
         raise ValueError("shared project bootstrap registration is operator-owned")
-    global_cleaned, _ = trust.retire_legacy_mutation_gate(
+    global_cleaned, _ = trust.retire_old_hooks(
         trust.document(snapshots["global-settings.json"][1]), workspace)
     merged = merge_global(global_cleaned, target, workspace, policy=policy)
     router.verify_global(merged, target, workspace, policy=policy)
     legacy_original = trust.document(snapshots["legacy-project.json"][1])
-    legacy_cleaned, _ = trust.retire_legacy_mutation_gate(legacy_original, workspace, relative=True)
+    legacy_cleaned, _ = trust.retire_old_hooks(legacy_original, workspace, relative=True)
     legacy = retire_project(legacy_cleaned, owned)
     router_bytes = source_bytes(revision, ROUTER_SOURCE, apply=apply)
-    anchor_bytes = source_bytes(revision, ANCHOR_SOURCE, apply=apply)
+    guard_bytes = source_bytes(revision, GUARD_SOURCE, apply=apply)
+    if saved(workspace / GUARD_SOURCE)["raw"] != guard_bytes:
+        raise ValueError("installed guard differs from the accepted source; reinstall first")
     project_bytes = source_bytes(revision, PROJECT_SOURCE, apply=apply)
-    read_bytes = source_bytes(revision, "hooks/lib/read-only-command.py", apply=apply)
-    if saved(workspace / "hooks/lib/read-only-command.py")["raw"] != read_bytes:
-        raise ValueError("installed read classifier differs from accepted source")
-    if saved(workspace / ANCHOR_SOURCE)["raw"] != anchor_bytes:
-        raise ValueError("installed session identity helper differs from the accepted source; reinstall first")
-    resolver_bytes = source_bytes(revision, "hooks/lib/resolve-think-gate.py", apply=apply)
-    if saved(workspace / "hooks/lib/resolve-think-gate.py")["raw"] != resolver_bytes:
-        raise ValueError("installed task resolver differs from accepted source")
-    payload_bytes = source_bytes(revision, "hooks/lib/hook_payload.py", apply=apply)
-    if saved(workspace / "hooks/lib/hook_payload.py")["raw"] != payload_bytes:
-        raise ValueError("installed hook metadata helper differs from accepted source")
-    actions_bytes = source_bytes(revision, "hooks/lib/task_actions.py", apply=apply)
-    if saved(workspace / "hooks/lib/task_actions.py")["raw"] != actions_bytes:
-        raise ValueError("installed action classifier differs from accepted source")
-    evidence_bytes = source_bytes(revision, "hooks/lib/test-evidence.py", apply=apply)
-    if saved(workspace / "hooks/lib/test-evidence.py")["raw"] != evidence_bytes:
-        raise ValueError("installed test receipt producer differs from accepted source")
     receipt = {"schema_version": 1, "state": "active", "source_revision": revision,
                "workspace": str(workspace), "policy_path": str(policy_path),
                "policy_sha256": hashlib.sha256(policy_snapshot["raw"]).hexdigest(),
                "router_path": str(target), "router_sha256": hashlib.sha256(router_bytes).hexdigest(),
-               "session_anchor_sha256": hashlib.sha256(anchor_bytes).hexdigest(),
-               "read_classifier_sha256": hashlib.sha256(read_bytes).hexdigest(),
-               "task_resolver_sha256": hashlib.sha256(resolver_bytes).hexdigest(),
-               "hook_payload_sha256": hashlib.sha256(payload_bytes).hexdigest(),
-               "task_actions_sha256": hashlib.sha256(actions_bytes).hexdigest(),
-               "test_evidence_sha256": hashlib.sha256(evidence_bytes).hexdigest(),
+               "guard_sha256": hashlib.sha256(guard_bytes).hexdigest(),
                "global_settings_path": str(global_path)}
     summary = {"mode": "apply" if apply else "preview", "workspace": str(workspace),
                "router_path": str(target), "policy_path": str(policy_path), "owned_event_count": len(router.EVENTS),
@@ -268,7 +248,7 @@ def install(workspace: Path, home: Path, *, apply=False):
     with trust.activation_lock(global_path):
         # Re-read global settings after cooperating installer serialization.
         snapshots["global-settings.json"] = (global_path, saved(global_path))
-        global_cleaned, _ = trust.retire_legacy_mutation_gate(
+        global_cleaned, _ = trust.retire_old_hooks(
             trust.document(snapshots["global-settings.json"][1]), workspace)
         merged = merge_global(global_cleaned, target, workspace, policy=policy)
         backup = private_backups(home, snapshots)
@@ -293,12 +273,10 @@ def install(workspace: Path, home: Path, *, apply=False):
         if trust.source_authority() != revision or saved(policy_path)["raw"] != policy_snapshot["raw"]:
             raise ValueError("source/policy changed during bootstrap activation; registration remains staging")
         router.verify_global(trust.document(saved(global_path)), target, workspace, policy=policy)
-        if saved(target)["raw"] != router_bytes or saved(workspace / ANCHOR_SOURCE)["raw"] != anchor_bytes:
-            raise ValueError("router/session generation changed during activation; registration remains staging")
-        if saved(workspace / 'hooks/lib/test-evidence.py')['raw'] != evidence_bytes:
-            raise ValueError('test receipt producer changed during activation; registration remains staging')
+        if saved(target)["raw"] != router_bytes or saved(workspace / GUARD_SOURCE)["raw"] != guard_bytes:
+            raise ValueError("router/guard changed during activation; registration remains staging")
         actual_legacy = trust.document(saved(legacy_path))
-        actual_legacy_cleaned, _ = trust.retire_legacy_mutation_gate(actual_legacy, workspace, relative=True)
+        actual_legacy_cleaned, _ = trust.retire_old_hooks(actual_legacy, workspace, relative=True)
         if retire_project(actual_legacy_cleaned, owned) != actual_legacy:
             raise ValueError("project managed policy retirement is incomplete; registration remains staging")
         publish(receipt_path, staging_receipt, json_bytes(receipt))

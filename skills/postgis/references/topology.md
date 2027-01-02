@@ -212,8 +212,8 @@ PostGIS becomes the topology authority; the other engines are computation layers
 ## Cross-links
 
 - [`mastering-postgis/03-vector-operations.md`](mastering-postgis/03-vector-operations.md) -- the alternative (plain `geometry` + ST_* operations)
-- [`../../analysis/spatial/references/regionalization.md`](../../../analysis/spatial/references/regionalization.md) -- regionalization output is one of the canonical "boundaries from points" workflows
-- [`../../analysis/spatial/references/point-pattern-analysis.md`](../../../analysis/spatial/references/point-pattern-analysis.md) -- point pattern analysis often produces the points that get tessellated into boundaries
+- [`../../spatial/references/regionalization.md`](../../spatial/references/regionalization.md) -- regionalization output is one of the canonical "boundaries from points" workflows
+- [`../../spatial/references/point-pattern-analysis.md`](../../spatial/references/point-pattern-analysis.md) -- point pattern analysis often produces the points that get tessellated into boundaries
 
 ## Further reading
 

@@ -93,7 +93,7 @@ elif caps["tier"] == "geo-lite":
     df = con.execute("SELECT * FROM ST_Read('source.shp')").df()
     # Convert to GeoDataFrame manually if needed
 elif caps["tier"] == "none":
-    # Cannot proceed without at least Shapely
+    # Shapely is the minimum
     raise RuntimeError("Spatial work requires geo-lite tier or DuckDB at minimum")
 ```
 

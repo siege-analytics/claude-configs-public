@@ -10,14 +10,14 @@ CHILD_TIMEOUT=60
 def run_bounded(argv,timeout=CHILD_TIMEOUT):return subprocess.run(argv,text=True,capture_output=True,timeout=timeout)
 def inv():
  def i(s,k="skill"):return {"slug":s,"kind":k,"characters":100,"estimated_tokens":25}
- slugs=["branch","commit","create-pr","merge","code-review","skillbuilder","ticket-guard","create-ticket","update-ticket","close-ticket","ci-billing-failure-merge","coding","python","testing-frameworks","test-coverage-audit","sql","spatial","spark","databricks","unity-catalog","pipeline-jobs","analysis","scala-on-spark","postgis","geopandas","sedona","duckdb-spatial","django","django-rest-framework","react","typescript","vue","rust","stalled-session-recovery","autonomy","session-coordination","runtime-context","ask-questions","develop-guard","production-acceptance","siege-utilities--hostile-review","siege-utilities--notebook-impact","siege-utilities--error-path-tests"]
+ slugs=["branch","commit","create-pr","merge","code-review","skillbuilder","tickets","ci-billing-failure-merge","coding","python","testing-frameworks","test-coverage-audit","sql","spatial","spark","databricks","unity-catalog","pipeline-jobs","analysis","scala-on-spark","postgis","geopandas","sedona","duckdb-spatial","django","django-rest-framework","react","typescript","vue","rust","stalled-session-recovery","autonomy","session-coordination","runtime-context","ask-questions","production-acceptance","siege-utilities--review","siege-utilities--notebook-impact","siege-utilities--error-path-tests"]
  return {"items":[i(s,"project-skill" if s.startswith("siege-utilities--") else "rule" if s in {"autonomy","session-coordination"} else "skill") for s in slugs]+[i("siege-utilities--rules","project-rule"),i("shelves--security","shelf-item")]}
 def main():
  manifest=json.loads((ROOT/"catalog/resolver-manifest.json").read_text()); inventory=inv()
  a=M.select(manifest,inventory,"review this Python pull request", "github.com/siege-analytics/siege_utilities")
  slugs=[x["slug"] for x in a["selected"]]
  assert a["state"]=="matched" and slugs[0]=="siege-utilities--rules"
- assert "siege-utilities--hostile-review" in slugs and "coding" in slugs
+ assert "siege-utilities--review" in slugs and "coding" in slugs
  assert a==M.select(manifest,inventory,"review this Python pull request", "github.com/siege-analytics/siege_utilities")
  for prompt in ("Fix the FEC canonical reconstruction job for #3753 using a held-out filing.",
                 "Run the canonical reconstruction job on a held-out filing.",
@@ -43,7 +43,7 @@ def main():
  except ValueError as exc: assert "route has no signals: no-signal" in str(exc),exc
  else: raise AssertionError("a route with no signals was accepted")
  job=M.select(manifest,inventory,"Fix the canonical reconstruction job, but do not deploy it","electinfo/airflow")
- assert {item["slug"] for item in job["selected"]}=={"develop-guard","pipeline-jobs"},job
+ assert {item["slug"] for item in job["selected"]}=={"branch","pipeline-jobs"},job
  for prompt in ("Did the canonical reconstruction job run last night?", "Show the last run of the canonical reconstruction job.",
                 "When did the canonical reconstruction job run?", "What is the status of the job?",
                 "Write the canonical reconstruction job status report", "Review the canonical reconstruction job run history",
@@ -244,18 +244,6 @@ def main():
   "Don't ask me your questions, just finish.","Do not ask me questions one at a time; just ship it.",
  ):
   assert not asks(prompt),prompt
- # The skill's text carries the behaviors a load cannot show: list plus first question in one message,
- # immediate stop and revocation, defaults bounded by existing authority, and one question per turn.
- skill_text=(ROOT/"skills/ask-questions/SKILL.md").read_text()
- for required in (
-  "Show the numbered list and the first fully formed question in the same message",
-  "never end a turn after only listing the questions",
-  "end the survey at once and do not continue the protocol",
-  "apply it to that action immediately, even before the remaining answers arrive",
-  "it never creates authority and never stands in for a confirmation that a protected-action policy requires",
-  "Ask exactly one question per turn",
- ):
-  assert required in skill_text,required
  # Known miss, tracked in #1225: clauses split only on ";", "?" and newlines, so a "Don't ..." sentence and a
  # request joined by "." form one clause that the verb guard skips. Quoted-payload exclusion is likewise
  # heuristic until #1225. This pins today's behaviour; when #1225 lands, move the prompt to the positive cases.
@@ -267,45 +255,37 @@ def main():
  assert not any(x["slug"].startswith("siege-utilities--") for x in outside["selected"])
  explicit=M.select(manifest,inventory,"create ticket [skill:python]","other/repo")
  explicit_slugs=[x["slug"] for x in explicit["selected"]]
- assert "python" in explicit_slugs and "ticket-guard" in explicit_slugs and "create-ticket" in explicit_slugs
- # Every ticket action loads only its guard + corresponding action, including aliases.
- for action,terms in {
-  "create-ticket":["create ticket","create issues","file an issue","open a ticket","[skill:create-ticket]","/create-ticket"],
-  "update-ticket":["update ticket","update issues","edit issue","[skill:update-ticket]","/update-ticket"],
-  "close-ticket":["close ticket","close issues","mark issue closed","[skill:close-ticket]","/close-ticket"],
- }.items():
-  for term in terms:
-   result=M.select(manifest,inventory,term,"other/repo")
-   got={x["slug"] for x in result["selected"]}
-   assert result["state"]=="matched" and got=={"ticket-guard",action},(term,result)
+ assert "python" in explicit_slugs and "tickets" in explicit_slugs
+ # Every way of asking for ticket work loads the one tickets skill.
+ for term in ("create ticket","create issues","file an issue","open a ticket","update ticket","update issues","edit issue",
+              "close ticket","close issues","mark issue closed","create ticket and close issue","[skill:tickets]","/tickets"):
+  result=M.select(manifest,inventory,term,"other/repo")
+  assert result["state"]=="matched" and {x["slug"] for x in result["selected"]}=={"tickets"},(term,result)
  assert any(x["route"]=="ticketing" for x in M.select(manifest,inventory,"create issue","other/repo")["selected"])
  for prompt in ("list open issues","are there any open issues","what is the new issue about"):
   result=M.select(manifest,inventory,prompt,"other/repo")
   assert result["state"]=="unknown" and result["selected"]==[],(prompt,result)
  coding_only=M.select(manifest,inventory,"resolve issue handling in this python module","other/repo")
  assert {x["slug"] for x in coding_only["selected"]}=={"coding","python"},coding_only
- for term in ("create ticket and close issue","update issue then close ticket","create issue [skill:close-ticket]","[skill:create-ticket] /update-ticket"):
-  result=M.select(manifest,inventory,term,"other/repo")
-  assert result["state"]=="ambiguous" and result["selected"]==[],(term,result)
  for repo in ("other/repo","git@other-host:electinfo/enterprise.git","github.com/electinfo/enterprise"):
   result=M.select(manifest,inventory,"[skill:ci-billing-failure-merge]",repo)
   assert result["state"]=="matched" and "diagnostic-only (no merge authorization)" in result["diagnostic"]
   assert {x["slug"] for x in result["selected"]}=={"ci-billing-failure-merge"}
- project_explicit=M.select(manifest,inventory,"[skill:siege-utilities--hostile-review]","github.com/siege-analytics/siege_utilities")
- assert "siege-utilities--hostile-review" in [x["slug"] for x in project_explicit["selected"]]
- foreign_project_explicit=M.select(manifest,inventory,"[skill:siege-utilities--hostile-review] /siege-utilities--rules","git@other-host:siege-analytics/siege_utilities.git")
+ project_explicit=M.select(manifest,inventory,"[skill:siege-utilities--review]","github.com/siege-analytics/siege_utilities")
+ assert "siege-utilities--review" in [x["slug"] for x in project_explicit["selected"]]
+ foreign_project_explicit=M.select(manifest,inventory,"[skill:siege-utilities--review] /siege-utilities--rules","git@other-host:siege-analytics/siege_utilities.git")
  assert not any(x["slug"].startswith("siege-utilities--") for x in foreign_project_explicit["selected"])
- assert "siege-utilities--hostile-review" in foreign_project_explicit["diagnostic"] and "siege-utilities--rules" in foreign_project_explicit["diagnostic"]
+ assert "siege-utilities--review" in foreign_project_explicit["diagnostic"] and "siege-utilities--rules" in foreign_project_explicit["diagnostic"]
  path_prompt=M.select(manifest,inventory,"inspect /tmp/python then create ticket","other/repo")
  path_slugs=[x["slug"] for x in path_prompt["selected"]]
- assert "ticket-guard" in path_slugs
+ assert "tickets" in path_slugs
  assert not any(x["route"]=="explicit" for x in path_prompt["selected"])
  shelf=M.select(manifest,inventory,"Use [skill:shelves--security]","other/repo")
  assert shelf["state"]=="unknown" and shelf["selected"]==[] and "rejected explicit" in shelf["diagnostic"]
  unknown_explicit=M.select(manifest,inventory,"create ticket [skill:not-real]","other/repo")
- assert "ticket-guard" in [x["slug"] for x in unknown_explicit["selected"]]
+ assert "tickets" in [x["slug"] for x in unknown_explicit["selected"]]
  assert "not-real" in unknown_explicit["diagnostic"]
- many_slugs=[x["slug"] for x in inventory["items"] if x["kind"]=="skill" and x["slug"] not in {"update-ticket","close-ticket"}][:13]
+ many_slugs=[x["slug"] for x in inventory["items"] if x["kind"]=="skill"][:13]
  over_count=M.select(manifest,inventory," ".join(f"[skill:{slug}]" for slug in many_slugs),"other/repo")
  assert over_count["state"]=="over-budget" and over_count["selected"]==[] and over_count["selected_content"]["items"]>12
  huge=json.loads(json.dumps(inventory))

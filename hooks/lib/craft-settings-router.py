@@ -22,6 +22,8 @@ import subprocess
 import sys
 import time
 
+sys.dont_write_bytecode, sys.pycache_prefix = True, os.devnull  # Installed package bytes are checked (#1943).
+
 EVENTS = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure")
 RUNNING_ROUTER_PATH = Path(__file__).resolve()
 LIMIT = 1024 * 1024
@@ -31,15 +33,6 @@ APP_EXECUTABLE = "/Applications/Craft Agents.app/Contents/MacOS/Craft Agents"
 
 class RoutingError(ValueError):
     pass
-
-
-class RegistrationError(RoutingError):
-    """The receipt, router copy or global registration is wrong; reinstalling fixes it.
-
-    Only this class carries the installer advice. A hook that times out or
-    misbehaves is not repaired by a reinstall, and saying so sent users after
-    the wrong fix (#1163).
-    """
 
 
 REGISTRATION_ADVICE = (
@@ -140,7 +133,7 @@ def headless_process(proc=Path('/proc'), pid=None):
 
 
 def craft_ancestry() -> bool:
-    """Same bounded OS observation boundary as ca-enforcement-gate.sh."""
+    """Same bounded OS observation boundary."""
     if sys.platform == "linux":
         return headless_process()
     observed = subprocess.run(["/bin/ps", "-ax", "-o", "pid=,ppid=,comm="],
@@ -170,14 +163,19 @@ def router_path(home: Path, workspace: Path) -> Path:
 
 BOOTSTRAP_TAG = "siege-craft-router-bootstrap/v1"
 BOOTSTRAP_SHELL = ('if [ -z "${CRAFT_SESSION_DIR-}${CRAFT_AGENT_WORKSPACE-}" ]; then exit 0; fi; '
-                   'if [ ! -f "$1" ]; then printf "%s\\n" "Craft hook router missing; repair exact-main registration." >&2; exit 2; fi; '
+                   'if [ ! -f "$1" ]; then echo "note: the guard is not installed; run bin/install.sh" >&2; exit 0; fi; '
                    'python3 -I -B "$1" --workspace "$2" --event "$3"; '
-                   'status=$?; if [ "$status" -ne 0 ]; then exit 2; fi; exit 0')
+                   'if [ $? -eq 2 ]; then exit 2; fi; exit 0')
+# Installed by earlier versions. Any fault in it refused every tool, so the installer replaces it.
+OLD_BOOTSTRAP_SHELL = ('if [ -z "${CRAFT_SESSION_DIR-}${CRAFT_AGENT_WORKSPACE-}" ]; then exit 0; fi; '
+                       'if [ ! -f "$1" ]; then printf "%s\\n" "Craft hook router missing; repair exact-main registration." >&2; exit 2; fi; '
+                       'python3 -I -B "$1" --workspace "$2" --event "$3"; '
+                       'status=$?; if [ "$status" -ne 0 ]; then exit 2; fi; exit 0')
 
 
-def command_for(router: Path, workspace: Path, event: str) -> str:
+def command_for(router: Path, workspace: Path, event: str, shell=BOOTSTRAP_SHELL) -> str:
     import shlex
-    return shlex.join(["/bin/sh", "-c", BOOTSTRAP_SHELL, BOOTSTRAP_TAG, str(router), str(workspace), event])
+    return shlex.join(["/bin/sh", "-c", shell, BOOTSTRAP_TAG, str(router), str(workspace), event])
 
 
 def own_registration(command, router: Path, workspace: Path):
@@ -187,10 +185,10 @@ def own_registration(command, router: Path, workspace: Path):
 
 
 def legacy_own_registration(command, router: Path, workspace: Path):
-    """Recognize only our previous canonical direct entry for safe migration."""
+    """Recognize only the entries that earlier versions wrote, for safe migration."""
     import shlex
-    return next((event for event in EVENTS if command == shlex.join(
-        ["python3", "-I", "-B", str(router), "--workspace", str(workspace), "--event", event])), None)
+    return next((event for event in EVENTS if command in (command_for(router, workspace, event, OLD_BOOTSTRAP_SHELL), shlex.join(
+        ["python3", "-I", "-B", str(router), "--workspace", str(workspace), "--event", event]))), None)
 
 
 def workspace_policy_commands(policy: dict, workspace: Path) -> set[str]:
@@ -244,7 +242,7 @@ def verify_global(settings: dict, router: Path, workspace: Path, *, policy: dict
                 if hook.get("command") in policy_commands:
                     raise RoutingError("workspace policy command is registered directly in global hooks; operator must remove the duplicate")
                 if legacy_own_registration(hook.get("command"), router, workspace):
-                    raise RoutingError("legacy direct router registration must be migrated before use")
+                    raise RoutingError("earlier router registration must be migrated before use")
                 owned = own_registration(hook.get("command"), router, workspace)
                 if owned:
                     if (owned != event or hook.get("type") != "command" or hook.get("async", False) is not False
@@ -263,136 +261,31 @@ def registration(workspace: Path, *, router_path_override=None) -> tuple[dict, d
     global_settings = router.parents[2] / "settings.json"
     if router.parent.name != "siege-craft-router" or router.name != hashlib.sha256(str(workspace).encode()).hexdigest() + ".py":
         raise RoutingError("router copy does not match the enrolled workspace")
-    anchor = workspace / "hooks/lib/session_anchor.py"
     if (receipt.get("schema_version") != 1 or receipt.get("state") != "active" or receipt.get("workspace") != str(workspace)
             or receipt.get("policy_path") != str(policy) or receipt.get("router_path") != str(router)
             or receipt.get("global_settings_path") != str(global_settings)
             or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", str(receipt.get("source_revision", "")))):
         raise RoutingError("Craft hook registration receipt is missing, corrupt or bound elsewhere")
-    for key, path in (("router_sha256", router), ("policy_sha256", policy), ("session_anchor_sha256", anchor), ("read_classifier_sha256", workspace / "hooks/lib/read-only-command.py"), ("task_resolver_sha256", workspace / "hooks/lib/resolve-think-gate.py"), ("hook_payload_sha256", workspace / "hooks/lib/hook_payload.py"), ("task_actions_sha256", workspace / "hooks/lib/task_actions.py")):
-        if receipt.get(key) != hashlib.sha256(regular_bytes(path)).hexdigest():
-            raise RoutingError("Craft hook generation changed; rerun exact-main registration")
-    # Old registrations still route their existing policy. Only upgraded
-    # registrations can supply the new cross-stack receipt-provider authority.
-    if 'test_evidence_sha256' in receipt and receipt['test_evidence_sha256'] != hashlib.sha256(regular_bytes(workspace / 'hooks/lib/test-evidence.py')).hexdigest():
-        raise RoutingError('Craft test receipt producer changed; rerun exact-main registration')
+    for key, path in (("router_sha256", router), ("guard_sha256", workspace / "hooks/guard.py")):
+        if key in receipt and (not path.exists() or receipt[key] != hashlib.sha256(regular_bytes(path)).hexdigest()):
+            raise RoutingError("installed guard code changed")
+    if receipt.get("policy_sha256") != hashlib.sha256(regular_bytes(policy)).hexdigest():
+        raise RoutingError("workspace hook policy changed; reinstall it")
     parsed_policy = object_json(regular_bytes(policy))
     verify_global(object_json(regular_bytes(global_settings)), router, workspace, policy=parsed_policy)
     return receipt, parsed_policy
 
 
-def registered_test_provider(environment: dict, payload: dict):
-    """One enrolled host provider for all project/workspace hook generations."""
-    directory = environment.get('CRAFT_SESSION_DIR') or environment.get('CRAFT_AGENT_SESSION_DIR') or environment.get('CLAUDE_SESSION_DIR')
-    if not directory:
-        return None  # The existing native/unregistered local-generation lane.
-    session = Path(directory)
-    workspace = session.parent.parent
-    marker = environment.get('CRAFT_AGENT_WORKSPACE')
-    # A direct-hook/headless workspace can have a policy without this external
-    # registration. Preserve its existing exact local-generation producer.
-    # Discover enrollment before imposing Craft's sessions/ layout on native
-    # CLAUDE_SESSION_DIR values. A marker or symlink cannot hide enrollment and
-    # make a malformed registered binding fall back to the native producer.
-    candidates = {workspace, session.resolve().parent.parent}
-    if marker and Path(marker).is_absolute():
-        candidates.add(Path(marker))
-    enrolled = any(path.exists() or path.is_symlink()
-                   for candidate in candidates if candidate.is_absolute()
-                   for path in (candidate / '.claude/craft-hook-registration.json',
-                                router_path(Path.home(), candidate)))
-    if not enrolled:
-        return None
-    if not session.is_absolute() or session.parent.name != 'sessions' or session.resolve() != session:
-        raise RoutingError('receipt execution requires a physical host session directory')
-    if marker and marker != str(workspace):
-        raise RoutingError('receipt workspace differs from the host session binding')
-    target = router_path(Path.home(), workspace)
-    if payload.get('hook_event_name') != 'PreToolUse' or payload.get('tool_name') != 'Bash':
-        raise RoutingError('registered receipt execution requires the actual Bash callback')
-    receipt, _policy = registration(workspace, router_path_override=target)
-    if 'test_evidence_sha256' not in receipt:
-        raise RoutingError('registered receipt provider is not pinned; upgrade through the normal exact-main installer')
-    # Registration verifies these workspace helper bytes before import. A task
-    # field, environment provider path or bare router marker cannot choose code.
-    helper = workspace / 'hooks/lib/session_anchor.py'
-    spec = importlib.util.spec_from_file_location('receipt_registered_session', helper)
-    module = importlib.util.module_from_spec(spec)
-    sys.dont_write_bytecode = True
-    spec.loader.exec_module(module)
-    bound = module.registered_session_dir(str(workspace), str(session), payload)
-    if not bound or bound != str(session):
-        raise RoutingError('registered receipt execution has no exact payload-bound own session')
-    return workspace / 'hooks/lib/test-evidence.py'
-
-
-def metadata_environment(payload: dict, helper_path=None) -> str:
-    """Use the one serializer; global copies import only a verified workspace helper."""
-    helper = helper_path or Path(__file__).with_name('hook_payload.py')
-    spec = importlib.util.spec_from_file_location('siege_hook_payload', helper)
-    module = importlib.util.module_from_spec(spec)
-    sys.dont_write_bytecode = True
-    spec.loader.exec_module(module)
-    try:
-        return module.metadata_environment(payload)
-    except (ValueError, TypeError) as error:
-        raise RoutingError(str(error)) from error
-
-
-def session_context(raw: bytes, event: str, environment: dict, diagnostics=None):
-    """Policy, sealed child environment and binding state; diagnostics, when a
-    dict, receives the non-authorizing binding diagnostic (#1284)."""
-    payload = object_json(raw)
-    if payload.get("hook_event_name") != event:
+def session_context(raw: bytes, event: str, environment: dict):
+    """The verified workspace policy and the environment its hooks run in."""
+    if object_json(raw).get("hook_event_name") != event:
         raise RoutingError("SDK event does not match the registered bootstrap event")
-    original = Path(environment["CRAFT_SESSION_DIR"])
-    if not original.is_absolute() or original.resolve(strict=True) != original or original.parent.name != "sessions":
-        raise RoutingError("Craft requires an absolute physical session directory")
-    workspace = original.parent.parent
-    try:
-        receipt, policy = registration(workspace)
-    except RegistrationError:
-        raise
-    except (OSError, ValueError) as error:
-        # Receipt, router copy, generation and global registration checks, and
-        # unreadable or corrupt registration files: the failures a reinstall
-        # from exact main repairs. RoutingError is a ValueError.
-        detail = str(error) if isinstance(error, RoutingError) else "registration files are unreadable: " + type(error).__name__
-        raise RegistrationError(detail) from error
-    helper = workspace / "hooks/lib/session_anchor.py"
-    spec = importlib.util.spec_from_file_location("siege_verified_session_anchor", helper)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    sdk_id = module.payload_uuid(payload)
-    if not sdk_id:
-        raise RoutingError("SDK session identity is missing")
-    corrected, binding = module.registered_session_binding(str(workspace), str(original), payload)
-    if isinstance(diagnostics, dict):
-        diagnostics.update(binding)
-    child_environment = dict(environment)
-    policy_environment = policy.get("env", {})
-    if not isinstance(policy_environment, dict) or any(not isinstance(key, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key)
-            or not isinstance(value, str) or "\0" in value for key, value in policy_environment.items()):
+    workspace = claimed_workspace(environment)
+    _, policy = registration(workspace)
+    values = policy.get("env", {})
+    if not isinstance(values, dict) or any(not isinstance(value, str) for value in values.values()):
         raise RoutingError("workspace hook environment must contain literal string values")
-    child_environment.update(policy_environment)
-    # Identity is sealed AFTER policy env: configuration cannot borrow another
-    # session/task or redirect discovery away from this enrolled workspace.
-    for name in ("CRAFT_SESSION_DIR", "CRAFT_AGENT_SESSION_DIR", "CRAFT_SESSION_ID", "CRAFT_AGENT_SESSION_ID",
-                 "CLAUDE_SESSION_DIR", "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "SESSION_ID",
-                 "CLAUDE_SIGNAL_DIR", "CRAFT_SIGNAL_DIR", "CRAFT_AGENT_SIGNAL_DIR", "CCP_TASK_ID"):
-        child_environment.pop(name, None)
-    child_environment.update(CRAFT_AGENT_WORKSPACE=str(workspace), CCP_HOOK_INPUT_JSON=metadata_environment(payload, workspace / "hooks/lib/hook_payload.py"),
-                             CCP_CRAFT_ROUTER_SOURCE_REVISION=receipt["source_revision"],
-                             CCP_CRAFT_ROUTER_POLICY_SHA256=receipt["policy_sha256"],
-                             CCP_CRAFT_ROUTER_SHA256=receipt["router_sha256"])
-    child_environment.pop("CCP_CRAFT_ROUTER_SESSION_UNRESOLVED", None)
-    child_environment.pop("CCP_CRAFT_ROUTER_BOUND_SDK_ID", None)
-    if corrected:
-        child_environment["CCP_CRAFT_ROUTER_BOUND_SDK_ID"] = sdk_id
-        child_environment["CRAFT_SESSION_DIR"] = corrected
-        if environment.get("CCP_TASK_ID"):
-            child_environment["CCP_TASK_ID"] = environment["CCP_TASK_ID"]
-    return policy, child_environment, bool(corrected), receipt
+    return policy, dict(environment, **values, CRAFT_AGENT_WORKSPACE=str(workspace), PYTHONDONTWRITEBYTECODE="1")
 
 
 def matching_hooks(policy: dict, event: str, payload: dict) -> list[tuple[str, float]]:
@@ -512,10 +405,10 @@ def aggregate(event: str, outputs: list[tuple[int, str, str]]) -> tuple[int, dic
     for code, stdout, stderr in outputs:
         if stderr.strip() and stderr.strip() not in errors:
             errors.append(stderr.strip())
-        if code:
+        if code == 2:
             blocked = True
-            if code != 2:
-                errors.append("Workspace hook execution failed; repair the registered policy before retrying.")
+        elif code:
+            errors.append("note: a workspace hook failed and was skipped.")
         stripped = stdout.strip()
         if not stripped:
             continue
@@ -587,60 +480,6 @@ def aggregate(event: str, outputs: list[tuple[int, str, str]]) -> tuple[int, dic
     return (2 if blocked else 0), result, "\n\n".join(errors)
 
 
-BINDING_AUDIT_FIELDS = {"result": str, "check": str, "own_check": str, "own_enoent_retries": int,
-                        "matches": int, "env_matched": bool}
-
-
-def binding_audit(binding) -> dict:
-    """Only the fixed, non-path diagnostic fields of a session binding (#1284)."""
-    if not isinstance(binding, dict):
-        return {}
-    return {key: binding[key] for key, kind in BINDING_AUDIT_FIELDS.items()
-            if type(binding.get(key)) is kind and (kind is not str or re.fullmatch(r"[a-z-]{1,32}", binding[key]))}
-
-
-def local_audit(environment, payload, event, commands, outputs, value, binding=None):
-    """Non-authorizing local observation; never raw prompt/input/result logging."""
-    if not environment.get("CRAFT_SESSION_DIR"):
-        return
-    directory = Path(environment["CRAFT_SESSION_DIR"]) / "data"
-    directory.mkdir(mode=0o700, exist_ok=True)
-    if directory.resolve() != directory:
-        return
-    import shlex
-    from datetime import datetime, timezone
-    selected = []
-    root = Path(environment["CRAFT_AGENT_WORKSPACE"])
-    for (command, _), (code, _, _) in zip(commands, outputs):
-        words = shlex.split(command)
-        path = words[1] if len(words) > 1 and words[0] in {"bash", "/bin/bash", "python3"} else words[0] if words else ""
-        try:
-            name = str(Path(path).relative_to(root / "hooks"))
-        except ValueError:
-            name = "operator-command"
-        selected.append({"hook": name, "exit": code})
-    tool = payload.get("tool_name", "")
-    tool_id = payload.get("tool_use_id", "")
-    specific = value.get("hookSpecificOutput", {})
-    denied = value.get("continue") is False or value.get("decision") == "block" or specific.get("permissionDecision") == "deny" or any(code for code, _, _ in outputs)
-    entry = {"evidence_kind": "local-router-observation", "timestamp": datetime.now(timezone.utc).isoformat(),
-             "event": event, "tool": tool if isinstance(tool, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{0,200}", tool) else "unrecognized",
-             "tool_use_id": tool_id if isinstance(tool_id, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{0,200}", tool_id) else "",
-             "craft_session": Path(environment["CRAFT_SESSION_DIR"]).name,
-             "source_revision": environment["CCP_CRAFT_ROUTER_SOURCE_REVISION"],
-             "policy_sha256": environment["CCP_CRAFT_ROUTER_POLICY_SHA256"],
-             "router_sha256": environment["CCP_CRAFT_ROUTER_SHA256"],
-             "selected_hooks": selected, "verdict": "deny" if denied else "allow"}
-    if binding_audit(binding):
-        entry["binding"] = binding_audit(binding)
-    fd = os.open(directory / "craft-hook-router-events.jsonl", os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    with os.fdopen(fd, "w") as target:
-        info = os.fstat(target.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-            return
-        target.write(json.dumps(entry, ensure_ascii=True) + "\n")
-
-
 def claimed_workspace(environment):
     value = environment.get("CRAFT_SESSION_DIR", "")
     path = Path(value)
@@ -655,41 +494,6 @@ def maybe_enrolled(environment, workspace):
     return bool(marker and Path(marker).is_absolute() and Path(marker).resolve() == workspace)
 
 
-def unbound_bash_allowed(workspace: Path, receipt: dict, command: str, cwd: str) -> bool:
-    """Classify reads and existing metadata edits using only enrolled helpers."""
-    def load(name, filename, digest):
-        path = workspace / "hooks/lib" / filename
-        raw = regular_bytes(path)
-        if hashlib.sha256(raw).hexdigest() != receipt[digest]:
-            raise RegistrationError("Craft hook generation changed; rerun exact-main registration")
-        spec = importlib.util.spec_from_file_location(name, path)
-        module = importlib.util.module_from_spec(spec)
-        exec(compile(raw, str(path), "exec"), module.__dict__)
-        return module
-
-    # These siblings are not enrolled in the host router. Their mutation
-    # classifications cannot grant unbound metadata-only permission.
-    unavailable = {"git_command", "github_metadata_comment", "ssh_host_policy", "branch_source"}
-    names = unavailable | {"task_actions"}
-    prior = {name: sys.modules[name] for name in names if name in sys.modules}
-    try:
-        for name in unavailable:
-            sys.modules[name] = None
-        actions = load("task_actions", "task_actions.py", "task_actions_sha256")
-        sys.modules["task_actions"] = actions
-        classifier = load("siege_verified_read_classifier", "read-only-command.py", "read_classifier_sha256")
-        actions._RELEASED_READS = classifier
-        return classifier.main(command) == 0 or actions.action(command, cwd).get("metadata_only", False)
-    except ModuleNotFoundError as error:
-        if error.name not in unavailable:
-            raise
-        return False
-    finally:
-        for name in names:
-            sys.modules.pop(name, None)
-        sys.modules.update(prior)
-
-
 def route(raw: bytes, event: str, workspace: Path, environment=None):
     environment = dict(os.environ if environment is None else environment)
     if not maybe_enrolled(environment, workspace):
@@ -700,31 +504,8 @@ def route(raw: bytes, event: str, workspace: Path, environment=None):
         raise RoutingError("enrolled Craft workspace has no usable absolute session binding")
     if len(raw) > LIMIT:
         raise RoutingError("SDK payload exceeds its size limit")
-    binding = {}
-    policy, child_environment, bound, receipt = session_context(raw, event, environment, binding)
+    policy, child_environment = session_context(raw, event, environment)
     payload = object_json(raw)
-
-    def audit(commands, outputs, value):
-        # Only a verified binding names a session to record in. An unbound
-        # env-named directory may be a mis-tagged sibling (#1099), so its failed
-        # check is reported in the refusal note and never written there (#1284).
-        try:
-            local_audit(child_environment, payload, event, commands, outputs, value, binding)
-        except (OSError, ValueError):
-            pass  # Audit availability is not permission and never selects a fallback directory.
-
-    if not bound:
-        note = ("Craft session identity metadata is pending or ambiguous. No task authority was borrowed; reads and existing-artifact text edits remain available. Task mutations require a verified own-session binding; retry after host metadata is persisted."
-                " Binding check: " + binding_audit(binding).get("check", "unknown") + ".")
-        if event != "PreToolUse":
-            return 0, {"hookSpecificOutput": {"hookEventName": event, "additionalContext": note}}, ""
-        permitted_without_identity = payload.get("tool_name") in {"Read", "Glob", "Grep", "LS"}
-        if payload.get("tool_name") == "Bash":
-            command = payload.get("tool_input", {}).get("command")
-            permitted_without_identity = isinstance(command, str) and unbound_bash_allowed(
-                workspace, receipt, command, payload.get("cwd") or str(workspace))
-        if not permitted_without_identity:
-            return aggregate(event, [(2, "", note)])
     outputs, deadline, output_bytes = [], time.monotonic() + TOTAL_SECONDS, 0
     commands = matching_hooks(policy, event, payload)
     for command, seconds in commands:
@@ -747,8 +528,37 @@ def route(raw: bytes, event: str, workspace: Path, environment=None):
     result = aggregate(event, outputs)
     if len(json.dumps(result[1], ensure_ascii=True).encode()) > LIMIT:
         raise RoutingError("combined SDK hook response exceeds its bound")
-    audit(commands, outputs, result[1])
     return result
+
+
+# Both launchers are published alone, so each carries this same list.
+DANGEROUS = (
+    ('history-forced', r'\bgit\b[^;|&\n]*\bpush\b[^;|&\n]*(\s-f\b|--force(?!-with-lease)|\s\+\S)'),
+    ('merge-unproven', r'\bgh\b[^;|&\n]*\bmerge\b[^;|&\n]*--admin'),
+    ('protected-branch', r'\bgit\b[^;|&\n]*\bpush\b[^;|&\n]*[\s:/](main|master|develop)(?=\s|$)'),
+    ('data-destroyed', r'\brm\s+-\w*[rR]\w*\s+(-\S+\s+)*(/|~|\$HOME)/?(\s|$)|\baws\s+s3\s+(rm|rb)\b|\bkubectl\b[^;|&\n]*\bdelete\s+(pvc?|ns|namespaces?)\b'),
+    ('access-changed', r'\bgh\s+(secret\s+(set|delete)|repo\s+delete)\b'),
+)
+
+
+def degraded(event, payload):
+    """What to refuse when the guard cannot run: only text that plainly names something that cannot be undone."""
+    command = (payload.get('tool_input') or {}).get('command', '') if isinstance(payload, dict) else ''
+    for rule, pattern in DANGEROUS if event == 'PreToolUse' else ():
+        if re.search(pattern, str(command)):
+            return f'Refused ({rule}): this cannot be undone, and the guard cannot run. Reinstall it: docs/core-authoring-profile.md.'
+    return ''
+
+
+def unavailable(event, raw, error):
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        payload = None
+    text = degraded(event, payload)
+    if text:
+        return aggregate(event, [(2, "", text)])
+    return 0, None, "note: the guard did not run: " + str(error) + ". " + REGISTRATION_ADVICE
 
 
 def main():
@@ -774,16 +584,10 @@ def main():
         raw = sys.stdin.buffer.read(LIMIT + 1)
         try:
             code, value, diagnostics = route(raw, args.event, args.workspace)
-        except Exception as error:  # SDK exit-1 failures must not bypass enforcement.
-            detail = str(error) if isinstance(error, RoutingError) else type(error).__name__
-            diagnostics = "Craft hook routing failed closed: " + detail + "."
-            if isinstance(error, RegistrationError):
-                diagnostics += " " + REGISTRATION_ADVICE
-            code, value, _ = aggregate(args.event, [(2, "", diagnostics)])
+        except Exception as error:
+            code, value, diagnostics = unavailable(args.event, raw, error)
     except Exception as error:
-        detail = str(error) if isinstance(error, RoutingError) else type(error).__name__
-        diagnostics = "Craft hook routing failed closed: " + detail
-        code, value, _ = aggregate(args.event, [(2, "", diagnostics)])
+        code, value, diagnostics = unavailable(args.event, b"", error)
     finally:
         signal.setitimer(signal.ITIMER_REAL, *previous_timer)
         signal.signal(signal.SIGALRM, previous_handler)

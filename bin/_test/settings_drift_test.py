@@ -69,8 +69,8 @@ def main():
     triples = extract_triples(snippet)
     paths = {t[2] for t in triples}
     check(
-        "snippet has 47 triples over 31 tool-event hooks",
-        (len(triples), len(paths)) == (47, 31),
+        "snippet has the guard and two notes",
+        (len(triples), len(paths)) == (3, 3),
         f"got {len(triples)} triples over {len(paths)} hooks",
     )
     check(
@@ -118,40 +118,20 @@ def main():
             problems,
         )
 
-        # Fixture 2: delete a single matcher from a hook that stays wired on its
-        # others. This is the live NotebookEdit case and the one a path-keyed
-        # comparison passes, so it is the fixture that distinguishes the two
-        # comparison keys.
-        one_matcher_gone = copy.deepcopy(settings)
-        victim = "hooks/write/write-guard.sh"
-        for groups in one_matcher_gone["hooks"].values():
-            for group in groups:
-                if group.get("matcher") == "NotebookEdit":
-                    group["hooks"] = [
-                        h for h in group.get("hooks", []) if h.get("command") != victim
-                    ]
-        s2 = write(tmp, "s2.json", one_matcher_gone)
-        problems = compare(s2, snippet_path)
-        still_wired = {
-            t[1] for t in extract_triples(one_matcher_gone) if t[2] == victim
-        }
+        # Fixture 2: lose one matcher of a hook that stays wired on another.
+        # A comparison by path alone would pass it.
+        victim = "hooks/guard.py"
+        split = copy.deepcopy(snippet)
+        group = split["hooks"]["PreToolUse"][0]
+        group["matcher"] = "Bash"
+        split["hooks"]["PreToolUse"].append(dict(copy.deepcopy(group), matcher="NotebookEdit"))
+        one_matcher_gone = copy.deepcopy(split)
+        one_matcher_gone["hooks"]["PreToolUse"].pop()
+        problems = compare(write(tmp, "s2.json", one_matcher_gone), write(tmp, "split.json", split))
         check(
             "deleting one matcher is reported and the triple is named",
-            len(problems) == 1
-            and victim in problems[0]
-            and "NotebookEdit" in problems[0],
+            len(problems) == 1 and victim in problems[0] and "NotebookEdit" in problems[0],
             problems,
-        )
-        check(
-            "the victim hook is still wired on its other matchers",
-            still_wired == {"Write", "Edit", "MultiEdit"},
-            still_wired,
-        )
-        check(
-            "a path-keyed comparison passes this fixture, which is why the key is a triple",
-            {t[2] for t in extract_triples(one_matcher_gone)}
-            == {t[2] for t in extract_triples(snippet)},
-            "path sets differ, so the fixture does not isolate the comparison key",
         )
 
         # Fixture 3: fail closed on an empty side rather than reporting agreement.

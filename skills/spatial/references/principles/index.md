@@ -61,4 +61,4 @@ In practice, agents load these on demand, not in sequence. The reading order is 
 - [`../engine-selection.md`](../engine-selection.md) -- picking the engine; principles below apply once chosen
 - [`../gdal-availability-matrix.md`](../gdal-availability-matrix.md) -- engine availability constrains principle implementation
 - [`../crs-decision-tree.md`](../crs-decision-tree.md) -- operationalizes the CRS principle into specific projection choices
-- [`../../coding/postgis/references/mastering-postgis/`](../../../coding/postgis/references/mastering-postgis/) -- engine-faithful PostGIS distillation (book-flavored)
+- [`../../../postgis/references/mastering-postgis/`](../../../postgis/references/mastering-postgis/) -- engine-faithful PostGIS distillation (book-flavored)

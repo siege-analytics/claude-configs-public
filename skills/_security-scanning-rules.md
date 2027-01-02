@@ -4,13 +4,11 @@ description: Always-on security scanning standards using Bandit. Apply when writ
 
 # Security Scanning Standards
 
-Apply these standards when writing or reviewing Python code for security.
-
 ## Static analysis with Bandit
 
-- Run Bandit on every PR. A new high-severity finding blocks merge.
+- Run Bandit on every PR. Fix a new high-severity finding before merging.
 - Configure Bandit in `pyproject.toml` under `[tool.bandit]`. Exclude test files from high-severity enforcement but still scan them for credential leaks.
-- Maintain a baseline of known findings. New code must not introduce new findings. Existing findings are tracked as debt with tickets.
+- Maintain a baseline of known findings. New code must not introduce new findings.
 
 ## Injection prevention
 
@@ -23,17 +21,17 @@ Apply these standards when writing or reviewing Python code for security.
 - Never hardcode credentials, API keys, or tokens in source files. Use environment variables or a secret manager (1Password CLI, AWS Secrets Manager).
 - Never log credentials, even at DEBUG level. Scrub sensitive fields before logging request/response objects.
 - Never commit `.env` files, credential JSON, or private keys. Enforce via `.gitignore` and a pre-commit check.
+- If a secret was committed or logged, treat it as exposed: tell the owner and rotate it at once. Removing it from the file or from history does not make it safe. Rewriting a protected branch to remove it needs the owner's explicit yes.
 
 ## Network security
 
 - Use HTTPS for all external requests. If a legacy endpoint requires HTTP, document the exception and the risk.
 - Verify TLS certificates by default. `verify=False` is acceptable only for local development with self-signed certs, and must be gated on a `DEBUG` or `ALLOW_INSECURE` flag.
-- Set timeouts on all network requests. An unbounded request is a denial-of-service vector.
+- Set timeouts on all network requests.
 
 ## Serialization safety
 
-- Never use `pickle.load()` or `yaml.load()` (without `Loader=SafeLoader`) on untrusted input. These deserialize arbitrary objects and enable remote code execution.
-- Prefer JSON for data interchange. When YAML is required, always use `yaml.safe_load()`.
+- Never use `pickle.load()` or `yaml.load()` on untrusted input; use JSON or `yaml.safe_load()`. These deserialize arbitrary objects and enable remote code execution.
 
 ## Dependency security
 

@@ -4,6 +4,26 @@ All notable changes to this project are documented here. Versioning follows [Sem
 
 ## [Unreleased]
 
+### Changed: one guard that refuses only what cannot be undone (#1943)
+
+- `hooks/guard.py` replaces the separate hooks. It refuses the eleven reasons in `hooks/permitted-refusals.json`; unknown commands are allowed.
+- Agents can open, label, assign, merge (own pull request, required checks green) and deploy their work. Reviews advise.
+- Task gates, review receipts, ticket checks, test evidence and the enforcement wrapper are gone. Installers unregister them.
+- A test runs ordinary work and expects no refusal. The guard may only shrink unless the owner records a decision.
+
+### Changed: fewer rules, and a test that keeps them that way (#1943)
+
+- One home per rule. Paperwork rules and skills, old plans, self-review notes and the catalogs that locked the old shape are gone. Secrets, destroyed data and history, protected branches, access, production switches, attribution and honest evidence keep their full force in the kernel.
+- `bin/coherence.py` fails when the rules and the guard's refusals disagree, when work is held under any name, when a reference points at nothing, or when the text grows. Ceilings only go down.
+- The policy, contract, composition, ontology and canary tools, with their examples, are gone. They served only themselves. So is the skill score that rewarded ceremony.
+- `bin/check.py` runs every check, locally and in the one CI job "Validate references and build".
+- Self-review: the workflow, kernel, build and check changes were read in full, and each coherence check was seen to fail on broken text.
+
+### Added: changed Python tests that cannot fail are blocked (#1939)
+
+- The fingerprint scanner reports a changed test with no assertion, an always-true assertion, or a patch over the only function it calls. The push hook and this repository's CI stop on it; untouched tests are not reported. `# noqa: writing-tests-1 <reason>` records a deliberate exception.
+- `writing-tests` now says "block" only for these checks. The other named smells are marked review only.
+
 - Reconcile existing exact-owned duplicate native skills in the standard shared user discovery root, and report preserved conflicts alongside the Codex installation receipt (#1804).
 
 ### Fixed: literal curl download output path (#1866)

@@ -23,7 +23,7 @@ chars=$(printf '%s' "$python_out" | wc -c | tr -d ' ')
 large_out="$(run '{"prompt":"review Python Spark SQL Databricks Unity Catalog spatial PostGIS code","cwd":"/tmp"}')"
 large_bytes=$(printf '%s' "$large_out" | wc -c | tr -d ' ')
 [[ "$large_bytes" -lt 10000 ]] && ok "large in-budget selection stays below the 10k-byte inline limit ($large_bytes)" || bad "large in-budget selection too large to inline ($large_bytes bytes)"
-overflow_out="$(run '{"prompt":"[skill:branch] [skill:commit] [skill:create-pr] [skill:merge] [skill:code-review] [skill:skillbuilder] [skill:ticket-guard] [skill:create-ticket] [skill:spatial] [skill:coding] [skill:python] [skill:testing-frameworks] [skill:sql]","cwd":"/tmp"}')"
+overflow_out="$(run '{"prompt":"[skill:branch] [skill:commit] [skill:create-pr] [skill:merge] [skill:code-review] [skill:skillbuilder] [skill:tickets] [skill:think] [skill:spatial] [skill:coding] [skill:python] [skill:testing-frameworks] [skill:sql]","cwd":"/tmp"}')"
 if grep -q 'state: over-budget' <<<"$overflow_out" && ! grep -q '^load:' <<<"$overflow_out"; then
   ok "oversized explicit selection is visibly rejected kernel-only"
 else
@@ -47,16 +47,16 @@ outside="$(run '{"prompt":"review this diff","cwd":"/tmp"}')"
 malformed="$(printf '%s' 'not-json' | bash "$HOOK")"
 grep -q 'state: unknown' <<<"$malformed" && ok "malformed payload fails to kernel-only" || bad "malformed payload did not fail safely"
 missing_kernel="$(printf '%s' "$generic" | CLAUDE_KERNEL_PATH="$TMP/missing-kernel.md" bash "$HOOK")"
-if [[ "$missing_kernel" == *'"continue":false'* ]] && [[ "$missing_kernel" != *'<skill-kernel'* ]]; then
-  ok "missing kernel blocks as sole structured output"
+if [[ "$missing_kernel" == '{"systemMessage":'* ]] && [[ "$missing_kernel" != *'<skill-kernel'* ]]; then
+  ok "missing kernel is noted as sole structured output"
 else
-  bad "missing kernel failed open or mixed blocking output"
+  bad "missing kernel was not noted"
 fi
 cp "$ROOT/skills/KERNEL.md" "$TMP/tampered-kernel.md"
 printf '\nFull compatibility bundle content must never mount globally.\n' >> "$TMP/tampered-kernel.md"
 tampered_kernel="$(printf '%s' "$generic" | CLAUDE_KERNEL_PATH="$TMP/tampered-kernel.md" bash "$HOOK")"
-if [[ "$tampered_kernel" == *'"continue":false'* ]] && [[ "$tampered_kernel" != *'<skill-kernel'* ]]; then
-  ok "noncanonical kernel override fails closed as sole structured output"
+if [[ "$tampered_kernel" == '{"systemMessage":'* ]] && [[ "$tampered_kernel" != *'<skill-kernel'* ]]; then
+  ok "noncanonical kernel override is noted as sole structured output"
 else
   bad "noncanonical kernel override injected caller-controlled content"
 fi

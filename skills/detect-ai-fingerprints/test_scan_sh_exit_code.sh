@@ -40,6 +40,9 @@ RULE_TOKENS=(
     "writing-code-8"
     "writing-code-9-unused-parameter"
     "writing-code-15-unbounded-io(missing-timeout)"
+    "writing-tests-1-no-assertion"
+    "writing-tests-1-always-true"
+    "writing-tests-1-patched-subject"
     "writing-tests-5"
     "writing-releases-3"
 )

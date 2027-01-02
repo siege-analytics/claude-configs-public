@@ -96,7 +96,7 @@ The following remain actively debated in 2026; project convention decides:
 - **Meta-framework.** Next.js, Remix, TanStack Start, and RedwoodJS have different data-loading models. RSC vs router-loader vs client-fetch is a framework choice
 - **Testing runner.** Vitest and Jest are both current. React Testing Library sits above both
 
-For each of these, document the project's choice in `README.md` or `docs/architecture.md`; do not invent a shelf-wide rule.
+For each of these, document the project's choice in its README; do not invent a shelf-wide rule.
 
 ---
 

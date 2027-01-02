@@ -34,7 +34,7 @@ CREATE INDEX ON donations_2024 USING GIST (geom);
 VACUUM (ANALYZE) features;
 ```
 
-GIST is the default and works for all geometry types. SP-GIST and BRIN are situational (see [`coding/postgis/references/indexing-strategies.md`](../../../coding/postgis/references/indexing-strategies.md)).
+GIST is the default and works for all geometry types. SP-GIST and BRIN are situational (see [`coding/postgis/references/indexing-strategies.md`](../../../postgis/references/indexing-strategies.md)).
 
 ### GeoPandas
 
@@ -59,7 +59,7 @@ sedona.conf.set("spark.sedona.join.gridtype", "kdbtree")  # or "quadtree"
 sedona.conf.set("spark.sedona.global.partitionnum", "200")
 ```
 
-For broadcast spatial joins (small right side), Sedona builds an in-memory STRtree on the broadcast side automatically. See [`coding/sedona/references/partitioning-strategies.md`](../../../coding/sedona/references/partitioning-strategies.md).
+For broadcast spatial joins (small right side), Sedona builds an in-memory STRtree on the broadcast side automatically. See [`coding/sedona/references/partitioning-strategies.md`](../../../sedona/references/partitioning-strategies.md).
 
 ### DuckDB-spatial
 
@@ -141,7 +141,7 @@ A GIST index larger than the table itself is bloated. `REINDEX CONCURRENTLY`.
 
 For Sedona / DuckDB, indexes are in-memory and rebuilt per session; bloat doesn't accumulate. For GeoPandas STRtree, the index is also per-session and rebuilt on `.sindex` access.
 
-PostGIS-specific deep dive: [`coding/postgis/references/vacuuming-and-bloat.md`](../../../coding/postgis/references/vacuuming-and-bloat.md).
+PostGIS-specific deep dive: [`coding/postgis/references/vacuuming-and-bloat.md`](../../../postgis/references/vacuuming-and-bloat.md).
 
 ## When the index doesn't help
 
@@ -215,6 +215,6 @@ PostGIS-specific. For Sedona / GeoPandas / DuckDB, partial indexes don't exist; 
 
 - [`bbox-pre-filter.md`](bbox-pre-filter.md) -- what the index enables
 - [`subdivide-complex-polygons.md`](subdivide-complex-polygons.md) -- subdivided polygons need their own index
-- [`../../coding/postgis/references/indexing-strategies.md`](../../../coding/postgis/references/indexing-strategies.md) -- PostGIS-specific GIST / SP-GIST / BRIN deep dive
-- [`../../coding/postgis/references/vacuuming-and-bloat.md`](../../../coding/postgis/references/vacuuming-and-bloat.md) -- PostGIS-specific bloat management
-- [`../../coding/sedona/references/partitioning-strategies.md`](../../../coding/sedona/references/partitioning-strategies.md) -- Sedona equivalent
+- [`../../../postgis/references/indexing-strategies.md`](../../../postgis/references/indexing-strategies.md) -- PostGIS-specific GIST / SP-GIST / BRIN deep dive
+- [`../../../postgis/references/vacuuming-and-bloat.md`](../../../postgis/references/vacuuming-and-bloat.md) -- PostGIS-specific bloat management
+- [`../../../sedona/references/partitioning-strategies.md`](../../../sedona/references/partitioning-strategies.md) -- Sedona equivalent
