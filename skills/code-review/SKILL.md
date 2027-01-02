@@ -27,7 +27,7 @@ Leave formatting to the formatter. One passing remark on taste is enough.
 - **Migrations:** locks on big tables, no way back, old code running beside new.
 - **Scope:** the request only half met, or things added that nobody wanted.
 
-When a fault needs deeper grounding, read the matching shelf: [clean-code](../shelves/engineering-principles/clean-code/SKILL.md), [design-patterns](../shelves/engineering-principles/design-patterns/SKILL.md), [refactoring-patterns](../shelves/engineering-principles/refactoring-patterns/SKILL.md), [data-intensive](../shelves/systems-architecture/data-intensive/SKILL.md) for caches, derived data and retries, [geospatial](../shelves/geospatial/SKILL.md) for CRS and geometry.
+When a fault needs deeper grounding, read the matching shelf: [skill:shelves--clean-code], [skill:shelves--design-patterns], [skill:shelves--refactoring-patterns], [skill:shelves--data-intensive] for caches, derived data and retries, [skill:shelves--geospatial] for CRS and geometry.
 
 ## Your own work
 

@@ -251,8 +251,8 @@ Before presenting any chart, verify:
 ## Composes with
 
 - `skills/shelves/storytelling/storytelling-with-data/SKILL.md` (Knaflic). Read both for a data-presentation task: Knaflic asks "who is the audience, what's the action, what's the Big Idea, what story does the data tell?" Tufte asks "given the chart is needed, what is the highest-data-ink, lowest-chartjunk implementation?" The pair compose without overlap -- Knaflic handles the upstream framing decisions; Tufte handles the chart-pixel decisions.
-- `[rule:writing-claims]` writing-claims:5. Validation checklist item "Numbers are formatted for readability" + "Title states the finding, not the axis description" both cross-reference the workspace's claim-discipline (countable claims need same-turn evidence; a chart title that asserts a finding is a countable claim).
-- `[rule:authoring-against-state]` rule 1 (data-shape contact). Before writing chart code that consumes data, measure the data's shape. Tufte's "Don't chart what a sentence can say" (rule 22) presupposes the author has measured the data -- without rule 1's measurement, the rule-22 judgment ("is this data chart-worthy?") is uncalibrated.
+- `[rule:evidence]` evidence:3. Validation checklist item "Numbers are formatted for readability" + "Title states the finding, not the axis description" both cross-reference the workspace's claim-discipline (countable claims need same-turn evidence; a chart title that asserts a finding is a countable claim).
+- `[rule:evidence]` evidence:1 (look before you act). Before writing chart code that consumes data, measure the data's shape. Tufte's "Don't chart what a sentence can say" (rule 22) presupposes the author has measured the data -- without rule 1's measurement, the rule-22 judgment ("is this data chart-worthy?") is uncalibrated.
 
 ## Source + license
 

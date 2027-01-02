@@ -76,7 +76,7 @@ def ceremony_problems(phrases, texts):
 
 
 def reference_problems(root, texts):
-    slugs = {p.parent.name for p in (root / 'skills').rglob('SKILL.md')}
+    slugs = {('shelves--' if 'shelves' in p.parts[:-2] else '') + p.parent.name for p in (root / 'skills').rglob('SKILL.md')}
     slugs |= {f'{p.parents[2].name}--{p.parent.name}' for p in (root / 'projects').glob('*/skills/*/SKILL.md')}
     rules = {p.name[1:-9] for p in (root / 'skills').glob('_*-rules.md')}
     rules |= {f'{p.parent.name}-' for p in (root / 'projects').glob('*/_rules.md')}

@@ -845,6 +845,7 @@
       "generated_outputs_verified": true,
       "inbound_source_references": [
         "bin/_test/consumer_runtime_test.py",
+        "skills/code-review/SKILL.md",
         "skills/python-patterns/SKILL.md",
         "skills/python/SKILL.md",
         "skills/react/SKILL.md",
@@ -1007,6 +1008,7 @@
       ],
       "generated_outputs_verified": true,
       "inbound_source_references": [
+        "skills/code-review/SKILL.md",
         "skills/postgis/SKILL.md",
         "skills/scala-on-spark/SKILL.md",
         "skills/sedona/SKILL.md",
@@ -1109,6 +1111,7 @@
       ],
       "generated_outputs_verified": true,
       "inbound_source_references": [
+        "skills/code-review/SKILL.md",
         "skills/python-patterns/SKILL.md",
         "skills/shelves/engineering-principles/SKILL.md"
       ],
@@ -2114,6 +2117,7 @@
       ],
       "generated_outputs_verified": true,
       "inbound_source_references": [
+        "skills/code-review/SKILL.md",
         "skills/shelves/django/django-design-patterns/SKILL.md",
         "skills/shelves/engineering-principles/SKILL.md"
       ],
@@ -2634,10 +2638,10 @@
     },
     {
       "canonical_source": "skills/shelves/storytelling/tufte-data-viz/SKILL.md",
-      "characters": 20678,
-      "content_sha256": "df0c174028f5e87846dc3c0dd8d223860e8571b8e3afa51b88dd482994249a45",
+      "characters": 20656,
+      "content_sha256": "491d57e929f704a53e23346405668ffaa3089f8bafce545ea39e122957432f26",
       "description": "Use when creating, reviewing, or styling charts, graphs, dashboards, sparklines, or any data visualization. Applies to Recharts, ECharts, Chart.js, matplotlib, Plotly, seaborn, D3.js, and SVG. Enforces Tufte principles (data-ink ratio, direct labeling, range-frame axes) plus modern screen-first standards (accessibility, responsive, dark mode). Trigger on \"chart\", \"graph\", \"dashboard\", \"data visualization\", \"data viz\", \"sparkline\", \"Tufte\", \"data-ink ratio\", \"chartjunk\", \"matplotlib\", \"plotly\", \"recharts\", \"echarts\", \"chart.js\", \"d3\". Composes with storytelling-with-data (Knaflic) -- Tufte governs chart-implementation rules; Knaflic governs audience + narrative process. Read both for full coverage of a data-presentation task.",
-      "estimated_tokens": 5170,
+      "estimated_tokens": 5164,
       "frontmatter_name": "tufte-data-viz",
       "generated_outputs": [
         "dist/nested/skills/shelves/storytelling/tufte-data-viz",
@@ -3045,6 +3049,7 @@
         "skills/KERNEL.md",
         "skills/create-pr/SKILL.md",
         "skills/production-acceptance/SKILL.md",
+        "skills/shelves/storytelling/tufte-data-viz/SKILL.md",
         "skills/think/SKILL.md"
       ],
       "kind": "rule",
@@ -4227,6 +4232,7 @@
       ],
       "generated_outputs_verified": true,
       "inbound_source_references": [
+        "skills/code-review/SKILL.md",
         "skills/shelves/SKILL.md"
       ],
       "kind": "shelf-router",
@@ -4743,10 +4749,10 @@
     },
     {
       "canonical_source": "skills/code-review/SKILL.md",
-      "characters": 2666,
-      "content_sha256": "c0eee64da182b347ab732de5e1d3942dd327c03a5ac7fa72e9480cd6320f715b",
+      "characters": 2472,
+      "content_sha256": "73a7c9dba442be4f9dd4a536e9345d995a5db22e907326d75c58ef7a927e6bb2",
       "description": "Review a change or a whole codebase for real faults - a diff, your own work, another model's work, or a full audit. Findings help; they never hold work.",
-      "estimated_tokens": 667,
+      "estimated_tokens": 618,
       "frontmatter_name": "code-review",
       "generated_outputs": [
         "dist/nested/skills/code-review",
@@ -4758,6 +4764,7 @@
         "bin/_test/progressive_mount_test.py",
         "hooks/_test/progressive_loading.test.sh",
         "scripts/discipline/test_skill_token_chat_safe.sh",
+        "skills/shelves/AUTHORING.md",
         "skills/test-coverage-audit/SKILL.md"
       ],
       "kind": "skill",
@@ -6021,7 +6028,6 @@
         "CHANGELOG.md",
         "bin/_test/craft_installer_wiring_test.py",
         "hooks/_test/progressive_loading.test.sh",
-        "plans/hostile-review-1943-lockout.md",
         "projects/CONTRIBUTING.md",
         "skills/KERNEL.md"
       ],
@@ -6189,9 +6195,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 1686339,
+    "characters": 1686123,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 421639,
+    "estimated_tokens": 421584,
     "item_count": 155,
     "kind_counts": {
       "project-rule": 1,
@@ -6204,8 +6210,8 @@
     "tier_characters": {
       "on-demand": 42960,
       "project": 48739,
-      "reference": 1296327,
-      "unclassified": 298313
+      "reference": 1296305,
+      "unclassified": 298119
     },
     "tier_counts": {
       "on-demand": 15,
@@ -6216,8 +6222,8 @@
     "tier_estimated_tokens": {
       "on-demand": 10745,
       "project": 12186,
-      "reference": 324109,
-      "unclassified": 74599
+      "reference": 324103,
+      "unclassified": 74550
     },
     "unknown_lifecycle_count": 154,
     "unknown_owner_count": 151,

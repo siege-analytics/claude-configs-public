@@ -119,7 +119,7 @@ When creating a new shelf:
    - Bump shelf count in description.
    - Add row to the Shelves trigger table referencing ``skills/shelves/<category>/<new>/SKILL.md``.
 
-## Self-review (per `[skill:self-review]`)
+## Self-review (see `[skill:code-review]`)
 
 Every shelf absorption is a substantive PR that requires the standard
 self-review artifact in `<session>/plans/review-shelf-<book-slug>.md`

@@ -7,8 +7,8 @@ This report describes committed source evidence. Missing references or tests do 
 ## Summary
 
 - Source items: **155**
-- Characters: **1,686,339**
-- Estimated tokens: **421,639** (character/4 estimate)
+- Characters: **1,686,123**
+- Estimated tokens: **421,584** (character/4 estimate)
 - Unknown owners: **151**
 - Unknown lifecycle states: **154**
 - Without tracked source references: **13**
@@ -32,8 +32,8 @@ This report describes committed source evidence. Missing references or tests do 
 |---|---:|---:|---:|
 | on-demand | 15 | 42,960 | 10,745 |
 | project | 4 | 48,739 | 12,186 |
-| reference | 69 | 1,296,327 | 324,109 |
-| unclassified | 67 | 298,313 | 74,599 |
+| reference | 69 | 1,296,305 | 324,103 |
+| unclassified | 67 | 298,119 | 74,550 |
 
 ## Largest source items
 
@@ -60,7 +60,7 @@ This report describes committed source evidence. Missing references or tests do 
 | `shelves--software-design-philosophy` | reference-shelf | 21,036 | 5,259 | `skills/shelves/engineering-principles/software-design-philosophy/SKILL.md` |
 | `shelves--jobs-to-be-done` | reference-shelf | 20,770 | 5,193 | `skills/shelves/product/jobs-to-be-done/SKILL.md` |
 | `shelves--clean-architecture` | reference-shelf | 20,733 | 5,184 | `skills/shelves/engineering-principles/clean-architecture/SKILL.md` |
-| `shelves--tufte-data-viz` | reference-shelf | 20,678 | 5,170 | `skills/shelves/storytelling/tufte-data-viz/SKILL.md` |
+| `shelves--tufte-data-viz` | reference-shelf | 20,656 | 5,164 | `skills/shelves/storytelling/tufte-data-viz/SKILL.md` |
 | `shelves--inspired-product` | reference-shelf | 20,428 | 5,107 | `skills/shelves/product/inspired-product/SKILL.md` |
 | `shelves--influence-psychology` | reference-shelf | 20,411 | 5,103 | `skills/shelves/sales/influence-psychology/SKILL.md` |
 | `shelves--storybrand-messaging` | reference-shelf | 20,125 | 5,032 | `skills/shelves/marketing/storybrand-messaging/SKILL.md` |
