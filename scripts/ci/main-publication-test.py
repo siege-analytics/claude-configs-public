@@ -178,7 +178,8 @@ class Workflow(unittest.TestCase):
         workflow = yaml.safe_load((ROOT / '.github/workflows/build-and-publish.yml').read_text())
         job = workflow['jobs']['publish']
         self.assertEqual(job['concurrency'], {'group': 'publish-release-branches', 'cancel-in-progress': False})
-        self.assertEqual(job['needs'], 'validation-complete')
+        self.assertEqual(job['needs'], 'validate')
+        self.assertEqual(workflow['jobs']['validate']['name'], 'Validate references and build')
         steps = job['steps']
         guards = [i for i, step in enumerate(steps) if step.get('id') == 'publication']
         self.assertEqual(len(guards), 1, 'publisher needs one current-Main eligibility guard')
