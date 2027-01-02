@@ -214,8 +214,13 @@ fi
 # Bound sessions require task evidence. Genuinely unbound native Git retains
 # the resolver's content-checked root receipt; invalid bindings cannot use it.
 SIGNAL_FILE=""
+# The installed guard keeps an enrolled worktree's session evidence outside the
+# worktree. Read the same folder here, or the two hook sets disagree (#1382).
+ENROLLED_WORKSPACE="$HOOK_DIR/../lib/enrolled-workspace.py"
+GATE_WORKSPACE=$(python3 "$ENROLLED_WORKSPACE" "$REPO_ROOT")
+[[ -n "$GATE_WORKSPACE" ]] || GATE_WORKSPACE="$WORKSPACE_ROOT"
 if [[ -f "$RESOLVE_TG" ]]; then
-    SIGNAL_FILE=$(python3 "$RESOLVE_TG" --workspace "$WORKSPACE_ROOT" --repo-root "$REPO_ROOT" --gate-name test-gate | python3 -c "import json,sys; r=json.load(sys.stdin); print(r['path'] if r else '')" 2>/dev/null || true)
+    SIGNAL_FILE=$(python3 "$RESOLVE_TG" --workspace "$GATE_WORKSPACE" --repo-root "$REPO_ROOT" --gate-name test-gate | python3 -c "import json,sys; r=json.load(sys.stdin); print(r['path'] if r else '')" 2>/dev/null || true)
 fi
 
 if [[ -z "$SIGNAL_FILE" ]]; then

@@ -487,7 +487,7 @@ def gh_ok(args):
     if args[:2] in (["project", "field-list"], ["project", "item-list"]):
         return not any(long_opt(a, "--hostname") for a in args[2:])
     if len(args) >= 2 and args[0] in {"pr", "issue", "run", "repo", "release", "workflow", "label", "project", "search"}:
-        return args[1] in GH_READ_VERBS or args[0] == "search"
+        return args[1] in GH_READ_VERBS or args[0] == "search" or args[:2] == ["run", "watch"]
     if args[:2] == ["api", "graphql"]:
         from task_actions import github_graphql
         try:

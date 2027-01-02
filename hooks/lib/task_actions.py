@@ -1495,7 +1495,7 @@ def reader(args: list[str]) -> bool:
     if cmd == "gh" and rest:
         if rest[0] == "api":
             return _released_read_classifier().gh_ok(rest)
-        return len(rest) >= 2 and (rest[0], rest[1]) in {(x, y) for x in {"issue", "pr", "release", "run"} for y in {"view", "list", "checks", "diff", "status"}} | {("repo", "view")}
+        return len(rest) >= 2 and (rest[0], rest[1]) in {(x, y) for x in {"issue", "pr", "release", "run"} for y in {"view", "list", "checks", "diff", "status"}} | {("repo", "view"), ("run", "watch")}
     return False
 
 

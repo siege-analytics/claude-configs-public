@@ -822,6 +822,81 @@ class CanonicalCLI(unittest.TestCase):
         (directory / 'think-gate.json').write_text(json.dumps(data))
         return target, directory, data
 
+    def test_both_hook_sets_read_the_same_receipt_for_a_linked_worktree(self):
+        """#1382: the worktree's own pre-push guard and the installed guard agree."""
+        self.install()
+        sdk, ticket = '12345678-1234-1234-1234-123456789abc', 'example/core#1382'
+        self.git(self.repo, 'push', '-q', 'origin', 'HEAD:develop')
+        self.git(self.repo, 'fetch', '-q', 'origin')
+        tree = self.base / (self._testMethodName + '-tree')
+        self.git(self.repo, 'worktree', 'add', '-q', '-b', 'linked', str(tree))
+        (tree / 'bin/receipt_probe.py').write_text('VALUE = 1\n')
+        self.git(tree, 'add', 'bin/receipt_probe.py')
+        self.git(tree, 'commit', '-qm', 'one source change')
+        state = self.home / '.local/state/siege/core-authoring' / b.state_path(self.home, b.common_directory(tree)).name
+        directory = state / 'sessions' / sdk / 'tasks' / gates.r.task_slug(ticket)
+        # The account record, not HOME, names the home directory.
+        shim = self.base / 'account-home'
+        shim.mkdir(exist_ok=True)
+        (shim / 'sitecustomize.py').write_text(
+            'import pwd\nfrom types import SimpleNamespace\n'
+            'pwd.getpwuid = lambda uid: SimpleNamespace(pw_dir=%r)\n' % str(self.home))
+        env = {k: v for k, v in self.env.items() if k not in ('CLAUDE_SESSION_DIR', 'CLAUDE_SESSION_ID')}
+        env.update(CLAUDE_CODE_SESSION_ID=sdk, PYTHONPATH=str(shim))
+
+        def native(**extra):
+            return subprocess.run(['bash', str(tree / 'hooks/git/test-guard.sh'), 'origin', str(self.remote)],
+                                  input='refs/heads/linked HEAD refs/heads/linked ' + '0' * 40 + '\n',
+                                  capture_output=True, text=True, cwd=tree, env=dict(env, **extra), timeout=60)
+
+        def installed():
+            # The environment that the installed bootstrap gives its guards.
+            payload = {'hook_event_name': 'PreToolUse', 'session_id': sdk, 'cwd': str(tree),
+                       'tool_name': 'Bash', 'tool_input': {'command': 'git push origin linked'}}
+            return subprocess.run(['bash', str(self.package / 'compatibility/hooks/git/test-guard.sh')],
+                                  input=json.dumps(payload), capture_output=True, text=True, cwd=tree, timeout=60,
+                                  env=dict(env, CLAUDE_SESSION_DIR=str(directory.parents[1]), CLAUDE_SESSION_ID=sdk))
+
+        def expect(code, text=''):
+            for name, run in (('native', native), ('installed', installed)):
+                with self.subTest(hooks=name, code=code):
+                    result = run()
+                    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                    self.assertIn(text, result.stderr)
+
+        for folder in (state, state / 'sessions', directory.parents[1]):
+            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        directory.mkdir(parents=True)
+        gate = directory / 'think-gate.json'
+        gate.write_text(json.dumps({'ticket': ticket, 'sessionId': sdk, 'repo_root': str(tree),
+                                    'scope_paths': [str(tree)], 'status': 'implementing'}))
+        expect(2, 'no test-gate.json was found')
+        receipt = directory / 'test-gate.json'
+        recorded = subprocess.run([sys.executable, '-B', str(tree / 'hooks/lib/test-evidence.py'), 'record',
+                                   '--repo', str(tree), '--think-gate', str(gate), '--output', str(receipt),
+                                   '--source', 'bin/receipt_probe.py', '--framework', 'unittest', '--',
+                                   sys.executable, '-c', 'pass'], capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)
+        expect(0)
+        # HOME cannot redirect the lookup, and another session's receipt does not count.
+        self.assertEqual(native(HOME=str(self.base)).returncode, 0)
+        self.assertEqual(native(CLAUDE_CODE_SESSION_ID='87654321-4321-4321-4321-cba987654321').returncode, 2)
+        # A folder that others can read is not used.
+        state.chmod(0o755)
+        refused = native()
+        self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+        self.assertIn('session state must be private', refused.stderr)
+        state.chmod(0o700)
+        # Without an enrollment record the old worktree lookup stays, so this receipt is not found.
+        anchor = b.anchor_path(self.home, b.common_directory(tree))
+        saved = anchor.read_bytes()
+        anchor.unlink()
+        self.assertEqual(native().returncode, 2)
+        anchor.write_bytes(saved)
+        (tree / 'bin/receipt_probe.py').write_text('VALUE = 2\n')
+        self.git(tree, 'commit', '-qam', 'the receipt is now stale')
+        expect(2, 'stale')
+
     def test_default_native_task_state_is_external_and_survives_next_callback(self):
         self.install()
         env = {k: v for k, v in self.env.items() if k not in

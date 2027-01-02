@@ -9476,10 +9476,10 @@
     },
     {
       "canonical_source": "skills/commit/SKILL.md",
-      "characters": 24372,
-      "content_sha256": "cf88c744fb4481cc2fc89547e4624255fb020ab98ab0b93677b9f4cc14742f8b",
+      "characters": 24458,
+      "content_sha256": "f70607e180824216145370d21a9aabd479a302033273c0f442a796b88407b86d",
       "description": "Create coherent reviewed commits that explain the change and reference the motivating task.",
-      "estimated_tokens": 6093,
+      "estimated_tokens": 6115,
       "frontmatter_name": "commit",
       "generated_outputs": [
         "dist/nested/skills/commit",
@@ -13413,9 +13413,9 @@
   },
   "schema_version": 1,
   "summary": {
-    "characters": 2477071,
+    "characters": 2477157,
     "duplicate_rule_id_count": 0,
-    "estimated_tokens": 619341,
+    "estimated_tokens": 619363,
     "item_count": 201,
     "kind_counts": {
       "project-rule": 1,
@@ -13436,7 +13436,7 @@
       "on-demand": 43064,
       "project": 56054,
       "reference": 1296327,
-      "unclassified": 1081626
+      "unclassified": 1081712
     },
     "tier_counts": {
       "on-demand": 15,
@@ -13448,7 +13448,7 @@
       "on-demand": 10771,
       "project": 14015,
       "reference": 324109,
-      "unclassified": 270446
+      "unclassified": 270468
     },
     "unknown_lifecycle_count": 198,
     "unknown_owner_count": 197,

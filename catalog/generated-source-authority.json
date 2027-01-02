@@ -1491,29 +1491,29 @@
         "claude-code": {
           "destination": "dist/claude-code/skills/commit",
           "file_count": 1,
-          "tree_sha256": "8a2c83ecae75dc3b86f4d6b05fcadcb5392611ba7a6751dbba41e75a23c704b3"
+          "tree_sha256": "5da4d8a804fd36761fcbfb5adf0ef0af5f8ad522b8ab1a6aba74ee8727f6784a"
         },
         "craft-agent": {
           "destination": "dist/craft-agent/skills/commit",
           "file_count": 1,
-          "tree_sha256": "8a2c83ecae75dc3b86f4d6b05fcadcb5392611ba7a6751dbba41e75a23c704b3"
+          "tree_sha256": "5da4d8a804fd36761fcbfb5adf0ef0af5f8ad522b8ab1a6aba74ee8727f6784a"
         },
         "flat": {
           "destination": "dist/flat/skills/commit",
           "file_count": 1,
-          "tree_sha256": "8a2c83ecae75dc3b86f4d6b05fcadcb5392611ba7a6751dbba41e75a23c704b3"
+          "tree_sha256": "5da4d8a804fd36761fcbfb5adf0ef0af5f8ad522b8ab1a6aba74ee8727f6784a"
         },
         "nested": {
           "destination": "dist/nested/skills/commit",
           "file_count": 1,
-          "tree_sha256": "8a2c83ecae75dc3b86f4d6b05fcadcb5392611ba7a6751dbba41e75a23c704b3"
+          "tree_sha256": "5da4d8a804fd36761fcbfb5adf0ef0af5f8ad522b8ab1a6aba74ee8727f6784a"
         }
       },
       "canonical_source": "skills/commit/SKILL.md",
       "kind": "skill",
       "slug": "commit",
       "source_file_count": 1,
-      "source_tree_sha256": "c0f27ea6318ed0b1de2dbd730d2be87cac415fccf73362b96bf96afa0e0cb824"
+      "source_tree_sha256": "ef8ff7ef31f1cd2e34df2bc541ccdc422f62d62a729d1f031d98454d8630f158"
     },
     {
       "artifacts": {
